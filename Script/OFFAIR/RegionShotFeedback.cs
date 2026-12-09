@@ -1,0 +1,131 @@
+using UnrealSharp;
+using UnrealSharp.Attributes;
+using UnrealSharp.CoreUObject;
+using UnrealSharp.Engine;
+
+namespace Offair.Managed;
+
+public partial class ARegionLoopDirector
+{
+    private sealed record ShotTrail(AStaticMeshActor Mesh, FVector Origin, bool FromPlayer);
+    private readonly Dictionary<AActor,ShotTrail> flyingTrails = new();
+    private readonly List<AStaticMeshActor> fadingEffects = new();
+    private float outlineAge;
+
+    private void UpdateCameraOutline(float delta)
+    {
+        if (!Alive(TrainingOutlineVolume)) return;
+        bool visible = HasAccessCard && !CameraLessonNarrated && !CameraLearned && Transition==0 && !RemoteActive;
+        if (CameraOutlineVisible!=visible)
+        {
+            foreach (var part in TrainingCameraParts)
+                if (Alive(part))
+                    foreach (var mesh in part.GetComponentsByClass<UStaticMeshComponent>())
+                        mesh.RenderCustomDepthPass=visible;
+            CameraOutlineVisible=visible;
+            outlineAge=0;
+        }
+        outlineAge+=delta;
+        TrainingOutlineVolume.BlendWeight=visible ? .84f+.16f*MathF.Max(0,1-outlineAge/.65f) : 0;
+    }
+
+    private AStaticMeshActor CreateEffect(FVector point, UMaterialInterface material)
+    {
+        var actor=SpawnActor<AStaticMeshActor>(new TSubclassOf<AStaticMeshActor>(),new FTransform(new FRotator(),point),
+            spawnMethod:ESpawnActorCollisionHandlingMethod.AlwaysSpawn,owner:this);
+        var mesh=actor.StaticMeshComponent;
+        mesh.Mobility=EComponentMobility.Movable;
+        mesh.DisallowNanite=true;
+        mesh.CollisionEnabled=ECollisionEnabled.NoCollision;
+        actor.ActorEnableCollision=false;
+        mesh.CastShadow=false;
+        mesh.SetStaticMesh(FeedbackShape);
+        mesh.SetMaterial(0,material);
+        return actor;
+    }
+
+    private void BeginShotFeedback(AActor projectile,AActor shooter)
+    {
+        if (FeedbackShape is null || PlayerTracerMaterial is null || GuardTracerMaterial is null) return;
+        projectile.ActorHiddenInGame=true;
+        bool fromPlayer=shooter==player;
+        var effect=CreateEffect(projectile.ActorLocation,fromPlayer ? PlayerTracerMaterial : GuardTracerMaterial);
+        effect.ActorHiddenInGame=true;
+        flyingTrails.Add(projectile,new ShotTrail(effect,projectile.ActorLocation,fromPlayer));
+    }
+
+    private static void PositionTrail(ShotTrail trail,FVector head)
+    {
+        var direction=head-trail.Origin;
+        double distance=direction.Length();
+        if (distance<2) return;
+        // From the first-person view a short segment at the far end collapses to a dot.
+        // Keep the line anchored to the actual muzzle on player shots.
+        double length=trail.FromPlayer ? distance : Math.Min(distance,290);
+        var tail=head-direction*(length/distance);
+        double width=trail.FromPlayer ? 2.4 : 3.5;
+        trail.Mesh.SetActorTransform(new FTransform(MathLibrary.FindLookAtRotation(tail,head),(tail+head)*.5,
+            new FVector(length/100,width/100,width/100)),false,out _,true);
+        trail.Mesh.ActorHiddenInGame=false;
+    }
+
+    private void ExpireEffect(AStaticMeshActor effect,float seconds)
+    {
+        effect.LifeSpan=seconds;
+        fadingEffects.Add(effect);
+    }
+
+    private void TickShotFeedback(float delta)
+    {
+        HitMarkerTime=Math.Max(0,HitMarkerTime-delta);
+        fadingEffects.RemoveAll(a=>!Alive(a));
+        foreach (var pair in flyingTrails)
+        {
+            if (Alive(pair.Key)) PositionTrail(pair.Value,pair.Key.ActorLocation);
+            else ExpireEffect(pair.Value.Mesh,.12f);
+        }
+        foreach (var expired in flyingTrails.Keys.Where(a=>!Alive(a)).ToArray()) flyingTrails.Remove(expired);
+    }
+
+    private void FinishShotFeedback(AActor projectile,AActor other,FHitResult hit)
+    {
+        if (!flyingTrails.Remove(projectile,out var trail)) return;
+        var contact=(FVector)hit.ImpactPoint;
+        PositionTrail(trail,contact);
+        ExpireEffect(trail.Mesh,.13f);
+        if (!trail.FromPlayer || !Alive(other) || guards.Contains(other) || PuzzleTiles.Contains(other)) return;
+        var normal=(FVector)hit.ImpactNormal;
+        var spark=CreateEffect(contact+normal*2,PlayerTracerMaterial);
+        spark.SetActorTransform(new FTransform(MathLibrary.FindLookAtRotation(contact,contact+normal),
+            contact+normal*3,new FVector(.075,.045,.045)),false,out _,true);
+        ExpireEffect(spark,.13f);
+    }
+
+    private void ShowConfirmedHit(AActor damagedActor,float damage,UDamageType damageType,AController instigatedBy,AActor damageCauser)
+    {
+        if (damage<=0 || Transition!=0 || !guards.Contains(damagedActor) || countedDeaths.Contains(damagedActor)) return;
+        if (damageCauser!=player && (!Alive(damageCauser) || damageCauser.Instigator!=player) && instigatedBy!=controller) return;
+        HitMarkerTime=.23f;
+        if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.48f);
+        if (FeedbackShape is null || GuardTracerMaterial is null) return;
+        var point=Alive(damageCauser) && damageCauser.Instigator==player ? damageCauser.ActorLocation : damagedActor.ActorLocation;
+        var toPlayer=player!.ActorLocation-point;
+        point+=toPlayer*(5/Math.Max(1,toPlayer.Length()));
+        var right=MathLibrary.GetRightVector(controller!.ControlRotation);
+        foreach (var side in new[]{-1,1})
+        {
+            var tip=point+right*(side*12)+new FVector(0,0,9);
+            var flash=CreateEffect(point,GuardTracerMaterial);
+            flash.SetActorTransform(new FTransform(MathLibrary.FindLookAtRotation(point,tip),(point+tip)*.5,
+                new FVector(.17,.032,.032)),false,out _,true);
+            ExpireEffect(flash,.16f);
+        }
+    }
+
+    private void ClearShotFeedback()
+    {
+        foreach (var trail in flyingTrails.Values) if (Alive(trail.Mesh)) trail.Mesh.DestroyActor();
+        foreach (var effect in fadingEffects) if (Alive(effect)) effect.DestroyActor();
+        fadingEffects.Clear(); flyingTrails.Clear(); HitMarkerTime=0;
+    }
+}

@@ -1,7 +1,9 @@
 """Offscreen rendered PIE frames for step 3. Does not touch desktop input or save assets."""
-import json,time,traceback
+import sys,json,time,traceback
 from pathlib import Path
 import unreal as u
+sys.path.insert(0,str(Path(__file__).parent))
+import validate_region_puzzle as lesson
 OUT=Path(__file__).resolve().parents[2]/'Saved/RegionTutorial'
 L=u.get_editor_subsystem(u.LevelEditorSubsystem);UE=u.get_editor_subsystem(u.UnrealEditorSubsystem)
 report={'status':'running','captures':[]};busy=False;wait=0.;started=time.monotonic();handle=None
@@ -40,7 +42,7 @@ def run():
     card=actors['OA_CameraAccessCard'];cp=card.get_actor_location();position(cp.x-180,cp.y,target=card);yield from shot('card')
     key('E');position(4000,2350,target=actors['OA_C1_Housing']);yield from shot('hack-prompt')
     key('E');yield from shot('c1')
-    d.call_method('PanTutorialCamera',(60.,10.));key('Q')
+    lesson.setup();yield from lesson.unlock_lab();key('Q')
     position(4500,1800,rotation=u.Rotator(yaw=0));yield from shot('opened-d1')
     key('F1');key('Seven');yield from shot('c2-initial')
     c2=actors['OA_C2_Camera'];desired=u.MathLibrary.find_look_at_rotation(c2.get_actor_location(),u.Vector(7600,6085,480));r=c2.get_actor_rotation()

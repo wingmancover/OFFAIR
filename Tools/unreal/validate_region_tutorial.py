@@ -2,9 +2,11 @@
 interaction input is dispatched to the runtime handler, not physical OS keys.
 Does not save gameplay state. Rebuilds/saves only editor navigation before PIE.
 """
-import json,time,traceback
+import sys,json,time,traceback
 from pathlib import Path
 import unreal as u
+sys.path.insert(0,str(Path(__file__).parent))
+import validate_region_puzzle as lesson
 OUT=Path(__file__).resolve().parents[2]/'Saved/RegionTutorial'
 L=u.get_editor_subsystem(u.LevelEditorSubsystem); UE=u.get_editor_subsystem(u.UnrealEditorSubsystem)
 BASE='/Game/OFFAIR/Region/'
@@ -131,7 +133,7 @@ def run():
     camera=actors['OA_C1_Camera'];pitch=camera.get_actor_rotation().pitch
     call('PanTutorialCamera',60.,20.)
     check('Camera upward input increases pitch',camera.get_actor_rotation().pitch>pitch)
-    key('E');check('Turn plus normal exit learns camera and opens D1',prop('CameraLearned') and not actors['OA_TutorialGate'].get_actor_enable_collision())
+    lesson.setup();yield from lesson.unlock_lab();key('Q')
     check('Body view and input restored',not prop('RemoteActive') and not pc.is_move_input_ignored() and pc.get_view_target()==p)
     pos(4500,1800)
     for target in [u.Vector(5100,1800,100),u.Vector(6000,1800,100),u.Vector(6000,2800,100)]:
@@ -143,7 +145,7 @@ def run():
     old=prop('AttemptId');gm('One');call('RequestRegionDeath',old);yield 1.5
     check('One death per attempt / stale event rejected',prop('AttemptId')==old+1 and not call('ReportRegionProgress',old,1))
     check('Death resets all unsaved tutorial state',not prop('HasGun') and not prop('HasAccessCard') and not prop('CameraLearned') and not prop('CardDropped') and not guards())
-    check('Both guns / gate / camera baseline restored',not actors['OA_G1_Weapon'].get_editor_property('hidden') and not actors['OA_G2_Weapon'].get_editor_property('hidden') and actors['OA_TutorialGate'].get_actor_enable_collision() and abs(camera.get_actor_rotation().yaw+135)<.1)
+    check('Both guns / gate / camera baseline restored',not actors['OA_G1_Weapon'].get_editor_property('hidden') and not actors['OA_G2_Weapon'].get_editor_property('hidden') and actors['OA_TutorialGate'].get_actor_enable_collision() and abs(camera.get_actor_rotation().yaw+100)<.1)
     check('Destroyed weapons removed from inventory',len(p.get_editor_property('Owned Weapons'))==0)
     check('GM death restores first and third person unarmed animation',all(m.get_editor_property('anim_class')==c for m,c in unarmed))
     ais=u.GameplayStatics.get_all_actors_of_class(w,u.AIController)

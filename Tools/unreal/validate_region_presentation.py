@@ -153,8 +153,8 @@ def run():
         and not prop('HasAccessCard') and not prop('CameraLearned') and q.actors['OA_TutorialGate'].get_actor_enable_collision())
     yield from q.teaching()
     check('Retry still requires and completes normal C1 lesson',prop('CameraLearned') and not q.actors['OA_TutorialGate'].get_actor_enable_collision())
-    check('Retry suppresses old card/lesson inner discovery',"point of view" not in prop('ThoughtText') and "maybe I can see" not in prop('ThoughtText'))
-    check('Retry host guides current run without remembering death',"Follow the lights" in prop('HostText'))
+    check('Retry suppresses old card/lesson inner discovery',"door opened for me" not in prop('ThoughtText') and "maybe I can see" not in prop('ThoughtText'))
+    check('Retry host guides current run without remembering death',"The Signal Lab is yours" in prop('HostText'))
     yield 12
     check('No old C1 dialogue remains queued after retry',prop('DialogueQueueCount')==0 and prop('SubtitleText')=='')
 

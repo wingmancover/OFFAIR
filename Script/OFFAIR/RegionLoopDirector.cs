@@ -108,6 +108,8 @@ public partial class ARegionLoopDirector : AActor
         if (FirstReturnActive) TickFirstReturn(delta);
         UpdateFocus();
         TickTutorial(delta);
+        TickShotFeedback(delta);
+        UpdateCameraOutline(delta);
         TickPuzzle(delta);
         TickTitle(delta);
         TickVista(delta);
@@ -178,12 +180,17 @@ public partial class ARegionLoopDirector : AActor
             else if (GMOpen && key == "One") RequestRegionDeath(AttemptId);
             return;
         }
-        if (key == "Q") { ExitRemote(); return; }
+        if (key == "Q") { if (RemoteActive) ExitRemote(); return; }
         if (key == "Tab" && RedNoteRead && !GMOpen && !TitleActive)
         { OpenRecords(); return; }
         if (key == "E")
         {
-            if (RemoteActive) { ExitRemote(); return; }
+            if (RemoteActive)
+            {
+                if (remoteTarget == TutorialCamera) doorHoldStarted = DoorInSight && !CameraLearned;
+                else ExitRemote();
+                return;
+            }
             UpdateFocus(); // Never trust an old prompt when the player turns away.
             if (InteractTutorialFocus()) return;
             if (InteractPuzzleFocus()) return;
@@ -410,6 +417,19 @@ public partial class ARegionLoopDirector : AActor
         QueueDialogue(text,2,guard,subtitleSeconds);
     }
 
+    [UProperty(PropertyFlags.EditAnywhere)] public partial UStaticMesh FeedbackShape { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial UMaterialInterface GuardTracerMaterial { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial USoundBase GuardHitSound { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial UTexture2D FeedbackAtlas { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial IList<AActor> TrainingCameraParts { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial APostProcessVolume TrainingOutlineVolume { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial float HitMarkerTime { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool CameraOutlineVisible { get; set; }
+
+    [UFunction]
+    public void OnGuardDamaged(AActor damagedActor,float damage,UDamageType damageType,AController instigatedBy,AActor damageCauser)
+        => ShowConfirmedHit(damagedActor,damage,damageType,instigatedBy,damageCauser);
+
     // Teaching room: template adapters, encounters, and camera lesson.
 
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor AlternativeWeapon { get; set; }
@@ -417,6 +437,14 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor TutorialCamera { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor TutorialCameraTarget { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor TutorialGate { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial AActor CameraReadyLamp { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial UMaterialInterface PlayerTracerMaterial { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool DoorInSight { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial float DoorCharge { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial float FeedConnection { get; set; }
+    private FVector closedGateLocation;
+    private float slideTime;
+    private bool sliding, doorHoldStarted;
     [UProperty(PropertyFlags.EditAnywhere)] public partial IList<AActor> GuardSpawnPoints { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial USoundBase CameraEnterSound { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial USoundBase CameraExitSound { get; set; }
@@ -464,6 +492,7 @@ public partial class ARegionLoopDirector : AActor
         if (!Alive(AlternativeWeapon) || !Alive(AccessCard) || !Alive(TutorialCamera) || !Alive(TutorialGate)
             || !Alive(TutorialCameraTarget) || GuardSpawnPoints.Count != 10 || GuardSpawnPoints.Any(a => !Alive(a)))
         { Initialized = false; FailureText = "TEACHING ROOM SETUP INCOMPLETE - check assigned references."; return; }
+        closedGateLocation = TutorialGate.ActorLocation;
         unarmedPose.Clear();
         foreach (var mesh in player!.GetComponentsByClass<USkeletalMeshComponent>())
             unarmedPose.Add((mesh, mesh.GetAnimClass()));
@@ -500,12 +529,8 @@ public partial class ARegionLoopDirector : AActor
             if (CardDropped && LivingGuards == 0 && WaveRewardEligible && ReportRegionProgress(AttemptId, 1))
             {
                 AccessCard.ActorHiddenInGame = true;
-                Host("There's your access. Look up at the training camera and take control.");
-                if (!CardDiscoveryNarrated)
-                {
-                    CardDiscoveryNarrated=true;
-                    Say("Their cameras... maybe I can see what they see.");
-                }
+                Notice("Camera access granted", 2);
+                Host("That card gives you access to the camera. Look up.", "find-camera");
             }
             return true;
         }
@@ -562,7 +587,17 @@ public partial class ARegionLoopDirector : AActor
             KilledGuards++;
             if (KilledGuards == requiredKills && WaveRewardEligible && !CardDropped)
             {
-                AccessCard.SetActorLocation(guard.ActorLocation + new FVector(0,0,-35), false, out _, true);
+                var drop=guard.ActorLocation;
+                var towardPlayer=player!.ActorLocation-drop;
+                towardPlayer.Z=0;
+                // Keep the credential clear of the fallen mesh, on the shooter's side of the drop.
+                var candidate=drop+towardPlayer*(Math.Min(115,towardPlayer.Length()*.45)/Math.Max(1,towardPlayer.Length()));
+                if (!SystemLibrary.LineTraceByChannel(drop,candidate,ETraceTypeQuery.TraceTypeQuery1,false,
+                    new List<AActor>{guard,player,AccessCard},EDrawDebugTrace.None,out _,true))
+                    drop=candidate;
+                AccessCard.SetActorLocation(drop+new FVector(0,0,16), false, out _, true);
+                var facing = MathLibrary.FindLookAtRotation(AccessCard.ActorLocation, player!.ActorLocation);
+                AccessCard.SetActorRotation(new FRotator(15, facing.Yaw, 0), true);
                 AccessCard.ActorHiddenInGame = false; CardDropped = true;
                 Host(ChosenWeapon == 1
                     ? "Ten guards, and you're still standing! Now THAT is a performance. Your access card is well earned."
@@ -574,6 +609,7 @@ public partial class ARegionLoopDirector : AActor
             controller!.GetInputMouseDelta(out var x, out var y);
             PanTutorialCamera(x,y);
         }
+        TickTrainingDoor(delta);
     }
 
     [UFunction(FunctionFlags.BlueprintCallable)]
@@ -589,6 +625,16 @@ public partial class ARegionLoopDirector : AActor
         if (!Initialized || Transition != 0 || !Alive(projectile) || !Alive(shooter) || !(shooter == player || guards.Contains(shooter)))
         { RetireProjectile(projectile); return false; }
         regionProjectiles.Add(projectile);
+        foreach (var movement in projectile.GetComponentsByClass<UProjectileMovementComponent>())
+        {
+            movement.ProjectileGravityScale = 0;
+            if (shooter == player)
+            {
+                movement.InitialSpeed = movement.MaxSpeed = 32000;
+                movement.Velocity = MathLibrary.GetForwardVector(projectile.ActorRotation) * movement.InitialSpeed;
+            }
+        }
+        BeginShotFeedback(projectile, shooter);
         TrackPuzzleProjectile(projectile, shooter);
         return true;
     }
@@ -600,6 +646,12 @@ public partial class ARegionLoopDirector : AActor
         bodyRotation = controller!.ControlRotation;
         remoteTarget = camera; remoteEntryRotation = camera.ActorRotation;
         LessonTurned = false; remoteLesson = lesson; RemoteActive = true;
+        FeedConnection=0; DoorInSight=false; DoorCharge=0; doorHoldStarted=false;
+        if (lesson && HasAccessCard && !CardDiscoveryNarrated)
+        {
+            CardDiscoveryNarrated=true;
+            Say("Their cameras... maybe I can see what they see.");
+        }
         LockInput(true); controller.SetViewTargetWithBlend(camera);
         if (CameraEnterSound is not null) UGameplayStatics.PlaySound2D(CameraEnterSound,.55f);
     }
@@ -616,21 +668,43 @@ public partial class ARegionLoopDirector : AActor
         LessonTurned |= yawDistance >= 10 || Math.Abs(r.Pitch-remoteEntryRotation.Pitch) >= 10;
     }
 
+    private void TickTrainingDoor(float delta)
+    {
+        if (sliding)
+        {
+            slideTime=Math.Min(1,slideTime+delta/.85f);
+            float ease=slideTime*slideTime*(3-2*slideTime);
+            TutorialGate.SetActorLocation(closedGateLocation+new FVector(0,0,520*ease),false,out _,true);
+            if (slideTime>=1) SetTutorialGate(true);
+        }
+        if (!RemoteActive || RecordsOpen || GMOpen || Transition!=0)
+        { DoorInSight=false; doorHoldStarted=false; DoorCharge=0; return; }
+        FeedConnection=Math.Min(1,FeedConnection+delta/.32f);
+        if (!remoteLesson || CameraLearned || !HasAccessCard || !Alive(TutorialGate)) return;
+        var eye=remoteTarget!.ActorLocation;
+        var forward=MathLibrary.GetForwardVector(remoteTarget.ActorRotation);
+        // The shutter itself is the selectable surface. The camera support is behind its lens.
+        bool hit=SystemLibrary.LineTraceByChannel(eye,eye+forward*6000,ETraceTypeQuery.TraceTypeQuery1,
+            false,new List<AActor>{remoteTarget, TutorialCameraTarget, player!},EDrawDebugTrace.None,out var target,true);
+        DoorInSight=FeedConnection>=1 && hit && target.Actor==TutorialGate;
+        if (!DoorInSight || !controller!.IsInputKeyDown(new FKey("E")))
+        { doorHoldStarted=false; DoorCharge=0; return; }
+        if (!doorHoldStarted) return;
+        DoorCharge=Math.Min(1,DoorCharge+delta/3f);
+        if (DoorCharge<1 || !ReportRegionProgress(AttemptId,2)) return;
+        sliding=true; slideTime=0; DoorInSight=false; doorHoldStarted=false;
+        Host("Excellent. The Signal Lab is yours. Go on through.");
+        if (!CameraLessonNarrated)
+        {
+            CameraLessonNarrated=true;
+            Say("That door opened for me. What else can I reach from here?");
+        }
+    }
+
     private void CompleteRemoteLesson(bool normal)
     {
         if (!RemoteActive) return;
-        if (normal && remoteLesson && LessonTurned && HasAccessCard && !CheckpointSaved && !CameraLearned)
-        {
-            ReportRegionProgress(AttemptId,2); SetTutorialGate(true);
-            Host("Excellent. Follow the lights to the Signal Lab.");
-            if (!CameraLessonNarrated)
-            {
-                CameraLessonNarrated=true;
-                Say("A different point of view. That could be useful.");
-            }
-        }
-        else if (normal && remoteLesson && !CameraLearned)
-            Notice("Turn the training camera before returning.");
+        DoorInSight=false; DoorCharge=0; doorHoldStarted=false;
         remoteLesson = false;
         if (CameraExitSound is not null) UGameplayStatics.PlaySound2D(CameraExitSound,.45f);
     }
@@ -638,11 +712,13 @@ public partial class ARegionLoopDirector : AActor
     private void SetTutorialGate(bool open)
     {
         if (!Alive(TutorialGate)) return;
+        sliding=false;
         TutorialGate.ActorHiddenInGame=open; TutorialGate.ActorEnableCollision=!open;
     }
 
     private void ClearProjectiles()
     {
+        ClearShotFeedback();
         puzzleShots.Clear();
         foreach (var a in regionProjectiles) RetireProjectile(a);
         regionProjectiles.Clear();
@@ -668,6 +744,7 @@ public partial class ARegionLoopDirector : AActor
     private void TrackGuard(AActor guard)
     {
         guards.Add(guard);
+        guard.OnTakeAnyDamage.Add(OnGuardDamaged);
         if (guard is APawn pawn && Alive(pawn.Controller)) guardControllers[guard] = pawn.Controller;
         RegisterRegionTransient(guard,AttemptId);
     }
@@ -697,6 +774,8 @@ public partial class ARegionLoopDirector : AActor
         RestoreUnarmedPose();
         ChosenWeapon=0; KilledGuards=0; CardDropped=false; requiredKills=0;
         WaveRewardEligible=false; gunIntroduction=false; LessonTurned=false;
+        sliding=false; DoorCharge=0; doorHoldStarted=false; DoorInSight=false;
+        if (Alive(CameraReadyLamp)) CameraReadyLamp.ActorHiddenInGame=true;
     }
 
     private void RestoreSavedWeapon()
@@ -888,6 +967,7 @@ public partial class ARegionLoopDirector : AActor
     [UFunction]
     public void OnPuzzleProjectileHit(AActor selfActor,AActor otherActor,FVector normalImpulse,FHitResult hit)
     {
+        FinishShotFeedback(selfActor,otherActor,hit);
         if (!puzzleShots.Remove(selfActor,out var shot) || shot.Attempt!=AttemptId || shot.Shooter!=player
             || !PuzzleReady || RemoteActive || GMOpen || !Alive(otherActor)) return;
         int index=PuzzleTiles.IndexOf(otherActor);
@@ -950,6 +1030,7 @@ public partial class ARegionLoopDirector : AActor
         : MemoryExperienced ? "weapons" : "intro";
 
     private bool Relevant(DialogueLine line) => line.Attempt==AttemptId && line.Scope==DialogueScope()
+        && (line.Guard!="find-camera" || !(RemoteActive && remoteTarget==TutorialCamera))
         && (line.Guard!="unobserved" || !PatternObserved)
         && (line.Guard!="needs-pattern" || (!PuzzleSolved && PuzzleMask!=CorrectPatternMask))
         && (line.Guard!="ready-to-submit" || (!PuzzleSolved && PuzzleMask==CorrectPatternMask));

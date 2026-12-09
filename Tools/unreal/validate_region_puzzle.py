@@ -42,20 +42,105 @@ def confirm_ground_note():
 
 def shot(name):
     yield .8
+    yield from capture_frame(name)
+def capture_frame(name):
     path=OUT/(name+'.png');path.unlink(missing_ok=True)
     u.SystemLibrary.execute_console_command(w,'HighResShot 1600x900 filename="'+str(path).replace('\\','/')+'"')
-    yield .7;check('Capture '+name,path.exists());report['captures'].append(str(path))
+    yield from until(path.exists,5);check('Capture '+name,path.exists());report['captures'].append(str(path))
 def setup():
     global d,p,pc,w,actors
     w=UE.get_game_world();d=u.GameplayStatics.get_all_actors_of_class(w,u.load_class(None,BASE+'BP_RegionLoopDirector.BP_RegionLoopDirector_C'))[0]
     p=u.GameplayStatics.get_player_character(w,0);pc=u.GameplayStatics.get_player_controller(w,0)
     actors={a.get_actor_label():a for a in u.GameplayStatics.get_all_actors_of_class(w,u.Actor)}
-def teaching():
+def aim_feed_at(camera,target):
+    desired=u.MathLibrary.find_look_at_rotation(camera.get_actor_location(),target.get_actor_bounds(False)[0])
+    r=camera.get_actor_rotation()
+    call('PanTutorialCamera',(desired.yaw-r.yaw)*4,(desired.pitch-r.pitch)*4)
+
+
+def input_down(name,down):
+    u.SystemLibrary.execute_console_command(w,'Input.'+('+key ' if down else '-key ')+name,pc)
+
+
+def until(predicate,seconds=8):
+    end=u.GameplayStatics.get_time_seconds(w)+seconds
+    while not predicate():
+        assert u.GameplayStatics.get_time_seconds(w)<end, 'Timed out waiting for lesson state'
+        yield 0
+
+
+def unlock_lab(verify_timing=False):
+    gate=actors['OA_TutorialGate']
+    aim_feed_at(actors['OA_C1_Camera'],gate)
+    yield from until(lambda:prop('DoorInSight'))
+    started_at=u.GameplayStatics.get_time_seconds(w)
+    input_down('E',True)
+    try:
+        if verify_timing:
+            for level in (.25,.5,.75):
+                yield from until(lambda:prop('DoorCharge')>=level)
+                yield from capture_frame('charge-'+str(int(level*100)))
+        yield from until(lambda:prop('CameraLearned'))
+    finally:
+        input_down('E',False)
+    if verify_timing:
+        duration=u.GameplayStatics.get_time_seconds(w)-started_at
+        check('Door takes three seconds of uninterrupted input',2.95<=duration<=3.35,round(duration,3))
+    yield from until(lambda:not gate.get_actor_enable_collision())
+
+
+def teaching(verify_lesson=False):
     yield from interact(actors['OA_G2_Weapon'],(1270,1200))
     gs=guards();check('Cyan encounter has two guards',len(gs)==2,
                       {k:prop(k) for k in ('HasGun','LivingGuards','PromptText','FailureText')})
     for a in gs:freeze(a)
     pos(2600,1800)
+    if verify_lesson:
+        pc.set_control_rotation(u.Rotator(yaw=0,pitch=72));yield .25
+        call('SetRegionFiring',True)
+        bullet_class=u.load_class(None,BASE+'BP_RegionBullet.BP_RegionBullet_C')
+        def fired_round():
+            return next((b for b in u.GameplayStatics.get_all_actors_of_class(w,bullet_class) if b.get_instigator()==p),None)
+        yield from until(fired_round,3)
+        shot_actor=fired_round()
+        movement=shot_actor.get_component_by_class(u.ProjectileMovementComponent)
+        check('Player shot is fast and gravity-free',
+              movement.velocity.length()>30000 and movement.projectile_gravity_scale==0,
+              round(movement.velocity.length()))
+        call('SetRegionFiring',False);yield .5
+        def feedback(material=None):
+            return [a for a in u.GameplayStatics.get_all_actors_of_class(w,u.StaticMeshActor)
+                    if a.get_owner()==d and (not material or a.static_mesh_component.get_material(0)==material)]
+        guard=gs[0];guard.set_actor_location(u.Vector(3250,1800,100),False,True)
+        guard.set_actor_rotation(u.Rotator(yaw=180),False)
+        look(guard);yield .25
+        guard.call_method('Start Shooting',(p,))
+        yield from until(lambda:any(not a.get_editor_property('hidden') and a.get_actor_scale3d().x>.5
+                             for a in feedback(prop('GuardTracerMaterial'))),5)
+        check('Guard fires a separate warm tracer',bool(feedback(prop('GuardTracerMaterial'))))
+        guard.call_method('Stop Shooting',())
+        yield from capture_frame('incoming-tracer')
+        # Move beyond the guards and fire at a known solid shutter. Slow this screenshot
+        # only, so the short impact spark survives render readback on slow machines.
+        pos(4300,1800);yield .25;look(actors['OA_TutorialGate']);yield .25
+        u.GameplayStatics.set_global_time_dilation(w,.35)
+        try:
+            call('SetRegionFiring',True)
+            yield from until(lambda:any(abs(a.get_actor_scale3d().x-.075)<.001
+                                 for a in feedback(prop('PlayerTracerMaterial'))),3)
+            call('SetRegionFiring',False)
+            check('Wall impact makes a spark without a guard hit marker',prop('HitMarkerTime')==0)
+            yield from capture_frame('wall-impact')
+        finally:
+            call('SetRegionFiring',False)
+            u.GameplayStatics.set_global_time_dilation(w,1.)
+        pos(2600,1800);yield .45
+        look(guard);yield .18;call('SetRegionFiring',True)
+        yield from until(lambda:prop('HitMarkerTime')>0,3)
+        call('SetRegionFiring',False)
+        check('Guard marker follows actual health loss',guard.get_editor_property('Current HP')<100)
+        yield from capture_frame('confirmed-hit')
+        yield .4
     for idx,a in enumerate(gs):
         a.set_actor_location(u.Vector(3100,1800+idx*220,100),False,True)
         for _ in range(6):
@@ -64,11 +149,52 @@ def teaching():
         check('Actual shots defeat guard '+str(idx),a.get_editor_property('Current HP')<=0)
     yield .3;check('Real clear drops access card',prop('CardDropped') and prop('LivingGuards')==0)
     card=actors['OA_CameraAccessCard'];cp=card.get_actor_location()
+    if verify_lesson:
+        pos(cp.x-165,cp.y);yield .4;look(card)
+        yield from shot('01-access-badge')
     yield from interact(card,(cp.x-200,cp.y))
     check('Card collected by E',prop('HasAccessCard'))
+    if prop('CameraLessonNarrated'):
+        check('Next card leaves the completed tutorial outline off',not prop('CameraOutlineVisible'))
+    if verify_lesson:
+        check('First card outlines only C1 meshes',prop('CameraOutlineVisible') and
+              all(a.static_mesh_component.get_editor_property('render_custom_depth') for a in prop('TrainingCameraParts')) and
+              not actors['OA_C2_Housing'].static_mesh_component.get_editor_property('render_custom_depth'))
+        pos(4000,2350);yield .35;look(actors['OA_C1_Housing'])
+        yield from shot('camera-mount')
     yield from interact(actors['OA_C1_Housing'],(4000,2350))
-    call('PanTutorialCamera',60.,20.);key('Q');yield .2
+    if verify_lesson:
+        yield from lesson_retry_checks()
+    yield from unlock_lab(verify_timing=verify_lesson)
+    check('Door opens before leaving live feed',prop('RemoteActive') and pc.get_view_target()==actors['OA_C1_Camera'])
+    if verify_lesson:
+        yield from shot('04-door-open')
+    key('Q');yield .2
     check('C1 normal lesson opens D1',prop('CameraLearned') and not actors['OA_TutorialGate'].get_actor_enable_collision())
+    if verify_lesson:
+        check('Confirmed door ends C1 highlight',not prop('CameraOutlineVisible'))
+
+
+def lesson_retry_checks():
+    gate=actors['OA_TutorialGate'];cam=actors['OA_C1_Camera']
+    check('Entering C1 cannot open the door',prop('RemoteActive') and not prop('CameraLearned') and gate.get_actor_enable_collision())
+    key('Q');yield .2
+    check('Early Q leaves the door closed',not prop('CameraLearned') and not prop('RemoteActive'))
+    check('Leaving early restores C1 silhouette',prop('CameraOutlineVisible'))
+    yield from interact(actors['OA_C1_Housing'],(4000,2350))
+    yield from shot('02-search-feed')
+    aim_feed_at(cam,gate);yield from until(lambda:prop('DoorInSight'))
+    input_down('E',True)
+    yield from until(lambda:prop('DoorCharge')>.14)
+    yield from shot('03-hold-ring')
+    input_down('E',False)
+    yield from until(lambda:prop('DoorCharge')==0)
+    check('Releasing E cancels partial charge',not prop('CameraLearned'))
+    input_down('E',True);yield from until(lambda:prop('DoorCharge')>.12)
+    call('PanTutorialCamera',400.,0.)
+    yield from until(lambda:not prop('DoorInSight') and prop('DoorCharge')==0)
+    input_down('E',False);yield .25
+    check('Looking away cancels partial charge',gate.get_actor_enable_collision() and not prop('CameraLearned'))
 def tiles(mask):
     pos(6100,3800)
     for i in range(9):

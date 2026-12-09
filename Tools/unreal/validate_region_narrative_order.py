@@ -34,8 +34,8 @@ def run():
     yield from q.confirm_ground_note();yield from q.wait_for_control()
     yield from q.teaching();yield from listen('first_C1')
     lines=q.report['dialogue']['first_C1']
-    q.check('First lesson includes host and discovery',any(s==1 and 'Follow the lights' in t for s,t in lines)
-        and any(s==2 and 'point of view' in t for s,t in lines))
+    q.check('First lesson includes host and discovery',any(s==1 and 'The Signal Lab is yours' in t for s,t in lines)
+        and any(s==2 and 'door opened for me' in t for s,t in lines))
     yield from q.interact(q.actors['OA_C1_Housing'],(4000,2350));q.call('PanTutorialCamera',60.,0.);q.key('Q');yield .3
     q.check('Same-life C1 revisit does not replay completed teaching',q.prop('SubtitleText')=='' and q.prop('DialogueQueueCount')==0)
 
@@ -51,11 +51,11 @@ def run():
     yield from q.interact(q.actors['OA_PuzzleSubmitButton'],(6150,3370));yield 3
     q.check('Actual wrong submission resets access but retains inner experience',not q.prop('HasAccessCard') and not q.prop('CameraLearned') and q.prop('CameraLessonNarrated'))
     yield from q.teaching()
-    q.check('Retry restores host current-run completion line','Follow the lights' in q.prop('HostText'))
+    q.check('Retry restores host current-run completion line','The Signal Lab is yours' in q.prop('HostText'))
     yield from listen('retry_C1',10)
     lines=q.report['dialogue']['retry_C1']
-    q.check('Retry host is visible, with no rediscovery inner voice',any(s==1 and 'Follow the lights' in t for s,t in lines)
-        and not any(s==2 and ('point of view' in t or 'maybe I can see' in t) for s,t in lines))
+    q.check('Retry host is visible, with no rediscovery inner voice',any(s==1 and 'The Signal Lab is yours' in t for s,t in lines)
+        and not any(s==2 and ('door opened for me' in t or 'maybe I can see' in t) for s,t in lines))
 
     q.pos(6100,3800);yield .3;yield from q.tiles(457)
     yield from q.interact(q.actors['OA_PuzzleSubmitButton'],(6150,3370))

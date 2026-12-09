@@ -168,6 +168,8 @@ def build():
         CameraEnterSound=region.sound('S_CameraEnter',[(800,.08),(1200,.12)]),
         CameraExitSound=region.sound('S_CameraExit',[(1000,.08),(500,.12)])).items():d.set_editor_property(k,v)
     assert LEVELS.save_current_level()
+    import build_camera_lesson
+    build_camera_lesson.build()
     (OUT/'build-result.json').write_text(json.dumps({'status':'authored','map':layout.MAP,
         'compiled':[a.get_path_name() for a in [bp,player,bullet,*weapons,guard,hud,mode]],
         'guard_spawns':10,'player_maximum_health':500,'old_prototype_modified':False},indent=2),encoding='utf-8')

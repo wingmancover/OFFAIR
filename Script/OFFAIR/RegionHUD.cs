@@ -63,6 +63,13 @@ public partial class ARegionHUD : AHUD
         }
         void Text(string text,float x,float y,FLinearColor color,bool small=false)
             => DrawText(text,color,x,y,small ? SmallPlayFont : PlayFont,s);
+        void ReticleFrame(int frame,float diameter)
+        {
+            if (d.FeedbackAtlas is null) return;
+            float width=diameter*s;
+            DrawTexture(d.FeedbackAtlas,(sizeX-width)/2,(sizeY-width)/2,width,width,
+                frame%8/8f,frame/8/16f,1f/8,1f/16,new FLinearColor(1,1,1,1));
+        }
         void RightText(string text,float y,FLinearColor color,bool small=true)
         {
             GetTextSize(text,out var width,out _,small ? SmallPlayFont : PlayFont,s);
@@ -107,7 +114,8 @@ public partial class ARegionHUD : AHUD
         string objective=d.CheckpointSaved ? (d.VistaPlayed ? "Explore the overlook" : "Step onto the overlook")
             : !d.MemoryExperienced ? "Find the red note" : !d.HasGun ? "Choose a weapon"
             : d.LivingGuards>0 ? $"Clear the room  /  {d.LivingGuards} remaining"
-            : !d.HasAccessCard ? "Collect the access card" : !d.CameraLearned ? "Take control of the training camera"
+            : !d.HasAccessCard ? "Collect the access card" : !d.CameraLearned ? (d.DoorInSight ? "Open the Signal Lab door" : d.RemoteActive ? "Find the Signal Lab door" : "Hack the training camera")
+            : d.RemoteActive && !d.PuzzleRemote ? "Return to your body"
             : d.PuzzleSolved ? "Recover memory B beyond the door" : d.InPuzzleRoom || d.PuzzleRemote ? "Find the pattern. Reproduce it. Submit." : "Enter the Signal Lab";
         if(!d.VistaActive && !d.TitleActive && !d.FirstReturnActive && d.Transition==0)
         {
@@ -123,12 +131,34 @@ public partial class ARegionHUD : AHUD
             RightText("F1  /  GM",m,muted);
             if(d.RemoteActive)
             {
-                string hint=d.PuzzleRemote ? (d.PatternAligned ? "SIGNAL ALIGNED" : "FIND THE CYAN SIGNAL") : "TRAINING CAMERA";
-                RightText(hint,m+36*s,cyan);
-                RightText("MOUSE  Look   E / Q  Return",m+66*s,white);
+                string hint=d.PuzzleRemote ? (d.PatternAligned ? "SIGNAL ALIGNED" : "FIND THE CYAN SIGNAL") : "C1  /  TRAINING CAMERA";
+                const string feedControls="Mouse  Look     Q  Return";
+                GetTextSize(hint,out var hintW,out _,SmallPlayFont,s);
+                GetTextSize(feedControls,out var keysW,out _,SmallPlayFont,s);
+                float feedWidth=Math.Max(hintW,keysW)+28*s, feedY=m+38*s;
+                DrawRect(dark,sizeX-m-feedWidth,feedY,feedWidth,67*s);
+                DrawRect(cyan,sizeX-m-feedWidth,feedY,3*s,67*s);
+                Text(hint,sizeX-m-feedWidth+14*s,feedY+6*s,cyan,true);
+                Text(feedControls,sizeX-m-feedWidth+14*s,feedY+35*s,white,true);
                 float r=22*s,cx=sizeX/2f,cy=sizeY/2f;
-                DrawLine(cx-r,cy-r,cx-r/2,cy-r,cyan,s);DrawLine(cx-r,cy-r,cx-r,cy-r/2,cyan,s);
-                DrawLine(cx+r,cy+r,cx+r/2,cy+r,cyan,s);DrawLine(cx+r,cy+r,cx+r,cy+r/2,cyan,s);
+                bool connecting=d.FeedConnection<1;
+                if(connecting || d.DoorInSight)
+                {
+                    float progress=connecting ? d.FeedConnection : d.DoorCharge;
+                    ReticleFrame((int)MathF.Round(progress*64),84);
+                    string action=progress>0 ? $"Hold E   /   {progress:P0}" : "Hold E to open door";
+                    Card(connecting ? "Connecting..." : action,cy+59*s,white);
+                }
+                else
+                {
+                    DrawLine(cx-r,cy-r,cx-r/2,cy-r,cyan,2*s);DrawLine(cx-r,cy-r,cx-r,cy-r/2,cyan,2*s);
+                    DrawLine(cx+r,cy+r,cx+r/2,cy+r,cyan,2*s);DrawLine(cx+r,cy+r,cx+r,cy+r/2,cyan,2*s);
+                    if(!d.PuzzleRemote && d.CameraLearned)
+                    {
+                        ReticleFrame(67,48);
+                        Card("Door open   /   Q  Return to body",cy+62*s,white);
+                    }
+                }
             }
             else
             {
@@ -141,7 +171,8 @@ public partial class ARegionHUD : AHUD
                     DrawRect(dark,m,y,helpWidth+24*s,helpHeight+8*s);
                     Text(controls,m+12*s,y+4*s,white,true);
                 }
-                DrawRect(white,sizeX/2f-2*s,sizeY/2f-s,4*s,2*s);
+                if(d.HitMarkerTime>0) ReticleFrame(66,34+8*d.HitMarkerTime/.23f);
+                ReticleFrame(65,10);
                 DrawRect(dark,m,sizeY-m-64*s,180*s,64*s);
                 Text($"HEALTH  {Math.Ceiling(d.Health)}",m+12*s,sizeY-m-55*s,d.Health<d.MaximumHealth*.25 ? red : white,true);
                 DrawRect(muted,m+12*s,sizeY-m-15*s,152*s,3*s);

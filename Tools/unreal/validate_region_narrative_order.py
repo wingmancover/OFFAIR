@@ -22,8 +22,7 @@ def observe():
     yield from q.interact(q.actors['OA_C2_Housing'],(7100,4100))
     q.check('Normal input connects C2',q.prop('PuzzleRemote'))
     camera=q.actors['OA_C2_Camera'];target=q.actors['OA_POI_T'].get_actor_location()
-    desired=u.MathLibrary.find_look_at_rotation(camera.get_actor_location(),target);current=camera.get_actor_rotation()
-    q.call('PanTutorialCamera',float((desired.yaw-current.yaw)/.25),float((desired.pitch-current.pitch)/.25));yield 1
+    q.aim_feed_at(camera,target);yield 1
     q.check('Camera still detects aligned pattern',q.prop('PatternAligned') and q.prop('PatternObserved'))
 
 def run():

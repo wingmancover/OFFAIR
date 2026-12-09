@@ -90,6 +90,8 @@ def step(dt):
         blocker.destroy_actor();go('note')
     elif state=='note' and elapsed-since>.15:
         key('E'); check('E with aim and range opens note',prop('RecordsOpen'))
+        go('reading')
+    elif state=='reading' and elapsed-since>.1:
         key('E'); check('Confirmation starts memory event',prop('Transition')==1)
         check('Note parts hidden',all(a.get_editor_property('hidden') for a in prop('NoteParts')))
         check('Movement and look locked',pc.is_move_input_ignored() and pc.is_look_input_ignored())

@@ -45,8 +45,7 @@ def run():
     lesson.setup();yield from lesson.unlock_lab();key('Q')
     position(4500,1800,rotation=u.Rotator(yaw=0));yield from shot('opened-d1')
     key('F1');key('Seven');yield from shot('c2-initial')
-    c2=actors['OA_C2_Camera'];desired=u.MathLibrary.find_look_at_rotation(c2.get_actor_location(),u.Vector(7600,6085,480));r=c2.get_actor_rotation()
-    d.call_method('PanTutorialCamera',((desired.yaw-r.yaw)*4,(desired.pitch-r.pitch)*4));yield from shot('c2-found')
+    lesson.aim_feed_at(actors['OA_C2_Camera'],u.Vector(7600,6085,480));yield from shot('c2-found')
     key('Q');position(7550,5600,target=u.Vector(7600,6085,480));yield from shot('player-hidden-answer')
     key('F1');yield from shot('gm')
 def finish(error=None):

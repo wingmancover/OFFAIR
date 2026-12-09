@@ -53,9 +53,12 @@ def setup():
     p=u.GameplayStatics.get_player_character(w,0);pc=u.GameplayStatics.get_player_controller(w,0)
     actors={a.get_actor_label():a for a in u.GameplayStatics.get_all_actors_of_class(w,u.Actor)}
 def aim_feed_at(camera,target):
-    desired=u.MathLibrary.find_look_at_rotation(camera.get_actor_location(),target.get_actor_bounds(False)[0])
+    point = target.get_actor_bounds(False)[0] if isinstance(target, u.Actor) else target
+    desired=u.MathLibrary.find_look_at_rotation(camera.get_actor_location(),point)
     r=camera.get_actor_rotation()
-    call('PanTutorialCamera',(desired.yaw-r.yaw)*4,(desired.pitch-r.pitch)*4)
+    degrees_per_unit = .175 * .90  # The actual mouse path is checked in validate_remote_look.
+    call('PanTutorialCamera',(desired.yaw-r.yaw)/degrees_per_unit,(desired.pitch-r.pitch)/degrees_per_unit)
+    return desired
 
 
 def input_down(name,down):
@@ -89,7 +92,7 @@ def unlock_lab(verify_timing=False):
     yield from until(lambda:not gate.get_actor_enable_collision())
 
 
-def teaching(verify_lesson=False):
+def reach_training_camera(verify_lesson=False):
     yield from interact(actors['OA_G2_Weapon'],(1270,1200))
     gs=guards();check('Cyan encounter has two guards',len(gs)==2,
                       {k:prop(k) for k in ('HasGun','LivingGuards','PromptText','FailureText')})
@@ -163,6 +166,9 @@ def teaching(verify_lesson=False):
         pos(4000,2350);yield .35;look(actors['OA_C1_Housing'])
         yield from shot('camera-mount')
     yield from interact(actors['OA_C1_Housing'],(4000,2350))
+
+def teaching(verify_lesson=False):
+    yield from reach_training_camera(verify_lesson)
     if verify_lesson:
         yield from lesson_retry_checks()
     yield from unlock_lab(verify_timing=verify_lesson)
@@ -259,8 +265,7 @@ def run():
     check('Camera starts away from answer',not prop('PatternObserved') and not prop('PatternAligned'))
     yield from shot('puzzle-camera-initial')
     camera=actors['OA_C2_Camera'];target=actors['OA_POI_T'].get_actor_location()
-    desired=u.MathLibrary.find_look_at_rotation(camera.get_actor_location(),target);current=camera.get_actor_rotation()
-    call('PanTutorialCamera',float((desired.yaw-current.yaw)/.25),float((desired.pitch-current.pitch)/.25));yield 1
+    desired=aim_feed_at(camera,target);yield 1
     check('Panning centers and identifies pattern',prop('PatternAligned') and prop('PatternObserved'))
     check('Camera observation alone does not solve',not prop('PuzzleSolved') and prop('PuzzleMask')==0)
     yield from shot('puzzle-camera-aligned')

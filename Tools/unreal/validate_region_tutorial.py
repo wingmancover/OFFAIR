@@ -68,6 +68,7 @@ def run():
     check('B rejects missing prerequisites',not prop('CheckpointSaved'))
     pos(600,1800);look(actors['OA_RedNote']);yield .3
     key('E');check('First note opens reader',prop('RecordsOpen') and pc.is_move_input_ignored())
+    yield .1
     key('E');check('Confirm starts three-second lock',prop('Transition')==1 and pc.is_move_input_ignored())
     key('E');key('R');yield 1
     check('No early loop from repeated input',prop('AttemptId')==1 and prop('Transition')==1)

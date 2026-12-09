@@ -60,6 +60,7 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool FirstReturnActive { get; set; }
     private float firstReturnTime;
     private bool interactHeld, recordsHeld;
+    private bool noteNeedsKeyRelease;
     private bool savedGun, savedCard, savedLearned, savedNote, savedDebug;
     private int savedMask;
     private AActor? focused;
@@ -115,10 +116,21 @@ public partial class ARegionLoopDirector : AActor
         TickVista(delta);
         TickNarrative(delta);
         // Real engine input, independent of desktop focus automation. Never synthesize OS keys.
-        bool interactPressed = FreshPress("E", ref interactHeld);
+        var interactKey = new FKey("E");
+        bool down = controller!.IsInputKeyDown(interactKey);
+        bool pressed = controller.WasInputKeyJustPressed(interactKey);
+        bool released = controller.WasInputKeyJustReleased(interactKey);
+        // If both edges arrive together, the final down state distinguishes a re-press
+        // from the tail of the original held key.
+        bool pressedAgain = released && down;
+        if (pressedAgain || (!down && !pressed)) noteNeedsKeyRelease = false;
+        bool interactPressed = pressed && (!interactHeld || pressedAgain);
+        interactHeld = down;
         bool recordsPressed = FreshPress("Tab", ref recordsHeld);
         if (interactPressed) HandleRegionInput("E");
         else if (recordsPressed) HandleRegionInput("Tab");
+        // A quick tap can begin and end in the same input sample.
+        if (released && !down) noteNeedsKeyRelease = false;
         foreach (var key in new[] { "F1", "Q", "SpaceBar", "One", "Two", "Three", "Four", "Five", "Six", "Seven" })
             if (controller!.WasInputKeyJustPressed(new FKey(key))) HandleRegionInput(key);
         if (controller!.WasInputKeyJustReleased(new FKey("LeftMouseButton"))) SetRegionFiring(false);
@@ -169,7 +181,7 @@ public partial class ARegionLoopDirector : AActor
         if (!Initialized || FirstReturnActive) return;
         if (RecordsOpen)
         {
-            if (key == "E" || (key == "Tab" && RedNoteRead)) CloseRecords();
+            if ((key == "E" && !noteNeedsKeyRelease) || (key == "Tab" && RedNoteRead)) CloseRecords();
             return;
         }
         if (key == "F1") { SetRegionFiring(false); GMOpen = !GMOpen; return; }
@@ -188,7 +200,6 @@ public partial class ARegionLoopDirector : AActor
             if (RemoteActive)
             {
                 if (remoteTarget == TutorialCamera) doorHoldStarted = DoorInSight && !CameraLearned;
-                else ExitRemote();
                 return;
             }
             UpdateFocus(); // Never trust an old prompt when the player turns away.
@@ -214,6 +225,7 @@ public partial class ARegionLoopDirector : AActor
     {
         if (NoteCollected || CheckpointSaved || Transition != 0) return;
         NoteCollected = true;
+        noteNeedsKeyRelease = !RedNoteRead;
         foreach (var a in NoteParts) if (Alive(a)) { a.ActorHiddenInGame = true; a.ActorEnableCollision = false; }
         OpenRecords();
     }
@@ -222,6 +234,8 @@ public partial class ARegionLoopDirector : AActor
     {
         SetRegionFiring(false);
         RecordsOpen = true;
+        alignmentTime = 0;
+        PatternAligned = false;
         focused = null; PromptText = "";
         LockInput(true);
     }
@@ -252,6 +266,9 @@ public partial class ARegionLoopDirector : AActor
         bool wasRemote = RemoteActive;
         CompleteRemoteLesson(normal);
         RemoteActive = false;
+        PuzzleRemote = false;
+        PatternAligned = false;
+        alignmentTime = 0;
         remoteTarget = null;
         if (Alive(player) && Alive(controller)) controller!.SetViewTargetWithBlend(player!);
         if (wasRemote && Alive(controller)) controller!.ControlRotation = bodyRotation;
@@ -270,6 +287,7 @@ public partial class ARegionLoopDirector : AActor
         firstMemoryDeath = memory;
         FirstReturnActive = false;
         RecordsOpen = false;
+        noteNeedsKeyRelease = false;
         CancelTitle(); FinishVista(); ClearDialogue(); NoticeText=""; noticeRemaining=0;
         CancelPuzzleAttempt();
         ExitRemote(false); StopTutorialCombat(); Transition = 2; remaining = memory ? 2f : 1.2f; AttemptId++; DeathCount++; Health = 0;
@@ -606,8 +624,10 @@ public partial class ARegionLoopDirector : AActor
         }
         if (RemoteActive && Alive(remoteTarget) && !GMOpen && !RecordsOpen)
         {
-            controller!.GetInputMouseDelta(out var x, out var y);
-            PanTutorialCamera(x,y);
+            // Sample mouse travel before legacy frame smoothing, like the pawn's mouse look.
+            var x = controller!.GetInputVectorKeyState(new FKey("MouseX")).X;
+            var y = controller.GetInputVectorKeyState(new FKey("MouseY")).X;
+            PanTutorialCamera((float)x, (float)y);
         }
         TickTrainingDoor(delta);
     }
@@ -646,6 +666,7 @@ public partial class ARegionLoopDirector : AActor
         bodyRotation = controller!.ControlRotation;
         remoteTarget = camera; remoteEntryRotation = camera.ActorRotation;
         LessonTurned = false; remoteLesson = lesson; RemoteActive = true;
+        PuzzleRemote = camera == PuzzleCamera;
         FeedConnection=0; DoorInSight=false; DoorCharge=0; doorHoldStarted=false;
         if (lesson && HasAccessCard && !CardDiscoveryNarrated)
         {
@@ -661,8 +682,10 @@ public partial class ARegionLoopDirector : AActor
     {
         if (!RemoteActive || !Alive(remoteTarget) || Transition != 0 || GMOpen) return;
         var r = remoteTarget!.ActorRotation;
-        // UE MouseY is positive upwards, as in the already verified legacy camera.
-        r.Yaw += horizontal*.25; r.Pitch = Math.Clamp(r.Pitch+vertical*.25,-50,35);
+        const double bodyDegreesPerMouseUnit = 0.175;
+        const double remoteDegreesPerMouseUnit = 0.90 * bodyDegreesPerMouseUnit;
+        r.Yaw += horizontal * remoteDegreesPerMouseUnit;
+        r.Pitch = Math.Clamp(r.Pitch + vertical * remoteDegreesPerMouseUnit, -50, 35);
         remoteTarget.SetActorRotation(r,true);
         var yawDistance = Math.Abs(Math.IEEERemainder(r.Yaw-remoteEntryRotation.Yaw,360));
         LessonTurned |= yawDistance >= 10 || Math.Abs(r.Pitch-remoteEntryRotation.Pitch) >= 10;
@@ -906,7 +929,6 @@ public partial class ARegionLoopDirector : AActor
     private void TickPuzzle(float delta)
     {
         if (!Initialized) return;
-        PuzzleRemote=RemoteActive && remoteTarget==PuzzleCamera;
         if (Alive(PuzzleArea) && Alive(player))
         {
             PuzzleArea.GetActorBounds(false,out var center,out var extent,false);
@@ -933,7 +955,7 @@ public partial class ARegionLoopDirector : AActor
                 : "There is another camera here. Maybe I should look before I commit.",7,"unobserved");
         }
         PatternAligned=false;
-        if (PuzzleRemote && Alive(PuzzlePatternTarget) && HasAccessCard && CameraLearned && !CheckpointSaved)
+        if (PuzzleRemote && !RecordsOpen && Alive(PuzzlePatternTarget) && HasAccessCard && CameraLearned && !CheckpointSaved)
         {
             var direction=PuzzlePatternTarget.ActorLocation-PuzzleCamera.ActorLocation;
             var f=MathLibrary.GetForwardVector(PuzzleCamera.ActorRotation);

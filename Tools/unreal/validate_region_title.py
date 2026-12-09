@@ -49,8 +49,7 @@ def run():
     yield from q.confirm_ground_note();yield from q.wait_for_control();yield from q.teaching()
     yield from q.interact(q.actors['OA_C2_Housing'],(7100,4100))
     camera=q.actors['OA_C2_Camera'];target=q.actors['OA_POI_T'].get_actor_location()
-    desired=u.MathLibrary.find_look_at_rotation(camera.get_actor_location(),target);current=camera.get_actor_rotation()
-    call('PanTutorialCamera',float((desired.yaw-current.yaw)/.25),float((desired.pitch-current.pitch)/.25));yield 1;key('Q');yield .2
+    q.aim_feed_at(camera,target);yield 1;key('Q');yield .2
     yield from q.tiles(457);yield from q.interact(q.actors['OA_PuzzleSubmitButton'],(6150,3370))
     yield from q.interact(q.actors['OA_MemoryB_Case'],(9200,4400))
     check('B saved by normal teaching and puzzle route',prop('CheckpointSaved') and not prop('DebugPrepared'))

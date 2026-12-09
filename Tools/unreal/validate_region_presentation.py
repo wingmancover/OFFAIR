@@ -66,8 +66,7 @@ def run():
     check('Queue stays bounded',prop('DialogueQueueCount')<=12)
     yield from q.interact(q.actors['OA_C2_Housing'],(7100,4100))
     camera=q.actors['OA_C2_Camera'];target=q.actors['OA_POI_T'].get_actor_location()
-    desired=u.MathLibrary.find_look_at_rotation(camera.get_actor_location(),target);current=camera.get_actor_rotation()
-    call('PanTutorialCamera',float((desired.yaw-current.yaw)/.25),float((desired.pitch-current.pitch)/.25));yield 1
+    q.aim_feed_at(camera,target);yield 1
     check('Observation supplies inner voice',prop('PatternObserved'))
     yield from shot('ui-camera');key('Q');yield .2
     yield from q.tiles(457);yield from q.interact(q.actors['OA_PuzzleSubmitButton'],(6150,3370))

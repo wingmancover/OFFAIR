@@ -131,7 +131,7 @@ public partial class ARegionHUD : AHUD
             RightText("F1  /  GM",m,muted);
             if(d.RemoteActive)
             {
-                string hint=d.PuzzleRemote ? (d.PatternAligned ? "SIGNAL ALIGNED" : "FIND THE CYAN SIGNAL") : "C1  /  TRAINING CAMERA";
+                string hint=d.PuzzleRemote ? (d.PatternAligned ? "C2  /  SIGNAL ALIGNED" : "C2  /  FIND THE CYAN SIGNAL") : "C1  /  TRAINING CAMERA";
                 const string feedControls="Mouse  Look     Q  Return";
                 GetTextSize(hint,out var hintW,out _,SmallPlayFont,s);
                 GetTextSize(feedControls,out var keysW,out _,SmallPlayFont,s);
@@ -142,7 +142,7 @@ public partial class ARegionHUD : AHUD
                 Text(feedControls,sizeX-m-feedWidth+14*s,feedY+35*s,white,true);
                 float r=22*s,cx=sizeX/2f,cy=sizeY/2f;
                 bool connecting=d.FeedConnection<1;
-                if(connecting || d.DoorInSight)
+                if(!d.PuzzleRemote && (connecting || d.DoorInSight))
                 {
                     float progress=connecting ? d.FeedConnection : d.DoorCharge;
                     ReticleFrame((int)MathF.Round(progress*64),84);

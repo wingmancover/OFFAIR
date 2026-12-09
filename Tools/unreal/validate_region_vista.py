@@ -12,7 +12,7 @@ q.report={'status':'running','checks':[],'captures':[],
 def run():
     assert q.L.load_level('/Game/OFFAIR/Levels/Lvl_TwoRoom_Blockout')
     q.L.editor_request_begin_play();yield 3;q.setup()
-    yield from q.interact(q.actors['OA_RedNote'],(600,1800));yield 4
+    yield from q.confirm_ground_note();yield from q.wait_for_control()
     q.key('F1');q.key('Two');q.key('Three');q.key('F1');yield .2;q.key('E');yield .3
     q.check('B fixture explicitly saved',q.prop('CheckpointSaved'))
     q.pos(10400,4400);yield .2

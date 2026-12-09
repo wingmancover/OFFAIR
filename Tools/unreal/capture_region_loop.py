@@ -63,8 +63,8 @@ def tick(dt):
             if name=='dome':position((6600,3400,100),rotation=u.Rotator(pitch=65,yaw=25))
             entered=time.monotonic();phase='settle'
         elif phase=='aim_note' and time.monotonic()-entered>.5:
-            key('E');key('F1');entered=time.monotonic();phase='memory'
-        elif phase=='memory' and time.monotonic()-entered>5:
+            key('E');key('E');key('F1');entered=time.monotonic();phase='memory'
+        elif phase=='memory' and time.monotonic()-entered>10.5:
             phase='settle';entered=time.monotonic()
         elif phase=='checkpoint' and time.monotonic()-entered>.5:
             key('E');key('F1');phase='settle';entered=time.monotonic()

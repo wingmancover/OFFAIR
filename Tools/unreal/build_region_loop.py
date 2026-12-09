@@ -14,6 +14,7 @@ import unreal as u
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).parent))
 import build_two_room_layout as layout
+import build_region_rewind_sound
 from graph_builder import Graph, create_bp, generated_class, pin, save
 
 OUT = ROOT/'Saved/RegionLoop'
@@ -161,7 +162,7 @@ def build():
     for k,v in dict(StartA=actors['OA_StartA'],StartB=b,Note=actors['OA_RedNote'],
                     CheckpointTerminal=actors['OA_MemoryB_Case'],ExitGate=gate,TestWeapon=actors['OA_G1_Weapon'],
                     PuzzleCamera=camera,BaselineActors=mutable,NoteParts=note_parts,
-                    LoopSound=sound('S_RegionLoop',[(250,.15),(170,.18),(95,.32)]),
+                    LoopSound=build_region_rewind_sound.build(),
                     SaveSound=sound('S_MemorySaved',[(440,.14),(660,.16),(880,.3)])).items():
         d.set_editor_property(k,v)
     world.get_world_settings().set_editor_property('default_game_mode',generated_class(mode))

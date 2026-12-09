@@ -30,7 +30,16 @@ def freeze(a):
 def fire(a):
     look(a);yield .2;call('SetRegionFiring',True);yield .12;call('SetRegionFiring',False);yield .45
 def interact(a,xyz):
-    pos(*xyz);look(a);yield .25;key('E');yield .15
+    pos(*xyz);yield .35;look(a);yield .35;key('E');yield .2
+def wait_for_control():
+    while prop('Transition') or prop('FirstReturnActive'):
+        yield .05
+
+def confirm_ground_note():
+    yield from interact(actors['OA_RedNote'],(600,1800))
+    assert prop('RecordsOpen'), 'Ground note should open the reader'
+    key('E')
+
 def shot(name):
     yield .8
     path=OUT/(name+'.png');path.unlink(missing_ok=True)
@@ -43,7 +52,8 @@ def setup():
     actors={a.get_actor_label():a for a in u.GameplayStatics.get_all_actors_of_class(w,u.Actor)}
 def teaching():
     yield from interact(actors['OA_G2_Weapon'],(1270,1200))
-    gs=guards();check('Cyan encounter has two guards',len(gs)==2)
+    gs=guards();check('Cyan encounter has two guards',len(gs)==2,
+                      {k:prop(k) for k in ('HasGun','LivingGuards','PromptText','FailureText')})
     for a in gs:freeze(a)
     pos(2600,1800)
     for idx,a in enumerate(gs):
@@ -73,7 +83,7 @@ def run():
     check('No card cannot hack C2',not prop('RemoteActive'))
     yield from interact(actors['OA_PuzzleSubmitButton'],(6150,3370))
     check('No prerequisites cannot submit',prop('PuzzleSubmitCount')==0 and prop('DeathCount')==0)
-    yield from interact(actors['OA_RedNote'],(600,1800));yield 4
+    yield from confirm_ground_note();yield from wait_for_control()
     check('First memory loop occurred',prop('MemoryExperienced') and prop('DeathCount')==1)
     yield from teaching()
     pos(6000,2900);yield .3
@@ -101,7 +111,7 @@ def run():
     check('Wrong submit locks with explicit feedback',prop('PuzzleSubmitting') and pc.is_move_input_ignored())
     key('E');key('Q');key('R');call('SetRegionFiring',True)
     check('Repeated input cannot cancel lethal result',prop('PuzzleSubmitting') and prop('PuzzleSubmitCount')==count+1 and pc.is_move_input_ignored())
-    yield 2
+    yield 3
     check('Wrong answer causes exactly one loop to A',prop('AttemptId')==attempt+1 and prop('DeathCount')==2 and p.get_actor_location().x<600)
     check('Puzzle death restores room baseline',prop('PuzzleMask')==0 and not prop('HasGun') and not prop('HasAccessCard') and not prop('CameraLearned') and not prop('PuzzleSolved') and actors['OA_RegionExitGate'].get_actor_enable_collision())
     check('Only experience retained',prop('MemoryExperienced') and prop('PuzzleFailedBefore') and not prop('PatternObserved'))
@@ -151,29 +161,29 @@ def run():
     yield from interact(actors['OA_MemoryB_Case'],(9200,4400))
     check('Normal route saves B with E',prop('CheckpointSaved') and not prop('DebugPrepared'))
     yield from shot('puzzle-checkpoint-b')
-    old=prop('AttemptId');call('ApplyRegionDamage',10000.,old);yield 1
+    old=prop('AttemptId');call('ApplyRegionDamage',10000.,old);yield 1.5
     check('B death preserves puzzle and equipment',prop('CheckpointSaved') and prop('PuzzleMask')==457 and prop('PuzzleSolved') and prop('HasGun') and len(p.get_editor_property('Owned Weapons'))==1 and p.get_actor_location().x>9000)
     check('Completed camera direction retained',abs(camera.get_actor_rotation().yaw-desired.yaw)<.1)
     L.editor_request_end_play();yield 1;L.editor_request_begin_play();yield 3;setup()
     check('Fresh PIE clears puzzle memories and save',not prop('CheckpointSaved') and not prop('PuzzleFailedBefore') and prop('PuzzleMask')==0)
     # Repeat the normal route with no C2 observation: knowledge must not become an artificial ability gate.
-    yield from interact(actors['OA_RedNote'],(600,1800));yield 4;yield from teaching()
+    yield from confirm_ground_note();yield from wait_for_control();yield from teaching()
     yield from tiles(457);yield from interact(actors['OA_PuzzleSubmitButton'],(6150,3370))
     check('Known correct answer accepted without C2 visit',prop('PuzzleSolved') and not prop('PatternObserved') and not prop('DebugPrepared'))
     check('Direct solution has alternate host line','without my reference' in prop('HostText'))
-    old=prop('AttemptId');call('RequestRegionDeath',old);yield 1
+    old=prop('AttemptId');call('RequestRegionDeath',old);yield 1.5
     check('Solved but unsaved puzzle resets',not prop('PuzzleSolved') and prop('PuzzleMask')==0 and actors['OA_RegionExitGate'].get_actor_enable_collision())
     key('F1');key('Seven');yield .2
     check('GM C2 entry cannot grant card or lesson',prop('RemoteActive') and not prop('HasAccessCard') and not prop('CameraLearned'))
-    call('ApplyRegionDamage',10000.,prop('AttemptId'));yield 1
+    call('ApplyRegionDamage',10000.,prop('AttemptId'));yield 1.5
     check('C2 death restores body',not prop('RemoteActive') and pc.get_view_target()==p and not pc.is_move_input_ignored())
     if not prop('GMOpen'):key('F1')
     key('Seven');actors['OA_C2_Camera'].destroy_actor();yield .3
     check('Destroyed C2 exits without completion',not prop('RemoteActive') and pc.get_view_target()==p and not prop('PuzzleSolved'))
-    call('RequestRegionDeath',prop('AttemptId'));yield 1
+    call('RequestRegionDeath',prop('AttemptId'));yield 1.5
     check('Missing baseline fails closed',prop('Transition')==2 and 'baseline' in prop('FailureText').lower())
     L.editor_request_end_play();yield 1;L.editor_request_begin_play();yield 3;setup()
-    yield from interact(actors['OA_RedNote'],(600,1800));yield 4;yield from teaching()
+    yield from confirm_ground_note();yield from wait_for_control();yield from teaching()
     yield from interact(actors['OA_PuzzleSubmitButton'],(6150,3370))
     check('Empty submission is an explicit wrong answer',prop('PuzzleSubmitting') and not prop('PuzzleSolved'))
     old=prop('AttemptId');key('F1');key('One');yield 3

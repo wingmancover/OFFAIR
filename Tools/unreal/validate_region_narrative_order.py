@@ -31,7 +31,7 @@ def run():
     for name in ['BP_RegionLoopDirector','BP_RegionHUD']:
         q.check(name+' compiles',u.BlueprintEditorLibrary.compile_blueprint(u.load_asset(q.BASE+name)))
     q.L.editor_request_begin_play();yield 3;q.setup()
-    yield from q.interact(q.actors['OA_RedNote'],(600,1800));yield 4
+    yield from q.confirm_ground_note();yield from q.wait_for_control()
     yield from q.teaching();yield from listen('first_C1')
     lines=q.report['dialogue']['first_C1']
     q.check('First lesson includes host and discovery',any(s==1 and 'Follow the lights' in t for s,t in lines)
@@ -48,7 +48,7 @@ def run():
     q.key('Q');yield .2
     yield from q.interact(q.actors['OA_PuzzleClearButton'],(6150,3430));yield .2
     q.check('Clearing does not retain ready-to-submit narration','submit it now' not in q.prop('SubtitleText'))
-    yield from q.interact(q.actors['OA_PuzzleSubmitButton'],(6150,3370));yield 2
+    yield from q.interact(q.actors['OA_PuzzleSubmitButton'],(6150,3370));yield 3
     q.check('Actual wrong submission resets access but retains inner experience',not q.prop('HasAccessCard') and not q.prop('CameraLearned') and q.prop('CameraLessonNarrated'))
     yield from q.teaching()
     q.check('Retry restores host current-run completion line','Follow the lights' in q.prop('HostText'))
@@ -71,7 +71,7 @@ def run():
         and q.prop('PuzzleSolved') and not q.actors['OA_RegionExitGate'].get_actor_enable_collision())
 
     # The ordinary observe-first path must still provide the useful instruction.
-    q.call('RequestRegionDeath',q.prop('AttemptId'));yield 1;yield from q.teaching()
+    q.call('RequestRegionDeath',q.prop('AttemptId'));yield 1.5;yield from q.teaching()
     q.pos(6100,3800);yield .3;yield from observe()
     q.check('Observe-first still gives appropriate pattern instruction','reproduce' in q.prop('ThoughtText') and not q.prop('PuzzleSolved'))
     q.key('Q');yield .2;yield from q.tiles(457);yield .2

@@ -31,14 +31,14 @@ def run():
         eye=p.get_component_by_class(u.CameraComponent).get_world_location()
         pc.set_control_rotation(u.MathLibrary.find_look_at_rotation(eye,target.get_actor_bounds(False)[0]))
     pose();yield from shot('initial-unarmed')
-    approach(actors['OA_RedNote'],u.Vector(600,1800,100));yield .3;key('E');yield 4.5
+    approach(actors['OA_RedNote'],u.Vector(600,1800,100));yield .3;key('E');yield .15;key('E');yield 10.5
     for color,target,y in [('cyan','OA_G2_Weapon',1200),('amber','OA_G1_Weapon',2400)]:
         approach(actors[target],u.Vector(1270,y,100));yield .3;key('E');yield .2
         gs=u.GameplayStatics.get_all_actors_of_class(w,u.load_class(None,'/Game/OFFAIR/Region/BP_RegionGuard.BP_RegionGuard_C'))
         for a in gs:
             c=a.get_controller();c.get_component_by_class(u.BrainComponent).stop_logic('Pose capture');c.stop_movement();a.call_method('Stop Shooting',())
         pose();yield from shot(color+'-equipped')
-        key('F1');key('One');yield 1;key('F1');pose();yield from shot(color+'-reset')
+        key('F1');key('One');yield 1.5;key('F1');pose();yield from shot(color+'-reset')
     # Amber victory text, delivered by the same health/death path; combat aim is tested separately.
     approach(actors['OA_G1_Weapon'],u.Vector(1270,2400,100));yield .3;key('E');yield .2
     for a in u.GameplayStatics.get_all_actors_of_class(w,u.load_class(None,'/Game/OFFAIR/Region/BP_RegionGuard.BP_RegionGuard_C')):

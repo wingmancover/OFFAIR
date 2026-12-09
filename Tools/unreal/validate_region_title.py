@@ -46,7 +46,7 @@ def run():
           and texture.get_editor_property('address_x')==u.TextureAddress.TA_CLAMP
           and texture.get_editor_property('address_y')==u.TextureAddress.TA_CLAMP)
     check('Title is absent at spawn',not prop('TitleActive') and not prop('TitlePlayed') and prop('TitlePlayCount')==0)
-    yield from q.interact(q.actors['OA_RedNote'],(600,1800));yield 4;yield from q.teaching()
+    yield from q.confirm_ground_note();yield from q.wait_for_control();yield from q.teaching()
     yield from q.interact(q.actors['OA_C2_Housing'],(7100,4100))
     camera=q.actors['OA_C2_Camera'];target=q.actors['OA_POI_T'].get_actor_location()
     desired=u.MathLibrary.find_look_at_rotation(camera.get_actor_location(),target);current=camera.get_actor_rotation()
@@ -107,7 +107,7 @@ def run():
     check('Death retains B and never replays used title',prop('CheckpointSaved') and prop('TitlePlayed') and prop('TitlePlayCount')==1 and not prop('TitleActive'))
 
     yield from presentation.fresh_debug_saved()
-    q.pos(10400,4400);yield 1;call('ApplyRegionDamage',10000.,prop('AttemptId'));yield 1
+    q.pos(10400,4400);yield 1;call('ApplyRegionDamage',10000.,prop('AttemptId'));yield 1.5
     check('Cinematic death never shows title',not prop('TitlePlayed') and not prop('TitleActive'))
     yield 8
     check('Old cinematic timer cannot display title after death',prop('TitlePlayCount')==0 and prop('CheckpointSaved'))

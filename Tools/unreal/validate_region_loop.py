@@ -89,7 +89,8 @@ def step(dt):
         key('E');check('Occluding wall prevents note interaction',not prop('NoteCollected'))
         blocker.destroy_actor();go('note')
     elif state=='note' and elapsed-since>.15:
-        key('E'); check('E with aim and range starts memory event',prop('Transition')==1)
+        key('E'); check('E with aim and range opens note',prop('RecordsOpen'))
+        key('E'); check('Confirmation starts memory event',prop('Transition')==1)
         check('Note parts hidden',all(a.get_editor_property('hidden') for a in prop('NoteParts')))
         check('Movement and look locked',pc.is_move_input_ignored() and pc.is_look_input_ignored())
         old_attempt=prop('AttemptId'); key('R'); key('E')
@@ -98,7 +99,7 @@ def step(dt):
     elif state=='lock' and elapsed-since>1:
         check('Three-second memory wait not skipped',prop('Transition')==1)
         go('first_reset')
-    elif state=='first_reset' and prop('Transition')==0:
+    elif state=='first_reset' and prop('Transition')==0 and not prop('FirstReturnActive'):
         check('Exactly one first death',prop('DeathCount')==1 and prop('AttemptId')==2)
         check('First memory experience retained',prop('MemoryExperienced'))
         check('Note restored after regional reset',not prop('NoteCollected') and not actors['OA_RedNote'].get_editor_property('hidden'))
@@ -108,7 +109,7 @@ def step(dt):
         pos(600,1800);look(actors['OA_RedNote']);go('reread')
     elif state=='reread' and elapsed-since>.15:
         key('E');check('Reread collects without another forced death',prop('NoteCollected') and prop('Transition')==0)
-        check('Optional note repeat no additional death',prop('DeathCount')==1)
+        key('E');check('Optional note repeat no additional death',prop('DeathCount')==1 and not prop('RecordsOpen'))
         key('F1');key('Two');key('Four')
         check('Explicit GM setup grants all flags',prop('HasGun') and prop('HasAccessCard') and prop('CameraLearned') and prop('PuzzleSolved'))
         check('GM mutation changes world and puzzle',actors['OA_G1_Weapon'].get_editor_property('hidden') and prop('PuzzleMask')==21)

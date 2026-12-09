@@ -28,7 +28,7 @@ def run():
     p=u.GameplayStatics.get_player_character(w,0);pc=u.GameplayStatics.get_player_controller(w,0)
     actors={a.get_actor_label():a for a in u.GameplayStatics.get_all_actors_of_class(w,u.Actor)}
     position(600,1800,target=actors['OA_RedNote']);yield from shot('note')
-    key('E');yield 4.5
+    key('E');yield .15;key('E');yield 10.5
     position(1270,1200,target=actors['OA_G2_Weapon']);yield from shot('gun-choice')
     key('E');yield .3
     gs=u.GameplayStatics.get_all_actors_of_class(w,u.load_class(None,'/Game/OFFAIR/Region/BP_RegionGuard.BP_RegionGuard_C'))

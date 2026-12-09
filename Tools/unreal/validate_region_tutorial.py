@@ -65,10 +65,11 @@ def run():
     pos(9000,4400);look(actors['OA_MemoryB_Case']);yield .3;key('E')
     check('B rejects missing prerequisites',not prop('CheckpointSaved'))
     pos(600,1800);look(actors['OA_RedNote']);yield .3
-    key('E');check('First note starts three-second lock',prop('Transition')==1 and pc.is_move_input_ignored())
+    key('E');check('First note opens reader',prop('RecordsOpen') and pc.is_move_input_ignored())
+    key('E');check('Confirm starts three-second lock',prop('Transition')==1 and pc.is_move_input_ignored())
     key('E');key('R');yield 1
     check('No early loop from repeated input',prop('AttemptId')==1 and prop('Transition')==1)
-    yield 3
+    while prop('Transition') or prop('FirstReturnActive'):yield .05
     check('First death returns A with memory',prop('MemoryExperienced') and prop('DeathCount')==1 and prop('Transition')==0)
     check('Note and guns restored',not actors['OA_RedNote'].get_editor_property('hidden') and not prop('HasGun'))
     pos(1050,1200);look(actors['OA_G2_Weapon']);yield .3;key('E')
@@ -139,7 +140,7 @@ def run():
             if delta.length()<65:break
             p.add_movement_input(delta.normal(),1,False);yield 0
         check('Actual movement through D1 / corridor '+str(target),delta.length()<65,str(p.get_actor_location()))
-    old=prop('AttemptId');gm('One');call('RequestRegionDeath',old);yield 1
+    old=prop('AttemptId');gm('One');call('RequestRegionDeath',old);yield 1.5
     check('One death per attempt / stale event rejected',prop('AttemptId')==old+1 and not call('ReportRegionProgress',old,1))
     check('Death resets all unsaved tutorial state',not prop('HasGun') and not prop('HasAccessCard') and not prop('CameraLearned') and not prop('CardDropped') and not guards())
     check('Both guns / gate / camera baseline restored',not actors['OA_G1_Weapon'].get_editor_property('hidden') and not actors['OA_G2_Weapon'].get_editor_property('hidden') and actors['OA_TutorialGate'].get_actor_enable_collision() and abs(camera.get_actor_rotation().yaw+135)<.1)
@@ -154,7 +155,7 @@ def run():
     gm('Five');yield .2;check('GM removal does not count / invalidates reward',len(guards())==10 and prop('KilledGuards')==0 and not prop('WaveRewardEligible'))
     for a in guards():kill(a)
     yield .4;check('GM removal cannot produce card after clearing',not prop('CardDropped'))
-    gm('One');yield 1
+    gm('One');yield 1.5
     check('Knowledge thought suggests other gun','cyan' in prop('ThoughtText').lower())
     check('Amber retry restores unarmed animation',all(m.get_editor_property('anim_class')==c for m,c in unarmed))
     # Ten real guard instances; test-only damage isolates the amber victory branch from aim skill.
@@ -164,7 +165,7 @@ def run():
     yield .3;check('Amber nine kills is not a victory',prop('KilledGuards')==9 and not prop('CardDropped') and 'Ten guards' not in prop('HostText'))
     kill(guards()[0]);yield .3
     check('Amber tenth kill drops card and plays exclusive praise',prop('KilledGuards')==10 and prop('CardDropped') and 'Ten guards' in prop('HostText'),prop('HostText'))
-    gm('One');yield 1
+    gm('One');yield 1.5
     # Fire into a wall, then reset while the template's wiggle/delayed physics effect is active.
     for choice in [2,1]:
         pos(1270,1200 if choice==2 else 2400);look(actors['OA_G2_Weapon' if choice==2 else 'OA_G1_Weapon']);yield .3;key('E');yield .2
@@ -189,18 +190,18 @@ def run():
     yield 4.5
     check('Combat death restores unarmed pose and clears projectiles',prop('Transition')==0 and all(m.get_editor_property('anim_class')==c for m,c in unarmed) and not u.GameplayStatics.get_all_actors_of_class(w,u.load_class(None,BASE+'BP_RegionBullet.BP_RegionBullet_C')))
     gm('Six');check('GM camera bypass does not grant access',prop('RemoteActive') and not prop('HasAccessCard'))
-    call('PanTutorialCamera',80.,0.);gm('One');yield 1
+    call('PanTutorialCamera',80.,0.);gm('One');yield 1.5
     check('Death in camera restores body without lesson reward',not prop('RemoteActive') and not prop('CameraLearned') and pc.get_view_target()==p and not pc.is_move_input_ignored())
     gm('Seven');c2=actors['OA_C2_Camera']
     check('C2 starts away from answer',abs(c2.get_actor_rotation().yaw-20)<.1 and c2.get_actor_rotation().pitch<0)
     call('PanTutorialCamera',200.,80.);key('Q')
     check('C2 preview does not complete C1 lesson',not prop('CameraLearned'))
-    gm('One');yield 1
+    gm('One');yield 1.5
     check('C2 resets after unsaved death',abs(c2.get_actor_rotation().yaw-20)<.1)
     gm('Two');check('Explicit GM B setup supplies real weapon',prop('DebugPrepared') and len(p.get_editor_property('Owned Weapons'))==1)
     gm('Three');yield .3;key('E')
     check('B save requires explicit E',prop('CheckpointSaved'),prop('ThoughtText'))
-    gm('One');yield 1
+    gm('One');yield 1.5
     check('B death keeps progress and restores equipped gun',prop('CheckpointSaved') and prop('HasGun') and prop('HasAccessCard') and len(p.get_editor_property('Owned Weapons'))==1 and p.get_actor_location().x>9000)
     check('B restore retains the armed pose for its saved weapon',any(m.get_editor_property('anim_class')!=c for m,c in unarmed))
     check('B does not reclose completed teaching room',not actors['OA_TutorialGate'].get_actor_enable_collision())
@@ -210,7 +211,7 @@ def run():
     p=u.GameplayStatics.get_player_character(w,0);pc=u.GameplayStatics.get_player_controller(w,0)
     gm('Six');prop('TutorialCamera').destroy_actor();yield .3
     check('Invalid camera returns to body without reward',not prop('RemoteActive') and pc.get_view_target()==p and not prop('CameraLearned'))
-    gm('One');yield 1
+    gm('One');yield 1.5
     check('Missing baseline actor fails closed',prop('Transition')==2 and 'baseline' in prop('FailureText').lower())
 
 def finish(error=None):

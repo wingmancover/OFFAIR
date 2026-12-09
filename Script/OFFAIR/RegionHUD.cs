@@ -90,12 +90,26 @@ public partial class ARegionHUD : AHUD
             DrawRect(dark,x,y,w+32*s,h);DrawRect(color,x,y,3*s,h);
             for(int i=0;i<lines.Count;i++) Text(lines[i],x+16*s,y+(8+i*27)*s,color,true);
         }
+        if(d.RecordsOpen)
+        {
+            float width=Math.Min(720*s,sizeX-2*m), pad=30*s;
+            var lines=Wrap("When the lights came on, I knew what the voice would say. I wish I could remember how.",width-2*pad);
+            float height=(188+38*lines.Count)*s, x=(sizeX-width)/2, y=(sizeY-height)/2;
+            DrawRect(new FLinearColor(.003f,.006f,.012f,.74f),0,0,sizeX,sizeY);
+            DrawRect(new FLinearColor(.015f,.023f,.033f,1),x,y,width,height);
+            DrawRect(red,x,y,5*s,height);
+            Text(d.RedNoteRead ? "RECORDS  /  READ" : "RECOVERED DOCUMENT",x+pad,y+20*s,red,true);
+            Text("Red note",x+pad,y+53*s,white);
+            for(int i=0;i<lines.Count;i++) Text(lines[i],x+pad,y+(108+38*i)*s,white);
+            Text(d.RedNoteRead ? "[Tab] or [E]  Close" : "[E]  Continue",x+pad,y+height-44*s,cyan,true);
+            return;
+        }
         string objective=d.CheckpointSaved ? (d.VistaPlayed ? "Explore the overlook" : "Step onto the overlook")
             : !d.MemoryExperienced ? "Find the red note" : !d.HasGun ? "Choose a weapon"
             : d.LivingGuards>0 ? $"Clear the room  /  {d.LivingGuards} remaining"
             : !d.HasAccessCard ? "Collect the access card" : !d.CameraLearned ? "Take control of the training camera"
             : d.PuzzleSolved ? "Recover memory B beyond the door" : d.InPuzzleRoom || d.PuzzleRemote ? "Find the pattern. Reproduce it. Submit." : "Enter the Signal Lab";
-        if(!d.VistaActive && !d.TitleActive && d.Transition==0)
+        if(!d.VistaActive && !d.TitleActive && !d.FirstReturnActive && d.Transition==0)
         {
             float panelW=Math.Min(560*s,sizeX*.48f);
             var objectives=Wrap(objective,panelW-36*s,true);
@@ -118,6 +132,15 @@ public partial class ARegionHUD : AHUD
             }
             else
             {
+                if(!d.GMOpen && !d.PuzzleSubmitting)
+                {
+                    string controls="WASD  Move    Space  Jump    E  Interact";
+                    if(d.RedNoteRead) controls+="    Tab  Records";
+                    GetTextSize(controls,out var helpWidth,out var helpHeight,SmallPlayFont,s);
+                    float y=sizeY-m-72*s-helpHeight-8*s;
+                    DrawRect(dark,m,y,helpWidth+24*s,helpHeight+8*s);
+                    Text(controls,m+12*s,y+4*s,white,true);
+                }
                 DrawRect(white,sizeX/2f-2*s,sizeY/2f-s,4*s,2*s);
                 DrawRect(dark,m,sizeY-m-64*s,180*s,64*s);
                 Text($"HEALTH  {Math.Ceiling(d.Health)}",m+12*s,sizeY-m-55*s,d.Health<d.MaximumHealth*.25 ? red : white,true);
@@ -133,8 +156,6 @@ public partial class ARegionHUD : AHUD
                 }
             }
             if(!string.IsNullOrEmpty(d.PromptText)) Card(d.PromptText,sizeY*.64f,white);
-            else if(!d.MemoryExperienced)
-                Text("WASD  Move     SPACE  Jump     E  Interact",m,sizeY-m-104*s,muted,true);
             if(!string.IsNullOrEmpty(d.PuzzleStatus)) Card(d.PuzzleStatus,sizeY*.38f,d.PuzzleSubmitting ? red : cyan);
             if(!string.IsNullOrEmpty(d.NoticeText)) Card(d.NoticeText,sizeY*.27f,cyan);
         }
@@ -152,13 +173,13 @@ public partial class ARegionHUD : AHUD
         {
             float w=Math.Min(940*s,sizeX-2*m),x=(sizeX-w)/2;
             var lines=Wrap(d.SubtitleText,w-48*s);
-            float h=(48+lines.Count*34)*s,y=sizeY-122*s-h;
+            float h=(48+lines.Count*34)*s,y=sizeY-150*s-h;
             var color=d.SubtitleSpeaker==1 ? amber : cyan;
             DrawRect(dark,x,y,w,h);DrawRect(color,x,y,3*s,h);
             Text(d.SubtitleSpeaker==1 ? "HOST  /  BROADCAST" : "INNER VOICE",x+22*s,y+10*s,color,true);
             for(int i=0;i<lines.Count;i++) Text(lines[i],x+22*s,y+(42+i*34)*s,white);
         }
-        if(d.GMOpen)
+        if(d.GMOpen && !d.FirstReturnActive)
         {
             string[] rows={"GM  /  F1 CLOSE",$"Attempt {d.AttemptId}   Deaths {d.DeathCount}   HP {d.Health:0}   B {d.CheckpointSaved}",
                 $"Gun {d.HasGun}  Card {d.HasAccessCard}  Camera {d.CameraLearned}  Puzzle {d.PuzzleSolved}",

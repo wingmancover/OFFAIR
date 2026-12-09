@@ -27,6 +27,8 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool Initialized { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool MemoryExperienced { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool NoteCollected { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool RedNoteRead { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool RecordsOpen { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool CheckpointSaved { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool HasGun { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool HasAccessCard { get; set; }
@@ -55,6 +57,9 @@ public partial class ARegionLoopDirector : AActor
     private ACharacter? player;
     private float remaining, thoughtRemaining;
     private bool firstMemoryDeath;
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool FirstReturnActive { get; set; }
+    private float firstReturnTime;
+    private bool interactHeld, recordsHeld;
     private bool savedGun, savedCard, savedLearned, savedNote, savedDebug;
     private int savedMask;
     private AActor? focused;
@@ -100,6 +105,7 @@ public partial class ARegionLoopDirector : AActor
                 else FinishDeath();
             }
         }
+        if (FirstReturnActive) TickFirstReturn(delta);
         UpdateFocus();
         TickTutorial(delta);
         TickPuzzle(delta);
@@ -107,11 +113,24 @@ public partial class ARegionLoopDirector : AActor
         TickVista(delta);
         TickNarrative(delta);
         // Real engine input, independent of desktop focus automation. Never synthesize OS keys.
-        foreach (var key in new[] { "F1", "E", "Q", "SpaceBar", "One", "Two", "Three", "Four", "Five", "Six", "Seven" })
+        bool interactPressed = FreshPress("E", ref interactHeld);
+        bool recordsPressed = FreshPress("Tab", ref recordsHeld);
+        if (interactPressed) HandleRegionInput("E");
+        else if (recordsPressed) HandleRegionInput("Tab");
+        foreach (var key in new[] { "F1", "Q", "SpaceBar", "One", "Two", "Three", "Four", "Five", "Six", "Seven" })
             if (controller!.WasInputKeyJustPressed(new FKey(key))) HandleRegionInput(key);
         if (controller!.WasInputKeyJustReleased(new FKey("LeftMouseButton"))) SetRegionFiring(false);
         if (controller.WasInputKeyJustPressed(new FKey("LeftMouseButton"))) SetRegionFiring(true);
         if (Transition == 0 && player!.ActorLocation.Z < -300) RequestRegionDeath(AttemptId);
+    }
+
+    private bool FreshPress(string name, ref bool held)
+    {
+        var key = new FKey(name);
+        bool down = controller!.IsInputKeyDown(key);
+        bool pressed = !held && (down || controller.WasInputKeyJustPressed(key));
+        held = down;
+        return pressed;
     }
 
     private bool AimAt(AActor target, float range, double alignment = .965)
@@ -133,11 +152,11 @@ public partial class ARegionLoopDirector : AActor
     private void UpdateFocus()
     {
         focused = null; PromptText = "";
-        if (!Initialized || Transition != 0 || RemoteActive || VistaActive) return;
+        if (!Initialized || Transition != 0 || RemoteActive || VistaActive || RecordsOpen || FirstReturnActive) return;
         if (UpdateTutorialFocus()) return;
         if (UpdatePuzzleFocus()) return;
         if (!CheckpointSaved && !NoteCollected && Alive(Note) && AimAt(Note, 330))
-        { focused = Note; PromptText = "[E] Read the red note"; }
+        { focused = Note; PromptText = RedNoteRead ? "[E] Reread the red note" : "[E] Read the red note"; }
         else if (Alive(CheckpointTerminal) && AimAt(CheckpointTerminal, 360))
         { focused = CheckpointTerminal; PromptText = CheckpointSaved ? "MEMORY B / Saved for this session" : "[E] Recover memory / Checkpoint B"; }
     }
@@ -145,7 +164,12 @@ public partial class ARegionLoopDirector : AActor
     [UFunction(FunctionFlags.BlueprintCallable)]
     public void HandleRegionInput(string key)
     {
-        if (!Initialized) return;
+        if (!Initialized || FirstReturnActive) return;
+        if (RecordsOpen)
+        {
+            if (key == "E" || (key == "Tab" && RedNoteRead)) CloseRecords();
+            return;
+        }
         if (key == "F1") { SetRegionFiring(false); GMOpen = !GMOpen; return; }
         if (Transition != 0 || (PuzzleSubmitting && !(GMOpen && key == "One"))) return;
         if (VistaActive)
@@ -155,6 +179,8 @@ public partial class ARegionLoopDirector : AActor
             return;
         }
         if (key == "Q") { ExitRemote(); return; }
+        if (key == "Tab" && RedNoteRead && !GMOpen && !TitleActive)
+        { OpenRecords(); return; }
         if (key == "E")
         {
             if (RemoteActive) { ExitRemote(); return; }
@@ -182,13 +208,27 @@ public partial class ARegionLoopDirector : AActor
         if (NoteCollected || CheckpointSaved || Transition != 0) return;
         NoteCollected = true;
         foreach (var a in NoteParts) if (Alive(a)) { a.ActorHiddenInGame = true; a.ActorEnableCollision = false; }
-        if (!MemoryExperienced)
+        OpenRecords();
+    }
+
+    private void OpenRecords()
+    {
+        SetRegionFiring(false);
+        RecordsOpen = true;
+        focused = null; PromptText = "";
+        LockInput(true);
+    }
+
+    private void CloseRecords()
+    {
+        RecordsOpen = false;
+        if (!RedNoteRead)
         {
+            RedNoteRead = true;
             ClearDialogue();
             Transition = 1; remaining = 3; ThoughtText = ""; thoughtRemaining = 0;
-            LockInput(true);
         }
-        else Say("I remember this. I can leave the note and go straight to the guns.");
+        else if (!RemoteActive) LockInput(false);
     }
 
     private void LockInput(bool locked)
@@ -208,7 +248,7 @@ public partial class ARegionLoopDirector : AActor
         remoteTarget = null;
         if (Alive(player) && Alive(controller)) controller!.SetViewTargetWithBlend(player!);
         if (wasRemote && Alive(controller)) controller!.ControlRotation = bodyRotation;
-        if (Transition == 0) LockInput(false);
+        if (Transition == 0 && !RecordsOpen) LockInput(false);
     }
 
     [UFunction(FunctionFlags.BlueprintCallable)]
@@ -221,12 +261,15 @@ public partial class ARegionLoopDirector : AActor
     private void BeginDeath(bool memory)
     {
         firstMemoryDeath = memory;
+        FirstReturnActive = false;
+        RecordsOpen = false;
         CancelTitle(); FinishVista(); ClearDialogue(); NoticeText=""; noticeRemaining=0;
         CancelPuzzleAttempt();
-        ExitRemote(false); StopTutorialCombat(); Transition = 2; remaining = .65f; AttemptId++; DeathCount++; Health = 0;
+        ExitRemote(false); StopTutorialCombat(); Transition = 2; remaining = memory ? 2f : 1.2f; AttemptId++; DeathCount++; Health = 0;
         ThoughtText = ""; thoughtRemaining = 0; focused = null; PromptText = "";
         LockInput(true);
-        if (LoopSound is not null) { UGameplayStatics.PlaySound2D(LoopSound, .65f); LoopSoundCount++; }
+        // The reconnect tone at the end of the two-second cue lands at respawn on both timings.
+        if (LoopSound is not null) { UGameplayStatics.PlaySound2D(LoopSound, .88f, 2f/remaining); LoopSoundCount++; }
     }
 
     private void FinishDeath()
@@ -261,10 +304,37 @@ public partial class ARegionLoopDirector : AActor
         player.CharacterMovement.StopMovementImmediately();
         controller!.ControlRotation = spawn.ActorRotation;
         controller.SetViewTargetWithBlend(player);
-        Transition = 0; Health = MaximumHealth > 0 ? MaximumHealth : 500; FailureText = ""; LockInput(false);
-        Say(CheckpointSaved ? "I'm back at the memory. The completed area is still intact."
+        Transition = 0; Health = MaximumHealth > 0 ? MaximumHealth : 500; FailureText = "";
+        FirstReturnActive = firstMemoryDeath;
+        LockInput(FirstReturnActive);
+        if (FirstReturnActive)
+        {
+            firstReturnTime = 0;
+            Host("Welcome to the arena.", subtitleSeconds: 1.6f);
+            Say("I remember that note.", subtitleSeconds: 1.75f);
+            Say("What if I went straight for one of the guns?");
+        }
+        else Say(CheckpointSaved ? "I'm back at the memory. The completed area is still intact."
             : MemoryExperienced ? RepeatThought()
             : "Back at the beginning. That red note is still here.", 5);
+    }
+
+    private void TickFirstReturn(float delta)
+    {
+        // Aim from the body's eye so the final rotation is already the playable view.
+        firstReturnTime += delta;
+        if (Alive(Note) && Alive(TestWeapon) && Alive(AlternativeWeapon))
+        {
+            player!.GetActorEyesViewPoint(out var eye, out _);
+            var guns = (TestWeapon.ActorLocation + AlternativeWeapon.ActorLocation) * .5;
+            double t = Math.Clamp((firstReturnTime - 3.45f) / 1.15f, 0, 1);
+            double blend = t*t*(3-2*t);
+            var at = Note.ActorLocation + (guns - Note.ActorLocation) * blend;
+            controller!.ControlRotation = MathLibrary.FindLookAtRotation(eye, at);
+            if (firstReturnTime < 5f) return;
+        }
+        FirstReturnActive = false;
+        LockInput(false);
     }
 
     [UFunction(FunctionFlags.BlueprintCallable)]
@@ -334,10 +404,10 @@ public partial class ARegionLoopDirector : AActor
         Say("This memory is mine. I won't lose what I've learned here.");
     }
 
-    private void Say(string text, float seconds = 5, string guard = "")
+    private void Say(string text, float seconds = 5, string guard = "", float subtitleSeconds = 0)
     {
         ThoughtText=text; thoughtRemaining=seconds; // Last-event diagnostics, not parallel HUD subtitles.
-        QueueDialogue(text,2,guard);
+        QueueDialogue(text,2,guard,subtitleSeconds);
     }
 
     // Teaching room: template adapters, encounters, and camera lesson.
@@ -499,7 +569,7 @@ public partial class ARegionLoopDirector : AActor
                     : "Nicely done. Pick up the access card. There's more to this room than gunfire.");
             }
         }
-        if (RemoteActive && Alive(remoteTarget) && !GMOpen)
+        if (RemoteActive && Alive(remoteTarget) && !GMOpen && !RecordsOpen)
         {
             controller!.GetInputMouseDelta(out var x, out var y);
             PanTutorialCamera(x,y);
@@ -510,7 +580,7 @@ public partial class ARegionLoopDirector : AActor
     public void SetRegionFiring(bool firing)
     {
         if (!Alive(heldWeapon)) return;
-        FireTutorialWeapon(heldWeapon!, firing && HasGun && Transition == 0 && !RemoteActive && !GMOpen && !PuzzleSubmitting && !VistaActive);
+        FireTutorialWeapon(heldWeapon!, firing && HasGun && Transition == 0 && !RemoteActive && !GMOpen && !RecordsOpen && !PuzzleSubmitting && !VistaActive);
     }
 
     [UFunction(FunctionFlags.BlueprintCallable)]
@@ -642,7 +712,7 @@ public partial class ARegionLoopDirector : AActor
             : "The wrong pattern killed me. I can skip the note, rearm, and check the camera this time.")
         : previousChoice==1
         ? "The amber pistol brought a crowd. Maybe I should choose the cyan one."
-        : "I remember the note. I can skip it and go straight to the guns.";
+        : "";
 
     private void HandleTutorialGM(string key)
     {
@@ -666,10 +736,10 @@ public partial class ARegionLoopDirector : AActor
         { GMOpen=false; EnterTutorialRemote(PuzzleCamera,false); }
     }
 
-    private void Host(string text, string guard = "")
+    private void Host(string text, string guard = "", float subtitleSeconds = 0)
     {
         HostText=text; hostRemaining=7;
-        QueueDialogue(text,1,guard);
+        QueueDialogue(text,1,guard,subtitleSeconds);
     }
 
 
@@ -884,7 +954,7 @@ public partial class ARegionLoopDirector : AActor
         && (line.Guard!="needs-pattern" || (!PuzzleSolved && PuzzleMask!=CorrectPatternMask))
         && (line.Guard!="ready-to-submit" || (!PuzzleSolved && PuzzleMask==CorrectPatternMask));
 
-    private void QueueDialogue(string text,int speaker,string guard)
+    private void QueueDialogue(string text,int speaker,string guard,float subtitleSeconds)
     {
         if (string.IsNullOrWhiteSpace(text) || Transition!=0) return;
         dialogue.RemoveAll(line=>!Relevant(line));
@@ -893,7 +963,7 @@ public partial class ARegionLoopDirector : AActor
         {
             var s=sentence.Trim(); if (s.Length==0) continue;
             if ((activeLine?.Text==s && Relevant(activeLine)) || dialogue.Any(line=>line.Text==s && line.Scope==DialogueScope())) continue;
-            float duration=Math.Clamp(.8f+s.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length/2.7f,2.5f,7);
+            float duration=subtitleSeconds > 0 ? subtitleSeconds : Math.Clamp(.8f+s.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length/2.7f,2.5f,7);
             if (dialogue.Count>=12) dialogue.RemoveAt(0);
             dialogue.Add(new(s,speaker,DialogueScope(),guard,AttemptId,duration));
         }
@@ -903,7 +973,7 @@ public partial class ARegionLoopDirector : AActor
     private void TickNarrative(float delta)
     {
         // Preserve both the current sentence and its remaining reading time during the title.
-        if(TitleActive) return;
+        if(TitleActive || RecordsOpen) return;
         noticeRemaining=Math.Max(0,noticeRemaining-delta);
         if(noticeRemaining==0) NoticeText="";
         if(!Initialized || Transition!=0) { ClearDialogue(); return; }
@@ -945,7 +1015,7 @@ public partial class ARegionLoopDirector : AActor
         if (!Initialized || Transition!=0) return;
         if(!VistaActive)
         {
-            if(!CheckpointSaved || VistaPlayed || RemoteActive || GMOpen || !Alive(VistaTrigger)) return;
+            if(!CheckpointSaved || VistaPlayed || RemoteActive || GMOpen || RecordsOpen || !Alive(VistaTrigger)) return;
             VistaTrigger.GetActorBounds(false,out var center,out var extent,false);
             var q=player!.ActorLocation-center;
             if(Math.Abs(q.X)>extent.X || Math.Abs(q.Y)>extent.Y || Math.Abs(q.Z)>extent.Z) return;

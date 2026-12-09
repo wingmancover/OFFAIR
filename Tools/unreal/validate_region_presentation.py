@@ -29,7 +29,7 @@ def walk(target):
 def fresh_debug_saved():
     # Explicit GM fixture only for skip/death/device-loss branches. Normal route is tested first.
     q.L.editor_request_end_play();yield 1;q.L.editor_request_begin_play();yield 3;q.setup()
-    yield from q.interact(q.actors['OA_RedNote'],(600,1800));yield 4
+    yield from q.confirm_ground_note();yield from q.wait_for_control()
     key('F1');key('Two');key('Three');key('F1');yield .2;key('E');yield .3
     check('Fixture saved B',prop('CheckpointSaved'))
 
@@ -45,9 +45,9 @@ def run():
     check('Opening broadcast is one sentence',prop('SubtitleSpeaker')==1 and prop('SubtitleText').count('.')<=1,prop('SubtitleText'))
     yield from shot('ui-start')
     pos(10400,4400);yield .4;check('No vista before saved B',not prop('VistaActive') and prop('VistaPlayCount')==0)
-    yield from q.interact(q.actors['OA_RedNote'],(600,1800));yield .3
+    yield from q.confirm_ground_note();yield .3
     check('Memory overload clears dialogue',prop('SubtitleText')=='' and prop('DialogueQueueCount')==0)
-    yield 4;yield from q.teaching()
+    yield from q.wait_for_control();yield from q.teaching()
     pos(6000,2900);yield .3
     observed=[];last=None;captured_host=False;captured_thought=False
     for _ in range(200):
@@ -99,7 +99,7 @@ def run():
     check('Save and puzzle intact after vista',prop('CheckpointSaved') and prop('PuzzleSolved') and prop('HasGun') and prop('PuzzleMask')==457)
     yield from shot('ui-after-vista')
     yield 1;check('No retrigger while remaining on platform',prop('VistaPlayCount')==1)
-    call('ApplyRegionDamage',10000.,prop('AttemptId'));yield 1
+    call('ApplyRegionDamage',10000.,prop('AttemptId'));yield 1.5
     check('Death after vista returns B without replay',prop('CheckpointSaved') and not prop('VistaActive') and prop('VistaPlayed') and q.p.get_actor_location().x>9000)
     pos(10400,4400);yield .3;check('Revisiting overlook does not replay',prop('VistaPlayCount')==1)
     # Rendered HighResShot sizes, not image resampling. Record the underlying PIE canvas
@@ -112,7 +112,7 @@ def run():
     check('Space skips and restores control',not prop('VistaActive') and q.pc.get_view_target()==q.p and not q.pc.is_move_input_ignored())
     check('Skip preserves B and clears pending vista dialogue',prop('CheckpointSaved') and prop('DialogueQueueCount')==0)
     yield from fresh_debug_saved()
-    pos(10400,4400);yield 1;old=prop('AttemptId');key('F1');key('One');yield 1
+    pos(10400,4400);yield 1;old=prop('AttemptId');key('F1');key('One');yield 1.5
     check('GM death cancels vista once',prop('AttemptId')==old+1 and not prop('VistaActive') and prop('CheckpointSaved') and q.pc.get_view_target()==q.p)
     yield 8;check('Old cinematic timer cannot restart or move view',not prop('VistaActive') and q.pc.get_view_target()==q.p)
     yield from fresh_debug_saved()
@@ -120,21 +120,22 @@ def run():
     check('Lost cinematic camera safely restores body',not prop('VistaActive') and q.pc.get_view_target()==q.p and not q.pc.is_move_input_ignored() and prop('CheckpointSaved'))
     q.L.editor_request_end_play();yield 1;q.L.editor_request_begin_play();yield 3;q.setup()
     check('New session clears cinematic and dialogue state',not prop('CheckpointSaved') and not prop('VistaPlayed') and prop('VistaPlayCount')==0 and prop('SubtitleSpeaker')==1)
-    yield from q.interact(q.actors['OA_RedNote'],(600,1800));yield 4
+    yield from q.confirm_ground_note();yield from q.wait_for_control()
     # Fast objective completion must remove outdated instructions from both current and queued lines.
     yield from q.interact(q.actors['OA_G2_Weapon'],(1270,1200));yield .2
     for a in q.guards():q.freeze(a)
     check('No red-note/gun-selection instructions after pickup','red note' not in prop('SubtitleText').lower() and 'Take the amber' not in prop('SubtitleText'))
     old=prop('AttemptId');call('RequestRegionDeath',old);yield .1
     check('Death flushes all queued speakers',prop('SubtitleText')=='' and prop('DialogueQueueCount')==0)
-    yield 1
+    yield from q.wait_for_control()
+    yield .2
     check('New attempt inner voice does not resurrect old host',prop('SubtitleSpeaker')==2 and prop('AttemptId')==old+1)
 
     # User regression: re-enter C1 in one life, then repeat the whole teaching room after
     # an actual wrong-answer death. Experience is retained, access/door conditions are not.
     q.L.editor_request_end_play();yield 1;q.L.editor_request_begin_play();yield 3;q.setup()
     check('New session clears camera narrative memories',not prop('CameraLessonNarrated') and not prop('CardDiscoveryNarrated'))
-    yield from q.interact(q.actors['OA_RedNote'],(600,1800));yield 4
+    yield from q.confirm_ground_note();yield from q.wait_for_control()
     yield from q.teaching()
     check('First C1 completion records narrative experience',prop('CameraLessonNarrated') and prop('CardDiscoveryNarrated'))
     yield 16

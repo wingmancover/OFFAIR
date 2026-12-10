@@ -122,7 +122,7 @@ public partial class ARegionHUD : AHUD
             float panelW=Math.Min(560*s,sizeX*.48f);
             var objectives=Wrap(objective,panelW-36*s,true);
             bool puzzleHelp=d.InPuzzleRoom && !d.PuzzleSolved && !d.RemoteActive && !d.PuzzleSubmitting;
-            var help=puzzleHelp ? Wrap("LMB: Toggle tile   /   E: Console",panelW-36*s,true) : new List<string>();
+            var help=puzzleHelp ? Wrap("Shoot tiles   /   E at console buttons",panelW-36*s,true) : new List<string>();
             float panelH=(44+(objectives.Count+help.Count)*27)*s;
             DrawRect(dark,m,m,panelW,panelH);DrawRect(cyan,m,m,3*s,panelH);
             Text(d.CheckpointSaved ? "MEMORY B  /  SAVED" : d.InPuzzleRoom ? "02  /  SIGNAL LAB" : "OFF AIR  /  CURRENT OBJECTIVE",m+16*s,m+10*s,cyan,true);
@@ -131,7 +131,7 @@ public partial class ARegionHUD : AHUD
             RightText("F1  /  GM",m,muted);
             if(d.RemoteActive)
             {
-                string hint=d.PuzzleRemote ? (d.PatternAligned ? "C2  /  SIGNAL ALIGNED" : "C2  /  FIND THE CYAN SIGNAL") : "C1  /  TRAINING CAMERA";
+                string hint=d.PuzzleRemote ? (d.PatternAligned ? "C2  /  SIGNAL ALIGNED" : "C2  /  ALIGN THE FRAGMENTS") : "C1  /  TRAINING CAMERA";
                 const string feedControls="Mouse  Look     Q  Return";
                 GetTextSize(hint,out var hintW,out _,SmallPlayFont,s);
                 GetTextSize(feedControls,out var keysW,out _,SmallPlayFont,s);
@@ -142,11 +142,16 @@ public partial class ARegionHUD : AHUD
                 Text(feedControls,sizeX-m-feedWidth+14*s,feedY+35*s,white,true);
                 float r=22*s,cx=sizeX/2f,cy=sizeY/2f;
                 bool connecting=d.FeedConnection<1;
-                if(!d.PuzzleRemote && (connecting || d.DoorInSight))
+                if(!d.PuzzleRemote && d.DoorOpening)
+                {
+                    ReticleFrame(64,84);
+                    Card("Opening door...",cy+59*s,white);
+                }
+                else if(!d.PuzzleRemote && (connecting || d.DoorInSight))
                 {
                     float progress=connecting ? d.FeedConnection : d.DoorCharge;
                     ReticleFrame((int)MathF.Round(progress*64),84);
-                    string action=progress>0 ? $"Hold E   /   {progress:P0}" : "Hold E to open door";
+                    string action=progress>0 ? $"Hold E   /   {(int)(progress*100)}%" : "Hold E to open door";
                     Card(connecting ? "Connecting..." : action,cy+59*s,white);
                 }
                 else

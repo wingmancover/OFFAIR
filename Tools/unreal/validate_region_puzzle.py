@@ -31,6 +31,10 @@ def fire(a):
     look(a);yield .2;call('SetRegionFiring',True);yield .12;call('SetRegionFiring',False);yield .45
 def interact(a,xyz):
     pos(*xyz);yield .35;look(a);yield .35;key('E');yield .2
+
+def press_submit():
+    pos(6190,3410);yield .25;look(actors['OA_PuzzleSubmitButton']);yield .2
+    input_down('E',True);yield .1;input_down('E',False);yield .1
 def wait_for_control():
     while prop('Transition') or prop('FirstReturnActive'):
         yield .05
@@ -83,13 +87,13 @@ def unlock_lab(verify_timing=False):
             for level in (.25,.5,.75):
                 yield from until(lambda:prop('DoorCharge')>=level)
                 yield from capture_frame('charge-'+str(int(level*100)))
-        yield from until(lambda:prop('CameraLearned'))
+        yield from until(lambda:prop('DoorOpening'))
     finally:
         input_down('E',False)
     if verify_timing:
         duration=u.GameplayStatics.get_time_seconds(w)-started_at
         check('Door takes three seconds of uninterrupted input',2.95<=duration<=3.35,round(duration,3))
-    yield from until(lambda:not gate.get_actor_enable_collision())
+    yield from until(lambda:prop('CameraLearned') and not gate.get_actor_enable_collision())
 
 
 def reach_training_camera(verify_lesson=False):
@@ -223,10 +227,24 @@ def run():
     pos(6100,4000);look(actors['OA_FalsePatternFrame']);yield from shot('puzzle-broadcast')
     yield from tiles(1)
     check('Real bullet toggles top-left on',prop('PuzzleMask')==1,prop('PuzzleMask'))
+    check('Hit changes only the shot tile to the filled face',
+          [t.static_mesh_component.get_material(0) for t in prop('PuzzleTiles')]==
+          [prop('PuzzleOnMaterial')]+[prop('PuzzleOffMaterial')]*8)
     yield from tiles(1)
     check('Second bullet toggles same tile off',prop('PuzzleMask')==0,prop('PuzzleMask'))
     yield from tiles(16)
-    yield from interact(actors['OA_PuzzleClearButton'],(6150,3430))
+    pos(6200,3400);yield .3
+    clear,submit=(actors['OA_Puzzle'+s+'Button'] for s in ('Clear','Submit'))
+    for button,hint in [(submit,'[E] Submit pattern'),(clear,'[E] Clear board')]:
+        look(button);yield .2
+        check('Independent prompt '+hint,prop('PromptText')==hint,prop('PromptText'))
+    yield from shot('puzzle-console')
+    yield from fire(submit)
+    check('Shooting submit never operates the console',prop('PuzzleMask')==16 and prop('PuzzleSubmitCount')==0)
+    look((clear.get_actor_location()+submit.get_actor_location())*.5);yield .2
+    input_down('E',True);yield .1;input_down('E',False);yield .15
+    check('Pressing E in the gap is inert',not prop('PromptText') and prop('PuzzleMask')==16 and prop('PuzzleSubmitCount')==0)
+    look(clear);yield .2;input_down('E',True);yield .1;input_down('E',False);yield .2
     check('Clear is safe and empties board',prop('PuzzleMask')==0 and prop('DeathCount')==1)
     # Deliberate repeated callback fixture; actual shot-to-tile behavior is checked above.
     duplicate=u.OffairScriptTestLibrary.spawn_test_actor(w,u.TargetPoint)
@@ -239,7 +257,7 @@ def run():
     yield from tiles(151);check('Actual shots reproduce false T',prop('PuzzleMask')==151,prop('PuzzleMask'))
     pos(6100,3800);look(actors['OA_PuzzlePanelFrame']);yield from shot('puzzle-false-input')
     count=prop('PuzzleSubmitCount');attempt=prop('AttemptId')
-    yield from interact(actors['OA_PuzzleSubmitButton'],(6150,3370))
+    yield from press_submit()
     check('Wrong submit locks with explicit feedback',prop('PuzzleSubmitting') and pc.is_move_input_ignored())
     key('E');key('Q');key('R');call('SetRegionFiring',True)
     check('Repeated input cannot cancel lethal result',prop('PuzzleSubmitting') and prop('PuzzleSubmitCount')==count+1 and pc.is_move_input_ignored())
@@ -260,8 +278,16 @@ def run():
     blocker.set_actor_scale3d(u.Vector(.5,5,6));blocker.set_actor_location(u.Vector(7250,4200,250),False,True)
     yield from interact(actors['OA_C2_Housing'],(7100,4100))
     check('C2 occlusion rejected',not prop('RemoteActive'));blocker.destroy_actor()
-    yield from interact(actors['OA_C2_Housing'],(7100,4100))
-    check('Aim/E enters C2',prop('RemoteActive') and prop('PuzzleRemote'))
+    # Wait for the obstruction to leave the physics scene before pressing E.
+    yield .2
+    pos(7100,4100);yield .35
+    look(actors['OA_C2_Housing'])
+    yield .35
+    check('C2 is selectable after obstruction removal','Hack Signal Lab' in prop('PromptText'),
+          dict(location=str(p.get_actor_location()),prompt=prop('PromptText'),camera=prop('RemoteActive'),
+               learned=prop('CameraLearned'),card=prop('HasAccessCard')))
+    input_down('E',True);yield .12;input_down('E',False);yield .2
+    check('Aim/E enters C2',prop('RemoteActive') and prop('PuzzleRemote'),prop('PromptText'))
     check('Camera starts away from answer',not prop('PatternObserved') and not prop('PatternAligned'))
     yield from shot('puzzle-camera-initial')
     camera=actors['OA_C2_Camera'];target=actors['OA_POI_T'].get_actor_location()
@@ -272,8 +298,11 @@ def run():
     key('Q');yield .2;check('C2 exit restores view and controls',not prop('RemoteActive') and pc.get_view_target()==p and not pc.is_move_input_ignored())
     pos(7600,5650);look(target);yield from shot('puzzle-body-hidden-answer')
     check('Answer meshes restricted to C2 ownership',all(actors['OA_TrueFragment'+str(i)].get_owner()==camera and actors['OA_TrueFragment'+str(i)].static_mesh_component.get_editor_property('only_owner_see') for i in range(5)))
+    ink=actors['OA_TrueFragment0'].static_mesh_component.get_material(0)
+    check('Both references use identical light ink',all(a.static_mesh_component.get_material(0)==ink for a in
+          [actors['OA_TrueFragment'+str(i)] for i in range(5)]+[actors['OA_FalsePatternCell'+str(i)] for i in (0,1,2,4,7)]))
     yield from tiles(457);check('Actual shots reproduce correct L',prop('PuzzleMask')==457,prop('PuzzleMask'))
-    yield from interact(actors['OA_PuzzleSubmitButton'],(6150,3370))
+    yield from press_submit()
     check('Correct submit opens D2 while alive',prop('PuzzleSolved') and not actors['OA_RegionExitGate'].get_actor_enable_collision() and prop('DeathCount')==2)
     check('Host reacts to independent camera answer','Ignoring my instructions' in prop('HostText'))
     yield from shot('puzzle-success')

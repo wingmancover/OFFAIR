@@ -94,6 +94,8 @@ def build():
         bp=u.load_asset(region.BASE+'/'+name);compile_bp(bp)
         # Graphs/defaults are unchanged. New per-map references are serialized with the level;
         # compiling in memory avoids resaving shared assets held by the interactive editor.
+    import build_lab_controls
+    build_lab_controls.apply(actors)
     assert LEVELS.save_current_level()
     (OUT/'build-result.json').write_text(json.dumps({'status':'authored','tiles':9,'true_mask':457,
         'false_mask':151,'camera_fov':50,'camera_only_pieces':len(pieces),'map':layout.MAP},indent=2))

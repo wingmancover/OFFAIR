@@ -379,7 +379,10 @@ public partial class ARegionLoopDirector : AActor
         {
             case 0: HasGun = true; return true;
             case 1 when HasGun: HasAccessCard = true; return true;
-            case 2 when HasAccessCard: CameraLearned = true; return true;
+            case 2 when HasAccessCard && Alive(TutorialGate):
+                SetTutorialGate(true);
+                CameraLearned = true;
+                return true;
             case 3 when HasGun && HasAccessCard && CameraLearned:
                 PuzzleSolved = true; ExitGate.ActorHiddenInGame = true; ExitGate.ActorEnableCollision = false; return true;
             default: return false;
@@ -405,7 +408,6 @@ public partial class ARegionLoopDirector : AActor
         ChosenWeapon = 2;
         for (int i = 0; i < 4; i++) ReportRegionProgress(AttemptId, i);
         if (Alive(TestWeapon)) TestWeapon.ActorHiddenInGame = true;
-        SetTutorialGate(true);
         PuzzleMask = 73;
         RefreshPuzzleTiles();
         Notice("GM TEST ONLY: prerequisites granted. Go to B and press E to save.");
@@ -462,7 +464,8 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial float FeedConnection { get; set; }
     private FVector closedGateLocation;
     private float slideTime;
-    private bool sliding, doorHoldStarted;
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool DoorOpening { get; set; }
+    private bool doorHoldStarted;
     [UProperty(PropertyFlags.EditAnywhere)] public partial IList<AActor> GuardSpawnPoints { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial USoundBase CameraEnterSound { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial USoundBase CameraExitSound { get; set; }
@@ -651,12 +654,30 @@ public partial class ARegionLoopDirector : AActor
             if (shooter == player)
             {
                 movement.InitialSpeed = movement.MaxSpeed = 32000;
-                movement.Velocity = MathLibrary.GetForwardVector(projectile.ActorRotation) * movement.InitialSpeed;
+                movement.Velocity = PlayerShotDirection(projectile) * movement.InitialSpeed;
             }
         }
         BeginShotFeedback(projectile, shooter);
         TrackPuzzleProjectile(projectile, shooter);
         return true;
+    }
+
+    private FVector PlayerShotDirection(AActor projectile)
+    {
+        var direction = MathLibrary.GetForwardVector(projectile.ActorRotation);
+        if (!InPuzzleRoom || !PuzzleReady) return direction;
+        controller!.GetPlayerViewPoint(out var eye, out var view);
+        // Converge the physical round from its muzzle onto the visible tile.
+        // Scoring still requires its first collision, so intervening cover stops it.
+        if (SystemLibrary.LineTraceByChannel(eye,eye+MathLibrary.GetForwardVector(view)*6000,
+            ETraceTypeQuery.TraceTypeQuery1,true,new List<AActor>{player!,heldWeapon!,projectile},
+            EDrawDebugTrace.None,out var hit,true) && PuzzleTiles.Contains(hit.Actor))
+        {
+            var toImpact = (FVector)hit.ImpactPoint - projectile.ActorLocation;
+            double distance = toImpact.Length();
+            if (distance > .01) return toImpact * (1 / distance);
+        }
+        return direction;
     }
 
     private void EnterTutorialRemote(AActor camera, bool lesson)
@@ -693,12 +714,21 @@ public partial class ARegionLoopDirector : AActor
 
     private void TickTrainingDoor(float delta)
     {
-        if (sliding)
+        if (DoorOpening)
         {
             slideTime=Math.Min(1,slideTime+delta/.85f);
             float ease=slideTime*slideTime*(3-2*slideTime);
             TutorialGate.SetActorLocation(closedGateLocation+new FVector(0,0,520*ease),false,out _,true);
-            if (slideTime>=1) SetTutorialGate(true);
+            if (slideTime>=1 && ReportRegionProgress(AttemptId,2))
+            {
+                Host("Excellent. The Signal Lab is yours. Go on through.");
+                if (!CameraLessonNarrated)
+                {
+                    CameraLessonNarrated=true;
+                    Say("That door opened for me. What else can I reach from here?");
+                }
+            }
+            return;
         }
         if (!RemoteActive || RecordsOpen || GMOpen || Transition!=0)
         { DoorInSight=false; doorHoldStarted=false; DoorCharge=0; return; }
@@ -714,14 +744,8 @@ public partial class ARegionLoopDirector : AActor
         { doorHoldStarted=false; DoorCharge=0; return; }
         if (!doorHoldStarted) return;
         DoorCharge=Math.Min(1,DoorCharge+delta/3f);
-        if (DoorCharge<1 || !ReportRegionProgress(AttemptId,2)) return;
-        sliding=true; slideTime=0; DoorInSight=false; doorHoldStarted=false;
-        Host("Excellent. The Signal Lab is yours. Go on through.");
-        if (!CameraLessonNarrated)
-        {
-            CameraLessonNarrated=true;
-            Say("That door opened for me. What else can I reach from here?");
-        }
+        if (DoorCharge<1) return;
+        DoorOpening=true; slideTime=0; DoorInSight=false; doorHoldStarted=false;
     }
 
     private void CompleteRemoteLesson(bool normal)
@@ -735,7 +759,7 @@ public partial class ARegionLoopDirector : AActor
     private void SetTutorialGate(bool open)
     {
         if (!Alive(TutorialGate)) return;
-        sliding=false;
+        DoorOpening=false;
         TutorialGate.ActorHiddenInGame=open; TutorialGate.ActorEnableCollision=!open;
     }
 
@@ -797,7 +821,7 @@ public partial class ARegionLoopDirector : AActor
         RestoreUnarmedPose();
         ChosenWeapon=0; KilledGuards=0; CardDropped=false; requiredKills=0;
         WaveRewardEligible=false; gunIntroduction=false; LessonTurned=false;
-        sliding=false; DoorCharge=0; doorHoldStarted=false; DoorInSight=false;
+        DoorOpening=false; DoorCharge=0; doorHoldStarted=false; DoorInSight=false;
         if (Alive(CameraReadyLamp)) CameraReadyLamp.ActorHiddenInGame=true;
     }
 
@@ -854,6 +878,7 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.EditAnywhere)] public partial UMaterialInterface PuzzleOffMaterial { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial UMaterialInterface PuzzleOnMaterial { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial USoundBase PuzzleSuccessSound { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial USoundBase PuzzleTileSound { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial USoundBase PuzzleFailureSound { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial int CorrectPatternMask { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial int BroadcastPatternMask { get; set; }
@@ -887,15 +912,15 @@ public partial class ARegionLoopDirector : AActor
         if (CheckpointSaved || PuzzleSubmitting) return false;
         if (Alive(PuzzleCamera) && Alive(PuzzleCameraTarget) && AimAt(PuzzleCameraTarget,2000,.998))
         { focused=PuzzleCamera; PromptText=HasAccessCard && CameraLearned ? "[E] Hack Signal Lab camera" : "Complete the training camera lesson first"; return true; }
-        foreach (var a in new[]{PuzzleSubmit,PuzzleClear})
-        {
-            if (!Alive(a) || !AimAt(a,360,.985)) continue;
-            focused=a;
-            PromptText=PuzzleSolved ? "PATTERN ACCEPTED / Exit unlocked" : !PuzzleReady ? "Weapon and camera access required"
-                : a==PuzzleSubmit ? "[E] Submit pattern / Wrong answer is lethal" : "[E] Clear all tiles / Safe";
-            return true;
-        }
-        return false;
+        if (!InPuzzleRoom) return false;
+        controller!.GetPlayerViewPoint(out var eye,out var rotation);
+        if (!SystemLibrary.LineTraceByChannel(eye,eye+MathLibrary.GetForwardVector(rotation)*360,
+                ETraceTypeQuery.TraceTypeQuery1,true,new List<AActor>{player!,this},EDrawDebugTrace.None,out var hit,true)
+            || (hit.Actor!=PuzzleSubmit && hit.Actor!=PuzzleClear)) return false;
+        focused=hit.Actor;
+        PromptText=PuzzleSolved ? "PATTERN ACCEPTED / Exit unlocked" : !PuzzleReady ? "Weapon and camera access required"
+            : focused==PuzzleSubmit ? "[E] Submit pattern" : "[E] Clear board";
+        return true;
     }
 
     private bool InteractPuzzleFocus()
@@ -995,6 +1020,7 @@ public partial class ARegionLoopDirector : AActor
         int index=PuzzleTiles.IndexOf(otherActor);
         if (index<0) return;
         PuzzleMask ^= 1<<index; PuzzleToggleCount++; RefreshPuzzleTiles();
+        if (PuzzleTileSound is not null) UGameplayStatics.PlaySound2D(PuzzleTileSound,.55f);
         // Template wall-impact effects may hide the tile. Retire safely after the Hit stack finishes.
         RetireProjectile(selfActor);
     }

@@ -1,5 +1,17 @@
 # OFFAIR 原型验收清单
 
+## 2026-12-15 F 版环境基础
+
+Windows 编辑器重新载入已保存的双房间地图，Map Check 为 0 错误、0 警告。以下为独立离屏 PIE 复测结果。首次生成网格时，定时启动的测试在区域初始化前尝试读信并失败。场景测试改为等待区域就绪，缓存完成后也重新运行了原有两条路线。
+
+| 入口（Tools/unreal/） | 复测结果 |
+| --- | --- |
+| [validate_watching_eye.py](../../Tools/unreal/validate_watching_eye.py) | 22/22，含 8 个截图检查、75 个新场景对象的碰撞关闭检查、拾卡和 C1 开门。角色从 D1 前用移动输入穿过门和走廊转角，走到 Lab 内。 |
+| [validate_direct_b.py](../../Tools/unreal/validate_direct_b.py) | 11/11，首次取卡后用 C2 认图、提交、保存 B，再死亡恢复装备和区域。 |
+| [validate_security_override.py](../../Tools/unreal/validate_security_override.py) | 25/25，错答回 A、持卡解除安保、后续快速解除、跳过战斗和 B 恢复。 |
+
+脚本使用固定观察点、受控守卫及输入模拟。走廊段连续行走，其余流程在关键交互间使用预设站位。画面见本机 `Saved/WatchingEye/`，其中观景台为定点观察，未测试完整观景动画。C1 视角中 Security 面板下沿局部受挡，设备改造时再检查。未打包，未测 Mac 或真人键鼠。
+
 ## 2026-12-15 双房间携卡重试与直达 B
 
 在 Windows 编辑器离屏 PIE 运行以下三项。自动验证使用输入事件、交互处理函数和固定站位，未覆盖真人寻找新面板的难度。没有打包。

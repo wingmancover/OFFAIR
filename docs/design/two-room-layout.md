@@ -2,6 +2,14 @@
 
 2026-11-08，用户确认 v0.3 布局与六步实施顺序。本页区分已落地空间与后续玩法；旧 `Lvl_Prototype` 的三阶段规则不自动代表新区域规则。
 
+## F 版环境基础
+
+2026-12-15，`Lvl_TwoRoom_Blockout` 沿用两间房的坐标、路线和游戏逻辑。抬头可见共用的黄昏穹顶。教学房采用偏暖的舞台灯、弧面观察窗和陶瓷掩体，D1 上方有固定机械眼与 OFFAIR 墙标。走廊用转向箭头引导玩家进入较冷的 Signal Lab。B 外低地保留远景体块，增加窗带和屋顶灯。尚未加入观众，机械眼没有跟踪或交互功能。
+
+在编辑器的 `OFFAIR_Art_F` 目录里可找到新布景和灯光，材质与网格在 `Content/OFFAIR/Environment/WatchingEye/`。新布景关闭碰撞，原有掩体提供碰撞，D1 和 D2 继续由原机关控制。原墙、地板、门、穹顶和部分灯光在原对象上换材质或调整参数。单独隐藏新目录不会复原旧版。Security、展台、C1／C2、谜题设备和 B 终端本身沿用原设计。
+
+增量制作入口为 [build_watching_eye.py](../../Tools/unreal/build_watching_eye.py) 和 [watching_eye_materials.py](../../Tools/unreal/watching_eye_materials.py)。前者会重建标有 `OFFAIR_ART_WATCHING_EYE` 的对象、更新专用资产并保存地图。手调这些对象后应同步作者脚本，日常试玩无须重新生成。若改动墙体或门洞位置，请同步复查机械眼、门框、观察窗和转角标记的定位。验证入口见[原型验收清单](../qa/prototype-acceptance.md)。
+
 ## 本轮交付与试玩
 
 **第 5 步更新**：[逐句字幕、HUD 与 B 后观景](region-presentation.md)已接入。复用 K1／K2 和已确认平台；存档成功后走上平台触发一次，支持跳过，不改变两房间布局。

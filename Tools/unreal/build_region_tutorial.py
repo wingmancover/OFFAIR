@@ -170,6 +170,8 @@ def build():
     assert LEVELS.save_current_level()
     import build_camera_lesson
     build_camera_lesson.build()
+    import build_security_panel
+    build_security_panel.build()
     (OUT/'build-result.json').write_text(json.dumps({'status':'authored','map':layout.MAP,
         'compiled':[a.get_path_name() for a in [bp,player,bullet,*weapons,guard,hud,mode]],
         'guard_spawns':10,'player_maximum_health':500,'old_prototype_modified':False},indent=2),encoding='utf-8')

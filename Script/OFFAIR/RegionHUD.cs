@@ -112,7 +112,11 @@ public partial class ARegionHUD : AHUD
             return;
         }
         string objective=d.CheckpointSaved ? (d.VistaPlayed ? "Explore the overlook" : "Step onto the overlook")
-            : !d.MemoryExperienced ? "Find the red note" : !d.HasGun ? "Choose a weapon"
+            : !d.MemoryExperienced ? "Find the red note"
+            : !d.HasGun && d.HasAccessCard && !d.SecurityDisabled ? (d.RemoteActive
+                ? "Find SECURITY on the wall before taking a pistol" : "Use C1 to bypass combat or take a pistol to fight")
+            : !d.HasGun && d.SecurityDisabled ? (d.RemoteActive ? "Return to your body" : "Security offline  /  Choose a pistol")
+            : !d.HasGun ? "Choose a weapon"
             : d.LivingGuards>0 ? $"Clear the room  /  {d.LivingGuards} remaining"
             : !d.HasAccessCard ? "Collect the access card" : !d.CameraLearned ? (d.DoorInSight ? "Open the Signal Lab door" : d.RemoteActive ? "Find the Signal Lab door" : "Hack the training camera")
             : d.RemoteActive && !d.PuzzleRemote ? "Return to your body"
@@ -146,6 +150,20 @@ public partial class ARegionHUD : AHUD
                 {
                     ReticleFrame(64,84);
                     Card("Opening door...",cy+59*s,white);
+                }
+                else if(!d.PuzzleRemote && !connecting && d.SecurityInSight)
+                {
+                    bool available = !d.HasGun && !d.SecurityDisabled;
+                    ReticleFrame(available ? (int)(d.SecurityCharge*64) : 67,available ? 84 : 48);
+                    string action = d.SecurityDisabled ? "Security offline   /   Q  Return"
+                        : d.HasGun ? (d.LivingGuards>0 ? "Encounter active  /  Override locked" : "Encounter complete")
+                        : d.OverrideLearned ? "[E] Override security"
+                        : $"Hold E to disable security   /   {(int)(d.SecurityCharge*100)}%";
+                    Card(action,cy+59*s,white);
+                }
+                else if(!d.PuzzleRemote && !connecting && d.DoorInSight && !d.CanOpenLab)
+                {
+                    Card(d.HasGun ? "Clear the room before opening the door" : "Take a pistol before opening the door",cy+59*s,white);
                 }
                 else if(!d.PuzzleRemote && (connecting || d.DoorInSight))
                 {

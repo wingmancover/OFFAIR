@@ -145,7 +145,7 @@ def run():
         check('Actual movement through D1 / corridor '+str(target),delta.length()<65,str(p.get_actor_location()))
     old=prop('AttemptId');gm('One');call('RequestRegionDeath',old);yield 1.5
     check('One death per attempt / stale event rejected',prop('AttemptId')==old+1 and not call('ReportRegionProgress',old,1))
-    check('Death resets all unsaved tutorial state',not prop('HasGun') and not prop('HasAccessCard') and not prop('CameraLearned') and not prop('CardDropped') and not guards())
+    check('Death retains collected card only',not prop('HasGun') and prop('HasAccessCard') and not prop('CameraLearned') and not prop('CardDropped') and not guards())
     check('Both guns / gate / camera baseline restored',not actors['OA_G1_Weapon'].get_editor_property('hidden') and not actors['OA_G2_Weapon'].get_editor_property('hidden') and actors['OA_TutorialGate'].get_actor_enable_collision() and abs(camera.get_actor_rotation().yaw+100)<.1)
     check('Destroyed weapons removed from inventory',len(p.get_editor_property('Owned Weapons'))==0)
     check('GM death restores first and third person unarmed animation',all(m.get_editor_property('anim_class')==c for m,c in unarmed))
@@ -159,7 +159,7 @@ def run():
     for a in guards():kill(a)
     yield .4;check('GM removal cannot produce card after clearing',not prop('CardDropped'))
     gm('One');yield 1.5
-    check('Knowledge thought suggests other gun','cyan' in prop('ThoughtText').lower())
+    check('Knowledge thought suggests override','security' in prop('ThoughtText').lower())
     check('Amber retry restores unarmed animation',all(m.get_editor_property('anim_class')==c for m,c in unarmed))
     # Ten real guard instances; test-only damage isolates the amber victory branch from aim skill.
     pos(1270,2400);look(actors['OA_G1_Weapon']);yield .3;key('E');yield .2
@@ -167,7 +167,7 @@ def run():
     for a in guards()[:9]:kill(a)
     yield .3;check('Amber nine kills is not a victory',prop('KilledGuards')==9 and not prop('CardDropped') and 'Ten guards' not in prop('HostText'))
     kill(guards()[0]);yield .3
-    check('Amber tenth kill drops card and plays exclusive praise',prop('KilledGuards')==10 and prop('CardDropped') and 'Ten guards' in prop('HostText'),prop('HostText'))
+    check('Amber tenth kill keeps single card and plays exclusive praise',prop('KilledGuards')==10 and not prop('CardDropped') and prop('HasAccessCard') and 'Ten guards' in prop('HostText'),prop('HostText'))
     gm('One');yield 1.5
     # Fire into a wall, then reset while the template's wiggle/delayed physics effect is active.
     for choice in [2,1]:
@@ -192,7 +192,7 @@ def run():
     check('Real lethal projectile triggers death',prop('AttemptId')==old+1)
     yield 4.5
     check('Combat death restores unarmed pose and clears projectiles',prop('Transition')==0 and all(m.get_editor_property('anim_class')==c for m,c in unarmed) and not u.GameplayStatics.get_all_actors_of_class(w,u.load_class(None,BASE+'BP_RegionBullet.BP_RegionBullet_C')))
-    gm('Six');check('GM camera bypass does not grant access',prop('RemoteActive') and not prop('HasAccessCard'))
+    gm('Six');check('GM camera preview retains earned access',prop('RemoteActive') and prop('HasAccessCard') and not prop('CameraLearned'))
     call('PanTutorialCamera',80.,0.);gm('One');yield 1.5
     check('Death in camera restores body without lesson reward',not prop('RemoteActive') and not prop('CameraLearned') and pc.get_view_target()==p and not pc.is_move_input_ignored())
     gm('Seven');c2=actors['OA_C2_Camera']

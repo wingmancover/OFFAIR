@@ -36,7 +36,7 @@ def run():
     q.check('Straight player round toggles exactly one tile',q.prop('PuzzleMask')==1)
     q.call('RequestRegionDeath',q.prop('AttemptId'));yield from q.wait_for_control()
     q.check('Unsaved retry closes shutter and resets charge and lamp',
-        not q.prop('HasAccessCard') and not q.prop('CameraLearned') and q.prop('DoorCharge')==0 and
+        q.prop('HasAccessCard') and not q.prop('CameraLearned') and q.prop('DoorCharge')==0 and
         q.actors['OA_TutorialGate'].get_actor_enable_collision() and q.actors['OA_C1_AccessIndicator'].get_editor_property('hidden'))
     yield from q.teaching()
     q.check('Remembered remote lesson survives retry',q.prop('CameraLessonNarrated'))

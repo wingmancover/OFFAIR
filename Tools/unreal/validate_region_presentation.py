@@ -148,8 +148,8 @@ def run():
     yield from q.interact(q.actors['OA_PuzzleSubmitButton'],(6150,3370))
     check('Wrong puzzle answer triggers real penalty',prop('PuzzleSubmitting'))
     yield 2
-    check('Death retains experience but resets access and C1 gate',prop('CameraLessonNarrated') and prop('CardDiscoveryNarrated')
-        and not prop('HasAccessCard') and not prop('CameraLearned') and q.actors['OA_TutorialGate'].get_actor_enable_collision())
+    check('Death retains experience and card but resets C1 gate',prop('CameraLessonNarrated') and prop('CardDiscoveryNarrated')
+        and prop('HasAccessCard') and not prop('CameraLearned') and q.actors['OA_TutorialGate'].get_actor_enable_collision())
     yield from q.teaching()
     check('Retry still requires and completes normal C1 lesson',prop('CameraLearned') and not q.actors['OA_TutorialGate'].get_actor_enable_collision())
     check('Retry suppresses old card/lesson inner discovery',"door opened for me" not in prop('ThoughtText') and "maybe I can see" not in prop('ThoughtText'))

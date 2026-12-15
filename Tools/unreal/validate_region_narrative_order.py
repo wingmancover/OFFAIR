@@ -48,7 +48,7 @@ def run():
     yield from q.interact(q.actors['OA_PuzzleClearButton'],(6150,3430));yield .2
     q.check('Clearing does not retain ready-to-submit narration','submit it now' not in q.prop('SubtitleText'))
     yield from q.interact(q.actors['OA_PuzzleSubmitButton'],(6150,3370));yield 3
-    q.check('Actual wrong submission resets access but retains inner experience',not q.prop('HasAccessCard') and not q.prop('CameraLearned') and q.prop('CameraLessonNarrated'))
+    q.check('Actual wrong submission keeps card and resets door',q.prop('HasAccessCard') and not q.prop('CameraLearned') and q.prop('CameraLessonNarrated'))
     yield from q.teaching()
     q.check('Retry restores host current-run completion line','The Signal Lab is yours' in q.prop('HostText'))
     yield from listen('retry_C1',10)

@@ -199,7 +199,15 @@ public partial class ARegionLoopDirector : AActor
         {
             if (RemoteActive)
             {
-                if (remoteTarget == TutorialCamera) doorHoldStarted = DoorInSight && !CameraLearned;
+                if (remoteTarget == TutorialCamera && !GMOpen)
+                {
+                    if (SecurityInSight && !HasGun && !SecurityDisabled)
+                    {
+                        if (OverrideLearned) DisableSecurity();
+                        else securityHeld = true;
+                    }
+                    else doorHoldStarted = DoorInSight && CanOpenLab;
+                }
                 return;
             }
             UpdateFocus(); // Never trust an old prompt when the player turns away.
@@ -233,6 +241,7 @@ public partial class ARegionLoopDirector : AActor
     private void OpenRecords()
     {
         SetRegionFiring(false);
+        CancelTrainingInput();
         RecordsOpen = true;
         alignmentTime = 0;
         PatternAligned = false;
@@ -312,7 +321,7 @@ public partial class ARegionLoopDirector : AActor
                 b.Actor.SetActorTransform(b.Transform, false, out _, true);
                 b.Actor.ActorHiddenInGame = b.Hidden; b.Actor.ActorEnableCollision = b.Collision;
             }
-            NoteCollected = false; HasGun = false; HasAccessCard = false; CameraLearned = false;
+            NoteCollected = false; HasGun = false; HasAccessCard = CardCollected; CameraLearned = false;
             PuzzleSolved = false; PuzzleMask = 0; DebugPrepared = false;
             ResetPuzzle();
         }
@@ -379,7 +388,7 @@ public partial class ARegionLoopDirector : AActor
         {
             case 0: HasGun = true; return true;
             case 1 when HasGun: HasAccessCard = true; return true;
-            case 2 when HasAccessCard && Alive(TutorialGate):
+            case 2 when (CanOpenLab || DebugPrepared) && HasGun && HasAccessCard && Alive(TutorialGate):
                 SetTutorialGate(true);
                 CameraLearned = true;
                 return true;
@@ -457,6 +466,18 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor TutorialCamera { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor TutorialCameraTarget { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor TutorialGate { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial AActor SecurityPanel { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial IList<AActor> SecurityOnSigns { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial IList<AActor> SecurityOffSigns { get; set; }
+    // Only a physical pickup can travel back to A. GM grants are local to the attempt.
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool CardCollected { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool OverrideLearned { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool SecurityDisabled { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool SecurityInSight { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial float SecurityCharge { get; set; }
+    private bool securityHeld;
+    public bool CanOpenLab => HasAccessCard && HasGun && (SecurityDisabled ||
+        (WaveRewardEligible && requiredKills > 0 && KilledGuards == requiredKills && LivingGuards == 0));
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor CameraReadyLamp { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial UMaterialInterface PlayerTracerMaterial { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool DoorInSight { get; set; }
@@ -501,7 +522,7 @@ public partial class ARegionLoopDirector : AActor
     private AActor? heldWeapon, remoteTarget;
     private FRotator bodyRotation, remoteEntryRotation;
     private bool remoteLesson, gunIntroduction;
-    // Experienced knowledge survives an A-B retry, unlike the camera access/lesson gates.
+    // The experience persists, but D1 must be opened in each attempt.
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool CameraLessonNarrated { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool CardDiscoveryNarrated { get; set; }
     private int requiredKills, savedChoice, previousChoice;
@@ -530,13 +551,16 @@ public partial class ARegionLoopDirector : AActor
                 if (!Alive(a) || !AimAt(a, 350, .992)) continue;
                 focused = a;
                 PromptText = !MemoryExperienced ? "Recover the red note first"
+                    : SecurityDisabled ? "[E] Take pistol  /  Security offline"
+                    : HasAccessCard ? "[E] Take pistol  /  Starts combat"
                     : a == TestWeapon ? "[E] Take AMBER pistol / Host's choice" : "[E] Take CYAN pistol";
                 return true;
             }
         }
         if (CardDropped && !HasAccessCard && Alive(AccessCard) && AimAt(AccessCard, 350, .99))
         { focused = AccessCard; PromptText = "[E] Pick up camera access card"; return true; }
-        if (Alive(TutorialCamera) && Alive(TutorialCameraTarget) && AimAt(TutorialCameraTarget, 2000, .998))
+        float cameraRange = CardCollected && !HasGun ? 5000 : 2000;
+        if (Alive(TutorialCamera) && Alive(TutorialCameraTarget) && AimAt(TutorialCameraTarget, cameraRange, .998))
         { focused = TutorialCamera; PromptText = HasAccessCard ? "[E] Hack training camera" : "Camera access card required"; return true; }
         return false;
     }
@@ -549,6 +573,7 @@ public partial class ARegionLoopDirector : AActor
         {
             if (CardDropped && LivingGuards == 0 && WaveRewardEligible && ReportRegionProgress(AttemptId, 1))
             {
+                CardCollected = true;
                 AccessCard.ActorHiddenInGame = true;
                 Notice("Camera access granted", 2);
                 Host("That card gives you access to the camera. Look up.", "find-camera");
@@ -567,6 +592,11 @@ public partial class ARegionLoopDirector : AActor
         if (!Alive(heldWeapon)) { FailureText = "Weapon could not be equipped. F1 / 1 to retry."; return; }
         HasGun = true; ChosenWeapon = choice; WaveRewardEligible = true;
         TestWeapon.ActorHiddenInGame = true; AlternativeWeapon.ActorHiddenInGame = true;
+        if (SecurityDisabled)
+        {
+            Host("No guards? There goes the opening act.");
+            return;
+        }
         requiredKills = choice == 1 ? 10 : 2;
         for (int i=0; i<requiredKills; i++)
         {
@@ -592,7 +622,7 @@ public partial class ARegionLoopDirector : AActor
         regionProjectiles.RemoveAll(a => !Alive(a));
         if (Transition != 0 || !Initialized) return;
         if (Alive(heldWeapon)) Ammo = GetTutorialAmmo(heldWeapon!); else Ammo = 0;
-        if (MemoryExperienced && !HasGun && !gunIntroduction && (player!.ActorLocation-TestWeapon.ActorLocation).Length()<850)
+        if (MemoryExperienced && !HasGun && !SecurityDisabled && !gunIntroduction && (player!.ActorLocation-TestWeapon.ActorLocation).Length()<850)
         {
             gunIntroduction = true;
             Host("Two choices. Take the amber pistol. The cyan one isn't worth your attention.");
@@ -608,6 +638,11 @@ public partial class ARegionLoopDirector : AActor
             KilledGuards++;
             if (KilledGuards == requiredKills && WaveRewardEligible && !CardDropped)
             {
+                if (HasAccessCard)
+                {
+                    Host(ChosenWeapon == 1 ? "Ten guards down! Give our audience a wave." : "Room clear. On to the camera.");
+                    continue;
+                }
                 var drop=guard.ActorLocation;
                 var towardPlayer=player!.ActorLocation-drop;
                 towardPlayer.Z=0;
@@ -688,7 +723,7 @@ public partial class ARegionLoopDirector : AActor
         remoteTarget = camera; remoteEntryRotation = camera.ActorRotation;
         LessonTurned = false; remoteLesson = lesson; RemoteActive = true;
         PuzzleRemote = camera == PuzzleCamera;
-        FeedConnection=0; DoorInSight=false; DoorCharge=0; doorHoldStarted=false;
+        FeedConnection=0; CancelTrainingInput();
         if (lesson && HasAccessCard && !CardDiscoveryNarrated)
         {
             CardDiscoveryNarrated=true;
@@ -731,7 +766,7 @@ public partial class ARegionLoopDirector : AActor
             return;
         }
         if (!RemoteActive || RecordsOpen || GMOpen || Transition!=0)
-        { DoorInSight=false; doorHoldStarted=false; DoorCharge=0; return; }
+        { CancelTrainingInput(); return; }
         FeedConnection=Math.Min(1,FeedConnection+delta/.32f);
         if (!remoteLesson || CameraLearned || !HasAccessCard || !Alive(TutorialGate)) return;
         var eye=remoteTarget!.ActorLocation;
@@ -740,7 +775,16 @@ public partial class ARegionLoopDirector : AActor
         bool hit=SystemLibrary.LineTraceByChannel(eye,eye+forward*6000,ETraceTypeQuery.TraceTypeQuery1,
             false,new List<AActor>{remoteTarget, TutorialCameraTarget, player!},EDrawDebugTrace.None,out var target,true);
         DoorInSight=FeedConnection>=1 && hit && target.Actor==TutorialGate;
-        if (!DoorInSight || !controller!.IsInputKeyDown(new FKey("E")))
+        SecurityInSight=FeedConnection>=1 && hit && target.Actor==SecurityPanel;
+        bool holding = controller!.IsInputKeyDown(new FKey("E"));
+        if (!SecurityInSight || !holding || HasGun || SecurityDisabled)
+        { securityHeld=false; SecurityCharge=0; }
+        else if (securityHeld)
+        {
+            SecurityCharge = Math.Min(1, SecurityCharge + delta / 3f);
+            if (SecurityCharge >= 1) DisableSecurity();
+        }
+        if (!DoorInSight || !CanOpenLab || !holding)
         { doorHoldStarted=false; DoorCharge=0; return; }
         if (!doorHoldStarted) return;
         DoorCharge=Math.Min(1,DoorCharge+delta/3f);
@@ -748,10 +792,35 @@ public partial class ARegionLoopDirector : AActor
         DoorOpening=true; slideTime=0; DoorInSight=false; doorHoldStarted=false;
     }
 
+    private void CancelTrainingInput()
+    {
+        DoorInSight=false; DoorCharge=0; doorHoldStarted=false;
+        SecurityInSight=false; SecurityCharge=0; securityHeld=false;
+    }
+
+    private void SetSecurityDisabled(bool disabled)
+    {
+        SecurityDisabled = disabled;
+        foreach (var sign in SecurityOnSigns) if (Alive(sign)) sign.ActorHiddenInGame = disabled;
+        foreach (var sign in SecurityOffSigns) if (Alive(sign)) sign.ActorHiddenInGame = !disabled;
+    }
+
+    private void DisableSecurity()
+    {
+        SetSecurityDisabled(true);
+        securityHeld = false;
+        SecurityCharge = 0;
+        if (!OverrideLearned)
+        {
+            OverrideLearned = true;
+            Say("Security's off. I can take a pistol without setting off the alarm.");
+        }
+    }
+
     private void CompleteRemoteLesson(bool normal)
     {
         if (!RemoteActive) return;
-        DoorInSight=false; DoorCharge=0; doorHoldStarted=false;
+        CancelTrainingInput();
         remoteLesson = false;
         if (CameraExitSound is not null) UGameplayStatics.PlaySound2D(CameraExitSound,.45f);
     }
@@ -821,7 +890,9 @@ public partial class ARegionLoopDirector : AActor
         RestoreUnarmedPose();
         ChosenWeapon=0; KilledGuards=0; CardDropped=false; requiredKills=0;
         WaveRewardEligible=false; gunIntroduction=false; LessonTurned=false;
-        DoorOpening=false; DoorCharge=0; doorHoldStarted=false; DoorInSight=false;
+        DoorOpening=false;
+        CancelTrainingInput();
+        SetSecurityDisabled(false);
         if (Alive(CameraReadyLamp)) CameraReadyLamp.ActorHiddenInGame=true;
     }
 
@@ -833,18 +904,19 @@ public partial class ARegionLoopDirector : AActor
         ChosenWeapon=savedChoice;
     }
 
-    private string RepeatThought() => PuzzleFailedBefore
-        ? (puzzleEverObserved ? "The room reset, but I remember the real pattern. I still need my gun and access card."
-            : "The wrong pattern killed me. I can skip the note, rearm, and check the camera this time.")
-        : previousChoice==1
-        ? "The amber pistol brought a crowd. Maybe I should choose the cyan one."
-        : "";
+    private string RepeatThought()
+    {
+        if (CardCollected)
+            return OverrideLearned ? "Security's back on. I remember the override."
+                : "I still have the card. What if I shut down security before taking a weapon?";
+        return previousChoice==1 ? "The amber pistol brought a crowd. Maybe I should choose the cyan one." : "";
+    }
 
     private void HandleTutorialGM(string key)
     {
         if (key == "Four")
         {
-            if (!HasGun || CardDropped || HasAccessCard || CameraLearned || CheckpointSaved || guards.Count>=16)
+            if (!HasGun || CardDropped || SecurityDisabled || CameraLearned || CheckpointSaved || guards.Count>=16 || LivingGuards==0)
             { Notice("GM: add guards during the teaching fight only (limit 16)."); return; }
             var guard=SpawnTutorialGuard(GuardSpawnPoints[guards.Count%GuardSpawnPoints.Count].ActorTransform);
             if (Alive(guard)) { TrackGuard(guard); requiredKills++; }
@@ -892,7 +964,7 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial string PuzzleStatus { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool PuzzleRemote { get; set; }
     private readonly Dictionary<AActor,(int Attempt,AActor Shooter)> puzzleShots = new(ReferenceEqualityComparer.Instance);
-    private bool puzzleIntroduced, puzzleFailurePending, puzzleEverObserved;
+    private bool puzzleIntroduced, puzzleFailurePending, puzzleEverObserved, rejectedBroadcast;
     private float alignmentTime, puzzleResultTime;
     private bool PuzzleReady => Initialized && Transition == 0 && !CheckpointSaved && !PuzzleSolved
         && HasGun && HasAccessCard && CameraLearned && !PuzzleSubmitting;
@@ -943,6 +1015,7 @@ public partial class ARegionLoopDirector : AActor
         else
         {
             PuzzleSubmitting=true; puzzleFailurePending=true; puzzleResultTime=1.4f;
+            rejectedBroadcast = PuzzleMask == BroadcastPatternMask;
             PuzzleStatus="PATTERN REJECTED / LETHAL RESET"; PuzzleFailedBefore=true;
             ClearDialogue(); Host("Wrong answer.");
             if (PuzzleFailureSound is not null) UGameplayStatics.PlaySound2D(PuzzleFailureSound,.65f);
@@ -976,8 +1049,11 @@ public partial class ARegionLoopDirector : AActor
         {
             puzzleIntroduced=true;
             Host("Copy the amber broadcast reference, then submit. A wrong answer is lethal.","unobserved");
-            Say(PuzzleFailedBefore ? "His reference killed me. The camera might show a different answer."
-                : "There is another camera here. Maybe I should look before I commit.",7,"unobserved");
+            string thought = puzzleEverObserved ? "I remember the pattern from the camera."
+                : rejectedBroadcast ? "His reference killed me. The camera might show a different answer."
+                : PuzzleFailedBefore ? "My last answer was wrong. I should check that camera."
+                : "There is another camera here. Maybe I should look before I commit.";
+            Say(thought,7,"unobserved");
         }
         PatternAligned=false;
         if (PuzzleRemote && !RecordsOpen && Alive(PuzzlePatternTarget) && HasAccessCard && CameraLearned && !CheckpointSaved)
@@ -1074,7 +1150,8 @@ public partial class ARegionLoopDirector : AActor
     private string DialogueScope() => CheckpointSaved ? (VistaPlayed ? "vista" : "memory")
         : PuzzleSubmitting ? "rejected" : PuzzleSolved ? "solved"
         : CameraLearned ? (InPuzzleRoom ? "puzzle" : "travel")
-        : HasAccessCard ? "camera" : CardDropped ? "card" : HasGun ? "fight"
+        : HasAccessCard && !HasGun ? (SecurityDisabled ? "disarmed" : "override")
+        : HasGun && LivingGuards>0 ? "fight" : HasAccessCard ? "camera" : CardDropped ? "card" : HasGun ? "fight"
         : MemoryExperienced ? "weapons" : "intro";
 
     private bool Relevant(DialogueLine line) => line.Attempt==AttemptId && line.Scope==DialogueScope()

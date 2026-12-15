@@ -97,6 +97,7 @@ def unlock_lab(verify_timing=False):
 
 
 def reach_training_camera(verify_lesson=False):
+    retained = prop('CardCollected')
     yield from interact(actors['OA_G2_Weapon'],(1270,1200))
     gs=guards();check('Cyan encounter has two guards',len(gs)==2,
                       {k:prop(k) for k in ('HasGun','LivingGuards','PromptText','FailureText')})
@@ -154,13 +155,18 @@ def reach_training_camera(verify_lesson=False):
             if a.get_editor_property('Current HP')<=0:break
             yield from fire(a)
         check('Actual shots defeat guard '+str(idx),a.get_editor_property('Current HP')<=0)
-    yield .3;check('Real clear drops access card',prop('CardDropped') and prop('LivingGuards')==0)
+    yield .3
     card=actors['OA_CameraAccessCard'];cp=card.get_actor_location()
-    if verify_lesson:
-        pos(cp.x-165,cp.y);yield .4;look(card)
-        yield from shot('01-access-badge')
-    yield from interact(card,(cp.x-200,cp.y))
-    check('Card collected by E',prop('HasAccessCard'))
+    if retained:
+        check('Returning fighter keeps one card',prop('HasAccessCard') and not prop('CardDropped')
+              and card.get_editor_property('hidden') and prop('LivingGuards')==0)
+    else:
+        check('Real clear drops access card',prop('CardDropped') and prop('LivingGuards')==0)
+        if verify_lesson:
+            pos(cp.x-165,cp.y);yield .4;look(card)
+            yield from shot('01-access-badge')
+        yield from interact(card,(cp.x-200,cp.y))
+        check('Card collected by E',prop('HasAccessCard') and prop('CardCollected'))
     if prop('CameraLessonNarrated'):
         check('Next card leaves the completed tutorial outline off',not prop('CameraOutlineVisible'))
     if verify_lesson:
@@ -263,8 +269,8 @@ def run():
     check('Repeated input cannot cancel lethal result',prop('PuzzleSubmitting') and prop('PuzzleSubmitCount')==count+1 and pc.is_move_input_ignored())
     yield 3
     check('Wrong answer causes exactly one loop to A',prop('AttemptId')==attempt+1 and prop('DeathCount')==2 and p.get_actor_location().x<600)
-    check('Puzzle death restores room baseline',prop('PuzzleMask')==0 and not prop('HasGun') and not prop('HasAccessCard') and not prop('CameraLearned') and not prop('PuzzleSolved') and actors['OA_RegionExitGate'].get_actor_enable_collision())
-    check('Only experience retained',prop('MemoryExperienced') and prop('PuzzleFailedBefore') and not prop('PatternObserved'))
+    check('Puzzle death restores room and retains card',prop('PuzzleMask')==0 and not prop('HasGun') and prop('HasAccessCard') and not prop('CameraLearned') and not prop('PuzzleSolved') and actors['OA_RegionExitGate'].get_actor_enable_collision())
+    check('Failure remembered separately from current observation',prop('MemoryExperienced') and prop('PuzzleFailedBefore') and not prop('PatternObserved'))
     check('All tile materials reset to off',all(a.static_mesh_component.get_material(0)==prop('PuzzleOffMaterial') for a in prop('PuzzleTiles')))
     check('C2 initial orientation restored',abs(actors['OA_C2_Camera'].get_actor_rotation().yaw-20)<.1)
     yield 3.5
@@ -325,7 +331,7 @@ def run():
     check('B death preserves puzzle and equipment',prop('CheckpointSaved') and prop('PuzzleMask')==457 and prop('PuzzleSolved') and prop('HasGun') and len(p.get_editor_property('Owned Weapons'))==1 and p.get_actor_location().x>9000)
     check('Completed camera direction retained',abs(camera.get_actor_rotation().yaw-desired.yaw)<.1)
     L.editor_request_end_play();yield 1;L.editor_request_begin_play();yield 3;setup()
-    check('Fresh PIE clears puzzle memories and save',not prop('CheckpointSaved') and not prop('PuzzleFailedBefore') and prop('PuzzleMask')==0)
+    check('Fresh PIE clears card, memories and save',not prop('CheckpointSaved') and not prop('PuzzleFailedBefore') and not prop('HasAccessCard') and not prop('OverrideLearned') and prop('PuzzleMask')==0)
     # Repeat the normal route with no C2 observation: knowledge must not become an artificial ability gate.
     yield from confirm_ground_note();yield from wait_for_control();yield from teaching()
     yield from tiles(457);yield from interact(actors['OA_PuzzleSubmitButton'],(6150,3370))
@@ -334,7 +340,7 @@ def run():
     old=prop('AttemptId');call('RequestRegionDeath',old);yield 1.5
     check('Solved but unsaved puzzle resets',not prop('PuzzleSolved') and prop('PuzzleMask')==0 and actors['OA_RegionExitGate'].get_actor_enable_collision())
     key('F1');key('Seven');yield .2
-    check('GM C2 entry cannot grant card or lesson',prop('RemoteActive') and not prop('HasAccessCard') and not prop('CameraLearned'))
+    check('GM C2 entry retains only earned card',prop('RemoteActive') and prop('HasAccessCard') and not prop('CameraLearned'))
     call('ApplyRegionDamage',10000.,prop('AttemptId'));yield 1.5
     check('C2 death restores body',not prop('RemoteActive') and pc.get_view_target()==p and not pc.is_move_input_ignored())
     if not prop('GMOpen'):key('F1')

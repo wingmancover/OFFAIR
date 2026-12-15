@@ -113,7 +113,7 @@ def run():
     yield from rewind_duration(False)
     q.check('Puzzle retry goes directly to character control', not q.prop('FirstReturnActive') and not q.pc.is_move_input_ignored())
     q.check('Puzzle death keeps record and resets world', q.prop('DeathCount') == 2 and q.prop('RedNoteRead')
-            and not q.prop('HasGun') and not q.prop('HasAccessCard') and not q.prop('CameraLearned')
+            and not q.prop('HasGun') and q.prop('HasAccessCard') and not q.prop('CameraLearned')
             and q.prop('PuzzleMask') == 0 and not note.get_editor_property('hidden'))
     yield from q.interact(note, (600,1800))
     q.check('Ground reread opens existing record', q.prop('RecordsOpen') and q.prop('NoteCollected'))

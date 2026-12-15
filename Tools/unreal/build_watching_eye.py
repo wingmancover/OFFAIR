@@ -72,14 +72,15 @@ def section(group,mat,fn,x0,x1,z0,z1,h0,h1):
     band(group,mat,fn,path,h0,h1-h0)
 
 
-def bake(group,key,sheets):
+def bake(group,key,sheets,*,pivot=None,finishes=None,asset_only=False):
     verts,uvs,tris=[],[],[]
-    origin=[sum(axis)/len(axis) for axis in zip(*(v for _,_,points in sheets for v in points))]
-    for width,height,points in sheets:
+    origin=pivot or [sum(axis)/len(axis) for axis in zip(*(v for _,_,points in sheets for v in points))]
+    for sheet,(width,height,points) in enumerate(sheets):
         start=len(verts)
         for i,p in enumerate(points):
             verts.append(V(*(x-y for x,y in zip(p,origin))))
-            uvs.append(u.Vector2D((i%(width+1))/width,(i//(width+1))/height))
+            uvs.append(u.Vector2D(finishes[sheet] if finishes is not None else (i%(width+1))/width,
+                                  (i//(width+1))/height))
         for j in range(height):
             for i in range(width):
                 a=start+j*(width+1)+i
@@ -105,6 +106,8 @@ def bake(group,key,sheets):
     assert mesh and 'SUCCESS' in str(outcome),str(outcome)
     mesh.set_material(0,mats[key])
     assert wm.ASSETS.save_loaded_asset(mesh,False)
+    if asset_only:
+        return mesh
     a=spawn(u.StaticMeshActor,name,origin,group)
     c=a.static_mesh_component
     c.set_static_mesh(mesh)
@@ -127,7 +130,7 @@ def spotlight(label,pos,target,candela,color,cone=35):
     c.set_light_color(u.LinearColor(*color,1))
     c.set_intensity(candela)
 
-def watching_eye():
+def watching_eye(*,lighting=True):
     # The lens, support and porcelain lids have independent static meshes.
     def face(y,z,d):
         return (4774-d,2180+y,905+z)
@@ -169,34 +172,43 @@ def watching_eye():
             x,z,y=lid(t,0)
             return (x+48*s,z,y-sign*16*s*sin(pi*t))
         surface(group,'Nickel',70,2,lining)
-    spotlight('IrisWash',(3820,1640,1190),(4620,2160,940),680,(1,.7,.5),39)
-    spotlight('EyeCool',(3950,3020,1080),(4670,2290,900),1100,(.53,.7,1),37)
+    if lighting:
+        spotlight('IrisWash',(3820,1640,1190),(4620,2160,940),680,(1,.7,.5),39)
+        spotlight('EyeCool',(3950,3020,1080),(4670,2290,900),1100,(.53,.7,1),37)
+
+
+def aperture(group,mat,face,x,z,r,d):
+    # Three curved vanes around a central open aperture.
+    for i in range(3):
+        def vane(t,s):
+            radius=r*(.345+.655*s)
+            angle=2*pi*(i+.035+.93*t)/3 + (1-s)*.94
+            return face(x+radius*cos(angle),z+radius*sin(angle),d)
+        surface(group,mat,22,7,vane)
 
 
 def wordmark():
     def face(x,z,d):
-        return (4780-d,295+x*119,640+z*119)
-    # Freestanding custom letterforms on the concrete fascia.
+        return (4780-d,423+x*82,658+z*82)
     group='Eye'
-    def stroke(x,y,X,Y):
-        r=.067/math.hypot(X-x,Y-y)
-        a,b=(Y-y)*r,(x-X)*r
-        points=[(x+a,y+b),(X+a,Y+b),(X-a,Y-b),(x-a,y-b)]
-        quad(group,'Opal',*[face(*p,13) for p in points])
-        band(group,'Nickel',face,points+[points[0]],1,12)
-    disc(group,'Opal',face,.52,.5,.52,13,.375)
-    for x in (1.36,2.39):
-        stroke(x,0,x,1)
-        stroke(x,.934,x+.73,.934)
-        stroke(x,.51,x+.62,.51)
-    stroke(3.26,0,3.77,1)
-    stroke(3.77,1,4.28,0)
-    stroke(4.62,0,4.62,1)
-    stroke(5.1,0,5.1,1)
-    stroke(5.1,.934,5.6,.934)
-    stroke(5.1,.46,5.6,.46)
-    stroke(5.46,.46,5.9,0)
-    surface(group,'Opal',24,1,lambda t,s:face(5.6+(.17+s*.135)*sin(pi*t),.698+(.17+s*.135)*cos(pi*t),13))
+    aperture(group,'Opal',face,-1.11,.5,.92,14)
+    disc(group,'Nickel',face,-1.11,.5,1.,11,.964)
+    paths={
+        'R':[(0,0),(0,1),(.52,1),(.72,.83),(.72,.62),(.51,.46),(0,.46),(.38,.46),(.78,0)],
+        'E':[(.7,1),(0,1),(0,.51),(.56,.51),(0,.51),(0,0),(.7,0)],
+        'H':[(0,1),(0,0),(0,.5),(.73,.5),(.73,0),(.73,1)],
+        'A':[(0,0),(.4,1),(.8,0),(.67,.31),(.13,.31)],
+        'S':[(.7,.9),(.58,1),(.15,1),(0,.85),(0,.65),(.15,.52),(.56,.48),(.71,.35),(.71,.14),(.56,0),(.14,0),(0,.1)],
+        'L':[(0,1),(0,0),(.67,0)]}
+    for i,letter in enumerate('REHEARSAL'):
+        for (x,y),(X,Y) in zip(paths[letter],paths[letter][1:]):
+            r=.073/math.hypot(X-x,Y-y)
+            a,b=(Y-y)*r,(x-X)*r
+            x+=i*1.09
+            X+=i*1.09
+            pts=[(x+a+b,y+b-a),(X+a-b,Y+b+a),(X-a-b,Y-b+a),(x-a+b,y-b-a)]
+            quad(group,'Opal',*[face(*p,13) for p in pts])
+            band(group,'Nickel',face,pts+[pts[0]],1,12)
 
 
 def gallery(group,fn,length):

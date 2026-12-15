@@ -63,11 +63,11 @@ public partial class ARegionHUD : AHUD
         }
         void Text(string text,float x,float y,FLinearColor color,bool small=false)
             => DrawText(text,color,x,y,small ? SmallPlayFont : PlayFont,s);
-        void ReticleFrame(int frame,float diameter)
+        void ReticleFrame(int frame,float diameter,float offsetY=0)
         {
             if (d.FeedbackAtlas is null) return;
             float width=diameter*s;
-            DrawTexture(d.FeedbackAtlas,(sizeX-width)/2,(sizeY-width)/2,width,width,
+            DrawTexture(d.FeedbackAtlas,(sizeX-width)/2,(sizeY-width)/2+offsetY*s,width,width,
                 frame%8/8f,frame/8/16f,1f/8,1f/16,new FLinearColor(1,1,1,1));
         }
         void RightText(string text,float y,FLinearColor color,bool small=true)
@@ -154,12 +154,14 @@ public partial class ARegionHUD : AHUD
                 else if(!d.PuzzleRemote && !connecting && d.SecurityInSight)
                 {
                     bool available = !d.HasGun && !d.SecurityDisabled;
-                    ReticleFrame(available ? (int)(d.SecurityCharge*64) : 67,available ? 84 : 48);
+                    // Keep the panel lettering and the closed/open shackle visible through C1.
+                    ReticleFrame(65,9);
+                    ReticleFrame(available ? (int)(d.SecurityCharge*64) : 67,available ? 84 : 48,-132);
                     string action = d.SecurityDisabled ? "Security offline   /   Q  Return"
                         : d.HasGun ? (d.LivingGuards>0 ? "Encounter active  /  Override locked" : "Encounter complete")
                         : d.OverrideLearned ? "[E] Override security"
                         : $"Hold E to disable security   /   {(int)(d.SecurityCharge*100)}%";
-                    Card(action,cy+59*s,white);
+                    Card(action,cy+91*s,white);
                 }
                 else if(!d.PuzzleRemote && !connecting && d.DoorInSight && !d.CanOpenLab)
                 {

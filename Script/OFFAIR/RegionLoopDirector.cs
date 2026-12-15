@@ -413,7 +413,7 @@ public partial class ARegionLoopDirector : AActor
         if (CheckpointSaved) return;
         DebugPrepared = true;
         StopTutorialCombat();
-        if (!Alive(heldWeapon)) heldWeapon = EquipTutorialWeapon(player!, 2);
+        if (!Alive(heldWeapon)) heldWeapon = EquipPresentedWeapon(2);
         ChosenWeapon = 2;
         for (int i = 0; i < 4; i++) ReportRegionProgress(AttemptId, i);
         if (Alive(TestWeapon)) TestWeapon.ActorHiddenInGame = true;
@@ -588,7 +588,7 @@ public partial class ARegionLoopDirector : AActor
     private void ChooseWeapon(int choice)
     {
         if (!MemoryExperienced || HasGun || Transition != 0 || CheckpointSaved) return;
-        heldWeapon = EquipTutorialWeapon(player!, choice);
+        heldWeapon = EquipPresentedWeapon(choice);
         if (!Alive(heldWeapon)) { FailureText = "Weapon could not be equipped. F1 / 1 to retry."; return; }
         HasGun = true; ChosenWeapon = choice; WaveRewardEligible = true;
         TestWeapon.ActorHiddenInGame = true; AlternativeWeapon.ActorHiddenInGame = true;
@@ -900,7 +900,7 @@ public partial class ARegionLoopDirector : AActor
     {
         ClearTutorialWeapon(player!);
         RestoreUnarmedPose();
-        heldWeapon=savedGun ? EquipTutorialWeapon(player!,savedChoice==1 ? 1 : 2) : null;
+        heldWeapon=savedGun ? EquipPresentedWeapon(savedChoice==1 ? 1 : 2) : null;
         ChosenWeapon=savedChoice;
     }
 

@@ -1,6 +1,6 @@
 # OFFAIR
 
-2026-12-15 [F 版环境基础](docs/design/two-room-layout.md#f-版环境基础)已落在双房间地图。同步地图时一并同步 `Content/OFFAIR/Environment/WatchingEye/`。门上的机械眼是固定布景，C1、C2 仍是原有的可操作设备。
+2026-12-15 [F 版环境和设备](docs/design/two-room-layout.md#f-版环境基础)已落在双房间地图。同步地图时一并同步 `Content/OFFAIR/Environment/WatchingEye/`。教学场标记为 REHEARSAL，门上的机械眼是固定布景。C1、C2 仍是可操作设备。OFFAIR 的正式标题保留在 B 后。
 
 2026-12-15 双房间更新。拾取的权限卡随玩家回 A，可在选枪前经 C1 解除安保跳过重复战斗。也可以第一次拿卡就直接解谜、保存 B。见[教学房路线](docs/design/region-tutorial.md)与[状态表](docs/design/region-loop-checkpoint.md)。
 

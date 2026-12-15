@@ -1,5 +1,21 @@
 # OFFAIR 原型验收清单
 
+## 2026-12-15 F 版第二步设备与移动反馈
+
+Windows 离屏 PIE 使用已保存的双房间地图。下列脚本按各次运行分别计数，包含截图和共用前置条件。脚本用受控守卫、预设站位、引擎输入和运行时接口。尚未做真人键鼠、Mac 或打包验证。
+
+| 入口（Tools/unreal/） | 复测结果 |
+| --- | --- |
+| [validate_region_puzzle.py](../../Tools/unreal/validate_region_puzzle.py) | 95/95。涵盖清场、持卡重试、C2 距离和遮挡、错误提交、正确解锁、B、异常恢复和 GM。结果文件为 passed，日志正常关闭，无运行时错误。外层命令返回 1，未用退出码代替断言结果。 |
+| [validate_lab_interactions.py](../../Tools/unreal/validate_lab_interactions.py) | 56/56。C1 读条中断和开门首帧退出、穿门、三个站位的 45 次点击与靶格状态、CLEAR 图标。 |
+| [validate_security_override.py](../../Tools/unreal/validate_security_override.py) | 25/25。安保中断、首次三秒与后续点按、空手无法开门、两色展台免战、错答对白、存 B 和恢复。 |
+| [validate_watching_eye.py](../../Tools/unreal/validate_watching_eye.py) | 22/22。清理更换墙标时产生的重复灯后复测。角色从 D1 前连续走过门和直角走廊，抵达 Lab。主编辑器重新载入后，机械眼两种灯各一盏，地图检查 0 错误、0 警告。 |
+| [validate_rehearsal.py](../../Tools/unreal/validate_rehearsal.py) | 51/51。含 18 张截屏检查。核对两套外观、安保标识、四向移动时短闪附着和飞行光迹长度、B 存取。B 旧支柱遮字已修正，实测顶部 97 cm，屏幕底部 100.5 cm。检查使用实体屏幕和居中文字尺寸，另复看正面截图。 |
+
+设备和环境两组亦出现外层退出码 1。两份结果均为 passed，日志显示关闭编辑器并正常结束，未见运行时错误，退出码原因尚未确认。场景切换时有 CrowdManager 找不到 RecastNavMesh 的警告。受控守卫测试不覆盖自由寻路。截图见本机 `Saved/Rehearsal/` 和 `Saved/WatchingEye/`。
+
+复测过程中，旧的 C2 超距站位在 Lab 西墙外，可能跌落重置。改用室内超距点，并检查尝试编号和距离。一次错答测试未捕捉到提交锁定，现等到出现提交提示才模拟按键。高分辨率截图后也留出恢复帧，避免读信和返回输入紧跟截图。没有改动玩家按键规则。
+
 ## 2026-12-15 F 版环境基础
 
 Windows 编辑器重新载入已保存的双房间地图，Map Check 为 0 错误、0 警告。以下为独立离屏 PIE 复测结果。首次生成网格时，定时启动的测试在区域初始化前尝试读信并失败。场景测试改为等待区域就绪，缓存完成后也重新运行了原有两条路线。

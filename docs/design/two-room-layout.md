@@ -4,11 +4,13 @@
 
 ## F 版环境基础
 
-2026-12-15，`Lvl_TwoRoom_Blockout` 沿用两间房的坐标、路线和游戏逻辑。抬头可见共用的黄昏穹顶。教学房采用偏暖的舞台灯、弧面观察窗和陶瓷掩体，D1 上方有固定机械眼与 OFFAIR 墙标。走廊用转向箭头引导玩家进入较冷的 Signal Lab。B 外低地保留远景体块，增加窗带和屋顶灯。尚未加入观众，机械眼没有跟踪或交互功能。
+2026-12-15，`Lvl_TwoRoom_Blockout` 沿用两间房的路线和游戏逻辑。抬头可见共用的黄昏穹顶。教学房采用偏暖的舞台灯、弧面观察窗和陶瓷掩体。D1 上方是固定机械眼，旁边以光圈徽记和 REHEARSAL 标识排练场。走廊用转向箭头引导玩家进入较冷的 Signal Lab。B 外低地保留远景体块，增加窗带和屋顶灯。尚未加入观众，机械眼没有跟踪或交互功能。
 
-在编辑器的 `OFFAIR_Art_F` 目录里可找到新布景和灯光，材质与网格在 `Content/OFFAIR/Environment/WatchingEye/`。新布景关闭碰撞，原有掩体提供碰撞，D1 和 D2 继续由原机关控制。原墙、地板、门、穹顶和部分灯光在原对象上换材质或调整参数。单独隐藏新目录不会复原旧版。Security、展台、C1／C2、谜题设备和 B 终端本身沿用原设计。
+在编辑器的 `OFFAIR_Art_F` 目录里可找到布景和灯光，材质与网格在 `Content/OFFAIR/Environment/WatchingEye/`。原有掩体提供碰撞，D1 和 D2 继续由原机关控制。原墙、地板、门、穹顶和部分灯光在原对象上换材质或调整参数。单独隐藏新目录不会复原旧版。
 
-增量制作入口为 [build_watching_eye.py](../../Tools/unreal/build_watching_eye.py) 和 [watching_eye_materials.py](../../Tools/unreal/watching_eye_materials.py)。前者会重建标有 `OFFAIR_ART_WATCHING_EYE` 的对象、更新专用资产并保存地图。手调这些对象后应同步作者脚本，日常试玩无须重新生成。若改动墙体或门洞位置，请同步复查机械眼、门框、观察窗和转角标记的定位。验证入口见[原型验收清单](../qa/prototype-acceptance.md)。
+第二步的设备外壳位于 `OFFAIR_Art_F/Equipment`，装饰网格不参与命中判定。Security 面板中心移至 (28.70, 0.46, 3.42) m，C1 视角可看到状态字和锁形。两座展台保留琥珀／青色顶面。C1 与 C2 采用同款立柱机身，C1 教学描边单独绑定。Lab 广播屏改为落地机柜，底部用 `OA_ReferenceFoot` 补足碰撞。靶板、控制台和 B 终端沿用各自的交互对象。
+
+环境制作入口为 [build_watching_eye.py](../../Tools/unreal/build_watching_eye.py) 和 [watching_eye_materials.py](../../Tools/unreal/watching_eye_materials.py)。前者会重建标有 `OFFAIR_ART_WATCHING_EYE` 的对象、更新专用资产并保存地图。重新制作环境后，再运行 [build_rehearsal.py](../../Tools/unreal/build_rehearsal.py) 生成设备、重绑安保两组指示和 C1 描边。设备脚本会替换标有 `OFFAIR_REHEARSAL_PROP` 的布景并保存地图。手调这些对象后应同步作者脚本，日常试玩无须重新生成。若改动墙体或门洞位置，请同步复查机械眼、门框、观察窗和转角标记的定位。验证入口见[原型验收清单](../qa/prototype-acceptance.md)。
 
 ## 本轮交付与试玩
 

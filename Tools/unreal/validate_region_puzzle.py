@@ -34,6 +34,7 @@ def interact(a,xyz):
 
 def press_submit():
     pos(6190,3410);yield .25;look(actors['OA_PuzzleSubmitButton']);yield .2
+    yield from until(lambda:prop('PromptText')=='[E] Submit pattern',2)
     input_down('E',True);yield .1;input_down('E',False);yield .1
 def wait_for_control():
     while prop('Transition') or prop('FirstReturnActive'):
@@ -264,7 +265,8 @@ def run():
     pos(6100,3800);look(actors['OA_PuzzlePanelFrame']);yield from shot('puzzle-false-input')
     count=prop('PuzzleSubmitCount');attempt=prop('AttemptId')
     yield from press_submit()
-    check('Wrong submit locks with explicit feedback',prop('PuzzleSubmitting') and pc.is_move_input_ignored())
+    check('Wrong submit locks with explicit feedback',prop('PuzzleSubmitting') and pc.is_move_input_ignored(),
+          [prop('PromptText'),prop('PuzzleSubmitCount'),prop('PuzzleStatus'),prop('AttemptId'),str(p.get_actor_location())])
     key('E');key('Q');key('R');call('SetRegionFiring',True)
     check('Repeated input cannot cancel lethal result',prop('PuzzleSubmitting') and prop('PuzzleSubmitCount')==count+1 and pc.is_move_input_ignored())
     yield 3
@@ -276,8 +278,12 @@ def run():
     yield 3.5
     check('No delayed second death',prop('AttemptId')==attempt+1)
     yield from teaching()
-    yield from interact(actors['OA_C2_Housing'],(5000,4100))
-    check('C2 out of range rejected',not prop('RemoteActive'))
+    # Stay on the Lab floor. X=5000 was outside the west wall and could
+    # trigger a fall reset during a slow frame, invalidating the next check.
+    yield from interact(actors['OA_C2_Housing'],(5350,4250))
+    check('C2 out of range rejected',not prop('RemoteActive') and prop('CameraLearned')
+          and prop('Transition')==0 and prop('AttemptId')==attempt+1
+          and (p.get_actor_location()-actors['OA_C2_Housing'].get_actor_location()).length()>2000)
     blocker=u.OffairScriptTestLibrary.spawn_test_actor(w,u.StaticMeshActor)
     blocker.static_mesh_component.set_mobility(u.ComponentMobility.MOVABLE)
     blocker.static_mesh_component.set_static_mesh(u.load_asset('/Engine/BasicShapes/Cube'))

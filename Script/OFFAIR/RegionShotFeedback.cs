@@ -1,5 +1,6 @@
 using UnrealSharp;
 using UnrealSharp.Attributes;
+using UnrealSharp.Core;
 using UnrealSharp.CoreUObject;
 using UnrealSharp.Engine;
 
@@ -11,6 +12,48 @@ public partial class ARegionLoopDirector
     private readonly Dictionary<AActor,ShotTrail> flyingTrails = new();
     private readonly List<AStaticMeshActor> fadingEffects = new();
     private float outlineAge;
+
+    private static USkeletalMeshComponent? FirstPersonModel(AActor? item) =>
+        Alive(item) ? item!.GetComponentsByClass<USkeletalMeshComponent>().FirstOrDefault(
+            c => c.FirstPersonPrimitiveType==EFirstPersonPrimitiveType.FirstPerson) : null;
+
+    private static bool Mount(USceneComponent part, USkeletalMeshComponent parent, FName socket) =>
+        part.AttachToComponent(parent,socket,EAttachmentRule.SnapToTarget,
+            EAttachmentRule.SnapToTarget,EAttachmentRule.SnapToTarget,false);
+
+    private AActor EquipPresentedWeapon(int choice)
+    {
+        var item=EquipTutorialWeapon(player!,choice);
+        var model=FirstPersonModel(item);
+        var display=(choice==1 ? TestWeapon : AlternativeWeapon) as AStaticMeshActor;
+        if (model is null || !Alive(display) || !display!.ActorHasTag("OA_DISPLAY_SHELL")) return item;
+        // Cosmetic only. The animated prop remains the source of the pose and sockets.
+        var source=display.StaticMeshComponent;
+        var shell=item.AddComponentByClass<UStaticMeshComponent>(true,FTransform.Identity,c =>
+        {
+            c.Mobility=EComponentMobility.Movable;
+            c.CollisionEnabled=ECollisionEnabled.NoCollision;
+            c.CastShadow=false;
+            c.DisallowNanite=true;
+            c.FirstPersonPrimitiveType=EFirstPersonPrimitiveType.FirstPerson;
+            c.SetStaticMesh(source.StaticMesh);
+            c.SetMaterial(0,source.GetMaterial(0));
+        });
+        if (!Mount(shell,model,default)) shell.SetVisibility(false);
+        return item;
+    }
+
+    private void FlashAtSocket()
+    {
+        var mesh=FirstPersonModel(heldWeapon);
+        if (mesh is null || !mesh.DoesSocketExist("Muzzle")) return;
+        var flash=CreateEffect(mesh.GetSocketLocation("Muzzle"),PlayerTracerMaterial);
+        flash.StaticMeshComponent.FirstPersonPrimitiveType=EFirstPersonPrimitiveType.FirstPerson;
+        if (!Mount(flash.StaticMeshComponent,mesh,"Muzzle")) { flash.DestroyActor(); return; }
+        flash.SetActorRelativeTransform(new FTransform(new FRotator(),new FVector(12,0,0),
+            new FVector(.26,.016,.016)),false,out _,true);
+        ExpireEffect(flash,.042f);
+    }
 
     private void UpdateCameraOutline(float delta)
     {
@@ -49,6 +92,7 @@ public partial class ARegionLoopDirector
         if (FeedbackShape is null || PlayerTracerMaterial is null || GuardTracerMaterial is null) return;
         projectile.ActorHiddenInGame=true;
         bool fromPlayer=shooter==player;
+        if (fromPlayer) FlashAtSocket();
         var effect=CreateEffect(projectile.ActorLocation,fromPlayer ? PlayerTracerMaterial : GuardTracerMaterial);
         effect.ActorHiddenInGame=true;
         flyingTrails.Add(projectile,new ShotTrail(effect,projectile.ActorLocation,fromPlayer));
@@ -59,9 +103,9 @@ public partial class ARegionLoopDirector
         var direction=head-trail.Origin;
         double distance=direction.Length();
         if (distance<2) return;
-        // From the first-person view a short segment at the far end collapses to a dot.
-        // Keep the line anchored to the actual muzzle on player shots.
-        double length=trail.FromPlayer ? distance : Math.Min(distance,290);
+        // The moving streak lives entirely in world space. Never leave a full-length
+        // beam fixed at the old camera position after the player strafes away.
+        double length=trail.FromPlayer ? Math.Min(distance*.72,440) : Math.Min(distance,290);
         var tail=head-direction*(length/distance);
         double width=trail.FromPlayer ? 2.4 : 3.5;
         trail.Mesh.SetActorTransform(new FTransform(MathLibrary.FindLookAtRotation(tail,head),(tail+head)*.5,
@@ -82,7 +126,7 @@ public partial class ARegionLoopDirector
         foreach (var pair in flyingTrails)
         {
             if (Alive(pair.Key)) PositionTrail(pair.Value,pair.Key.ActorLocation);
-            else ExpireEffect(pair.Value.Mesh,.12f);
+            else ExpireEffect(pair.Value.Mesh,pair.Value.FromPlayer ? .025f : .12f);
         }
         foreach (var expired in flyingTrails.Keys.Where(a=>!Alive(a)).ToArray()) flyingTrails.Remove(expired);
     }
@@ -92,7 +136,7 @@ public partial class ARegionLoopDirector
         if (!flyingTrails.Remove(projectile,out var trail)) return;
         var contact=(FVector)hit.ImpactPoint;
         PositionTrail(trail,contact);
-        ExpireEffect(trail.Mesh,.13f);
+        ExpireEffect(trail.Mesh,trail.FromPlayer ? .025f : .13f);
         if (!trail.FromPlayer || !Alive(other) || guards.Contains(other) || PuzzleTiles.Contains(other)) return;
         var normal=(FVector)hit.ImpactNormal;
         var spark=CreateEffect(contact+normal*2,PlayerTracerMaterial);

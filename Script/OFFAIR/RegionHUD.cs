@@ -23,12 +23,9 @@ public partial class ARegionHUD : AHUD
         if(director is null) return;
         var d=director;
         float s=Math.Clamp(Math.Min(sizeX/1600f,sizeY/900f),.5f,1.6f),m=32*s;
-        var white=new FLinearColor(.94f,.97f,1,1);
-        var muted=new FLinearColor(.58f,.68f,.74f,1);
-        var cyan=new FLinearColor(.28f,.86f,.96f,1);
-        var amber=new FLinearColor(1,.74f,.32f,1);
-        var red=new FLinearColor(1,.31f,.25f,1);
-        var dark=new FLinearColor(.005f,.012f,.02f,.87f);
+        if(sizeX<=0 || sizeY<=0) return;
+        unit=Math.Min(sizeX/1600f,sizeY/900f);
+        viewW=sizeX/unit; viewH=sizeY/unit;
         if(d.TitleActive && d.Transition==0)
         {
             // Original A wordmark, authored at 6400px; downsample rather than enlarge a font atlas.
@@ -63,178 +60,28 @@ public partial class ARegionHUD : AHUD
         }
         void Text(string text,float x,float y,FLinearColor color,bool small=false)
             => DrawText(text,color,x,y,small ? SmallPlayFont : PlayFont,s);
-        void ReticleFrame(int frame,float diameter,float offsetY=0)
-        {
-            if (d.FeedbackAtlas is null) return;
-            float width=diameter*s;
-            DrawTexture(d.FeedbackAtlas,(sizeX-width)/2,(sizeY-width)/2+offsetY*s,width,width,
-                frame%8/8f,frame/8/16f,1f/8,1f/16,new FLinearColor(1,1,1,1));
-        }
-        void RightText(string text,float y,FLinearColor color,bool small=true)
-        {
-            GetTextSize(text,out var width,out _,small ? SmallPlayFont : PlayFont,s);
-            Text(text,sizeX-m-width,y,color,small);
-        }
-        List<string> Wrap(string text,float width,bool small=false)
-        {
-            var lines=new List<string>();string line="";
-            foreach(var word in text.Split(' ',StringSplitOptions.RemoveEmptyEntries))
-            {
-                var next=line.Length==0 ? word : line+" "+word;
-                GetTextSize(next,out var w,out _,small ? SmallPlayFont : PlayFont,s);
-                if(w>width && line.Length>0) { lines.Add(line);line=word; } else line=next;
-            }
-            if(line.Length>0) lines.Add(line);
-            return lines;
-        }
-        void Card(string text,float centerY,FLinearColor color,float maxWidth=850)
-        {
-            var lines=Wrap(text,Math.Min(maxWidth*s,sizeX-2*m)-32*s,true);
-            if(lines.Count==0) return;
-            float w=0;
-            foreach(var line in lines) { GetTextSize(line,out var lw,out _,SmallPlayFont,s);w=Math.Max(w,lw); }
-            float h=(lines.Count*27+16)*s,x=(sizeX-w-32*s)/2,y=centerY-h/2;
-            DrawRect(dark,x,y,w+32*s,h);DrawRect(color,x,y,3*s,h);
-            for(int i=0;i<lines.Count;i++) Text(lines[i],x+16*s,y+(8+i*27)*s,color,true);
-        }
+
         if(d.RecordsOpen)
         {
-            float width=Math.Min(720*s,sizeX-2*m), pad=30*s;
-            var lines=Wrap("When the lights came on, I knew what the voice would say. I wish I could remember how.",width-2*pad);
-            float height=(188+38*lines.Count)*s, x=(sizeX-width)/2, y=(sizeY-height)/2;
-            DrawRect(new FLinearColor(.003f,.006f,.012f,.74f),0,0,sizeX,sizeY);
-            DrawRect(new FLinearColor(.015f,.023f,.033f,1),x,y,width,height);
-            DrawRect(red,x,y,5*s,height);
-            Text(d.RedNoteRead ? "RECORDS  /  READ" : "RECOVERED DOCUMENT",x+pad,y+20*s,red,true);
-            Text("Red note",x+pad,y+53*s,white);
-            for(int i=0;i<lines.Count;i++) Text(lines[i],x+pad,y+(108+38*i)*s,white);
-            Text(d.RedNoteRead ? "[Tab] or [E]  Close" : "[E]  Continue",x+pad,y+height-44*s,cyan,true);
+            Records(d);
             return;
         }
-        string objective=d.CheckpointSaved ? (d.VistaPlayed ? "Explore the overlook" : "Step onto the overlook")
-            : !d.MemoryExperienced ? "Find the red note"
-            : !d.HasGun && d.HasAccessCard && !d.SecurityDisabled ? (d.RemoteActive
-                ? "Find SECURITY on the wall before taking a pistol" : "Use C1 to bypass combat or take a pistol to fight")
-            : !d.HasGun && d.SecurityDisabled ? (d.RemoteActive ? "Return to your body" : "Security offline  /  Choose a pistol")
-            : !d.HasGun ? "Choose a weapon"
-            : d.LivingGuards>0 ? $"Clear the room  /  {d.LivingGuards} remaining"
-            : !d.HasAccessCard ? "Collect the access card" : !d.CameraLearned ? (d.DoorInSight ? "Open the Signal Lab door" : d.RemoteActive ? "Find the Signal Lab door" : "Hack the training camera")
-            : d.RemoteActive && !d.PuzzleRemote ? "Return to your body"
-            : d.PuzzleSolved ? "Recover memory B beyond the door" : d.InPuzzleRoom || d.PuzzleRemote ? "Find the pattern. Reproduce it. Submit." : "Enter the Signal Lab";
         if(!d.VistaActive && !d.TitleActive && !d.FirstReturnActive && d.Transition==0)
         {
-            float panelW=Math.Min(560*s,sizeX*.48f);
-            var objectives=Wrap(objective,panelW-36*s,true);
-            bool puzzleHelp=d.InPuzzleRoom && !d.PuzzleSolved && !d.RemoteActive && !d.PuzzleSubmitting;
-            var help=puzzleHelp ? Wrap("Shoot tiles   /   E at console buttons",panelW-36*s,true) : new List<string>();
-            float panelH=(44+(objectives.Count+help.Count)*27)*s;
-            DrawRect(dark,m,m,panelW,panelH);DrawRect(cyan,m,m,3*s,panelH);
-            Text(d.CheckpointSaved ? "MEMORY B  /  SAVED" : d.InPuzzleRoom ? "02  /  SIGNAL LAB" : "OFF AIR  /  CURRENT OBJECTIVE",m+16*s,m+10*s,cyan,true);
-            for(int i=0;i<objectives.Count;i++) Text(objectives[i],m+16*s,m+(40+i*27)*s,white,true);
-            for(int i=0;i<help.Count;i++) Text(help[i],m+16*s,m+(40+(objectives.Count+i)*27)*s,muted,true);
-            RightText("F1  /  GM",m,muted);
-            if(d.RemoteActive)
-            {
-                string hint=d.PuzzleRemote ? (d.PatternAligned ? "C2  /  SIGNAL ALIGNED" : "C2  /  ALIGN THE FRAGMENTS") : "C1  /  TRAINING CAMERA";
-                const string feedControls="Mouse  Look     Q  Return";
-                GetTextSize(hint,out var hintW,out _,SmallPlayFont,s);
-                GetTextSize(feedControls,out var keysW,out _,SmallPlayFont,s);
-                float feedWidth=Math.Max(hintW,keysW)+28*s, feedY=m+38*s;
-                DrawRect(dark,sizeX-m-feedWidth,feedY,feedWidth,67*s);
-                DrawRect(cyan,sizeX-m-feedWidth,feedY,3*s,67*s);
-                Text(hint,sizeX-m-feedWidth+14*s,feedY+6*s,cyan,true);
-                Text(feedControls,sizeX-m-feedWidth+14*s,feedY+35*s,white,true);
-                float r=22*s,cx=sizeX/2f,cy=sizeY/2f;
-                bool connecting=d.FeedConnection<1;
-                if(!d.PuzzleRemote && d.DoorOpening)
-                {
-                    ReticleFrame(64,84);
-                    Card("Opening door...",cy+59*s,white);
-                }
-                else if(!d.PuzzleRemote && !connecting && d.SecurityInSight)
-                {
-                    bool available = !d.HasGun && !d.SecurityDisabled;
-                    // Keep the panel lettering and the closed/open shackle visible through C1.
-                    ReticleFrame(65,9);
-                    ReticleFrame(available ? (int)(d.SecurityCharge*64) : 67,available ? 84 : 48,-132);
-                    string action = d.SecurityDisabled ? "Security offline   /   Q  Return"
-                        : d.HasGun ? (d.LivingGuards>0 ? "Encounter active  /  Override locked" : "Encounter complete")
-                        : d.OverrideLearned ? "[E] Override security"
-                        : $"Hold E to disable security   /   {(int)(d.SecurityCharge*100)}%";
-                    Card(action,cy+91*s,white);
-                }
-                else if(!d.PuzzleRemote && !connecting && d.DoorInSight && !d.CanOpenLab)
-                {
-                    Card(d.HasGun ? "Clear the room before opening the door" : "Take a pistol before opening the door",cy+59*s,white);
-                }
-                else if(!d.PuzzleRemote && (connecting || d.DoorInSight))
-                {
-                    float progress=connecting ? d.FeedConnection : d.DoorCharge;
-                    ReticleFrame((int)MathF.Round(progress*64),84);
-                    string action=progress>0 ? $"Hold E   /   {(int)(progress*100)}%" : "Hold E to open door";
-                    Card(connecting ? "Connecting..." : action,cy+59*s,white);
-                }
-                else
-                {
-                    DrawLine(cx-r,cy-r,cx-r/2,cy-r,cyan,2*s);DrawLine(cx-r,cy-r,cx-r,cy-r/2,cyan,2*s);
-                    DrawLine(cx+r,cy+r,cx+r/2,cy+r,cyan,2*s);DrawLine(cx+r,cy+r,cx+r,cy+r/2,cyan,2*s);
-                    if(!d.PuzzleRemote && d.CameraLearned)
-                    {
-                        ReticleFrame(67,48);
-                        Card("Door open   /   Q  Return to body",cy+62*s,white);
-                    }
-                }
-            }
-            else
-            {
-                if(!d.GMOpen && !d.PuzzleSubmitting)
-                {
-                    string controls="WASD  Move    Space  Jump    E  Interact";
-                    if(d.RedNoteRead) controls+="    Tab  Records";
-                    GetTextSize(controls,out var helpWidth,out var helpHeight,SmallPlayFont,s);
-                    float y=sizeY-m-72*s-helpHeight-8*s;
-                    DrawRect(dark,m,y,helpWidth+24*s,helpHeight+8*s);
-                    Text(controls,m+12*s,y+4*s,white,true);
-                }
-                if(d.HitMarkerTime>0) ReticleFrame(66,34+8*d.HitMarkerTime/.23f);
-                ReticleFrame(65,10);
-                DrawRect(dark,m,sizeY-m-64*s,180*s,64*s);
-                Text($"HEALTH  {Math.Ceiling(d.Health)}",m+12*s,sizeY-m-55*s,d.Health<d.MaximumHealth*.25 ? red : white,true);
-                DrawRect(muted,m+12*s,sizeY-m-15*s,152*s,3*s);
-                DrawRect(cyan,m+12*s,sizeY-m-15*s,152*s*Math.Clamp(d.Health/Math.Max(1,d.MaximumHealth),0,1),3*s);
-                if(d.HasGun)
-                {
-                    string ammo=$"{d.Ammo:00}  /  AMMO";
-                    GetTextSize(ammo,out var width,out _,PlayFont,s);
-                    float x=sizeX-m-width-24*s;
-                    DrawRect(dark,x,sizeY-m-64*s,width+24*s,64*s);
-                    Text(ammo,x+12*s,sizeY-m-52*s,white);
-                }
-            }
-            if(!string.IsNullOrEmpty(d.PromptText)) Card(d.PromptText,sizeY*.64f,white);
-            if(!string.IsNullOrEmpty(d.PuzzleStatus)) Card(d.PuzzleStatus,sizeY*.38f,d.PuzzleSubmitting ? red : cyan);
-            if(!string.IsNullOrEmpty(d.NoticeText)) Card(d.NoticeText,sizeY*.27f,cyan);
+            ShadeEdge(false);
+            ShadeEdge(true);
+            if(d.RemoteActive) Feed(d);
+            else Body(d);
         }
         if(d.VistaActive)
         {
-            // Crop only top/bottom: 16:9 becomes 16:8; wider viewports keep their full width.
-            float bar=sizeY/18f;
-            DrawRect(new FLinearColor(0,0,0,1),0,0,sizeX,bar);
-            DrawRect(new FLinearColor(0,0,0,1),0,sizeY-bar,sizeX,bar);
-            Text("MEMORY B SECURED",m,12*s,muted,true);
-            RightText("SPACE  Skip view",12*s,white);
+            float bar=viewH/18;
+            Box(0,0,viewW,bar,black);
+            Box(0,viewH-bar,viewW,bar,black);
+            Label("MEMORY B SECURED",48,bar/2,22,mint);
+            Key("SPACE","Skip view",viewW-235,bar/2);
         }
-        // A single card: host and inner voice never occupy simultaneous subtitle slots.
-        if(d.Transition==0 && !d.TitleActive && !string.IsNullOrEmpty(d.SubtitleText))
-        {
-            float w=Math.Min(940*s,sizeX-2*m),x=(sizeX-w)/2;
-            var lines=Wrap(d.SubtitleText,w-48*s);
-            float h=(48+lines.Count*34)*s,y=sizeY-150*s-h;
-            var color=d.SubtitleSpeaker==1 ? amber : cyan;
-            DrawRect(dark,x,y,w,h);DrawRect(color,x,y,3*s,h);
-            Text(d.SubtitleSpeaker==1 ? "HOST  /  BROADCAST" : "INNER VOICE",x+22*s,y+10*s,color,true);
-            for(int i=0;i<lines.Count;i++) Text(lines[i],x+22*s,y+(42+i*34)*s,white);
-        }
+        if(d.Transition==0 && !d.TitleActive && !string.IsNullOrEmpty(d.SubtitleText)) Subtitle(d);
         if(d.GMOpen && !d.FirstReturnActive)
         {
             string[] rows={"GM  /  F1 CLOSE",$"Attempt {d.AttemptId}   Deaths {d.DeathCount}   HP {d.Health:0}   B {d.CheckpointSaved}",
@@ -247,12 +94,373 @@ public partial class ARegionHUD : AHUD
             DrawRect(new FLinearColor(.005f,.012f,.02f,.98f),m,y,w,(rows.Length*30+24)*s);
             for(int i=0;i<rows.Length;i++) Text(rows[i],m+14*s,y+(12+i*30)*s,white,true);
         }
-        if(d.Transition!=0)
+        if(d.Transition!=0) Rewind(d);
+        if(!string.IsNullOrEmpty(d.FailureText)) Center(d.FailureText,viewH*.3f,24,coral);
+    }
+
+    // All positions are in a 1600 x 900 safe area. Anchor to the actual edges on wider displays.
+    private float unit, viewW, viewH;
+    private static readonly FLinearColor white=new(.95f,.89f,.78f,1);
+    private static readonly FLinearColor mint=new(.39f,.77f,.68f,1);
+    private static readonly FLinearColor amber=new(1,.54f,.13f,1);
+    private static readonly FLinearColor coral=new(1,.15f,.09f,1);
+    private static readonly FLinearColor black=new(0,0,0,1);
+    private static readonly FLinearColor shadow=new(.002f,.001f,.001f,.85f);
+    private void Box(float x,float y,float w,float h,FLinearColor color)
+        => DrawRect(color,x*unit,y*unit,w*unit,h*unit);
+    private void Stroke(float x,float y,float x2,float y2,FLinearColor color,float weight=2)
+        => DrawLine(x*unit,y*unit,x2*unit,y2*unit,color,Math.Max(1,weight*unit));
+    private void ShadeEdge(bool bottom)
+    {
+        const int steps=32;
+        for(int i=0;i<steps;i++)
         {
-            DrawRect(new FLinearColor(.003f,.007f,.012f,.96f),0,0,sizeX,sizeY);
-            Card(d.Transition==1 ? "MEMORY OVERLOAD" : "OFF AIR / REWINDING",sizeY*.46f,white);
-            Card(d.Transition==1 ? "The memory is tearing through me..." : "Returning to the last memory anchor...",sizeY*.55f,cyan);
+            float amount=1-i/(float)steps;
+            Box(0,bottom ? viewH-7*(i+1) : 7*i,viewW,7,new FLinearColor(0,0,0,.6f*amount*amount));
         }
-        if(!string.IsNullOrEmpty(d.FailureText)) Card(d.FailureText,sizeY*.3f,red);
+    }
+    private void Outline(float x,float y,float width,float height,FLinearColor color,float corner=4)
+    {
+        Stroke(x+corner,y,x+width-corner,y,color);
+        Stroke(x+corner,y+height,x+width-corner,y+height,color);
+        Stroke(x,y+corner,x,y+height-corner,color);
+        Stroke(x+width,y+corner,x+width,y+height-corner,color);
+        for(int i=0;i<4;i++)
+        {
+            float px=x+(i%2)*width,py=y+(i/2)*height;
+            Stroke(px+(i%2==0?corner:-corner),py,px,py+(i<2?corner:-corner),color);
+        }
+    }
+    private void Dot(float x,float y,float r,FLinearColor color)
+    {
+        int count=Math.Max(5,(int)Math.Ceiling(r*2));
+        for(int i=0;i<count;i++)
+        {
+            float t=2*(i+.5f)/count-1,dx=r*MathF.Sqrt(1-t*t);
+            Box(x-dx,y-r+i*2*r/count,2*dx,2*r/count,color);
+        }
+    }
+    private void Frame(ARegionLoopDirector d,int frame,float diameter,float offsetY=0)
+    {
+        if(d.FeedbackAtlas is null) return;
+        DrawTexture(d.FeedbackAtlas,(viewW-diameter)*unit/2,((viewH-diameter)/2+offsetY)*unit,
+            diameter*unit,diameter*unit,frame%8/8f,frame/8/16f,1f/8,1f/16,new FLinearColor(1,1,1,1));
+    }
+
+    // Use one scale for measurement and drawing, including the font's baseline space.
+    private float WidthOf(string text,float height)
+    {
+        GetTextSize(text,out var width,out _,height<=24 ? SmallPlayFont : PlayFont,height<=24 ? height/27 : height/35);
+        return width;
+    }
+    private void Label(string text,float x,float y,float height,FLinearColor color,bool centered=false)
+    {
+        if(centered) x-=WidthOf(text,height)/2;
+        float scale=unit*(height<=24 ? height/27 : height/35);
+        var font=height<=24 ? SmallPlayFont : PlayFont;
+        float left=x*unit,top=(y-height/2)*unit;
+        // A narrow contour keeps lettering readable over the pale console and stage lamps.
+        float edge=Math.Max(1,unit);
+        DrawText(text,shadow,left-edge,top,font,scale);
+        DrawText(text,shadow,left,top-edge,font,scale);
+        DrawText(text,shadow,left+edge,top,font,scale);
+        DrawText(text,shadow,left+unit,top+2*unit,font,scale);
+        DrawText(text,color,left,top,font,scale);
+    }
+    private void Center(string text,float y,float height,FLinearColor color)
+        => Label(text,viewW/2,y,height,color,true);
+    private List<string> Lines(string text,float width,float height)
+    {
+        var lines=new List<string>();
+        foreach(string paragraph in text.Split('\n'))
+        {
+            string line="";
+            foreach(var word in paragraph.Split(' ',StringSplitOptions.RemoveEmptyEntries))
+            {
+                string next=line.Length==0 ? word : line+" "+word;
+                if(line.Length>0 && WidthOf(next,height)>width) { lines.Add(line);line=word; }
+                else line=next;
+            }
+            if(line.Length>0) lines.Add(line);
+        }
+        return lines;
+    }
+    private float Cap(string key,float x,float y,float h)
+    {
+        float w=Math.Max(h+5,WidthOf(key,h*.73f)+22);
+        Box(x+1,y-h/2+1,w-2,h-2,new FLinearColor(0,0,0,.46f));
+        Outline(x,y-h/2,w,h,mint);
+        Label(key,x+w/2,y,h*.73f,white,true);
+        return x+w;
+    }
+    private float Key(string key,string action,float x,float y,float h=28)
+    {
+        x=Cap(key,x,y,h)+12;
+        Label(action,x,y,h*.8f,white);
+        return x+WidthOf(action,h*.8f)+26;
+    }
+    private void Prompt(string text,float y,string key="E",bool hold=false)
+    {
+        const float height=29;
+        float lead=hold ? WidthOf("Hold",height)+12 : 0;
+        float x=(viewW-WidthOf(text,height)-58-lead)/2;
+        if(!hold) ShadeText(y,viewW-2*x,20);
+        if(hold) Label("Hold",x,y,height,white);
+        float end=Cap(key,x+lead,y,40);
+        Label(text,end+12,y,height,white);
+    }
+
+    private void ShadeText(float y,float width,float height)
+    {
+        for(int i=0;i<12;i++)
+        {
+            float w=width+12*i,h=height+6*i;
+            Box((viewW-w)/2,y-h/2,w,h,new FLinearColor(0,0,0,.032f));
+        }
+    }
+
+    private void Pass(float right,float y)
+    {
+        const string label="A C C E S S   C A R D";
+        float x=right-WidthOf(label,21)-65;
+        Outline(x,y-14,45,28,white);
+        Dot(x+9,y-6,3,white);
+        Stroke(x+27,y-6,x+38,y-6,white);
+        Stroke(x+6,y+2,x+38,y+2,white);
+        Stroke(x+6,y+8,x+31,y+8,white);
+        Label(label,x+65,y,21,white);
+    }
+    private void Eye(float x,float y)
+    {
+        for(int i=-8;i<8;i++)
+        {
+            float a=7*(1-i*i/64f),b=7*(1-(i+1)*(i+1)/64f);
+            Stroke(x+2*i,y-a,x+2*i+2,y-b,white);
+            Stroke(x+2*i,y+a,x+2*i+2,y+b,white);
+        }
+    }
+    private void Body(ARegionLoopDirector d)
+    {
+        string objective=d.CheckpointSaved ? (d.VistaPlayed ? "Explore the overlook." : "Step onto the overlook.")
+            : !d.MemoryExperienced ? "Find the red note."
+            : !d.HasGun && d.SecurityDisabled ? "Security offline. Choose a pistol."
+            : !d.HasGun && d.HasAccessCard ? "Use the camera to bypass combat,\nor take a pistol to fight."
+            : !d.HasGun ? "Choose a pistol."
+            : d.LivingGuards>0 ? $"Clear the room.  {d.LivingGuards} remaining."
+            : !d.HasAccessCard ? "Collect the access card."
+            : d.DoorOpening ? "Opening the Signal Lab door..."
+            : !d.CameraLearned ? "Hack the training camera."
+            : d.PuzzleSolved ? "Recover memory B beyond the door."
+            : d.InPuzzleRoom ? "Find the pattern. Reproduce it. Submit." : "Enter the Signal Lab.";
+        // The newest result owns the same slot as contextual help. A fast B save supersedes Lab.
+        bool rejected=d.PuzzleSubmitting && !string.IsNullOrEmpty(d.PuzzleStatus);
+        if(rejected) objective="Pattern rejected. Loop resetting...";
+        string detail=rejected ? "" : !string.IsNullOrEmpty(d.NoticeText) ? d.NoticeText
+            : d.PuzzleSolved && !d.CheckpointSaved ? d.PuzzleStatus
+            : d.InPuzzleRoom && !d.PuzzleSolved ? "Shoot tiles to toggle. Press E at the console." : "";
+        bool hasDetail=!string.IsNullOrEmpty(detail);
+        var accent=rejected ? coral : mint;
+        var lines=Lines(objective,viewW*.46f,31);
+        Stroke(47,50,47,97+(lines.Count-1)*34+(hasDetail ? 32 : 0),accent,1.5f);
+        Eye(82,50);
+        string heading=rejected ? "S I G N A L   L A B" : "O B J E C T I V E";
+        Label(heading,119,50,21,accent);
+        Dot(135+WidthOf(heading,21),50,3.5f,accent);
+        for(int i=0;i<lines.Count;i++) Label(lines[i],65,87+34*i,31,white);
+        if(hasDetail) Label(detail,65,87+34*lines.Count,23,mint);
+        if(d.HasAccessCard) Pass(viewW-48,61);
+        if(d.HitMarkerTime>0) Frame(d,66,34+8*d.HitMarkerTime/.23f);
+        Frame(d,65,10);
+
+        float hp=Math.Clamp(d.Health/Math.Max(1,d.MaximumHealth),0,1);
+        var color=hp<.25f ? coral : white;
+        float y=viewH-147;
+        Box(47,y-4,26,8,color);
+        Box(56,y-13,8,26,color);
+        Label($"{Math.Ceiling(d.Health)}",89,y,54,color);
+        Box(47,y+32,274,4,shadow);
+        if(hp>0) Box(47,y+32,274*hp,3,color);
+        Dot(47+274*hp,y+33.5f,4,color);
+        if(d.HasGun)
+        {
+            string count=$"{d.Ammo:00}";
+            Label(count,viewW-48-WidthOf(count,47),viewH-87,47,white);
+            const string name="A M M O";
+            Label(name,viewW-48-WidthOf(name,19),viewH-48,19,mint);
+        }
+        if(!d.GMOpen && !d.PuzzleSubmitting)
+        {
+            y=viewH-56;
+            float x=Key("WASD","Move",47,y);
+            x=Key("SPACE","Jump",x,y);
+            x=Key("E","Interact",x,y);
+            if(d.RedNoteRead) Key("TAB","Records",x,y);
+        }
+        if(!d.PuzzleSubmitting && !string.IsNullOrEmpty(d.PromptText))
+        {
+            if(d.PromptText.StartsWith("[E] ")) Prompt(d.PromptText[4..],viewH*.625f);
+            else if(!d.PuzzleSolved) Center(d.PromptText,viewH*.625f,26,white);
+        }
+    }
+    private void CameraIcon()
+    {
+        Stroke(50,45,55,35,white,3);
+        Stroke(55,35,108,49,white,3);
+        Stroke(108,49,104,59,white,3);
+        Stroke(104,59,50,45,white,3);
+        Stroke(55,47,51,64,white,3);
+        Stroke(51,64,91,75,white,3);
+        Stroke(91,75,96,57,white,3);
+        Stroke(72,70,68,86,white,3);
+        Stroke(68,86,48,86,white,3);
+        Stroke(48,78,48,94,white,4);
+        Dot(99,67,4,white);
+    }
+    private void Gauge(ARegionLoopDirector d,float progress,float dy)
+    {
+        Dot(viewW/2,viewH/2+dy,49,shadow);
+        Frame(d,(int)MathF.Round(progress*64),116,dy);
+        Center($"{(int)(progress*100)}%",viewH/2+dy,31,white);
+    }
+    private void Feed(ARegionLoopDirector d)
+    {
+        float cx=viewW/2,cy=viewH/2;
+        CameraIcon();
+        Stroke(132,40,132,100,white);
+        Label(d.PuzzleRemote ? "S I G N A L   L A B   C A M E R A" : "T R A I N I N G   C A M E R A",154,50,24,mint);
+        string task=d.PuzzleRemote ? (d.PatternAligned ? "Signal aligned." : "Align the fragments.")
+            : d.CameraLearned ? "Signal Lab door open."
+            : d.DoorOpening ? "Opening the Signal Lab door..."
+            : !d.HasGun ? (d.SecurityDisabled ? "Security offline. Choose a pistol." : "Aim at the security panel.")
+            : !d.CanOpenLab ? "Clear the room first." : "Aim at the Signal Lab door.";
+        Label(task,154,87,31,white);
+        bool connecting=d.FeedConnection<1;
+        float live=viewW-106;
+        string state=connecting ? "CONNECTING" : "L I V E";
+        float status=live-WidthOf(state,27);
+        Dot(status-26,58,8,connecting ? amber : coral);
+        Label(state,status,58,27,white);
+        for(int i=0;i<4;i++) Box(live+18+i*11,68-7*(i+1),6,7*(i+1),white);
+        float bottom=viewH-62;
+        Outline(48,bottom-18,26,36,white,8);
+        Stroke(48,bottom-2,74,bottom-2,white);
+        Stroke(61,bottom-18,61,bottom-2,white);
+        Label("Look",87,bottom,26,white);
+        Key("Q","Return",182,bottom,34);
+
+        if(connecting) { Gauge(d,d.FeedConnection,0); return; }
+        if(d.PuzzleRemote)
+        {
+            var color=d.PatternAligned ? mint : white;
+            Stroke(cx-23,cy-23,cx-11,cy-23,color);
+            Stroke(cx-23,cy-23,cx-23,cy-11,color);
+            Stroke(cx+23,cy+23,cx+11,cy+23,color);
+            Stroke(cx+23,cy+23,cx+23,cy+11,color);
+            return;
+        }
+        if(d.DoorOpening) { Gauge(d,1,0); return; }
+        if(d.CameraLearned)
+        {
+            Frame(d,67,55);
+            Prompt("Return to body",cy+80,"Q");
+            return;
+        }
+        Frame(d,65,9);
+        if(d.SecurityInSight)
+        {
+            // Keep the sign legible in the gap between the gauge and the input prompt.
+            for(int i=0;i<4;i++)
+            {
+                int dx=i%2==0 ? -1 : 1,dy=i<2 ? -1 : 1;
+                float x=cx+dx*126,y=cy+dy*58;
+                Stroke(x,y,x-dx*21,y,white,2.5f);
+                Stroke(x,y,x,y-dy*21,white,2.5f);
+            }
+            if(d.SecurityDisabled) { Frame(d,67,52,-126); Prompt("Return to body",cy+112,"Q"); }
+            else if(d.HasGun) Center(d.LivingGuards>0 ? "Encounter active. Override locked." : "Encounter complete.",cy+112,28,white);
+            else if(d.OverrideLearned) Prompt("Disable security",cy+112);
+            else { Gauge(d,d.SecurityCharge,-130); Prompt("to disable security",cy+112,"E",true); }
+        }
+        else if(d.DoorInSight && d.CanOpenLab)
+        {
+            Gauge(d,d.DoorCharge,0);
+            Prompt("to open door",cy+99,"E",true);
+        }
+        else if(d.DoorInSight && !d.HasGun) Center("Take a pistol before opening the door.",cy+94,27,white);
+        else if(d.SecurityDisabled && !d.HasGun) Prompt("Return to body",cy+94,"Q");
+    }
+    private void Subtitle(ARegionLoopDirector d)
+    {
+        bool host=d.SubtitleSpeaker==1;
+        string speaker=host ? "H O S T" : "I N N E R   V O I C E";
+        var color=host ? amber : mint;
+        var lines=Lines(d.SubtitleText,Math.Min(viewW*.58f,904),31);
+        float y=viewH-(d.RemoteActive ? 155 : 204)-(lines.Count-1)*36;
+        float x=(viewW-WidthOf(speaker,21)-34)/2;
+        float span=lines.Count*36;
+        ShadeText(y+span/2,Math.Max(260,lines.Max(line=>WidthOf(line,31))),span+25);
+        if(host)
+        {
+            Outline(x-4,y-13,10,17,color,4);
+            Stroke(x-9,y-3,x-7,y+5,color);
+            Stroke(x+11,y-3,x+9,y+5,color);
+            Stroke(x-7,y+5,x+9,y+5,color);
+            Stroke(x+1,y+5,x+1,y+12,color);
+            Stroke(x-5,y+12,x+7,y+12,color);
+        }
+        else
+        {
+            for(int i=-2;i<=2;i++)
+            {
+                float h=i==0 ? 11 : Math.Abs(i)==1 ? 7 : 3;
+                Stroke(x+i*5,y-h,x+i*5,y+h,color,2.5f);
+            }
+        }
+        Label(speaker,x+26,y,21,color);
+        for(int i=0;i<lines.Count;i++) Center(lines[i],y+36*(i+1),31,white);
+    }
+
+    private void Records(ARegionLoopDirector d)
+    {
+        Box(0,0,viewW,viewH,new FLinearColor(.004f,.003f,.002f,.79f));
+        float x=viewW/2-332,y=viewH/2-172;
+        Box(x-44,y-44,752,432,new FLinearColor(.012f,.012f,.011f,.96f));
+        Label(d.RedNoteRead ? "R E C O R D S" : "R E C O V E R E D   D O C U M E N T",x,y+10,21,mint);
+        if(d.HasAccessCard) Pass(x+664,y+10);
+        Box(x,y+50,664,1,mint);
+        Box(x,y+83,6,35,coral);
+        Label("Red note",x+23,y+99,42,white);
+        var lines=Lines("When the lights came on, I knew what the voice would say. I wish I could remember how.",660,31);
+        for(int i=0;i<lines.Count;i++) Label(lines[i],x,y+166+i*40,31,white);
+        if(d.RedNoteRead) x=Cap("TAB",x,y+327,28)+10;
+        Key("E",d.RedNoteRead ? "Close" : "Continue",x,y+327);
+    }
+    private void Rewind(ARegionLoopDirector d)
+    {
+        Box(0,0,viewW,viewH,new FLinearColor(.004f,.003f,.002f,.96f));
+        float cx=viewW/2,cy=viewH/2;
+        bool overload=d.Transition==1;
+        var color=overload ? coral : mint;
+        if(overload) Eye(cx,cy-82);
+        else
+        {
+            for(int i=0;i<2;i++)
+            {
+                float x=cx-22+i*22;
+                Stroke(x,cy-82,x+19,cy-95,mint,4);
+                Stroke(x,cy-82,x+19,cy-69,mint,4);
+            }
+            // These marks run right to left on the actual rewind clock, including quicker retries.
+            float cursor=cx+220-440*d.RewindProgress;
+            for(int i=-20;i<=20;i++)
+            {
+                float x=cx+i*11, h=i%5==0 ? 9 : 4;
+                Stroke(x,cy+105-h,x,cy+105+h,x>=cursor ? mint : new FLinearColor(.11f,.1f,.09f,1));
+            }
+            Stroke(cursor,cy+88,cursor,cy+122,white,3);
+        }
+        Center(overload ? "M E M O R Y   O V E R L O A D" : "R E W I N D I N G",cy-18,35,color);
+        Center(overload ? "The memory is tearing through me..." :
+            (d.CheckpointSaved ? "Returning to memory B..." : "Returning to memory A..."),cy+36,28,white);
     }
 }

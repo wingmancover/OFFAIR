@@ -1,5 +1,13 @@
 # OFFAIR 原型验收清单
 
+## 2026-12-15 F 版 3A+ 游玩界面
+
+Windows 离屏 PIE 运行 [validate_region_hud.py](../../Tools/unreal/validate_region_hud.py)，最终记录 `Saved/RegionHUD/puzzle-result.json` 为 passed，48/48 项，含 24 张截图的生成检查。托管构建通过，保留原有 CS8604 警告。测试使用固定站位、受控守卫、游戏输入接口及编辑器按键注入，未使用 GM 跳关或桌面键鼠。
+
+- 红信等待确认、过载和倒带、清场取卡、教学摄像头开门（实测 3.04 秒）、Lab 取景与错误提交、携卡重试、Tab 阅读、首次长按解除安保、再次死亡后单按解除、跳过战斗、正确提交、B 保存、观景、标题和控制恢复。
+- 人工核对 1600 × 900 的常规画面和带卡返回 A 的 1280 × 720、2560 × 1080 截图。首次检查发现错误结果遮盖操作台警示，快速保存 B 仍显示解谜结果。改为左上显示并让保存提示优先，复查未见原来的重叠。
+- 仍需用实际键鼠确认日常窗口下指引与字幕的阅读舒适度。未打包，未验证 macOS。3B 拿卡和安保引导镜头未纳入本次检查。
+
 ## 2026-12-15 F 版 3A 外壳、权限卡与 B 终端
 
 Windows 离屏 PIE 下先重载双房间地图，运行 [validate_rehearsal.py](../../Tools/unreal/validate_rehearsal.py) 的流程，再结束并新开 PIE 运行 [validate_credential.py](../../Tools/unreal/validate_credential.py) 的流程。使用受控守卫、预设站位、游戏输入接口和真实交互判定。合并记录在本机 `Saved/F3Final/puzzle-result.json`，共 103/103 项（含截图检查），26 张截图。

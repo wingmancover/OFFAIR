@@ -57,6 +57,8 @@ public partial class ARegionLoopDirector : AActor
     private ACharacter? player;
     private float remaining, thoughtRemaining;
     private bool firstMemoryDeath;
+    private float RewindSeconds => firstMemoryDeath ? 2f : 1.2f;
+    internal float RewindProgress => Transition == 2 ? Math.Clamp(1 - remaining / RewindSeconds, 0, 1) : 0;
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool FirstReturnActive { get; set; }
     private float firstReturnTime;
     private bool interactHeld, recordsHeld;
@@ -300,7 +302,7 @@ public partial class ARegionLoopDirector : AActor
         noteNeedsKeyRelease = false;
         CancelTitle(); FinishVista(); ClearDialogue(); NoticeText=""; noticeRemaining=0;
         CancelPuzzleAttempt();
-        ExitRemote(false); StopTutorialCombat(); Transition = 2; remaining = memory ? 2f : 1.2f; AttemptId++; DeathCount++; Health = 0;
+        ExitRemote(false); StopTutorialCombat(); Transition = 2; remaining = RewindSeconds; AttemptId++; DeathCount++; Health = 0;
         ThoughtText = ""; thoughtRemaining = 0; focused = null; PromptText = "";
         LockInput(true);
         // The reconnect tone at the end of the two-second cue lands at respawn on both timings.

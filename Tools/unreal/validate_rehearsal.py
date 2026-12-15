@@ -20,9 +20,18 @@ def shell(key,phase):
     actor=q.p.get_editor_property('Current Weapon')
     example=q.actors['OA_'+key+'_Weapon'].static_mesh_component
     skins=[m for m in actor.get_components_by_class(u.StaticMeshComponent) if m.static_mesh==example.static_mesh]
+    rig=next(m for m in actor.get_components_by_class(u.SkeletalMeshComponent)
+             if m.get_editor_property('first_person_primitive_type')==u.FirstPersonPrimitiveType.FIRST_PERSON)
+    q.check(phase+' only cosmetic shell visible',not rig.is_visible() and len(skins)==1
+            and skins[0].get_attach_parent()==rig and skins[0].is_visible()
+            and rig.get_editor_property('visibility_based_anim_tick_option')==
+            u.VisibilityBasedAnimTickOption.ALWAYS_TICK_POSE_AND_REFRESH_BONES)
     q.check(phase+' one matching display shell',len(skins)==1 and skins[0].get_material(0)==example.get_material(0)
             and skins[0].get_collision_enabled()==u.CollisionEnabled.NO_COLLISION
             and skins[0].get_editor_property('first_person_primitive_type')==u.FirstPersonPrimitiveType.FIRST_PERSON)
+    accent='Cyan' if key=='G2' else 'Amber'
+    names=[m.get_name() for m in skins[0].get_materials()]
+    q.check(phase+' continuous enamel finish',names==['M_F_Enamel_'+accent],names)
 
 
 def pose(name,xy,target):

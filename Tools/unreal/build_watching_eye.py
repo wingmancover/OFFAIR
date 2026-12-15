@@ -79,8 +79,10 @@ def bake(group,key,sheets,*,pivot=None,finishes=None,asset_only=False):
         start=len(verts)
         for i,p in enumerate(points):
             verts.append(V(*(x-y for x,y in zip(p,origin))))
-            uvs.append(u.Vector2D(finishes[sheet] if finishes is not None else (i%(width+1))/width,
-                                  (i//(width+1))/height))
+            if finishes is not None:
+                uvs.append(u.Vector2D(*finishes[sheet](p)))
+            else:
+                uvs.append(u.Vector2D((i%(width+1))/width,(i//(width+1))/height))
         for j in range(height):
             for i in range(width):
                 a=start+j*(width+1)+i
@@ -96,8 +98,10 @@ def bake(group,key,sheets,*,pivot=None,finishes=None,asset_only=False):
     path=wm.ROOT+'/SM_F_'+name
     if wm.ASSETS.does_asset_exist(path):
         mesh=u.load_asset(path)
-        _,outcome=u.GeometryScript_AssetUtils.copy_mesh_to_static_mesh(dyn,mesh,
-            u.GeometryScriptCopyMeshToAssetOptions(),u.GeometryScriptMeshWriteLOD())
+        opts=u.GeometryScriptCopyMeshToAssetOptions()
+        if finishes is not None:
+            opts.set_editor_properties({'replace_materials':True,'new_materials':[mats[key]]})
+        _,outcome=u.GeometryScript_AssetUtils.copy_mesh_to_static_mesh(dyn,mesh,opts,u.GeometryScriptMeshWriteLOD())
     else:
         opts=u.GeometryScriptCreateNewStaticMeshAssetOptions()
         opts.set_editor_property('enable_collision',False)

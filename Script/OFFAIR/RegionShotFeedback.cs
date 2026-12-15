@@ -39,7 +39,13 @@ public partial class ARegionLoopDirector
             c.SetStaticMesh(source.StaticMesh);
             c.SetMaterial(0,source.GetMaterial(0));
         });
-        if (!Mount(shell,model,default)) shell.SetVisibility(false);
+        if (source.StaticMesh is not null && Mount(shell,model,default))
+        {
+            // Keep the rig updating even though only its cosmetic child is rendered.
+            model.VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption.AlwaysTickPoseAndRefreshBones;
+            model.SetVisibility(false, false);
+        }
+        else shell.SetVisibility(false);
         return item;
     }
 

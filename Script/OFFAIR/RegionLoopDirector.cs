@@ -109,6 +109,7 @@ public partial class ARegionLoopDirector : AActor
         if (FirstReturnActive) TickFirstReturn(delta);
         UpdateFocus();
         TickTutorial(delta);
+        TickDroppedCard(delta);
         TickShotFeedback(delta);
         UpdateCameraOutline(delta);
         TickPuzzle(delta);
@@ -463,6 +464,39 @@ public partial class ARegionLoopDirector : AActor
 
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor AlternativeWeapon { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor AccessCard { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial USoundBase CardDropSound { get; set; }
+    private UPointLightComponent? cardGlow;
+    private FVector cardOrigin;
+    private float cardAge;
+
+    private void ShowDroppedCard()
+    {
+        cardAge=0;
+        cardOrigin=AccessCard.ActorLocation;
+        cardGlow ??= AccessCard.AddComponentByClass<UPointLightComponent>(true,FTransform.Identity,c =>
+        {
+            c.Mobility=EComponentMobility.Movable;
+            c.CastShadows=false;
+            c.IntensityUnits=ELightUnits.Candelas;
+            c.SetLightColor(new FLinearColor(.32f,.87f,1,1),false);
+            c.Intensity=0;
+        });
+        cardGlow.SetWorldLocation(cardOrigin-new FVector(0,0,56),false,out _,true);
+        cardGlow.SetVisibility(true);
+        if (CardDropSound is not null) UGameplayStatics.PlaySound2D(CardDropSound,.60f);
+    }
+
+    private void TickDroppedCard(float delta)
+    {
+        if (!CardDropped || HasAccessCard || Transition!=0 || cardGlow is null || !Alive(AccessCard)) return;
+        cardAge+=delta;
+        float pulse=MathF.Sin(cardAge*2.55f);
+        float burst=MathF.Max(0,1-cardAge/.65f);
+        cardGlow.Intensity=15+3*pulse+52*burst*burst;
+        if (cardAge<=.65f+delta) cardGlow.AttenuationRadius=165-78*burst;
+        // Always offset from the drop, never integrate motion across frames or attempts.
+        AccessCard.SetActorLocation(cardOrigin+new FVector(0,0,3.5f*pulse),false,out _,true);
+    }
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor TutorialCamera { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor TutorialCameraTarget { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor TutorialGate { get; set; }
@@ -574,6 +608,7 @@ public partial class ARegionLoopDirector : AActor
             if (CardDropped && LivingGuards == 0 && WaveRewardEligible && ReportRegionProgress(AttemptId, 1))
             {
                 CardCollected = true;
+                cardGlow?.SetVisibility(false);
                 AccessCard.ActorHiddenInGame = true;
                 Notice("Camera access granted", 2);
                 Host("That card gives you access to the camera. Look up.", "find-camera");
@@ -655,6 +690,7 @@ public partial class ARegionLoopDirector : AActor
                 var facing = MathLibrary.FindLookAtRotation(AccessCard.ActorLocation, player!.ActorLocation);
                 AccessCard.SetActorRotation(new FRotator(15, facing.Yaw, 0), true);
                 AccessCard.ActorHiddenInGame = false; CardDropped = true;
+                ShowDroppedCard();
                 Host(ChosenWeapon == 1
                     ? "Ten guards, and you're still standing! Now THAT is a performance. Your access card is well earned."
                     : "Nicely done. Pick up the access card. There's more to this room than gunfire.");
@@ -875,6 +911,9 @@ public partial class ARegionLoopDirector : AActor
 
     private void StopTutorialCombat()
     {
+        cardGlow?.SetVisibility(false);
+        if (CardDropped && Alive(AccessCard)) AccessCard.ActorHiddenInGame=true;
+        CardDropped=false;
         SetRegionFiring(false); ClearProjectiles();
         foreach (var guard in guards) if (Alive(guard)) RemoveTutorialGuard(guard);
         foreach (var ai in guardControllers.Values) RetireController(ai);

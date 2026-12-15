@@ -264,9 +264,12 @@ def panel():
 
 
 def fit_terminal_stem(stem):
-    # Keep the collision inside the ceramic base, below the MEMORY / B label.
-    stem.set_actor_scale3d(V(.50,.65,.85))
-    stem.set_actor_location(V(9200,4650,54.5),False,True)
+    # Stop below the start of the bevel (93 cm), not flush with its top.
+    stem.set_actor_scale3d(V(.50,.65,.80))
+    stem.set_actor_location(V(9200,4650,52),False,True)
+    # Keep the existing interaction targets inside the rounded cosmetic bezel.
+    hide('MemoryB_Case')
+    hide('MemoryB_Display')
 
 
 def terminal():
@@ -290,75 +293,192 @@ def terminal():
 
 
 def finish(name,accent):
-    """Store the selected finish in UV.x so both colourways share one shell."""
-    path=wm.ROOT+'/M_F_'+name
+    """One continuous painted casing. Coordinates are in local centimetres."""
+    key='Enamel_'+name
+    path=wm.ROOT+'/M_F_'+key
     m=u.load_asset(path) if wm.ASSETS.does_asset_exist(path) else u.AssetToolsHelpers.get_asset_tools().create_asset(
-        'M_F_'+name,wm.ROOT,u.Material,u.MaterialFactoryNew())
+        'M_F_'+key,wm.ROOT,u.Material,u.MaterialFactoryNew())
     lib=u.MaterialEditingLibrary
     lib.delete_all_material_expressions(m)
-    m.set_editor_property('two_sided',True)
-    uv=lib.create_material_expression(m,u.MaterialExpressionTextureCoordinate,-670,0)
+    m.set_editor_property('two_sided',False)
+    uv=lib.create_material_expression(m,u.MaterialExpressionTextureCoordinate,-1100,0)
+    def expr(src,param,code,x,y,out):
+        n=lib.create_material_expression(m,u.MaterialExpressionCustom,x,y)
+        pin=u.CustomInput()
+        pin.set_editor_property('input_name',param)
+        n.set_editor_property('inputs',[pin])
+        n.set_editor_property('output_type',out)
+        n.set_editor_property('code',code)
+        assert lib.connect_material_expressions(src,'',n,param)
+        return n
+    # Each surface has its own non-overlapping UV range. The material index
+    # selects pearl, graphite, brass or luminous enamel respectively.
+    kind=expr(uv,'st',"""
+        float2 p=st;
+        float edge=0;
+        float radius=1.43;
+        if (st.x < 5) {
+            float2 v=abs(p)-1.02;
+            edge=length(max(v,0.0))+min(max(v.x,v.y),0.0)-1.29;
+            if (edge>0) return 0;
+            if (edge>-.10) return 2;
+            if (abs(length(p)-1.74)<.089) return 2;
+        } else if (st.x < 15) {
+            p.x-=10;
+            if (p.y>16.8) return 1;
+            if (p.y>16.3) return 3;
+            edge=length(float2(p.x,max(abs(p.y-4.45)-6.4,0.0)));
+            if (edge>1.17) return 0;
+            if (edge>1.02) return 2;
+            p.y-=.81;
+            if (length(p)<.19) return 2;
+            if (length(p)<.39) return 1;
+            return abs(p.y)<2.6 && abs(p.x)<.66*cos(.604*p.y) ? 3 : 1;
+        } else if (st.x < 25) {
+            p=float2(st.y,st.x-20);
+            if (p.x>16.8) return 1;
+            if (p.x>16.3) return 3;
+            edge=length(float2(max(abs(p.x-4.5)-7.,0.0),p.y));
+            if (edge>1.52) return 0;
+            if (edge>1.36) return 2;
+            float t=(p.x+.78)/12.5;
+            if (t>0 && t<1 && abs(p.y-.42*sin(6.283*t))<.6*sin(3.14159*t)) return 3;
+            p.x+=2.27;
+            radius=.96;
+        } else if (st.x < 35) {
+            return st.y>16.8 ? 1 : st.y>16.3 ? 3 : 0;
+        } else {
+            return st.x>45 ? 2 : 1;
+        }
+        float r=length(p)/radius;
+        if (r<.345 || r>1) return 1;
+        float a=atan2(p.y,p.x)-1.435*(1.-r);
+        return frac(a*.4774648+.035)<.07 ? 1 : 3;
+    """,-840,0,u.CustomMaterialOutputType.CMOT_FLOAT1)
     tone='float3(%s)'%(','.join(map(str,accent)))
     prop=u.MaterialProperty
     for i,(target,code) in enumerate([
-        (prop.MP_BASE_COLOR,'return uv.x < .16 ? float3(.70,.62,.48) : uv.x < .4 ? float3(.034,.031,.038) : uv.x < .63 ? float3(.52,.29,.10) : '+tone+';'),
-        (prop.MP_EMISSIVE_COLOR,'return uv.x > .63 ? '+tone+'*2.1 : uv.x < .16 ? float3(.055,.04,.027) : float3(.007,.006,.005);'),
-        (prop.MP_ROUGHNESS,'return uv.x < .16 ? .27 : .39;'),
-        (prop.MP_METALLIC,'return uv.x > .4 && uv.x < .63 ? .78 : .19;')]):
-        n=lib.create_material_expression(m,u.MaterialExpressionCustom,-340,i*167)
-        pin=u.CustomInput()
-        pin.set_editor_property('input_name','uv')
-        n.set_editor_property('inputs',[pin])
-        n.set_editor_property('output_type',u.CustomMaterialOutputType.CMOT_FLOAT3 if i<2 else u.CustomMaterialOutputType.CMOT_FLOAT1)
-        n.set_editor_property('code',code)
-        assert lib.connect_material_expressions(uv,'',n,'uv') and lib.connect_material_property(n,'',target)
+        (prop.MP_BASE_COLOR,'return k<.5 ? float3(.70,.62,.48) : k<1.5 ? float3(.034,.031,.038) : k<2.5 ? float3(.52,.29,.10) : '+tone+';'),
+        (prop.MP_EMISSIVE_COLOR,'return k>2.5 ? '+tone+'*2.1 : k<.5 ? float3(.055,.04,.027) : float3(.007,.006,.005);'),
+        (prop.MP_ROUGHNESS,'return k<.5 ? .27 : .39;'),
+        (prop.MP_METALLIC,'return k>1.5 && k<2.5 ? .78 : .19;')]):
+        n=expr(kind,'k',code,-360,i*165,u.CustomMaterialOutputType.CMOT_FLOAT3 if i<2 else u.CustomMaterialOutputType.CMOT_FLOAT1)
+        assert lib.connect_material_property(n,'',target)
     lib.recompile_material(m)
     assert wm.ASSETS.save_loaded_asset(m,False)
     return m
 
 
 def product():
-    # Decorative outer silhouette in the local coordinates of the animated game prop.
-    g='Showpiece'
+    g='Enamel'
     end=lambda x,z,d:(x,d,z)
     top=lambda x,y,d:(x,y,d)
-    rounded(g,'Dark',end,0,8.4,5.06,6.3,1.6,-5.35,18.7,.43)
-    rounded(g,'Pearl',end,0,9.4,5.8,5.8,1.66,-5.85,16.8,.52)
-    rounded(g,'Gold',end,0,9.4,5.82,5.83,1.68,14.5,15.15,.07)
-    rounded(g,'Dark',end,0,9.4,5.46,5.39,1.48,16.8,18.35,.2)
-    rounded(g,'Color',end,0,9.4,5.6,5.52,1.5,16.84,17.22,.07)
-    rounded(g,'Dark',end,0,9.4,4.65,4.55,1.3,-5.68,-6.07)
-    disc(g,'Gold',end,0,9.4,1.87,-6.13,1.63)
-    aperture(g,'Color',end,0,9.4,1.38,-6.17)
-    rounded(g,'Dark',top,0,4.6,2.5,15,1.18,12.19,12.54,.1)
-    rounded(g,'Gold',top,0,4.6,1.74,14,.79,12.54,12.61)
-    rounded(g,'Dark',top,0,4.6,1.34,13.6,.62,12.61,12.66)
-    for j in range(4):
-        section(g,'Color',top,-.38,.38,-1+j*1.28,-.35+j*1.28,12.65,12.7)
-    for s in (-1,1):
-        side=lambda y,z,x:(s*x,y,z)
-        rounded(g,'Gold',side,4.5,9.33,16.7,2.81,1.38,2.86,3.01)
-        rounded(g,'Dark',side,4.5,9.33,16.32,2.48,1.22,3.01,3.06)
-        aperture(g,'Color',side,-2.27,9.33,.94,3.08)
-        for i in range(7):
-            section(g,'Color' if i<3 else 'Gold',side,.25+i*1.51,.94+i*1.51,8.66,9.96,3.05,3.1)
-    # Lower display shape sits inside the original animated grip when held.
-    rounded(g,'Dark',lambda x,y,z:(x,y+z*.19,z),0,.5,3.1,6.1,1.35,-5.7,6.2,.29)
-    rounded(g,'Gold',top,0,-.6,3.18,6.4,1.3,-5.88,-5.54)
-    rounded(g,'Dark',end,0,5.09,4.4,2.25,.75,0,15.2,.34)
-    sheets=[]
-    ids=[]
-    for k,idx in [('Pearl',0),('Dark',.25),('Gold',.5),('Color',.75)]:
-        s=parts.pop((g,k))
-        sheets+=s
-        ids.extend([idx]*len(s))
-    mesh=art.bake(g,'Amber',sheets,pivot=(0,0,0),finishes=ids,asset_only=True)
+    def solid(k,face,x,z,w,h,r,d0,d1,lip=0):
+        # The shared rounded-rectangle generator mirrors its cap strips.
+        # Give every sheet outward winding so the far wall cannot draw over the face.
+        stack=parts[g,k]
+        first=len(stack)
+        rounded(g,k,face,x,z,w,h,r,d0,d1,lip)
+        center=face(x,z,(d0+d1)*.5)
+        for n in range(first,len(stack)):
+            cols,rows,pts=stack[n]
+            stride=cols+1
+            a=pts[0]
+            u0,u1,u2=(b-v for b,v in zip(pts[1],a))
+            v0,v1,v2=(c-v for c,v in zip(pts[stride],a))
+            normal=(u1*v2-u2*v1,u2*v0-u0*v2,u0*v1-u1*v0)
+            if sum(t*(p-o) for t,p,o in zip(normal,a,center))<0:
+                pts[:]=[p for i in range(0,len(pts),stride) for p in reversed(pts[i:i+stride])]
+    solid('Body',end,0,9.4,5.8,5.8,1.66,-6.08,18.6,.48)
+    solid('Dark',end,0,5.48,3.95,2.04,.8,-4.8,16.6,.28)
+    solid('Dark',lambda x,y,z:(x,y+z*.19,z),0,.5,3.1,6.1,1.35,-5.7,4.55,.29)
+    solid('Gold',top,0,-.6,3.18,6.4,1.3,-5.88,-5.7)
+    sheets=parts.pop((g,'Body'))
+    def project(points):
+        if all(y<-6 for x,y,z in points):
+            return lambda p:(p[0],p[2]-9.4)
+        if all(z>12.29 for x,y,z in points):
+            return lambda p:(10+p[0],p[1])
+        if all(abs(x)>2.89 for x,y,z in points) and max(x for x,y,z in points)-min(x for x,y,z in points)<.01:
+            return lambda p:(20+p[2]-9.4,p[1])
+        return lambda p:(30+p[0],p[1])
+    projections=[project(points) for _,_,points in sheets]
+    for k,offset in [('Dark',40),('Gold',50)]:
+        pieces=parts.pop((g,k))
+        sheets.extend(pieces)
+        projections.extend([lambda p,u0=offset:(u0+p[0],p[1])]*len(pieces))
+    mesh=art.bake(g,'Amber',sheets,pivot=(0,0,0),finishes=projections,asset_only=True)
+    assert len(mesh.get_editor_property('static_materials'))==1
     for k,mat in [('G1','Amber'),('G2','Cyan')]:
         a=actors[k+'_Weapon']
         a.static_mesh_component.set_static_mesh(mesh)
         a.static_mesh_component.set_material(0,mats[mat])
         if not a.actor_has_tag('OA_DISPLAY_SHELL'):
             a.set_editor_property('tags',list(a.tags)+['OA_DISPLAY_SHELL'])
+
+
+def badge_feedback():
+    from build_region_loop import sound, OUT
+    OUT.mkdir(parents=True,exist_ok=True)
+    cue=sound('S_CredentialDrop',[(784,.125),(1174.66,.38)])
+    director=actors['RegionLoopDirector']
+    card=actors['CameraAccessCard']
+    assert cue and director.get_editor_property('AccessCard')==card
+    director.set_editor_property('CardDropSound',cue)
+    name='M_F_CrewBadge'
+    path=wm.ROOT+'/'+name
+    material=u.load_asset(path) if wm.ASSETS.does_asset_exist(path) else u.AssetToolsHelpers.get_asset_tools().create_asset(
+        name,wm.ROOT,u.Material,u.MaterialFactoryNew())
+    lib=u.MaterialEditingLibrary
+    lib.delete_all_material_expressions(material)
+    material.set_editor_property('two_sided',True)
+    def node(cls,y):
+        return lib.create_material_expression(material,cls,-730,y)
+    ink=node(u.MaterialExpressionTextureSample,-160)
+    tex=u.load_asset('/Game/OFFAIR/Region/Props/SM_CameraBadge/Textures/T_CameraBadgePrint')
+    assert tex
+    ink.set_editor_property('texture',tex)
+    uv=node(u.MaterialExpressionTextureCoordinate,210)
+    time=node(u.MaterialExpressionTime,360)
+    glow=lib.create_material_expression(material,u.MaterialExpressionCustom,-310,160)
+    glow.set_editor_property('output_type',u.CustomMaterialOutputType.CMOT_FLOAT3)
+    glow.set_editor_property('code',"""
+        float2 edge = min(st,1.0-st)*float2(40,56);
+        float rim = 1.0-smoothstep(1.05,1.6,min(edge.x,edge.y));
+        float breathe = 1.0 + .24*sin(clockSec*2.55);
+        return printRGB*1.05 + rim*float3(6.2,11.,10.)*breathe;
+    """)
+    pins=[]
+    inputs=[('printRGB',ink,'RGB'),('st',uv,''),('clockSec',time,'')]
+    for param,_,_ in inputs:
+        pin=u.CustomInput()
+        pin.set_editor_property('input_name',param)
+        pins.append(pin)
+    glow.set_editor_property('inputs',pins)
+    for param,src,channel in inputs:
+        assert lib.connect_material_expressions(src,channel,glow,param)
+    assert lib.connect_material_property(ink,'RGB',u.MaterialProperty.MP_BASE_COLOR)
+    assert lib.connect_material_property(glow,'',u.MaterialProperty.MP_EMISSIVE_COLOR)
+    if not material.get_editor_property('used_with_nanite'):
+        lib.set_material_usage(material,u.MaterialUsage.MATUSAGE_NANITE)
+    lib.recompile_material(material)
+    assert wm.ASSETS.save_loaded_asset(material,False)
+    card.static_mesh_component.set_material(0,material)
+
+
+def refresh_details():
+    """Step 3A only. Preserve manually placed equipment and all other materials."""
+    assert layout.LEVELS.load_level(layout.MAP)
+    actors.clear()
+    parts.clear()
+    actors.update({a.get_actor_label()[3:]:a for a in E.get_all_level_actors() if a.get_actor_label().startswith('OA_')})
+    for k,rgb in [('Amber',(.95,.35,.03)),('Cyan',(.016,.59,.78))]:
+        mats[k]=finish(k,rgb)
+    fit_terminal_stem(actors['MemoryB_Stem'])
+    badge_feedback()
+    product()
+    assert layout.LEVELS.save_current_level()
+    u.log('OFFAIR_F_DETAILS_SAVED')
 
 
 def build():
@@ -394,6 +514,7 @@ def build():
     plinth('G1','Honey')
     plinth('G2','Aqua')
     product()
+    badge_feedback()
     camera('C1')
     camera('C2')
     panel()

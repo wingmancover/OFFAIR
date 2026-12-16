@@ -9,6 +9,9 @@ public partial class ARegionLoopDirector
 {
     // Per-session knowledge and one-shot staging are independent of the physical inventory.
     private const int InspectPass=1, InspectPanel=2, InspectDisplays=3;
+    private const int InspectAmber=4, InspectCyan=5, MemoryB=6;
+    private const float RiseTime=4.1f;
+    internal bool StandDetail => GuideShot is InspectAmber or InspectCyan;
     private USceneComponent? recallGrip, recallPass;
     private UPointLightComponent? passFill;
     private ACameraActor? insert;
@@ -26,6 +29,10 @@ public partial class ARegionLoopDirector
 
     private void InitializeRecall()
     {
+        RiseCue=RecallAsset<USoundBase>("S_Rise");
+        RecollectCue=RecallAsset<USoundBase>("S_Recollect");
+        PaperCue=RecallAsset<USoundBase>("S_Paper");
+        IdentCue=RecallAsset<USoundBase>("S_Ident");
         OnAirCue=RecallAsset<USoundBase>("S_OnAir");
         InnerCue=RecallAsset<USoundBase>("S_Inner");
         DrawCue=RecallAsset<USoundBase>("S_PassDraw");
@@ -89,6 +96,24 @@ public partial class ARegionLoopDirector
             EAttachmentRule.SnapToTarget,EAttachmentRule.SnapToTarget,false);
         passFill.SetRelativeTransform(new FTransform(new FRotator(),new FVector(5,-9,9)),false,out _,true);
         PosePass(0);
+        if(CreateInsert())
+        {
+            if(RiseCue is not null) UGameplayStatics.PlaySound2D(RiseCue,.34f);
+            Rise(0);
+            controller.SetViewTargetWithBlend(insert!);
+        }
+        else shotTime=RiseTime;
+    }
+
+    // Only the eye moves. Keep the capsule stationary and clear of the low lens.
+    private void Rise(double t)
+    {
+        player!.GetActorEyesViewPoint(out var eye,out _);
+        double sit=Ease((t-.68)/1.27), stand=Ease((t-1.78)/1.66);
+        var origin=eye+new FVector(92-22*stand,20*(1-sit),0);
+        origin.Z=Note.ActorLocation.Z+20+54*sit+(eye.Z-Note.ActorLocation.Z-74)*stand;
+        var rotation=new FRotator(1-13*sit+12*stand,6*(1-sit),-24*(1-sit));
+        insert!.SetActorLocationAndRotation(origin,rotation,false,out _,true);
     }
 
     private static double Ease(double t)
@@ -99,7 +124,7 @@ public partial class ARegionLoopDirector
 
     private void PosePass(double t)
     {
-        double up=Ease((t-.34)/.86), down=Ease((t-3.28)/.65);
+        double up=Ease((t-.34)/1.06), down=Ease((t-4.26)/.86);
         double lift=up-down;
         double turn=Ease((t-.54)/.92)-down;
         double settle=Math.Sin(Math.PI*up);
@@ -159,6 +184,19 @@ public partial class ARegionLoopDirector
         var normal=new FVector(-axis.Y,axis.X,0);
         shotFocus=(a+b)*.5-new FVector(0,0,40);
         if(FVector.Dot(StartA.ActorLocation-shotFocus,normal)<0) normal=normal*(-1);
+        if(shot==InspectAmber || shot==InspectCyan)
+        {
+            var subject=shot==InspectAmber ? TestWeapon : AlternativeWeapon;
+            var point=subject.ActorLocation;
+            shotFocus=point+normal*45-new FVector(0,0,58);
+            foreach(double side in new[]{shot==InspectAmber ? -65d : 65d,0,-120,120})
+            foreach(double height in new double[]{56,105})
+            {
+                shotOrigin=shotFocus+normal*280+axis*side+new FVector(0,0,height);
+                if(ClearDisplay(point,subject)) return true;
+            }
+            return false;
+        }
         double distance=Math.Max(450,(a-b).Length()*.88);
         foreach(double rise in new double[]{165,305,485,665})
         {
@@ -172,15 +210,24 @@ public partial class ARegionLoopDirector
             VisibleFrom(shotOrigin,point+normal*85-new FVector(0,0,91),prop);
     }
 
-    private bool ShowInsert(int shot)
+    private bool CreateInsert()
     {
-        if(!SelectView(shot)) return false;
-        var rotation=MathLibrary.FindLookAtRotation(shotOrigin,shotFocus);
-        insert=SpawnActor<ACameraActor>(new TSubclassOf<ACameraActor>(),new FTransform(rotation,shotOrigin),
+        if(Alive(insert)) return true;
+        insert=SpawnActor<ACameraActor>(new TSubclassOf<ACameraActor>(),FTransform.Identity,
             spawnMethod:ESpawnActorCollisionHandlingMethod.AlwaysSpawn,owner:this);
         if(!Alive(insert)) return false;
         insert.CameraComponent.ConstrainAspectRatio=false;
-        insert.CameraComponent.FieldOfView=shot==InspectPanel ? 69 : 79;
+        return true;
+    }
+
+    private static float InsertFov(int shot) => shot==InspectPanel ? 69 : shot==InspectDisplays ? 79 : 73;
+
+    private bool ShowInsert(int shot)
+    {
+        if(!SelectView(shot) || !CreateInsert()) return false;
+        var rotation=MathLibrary.FindLookAtRotation(shotOrigin,shotFocus);
+        insert!.SetActorLocationAndRotation(shotOrigin,rotation,false,out _,true);
+        insert.CameraComponent.FieldOfView=InsertFov(shot);
         GuideShot=shot;
         shotTime=0;
         LockInput(true);
@@ -193,26 +240,35 @@ public partial class ARegionLoopDirector
         returnLook=controller!.ControlRotation;
         ClearDialogue();
         if(!ShowInsert(InspectDisplays)) Notice("Both stands are safe. Choose either pistol.");
-        Say("Both stands are safe. I can take either one.");
+        Say("Security's offline.",subtitleSeconds:1.95f);
+        Say("Both stands are safe. I can take either one.",subtitleSeconds:1.65f);
     }
 
     private void TickGuide(float delta)
     {
         float last=shotTime;
         shotTime+=Math.Min(delta,.1f);
+        if(GuideShot==MemoryB) { TickMemory(last); return; }
         if(GuideShot==InspectPass)
         {
             if(recallPass is null || recallGrip is null || !SystemLibrary.IsValid(recallPass) || !SystemLibrary.IsValid(recallGrip))
             { EndGuide();return; }
-            PosePass(shotTime);
-            if(last<.36f && shotTime>=.36f && DrawCue is not null)
+            if(shotTime<RiseTime)
+            {
+                if(!Alive(insert) || !Alive(Note)) { EndGuide();return; }
+                Rise(shotTime);
+                if(last<3.38f && shotTime>=3.38f) controller!.SetViewTargetWithBlend(player!,.6f);
+                return;
+            }
+            PosePass(shotTime-RiseTime);
+            if(last<RiseTime+.36f && shotTime>=RiseTime+.36f && DrawCue is not null)
             { UGameplayStatics.PlaySound2D(DrawCue,.59f); DrawCueCount++; }
-            if(!PassRevealed && shotTime>=1.58f)
+            if(!PassRevealed && shotTime>=RiseTime+1.85f)
             {
                 PassRevealed=true;
-                Say("Wait, I still have the access card.",subtitleSeconds:2.25f);
+                Say("Wait, I still have the access card.",subtitleSeconds:2.76f);
             }
-            if(shotTime<3.98f) return;
+            if(shotTime<RiseTime+5.15f) return;
             RemoveGrip();
             Say("Could I use a camera to shut off security?",subtitleSeconds:2.9f);
             if(!ShowInsert(InspectPanel)) EndGuide();
@@ -220,14 +276,21 @@ public partial class ARegionLoopDirector
         }
         if(!Alive(insert) || (GuideShot==InspectPanel ? !Alive(SecurityPanel) : !Alive(TestWeapon) || !Alive(AlternativeWeapon)))
         { EndGuide();return; }
-        float duration=GuideShot==InspectPanel ? 2.5f : 2.65f;
-        if(shotTime>=duration) { EndGuide();return; }
-        insert!.CameraComponent.FieldOfView=(float)((GuideShot==InspectPanel ? 69 : 79)-4*Ease(shotTime/duration));
+        float duration=GuideShot==InspectPanel ? 3.55f : GuideShot==InspectDisplays ? 2.3f : 1.8f;
+        if(shotTime>=duration)
+        {
+            if(GuideShot==InspectDisplays && ShowInsert(InspectAmber)) return;
+            if((GuideShot==InspectDisplays || GuideShot==InspectAmber) && ShowInsert(InspectCyan)) return;
+            EndGuide();
+            return;
+        }
+        insert!.CameraComponent.FieldOfView=(float)(InsertFov(GuideShot)-4*Ease(shotTime/duration));
     }
 
     private void EndGuide()
     {
         if(GuideShot==0) return;
+        if(GuideShot==MemoryB) ReleasePaper();
         GuideShot=0;
         RemoveGrip();
         if(Alive(controller) && Alive(player))

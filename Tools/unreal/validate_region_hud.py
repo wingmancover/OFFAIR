@@ -84,6 +84,7 @@ def run():
     yield from q.capture_frame('correct')
     yield from q.interact(q.actors['OA_MemoryB_Case'],(9200,4400))
     q.check('B without GM',q.prop('CheckpointSaved') and not q.prop('DebugPrepared'))
+    yield from q.wait_for_control()
     yield from q.shot('memory')
     yield from presentation.walk(u.Vector(9900,4400,100))
     for _ in range(240):

@@ -73,6 +73,19 @@ public partial class ARegionHUD : AHUD
             if(d.RemoteActive) Feed(d);
             else Body(d);
         }
+        if(d.InMemory)
+        {
+            if(d.MemoryShade>0)
+            {
+                Box(0,0,viewW,viewH,new FLinearColor(.012f,.005f,.002f,d.MemoryShade));
+                ShadeEdge(false);
+                ShadeEdge(true);
+            }
+            if(d.MemoryFlash>0) Box(0,0,viewW,viewH,new FLinearColor(1,.84f,.59f,d.MemoryFlash));
+            float bar=viewH/18*d.MemoryBars;
+            Box(0,0,viewW,bar,black);
+            Box(0,viewH-bar,viewW,bar,black);
+        }
         if(d.VistaActive)
         {
             float bar=viewH/18;
@@ -395,7 +408,7 @@ public partial class ARegionHUD : AHUD
         string speaker=host ? "H O S T" : "I N N E R   V O I C E";
         var color=host ? amber : mint;
         var lines=Lines(d.SubtitleText,Math.Min(viewW*.58f,904),31);
-        float y=viewH-(d.RemoteActive ? 155 : 204)-(lines.Count-1)*36;
+        float y=viewH-(d.StandDetail ? 100 : d.InMemory ? 141 : d.RemoteActive ? 155 : 204)-(lines.Count-1)*36;
         float x=(viewW-WidthOf(speaker,21)-34)/2;
         float span=lines.Count*36;
         ShadeText(y+span/2,Math.Max(260,lines.Max(line=>WidthOf(line,31))),span+25);

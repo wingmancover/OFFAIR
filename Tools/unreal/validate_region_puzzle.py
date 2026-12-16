@@ -366,7 +366,8 @@ def finish(error=None):
     report.update(status='failed' if error else 'passed',error=error,seconds=round(time.monotonic()-started,2))
     (OUT/'puzzle-result.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
     u.unregister_slate_post_tick_callback(handle);L.editor_request_end_play()
-    u.EditorPythonScripting.set_keep_python_script_alive(False);u.SystemLibrary.quit_editor()
+    # -ExecutePythonScript owns shutdown. Do not race its exit request in this tick.
+    u.EditorPythonScripting.set_keep_python_script_alive(False)
 job=None
 def tick(dt):
     global busy,wait

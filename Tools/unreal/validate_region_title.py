@@ -54,6 +54,7 @@ def run():
     yield from q.interact(q.actors['OA_MemoryB_Case'],(9200,4400))
     check('B saved by normal teaching and puzzle route',prop('CheckpointSaved') and not prop('DebugPrepared'))
     check('Saving alone does not show title',not prop('TitleActive') and not prop('TitlePlayed'))
+    yield from q.wait_for_control()
     yield from presentation.walk(u.Vector(9900,4400,100))
     for _ in range(240):
         if prop('VistaActive'):break

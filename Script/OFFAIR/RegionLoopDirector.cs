@@ -67,6 +67,10 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.Transient)] public partial USoundBase InnerCue { get; set; }
     [UProperty(PropertyFlags.Transient)] public partial USoundBase DrawCue { get; set; }
     [UProperty(PropertyFlags.Transient)] public partial USoundBase RelayCue { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial USoundBase RiseCue { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial USoundBase RecollectCue { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial USoundBase PaperCue { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial USoundBase IdentCue { get; set; }
     [UProperty(PropertyFlags.Transient)] public partial UStaticMesh GripMesh { get; set; }
     private float RewindSeconds => firstMemoryDeath ? 2f : 1.2f;
     internal float RewindProgress => Transition == 2 ? Math.Clamp(1 - remaining / RewindSeconds, 0, 1) : 0;
@@ -107,7 +111,7 @@ public partial class ARegionLoopDirector : AActor
             InitializeTutorial();
             if (Initialized) InitializePuzzle();
         }
-        if (!Alive(player) || !Alive(controller)) { FailureText = "Player unavailable. Restart PIE."; return; }
+        if (!Alive(player) || !Alive(controller)) { EndGuide();FailureText = "Player unavailable. Restart PIE."; return; }
         if (RemoteActive && !Alive(remoteTarget)) ExitRemote(false);
         thoughtRemaining = Math.Max(0, thoughtRemaining - delta);
         if (thoughtRemaining == 0) ThoughtText = "";
@@ -457,8 +461,7 @@ public partial class ARegionLoopDirector : AActor
         transients.Clear(); // Remaining A-B actors now belong to the frozen, completed region.
         if (SaveSound is not null) { UGameplayStatics.PlaySound2D(SaveSound, .65f); SaveSoundCount++; }
         ClearDialogue();
-        Notice("MEMORY B RECOVERED / Progress saved for this session.");
-        Say("This memory is mine. I won't lose what I've learned here.");
+        BeginMemory();
     }
 
     private void Say(string text, float seconds = 5, string guard = "", float subtitleSeconds = 0)
@@ -730,7 +733,7 @@ public partial class ARegionLoopDirector : AActor
     public void SetRegionFiring(bool firing)
     {
         if (!Alive(heldWeapon)) return;
-        FireTutorialWeapon(heldWeapon!, firing && HasGun && Transition == 0 && !RemoteActive && !GMOpen && !RecordsOpen && !PuzzleSubmitting && !VistaActive);
+        FireTutorialWeapon(heldWeapon!, firing && HasGun && Transition == 0 && !RemoteActive && !GMOpen && !RecordsOpen && !PuzzleSubmitting && !VistaActive && GuideShot==0);
     }
 
     [UFunction(FunctionFlags.BlueprintCallable)]
@@ -1279,7 +1282,7 @@ public partial class ARegionLoopDirector : AActor
 
     private void TickVista(float delta)
     {
-        if (!Initialized || Transition!=0) return;
+        if (!Initialized || Transition!=0 || GuideShot!=0) return;
         if(!VistaActive)
         {
             if(!CheckpointSaved || VistaPlayed || RemoteActive || GMOpen || RecordsOpen || !Alive(VistaTrigger)) return;
@@ -1294,13 +1297,17 @@ public partial class ARegionLoopDirector : AActor
             VistaCamera.SetActorLocationAndRotation(VistaStart.ActorLocation,
                 MathLibrary.FindLookAtRotation(VistaStart.ActorLocation,VistaFocus.ActorLocation),false,out _,true);
             LockInput(true);controller.SetViewTargetWithBlend(VistaCamera,.6f);
-            Host("Welcome to the main arena.");
-            Say("All this space... and every angle is watched.");
             return;
         }
         if(!Alive(VistaCamera) || !Alive(VistaStart) || !Alive(VistaEnd) || !Alive(VistaFocus))
         { FinishVista();ClearDialogue();Notice("View interrupted. Memory B is safe.");return; }
+        float previous=vistaTime;
         vistaTime+=delta;
+        if(vistaPhase==1 && previous<3.55f && vistaTime>=3.55f)
+        {
+            Host("Well done, contestant.",subtitleSeconds:1.65f);
+            Host("Now, let's begin.",subtitleSeconds:1.65f);
+        }
         if(vistaPhase==1)
         {
             float t=Math.Clamp(vistaTime/5,0,1);VistaProgress=t;
@@ -1332,6 +1339,7 @@ public partial class ARegionLoopDirector : AActor
         if(completed && Transition==0 && CheckpointSaved && Alive(controller) && Alive(player) && !TitlePlayed)
         {
             TitlePlayed=true;TitleActive=true;TitleRemaining=3;TitlePlayCount++;
+            if(IdentCue is not null) UGameplayStatics.PlaySound2D(IdentCue,.46f);
         }
     }
 

@@ -26,12 +26,14 @@ def walk(target):
         q.p.add_movement_input(delta.normal(),1,False);yield 0
     check('Walk to '+str(target),delta.length()<55,str(q.p.get_actor_location()))
 
-def fresh_debug_saved():
+def fresh_debug_saved(wait_for_memory=True):
     # Explicit GM fixture only for skip/death/device-loss branches. Normal route is tested first.
     q.L.editor_request_end_play();yield 1;q.L.editor_request_begin_play();yield 3;q.setup()
     yield from q.confirm_ground_note();yield from q.wait_for_control()
     key('F1');key('Two');key('Three');key('F1');yield .2;key('E');yield .3
     check('Fixture saved B',prop('CheckpointSaved'))
+    if wait_for_memory:
+        yield from q.wait_for_control()
 
 def run():
     assert q.L.load_level('/Game/OFFAIR/Levels/Lvl_TwoRoom_Blockout')
@@ -76,6 +78,7 @@ def run():
     check('Door passage alone does not play vista',not prop('VistaActive') and not prop('CheckpointSaved'))
     yield from q.interact(q.actors['OA_MemoryB_Case'],(9200,4400))
     check('B saved normally before cinematic',prop('CheckpointSaved') and not prop('DebugPrepared') and not prop('VistaActive'))
+    yield from q.wait_for_control()
     yield from shot('ui-checkpoint')
     yield from walk(u.Vector(9900,4400,100))
     # Walk until trigger takes movement control; body stays on the safe platform.

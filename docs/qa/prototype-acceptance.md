@@ -1,5 +1,15 @@
 # OFFAIR 原型验收清单
 
+## 2026-12-15 记忆 B 与红信
+
+Windows 离屏 PIE 运行 [validate_memory_b.py](../../Tools/unreal/validate_memory_b.py)，结果 `Saved/MemoryB/puzzle-result.json` 为 passed，38/38 项，包含 9 张截图生成检查。托管构建成功，原有 CS8604 警告仍在。BP_RegionLoopDirector 和 BP_RegionHUD 编译通过。
+
+- 无 GM 路线使用固定站位、受控守卫与游戏输入接口。经红信、拿卡、C1 开门、C2 认图和正确提交后第一次到 B。检查先保存再播演出、本体仍在 B、演出期间拦截重复交互与射击、信件可见性恢复和主持人／内心独白顺序。
+- 演出后用角色移动走入平台，检查远景、标题与操作恢复的先后顺序。B 后死亡不重播。另用 GM 准备 B，在闪回中途触发死亡，确认退出特写、清理手套并恢复 B 的操控。
+- 检查四个新增音效资源的加载和源文件峰值。实际听感、节奏、实体键鼠与其他屏幕比例待人工试玩。未打包。
+
+另运行 [validate_region_recall.py](../../Tools/unreal/validate_region_recall.py)，最终 `Saved/RegionRecall/puzzle-result.json` 为 passed，77/77 项，含 12 张截图生成检查。新增贴地起身、站稳后举卡、遮挡下两座展台各自特写和免战路线接 B 的检查。确认免战路线也能看到放信独白，先交还操作，再由玩家自行走上平台。两次最终离屏运行均正常退出。
+
 ## 2026-12-15 F 版 3B 携卡、安保镜头与随身物品
 
 Windows 离屏 PIE 运行 [validate_region_recall.py](../../Tools/unreal/validate_region_recall.py)，三次独立试玩共 69/69 项通过，含 10 张截图的生成检查。结果见 `Saved/RegionRecall/puzzle-result.json`。托管构建和两项蓝图编译通过，保留原有 CS8604 警告。测试使用固定站位、受控守卫和游戏输入接口，未接管桌面键鼠。

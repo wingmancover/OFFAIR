@@ -1,5 +1,11 @@
 # 双房间改图副本
 
+## Shift 切换奔跑
+
+Sandbox 已取消长按前进自动加速，操作与可调参数见[移动说明](../engineering/first-person-motion.md)。Windows UE 5.8.3 托管构建通过。[移动专项](../../Tools/unreal/validate_body_motion.py) 41/41 通过，覆盖左右 Shift 单击、长按防重复、松开移动键后恢复奔跑、横移和后退、Tab 按住跨界、监控退出与死亡复位。按住 W 两次切换，实测速度为 460 → 660 → 460 cm/s。平视步行和奔跑时镜头相对高度峰谷差约 1.18 和 1.70 cm，奔跑时 FOV 采样约 95.41°，控制器朝向未改变。移除 Sandbox 的 Shift 调试绑定后，复测日志无调试翻页。
+
+[渲染专项](../../Tools/unreal/validate_player_presentation.py) 14/14 通过，检查了奔跑时 SHIFT Walk 提示和第一人称手部。另用 Saved 下临时 .NET 测试对比关闭 RunKick 和 RunFootfall 的曲线。在 30、60、120 FPS 固定步长模拟中，新增镜头位移峰值约为起跑 0.53 cm、持续奔跑 0.19–0.32 cm、减速 0.50–0.51 cm。测试使用引擎按键注入，未做真人键鼠、耳机混音、完整通关、打包或 Mac 验证。原有 CS8604 警告和启动时两条 LogAutomationTest Condition failed 仍在。
+
 ## 空手近景手指修正
 
 Windows UE 5.8.3，Sandbox 的 `validate_player_presentation.py` 离屏 PIE 通过 13 项。前进时采样 18 次，两手共 20 段指骨长度波动均小于 0.05 cm，平视时食指根部始终高于小指根部。检查了左右摆臂截图、停步恢复、死亡清理与复活模型。旧网格占用导致原位重导失败，改用独立的 SK_OA_StrideHands。C# 构建通过，仍有 RegionLoopDirector.cs 的 CS8604 和引擎启动时两条 LogAutomationTest Condition failed。未做真人手感、完整通关、打包或 Mac 验证。

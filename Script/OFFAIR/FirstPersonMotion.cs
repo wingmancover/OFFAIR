@@ -5,8 +5,9 @@ internal sealed record MotionProfile(
     float RunSpeed = 660,
     float Acceleration = 2350,
     float Braking = 1800,
-    double RunDelay = .32,
-    double RunRamp = .48,
+    double RunRamp = .22,
+    double RunKick = .74,
+    double RunFootfall = .30,
     double StrideLength = 335,
     double StepHeight = .72,
     double StepWidth = .85,
@@ -14,20 +15,22 @@ internal sealed record MotionProfile(
     double LandingWeight = 3.4,
     double ShakeScale = 1,
     double ArmScale = 1,
-    double ExtraFov = 5,
+    double ExtraFov = 5.5,
     double MotionScale = 1);
 
 internal readonly record struct BodyFrame(float SpeedLimit, float FovOffset, double Forward, double Side, double Height);
 
 internal sealed class FirstPersonMotion(MotionProfile profile)
 {
-    private double travelTime, phase, amplitude, run, sideLean, forwardLean, lift;
+    private double ramp, phase, amplitude, run, sideLean, forwardLean, lift;
     private double previousForward, previousSide, fallSpeed, landingAge, impact;
-    private bool airborne;
+    private bool airborne, running;
+    private double kickAge, kick;
     private double pulseAge, pulseStrength, contactCooldown;
     public double Swing => Math.Sin(phase) * amplitude * profile.ArmScale;
     public double Drive => amplitude * profile.ArmScale;
     public double Run => run;
+    public bool SprintEnabled { get; private set; }
     public double Landing { get; private set; }
     public bool Footfall { get; private set; }
     public bool Takeoff { get; private set; }
@@ -41,20 +44,25 @@ internal sealed class FirstPersonMotion(MotionProfile profile)
     private static double Approach(double value, double target, double rate, double delta) =>
         target + (value - target) * Math.Exp(-rate * delta);
 
-    public BodyFrame Step(double delta, double forward, double side, double vertical, bool falling)
+    public BodyFrame Step(double delta, double forward, double side, double vertical, bool falling, bool toggleSprint)
     {
         delta = Math.Clamp(delta, 0, .1);
         double speed = Math.Sqrt(forward * forward + side * side);
-        if (!falling)
+        if (toggleSprint) SprintEnabled = !SprintEnabled;
+        bool advancing = speed > profile.CruiseSpeed * .45 && forward > Math.Abs(side) * .85;
+        bool sprint = SprintEnabled && (falling ? running : advancing);
+        if (sprint != running)
         {
-            bool advancing = forward > profile.CruiseSpeed * .75 && forward > Math.Abs(side) * .85;
-            travelTime = advancing ? Math.Min(travelTime + delta, profile.RunDelay + profile.RunRamp) : 0;
+            kick = falling ? 0 : profile.RunKick * (sprint ? 1 : -ramp);
+            kickAge = 0;
+            running = sprint;
         }
-        double ramp = Math.Clamp((travelTime - profile.RunDelay) / profile.RunRamp, 0, 1);
+        double change = delta / Math.Max(.01, profile.RunRamp);
+        ramp = running ? Math.Min(1, ramp + change) : advancing ? Math.Max(0, ramp - change) : 0;
         double stride = ramp * ramp * (3 - 2 * ramp);
         double limit = profile.CruiseSpeed + (profile.RunSpeed - profile.CruiseSpeed) * stride;
         double pace = Math.Clamp(speed / profile.RunSpeed, 0, 1);
-        run = Approach(run, stride * pace, 7, delta);
+        run = Approach(run, stride * pace, 11, delta);
         amplitude = Approach(amplitude, falling ? 0 : pace, 13, delta);
         double priorPhase = phase;
         if (!falling) phase = (phase + Math.Tau * speed * delta / profile.StrideLength) % Math.Tau;
@@ -66,7 +74,7 @@ internal sealed class FirstPersonMotion(MotionProfile profile)
         if (Footfall)
         {
             contactCooldown = .15;
-            if (pulseAge > .15) Impulse(.1 * pace * pace);
+            if (pulseAge > .15) Impulse(.1 * pace * pace + profile.RunFootfall * run);
         }
 
         double surge = Math.Clamp((forward - previousForward) / profile.RunSpeed, -1, 1);
@@ -95,9 +103,11 @@ internal sealed class FirstPersonMotion(MotionProfile profile)
         double scale = profile.MotionScale;
         pulseAge = Math.Min(1, pulseAge + delta);
         double shock = profile.ShakeScale * pulseStrength * Math.Exp(-17 * pulseAge);
+        kickAge = Math.Min(1, kickAge + delta);
+        double push = profile.ShakeScale * kick * Math.Sin(33 * kickAge) * Math.Exp(-12 * kickAge);
         return new BodyFrame((float)limit, (float)(profile.ExtraFov * run * scale),
-            (forwardLean - shock * Math.Sin(47 * pulseAge)) * scale,
+            (forwardLean - push - shock * Math.Sin(47 * pulseAge)) * scale,
             (sideLean + profile.StepWidth * amplitude * Math.Sin(phase) + .73 * shock * Math.Sin(83 * pulseAge)) * scale,
-            (lift - compression - profile.StepHeight * amplitude * Math.Cos(2 * phase) + shock * Math.Sin(109 * pulseAge)) * scale);
+            (lift - compression - .65 * push - profile.StepHeight * amplitude * Math.Cos(2 * phase) + shock * Math.Sin(109 * pulseAge)) * scale);
     }
 }

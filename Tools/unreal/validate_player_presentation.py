@@ -52,9 +52,13 @@ def run():
     yield from capture('look-down')
     controller.set_control_rotation(ue.Rotator())
     yield .3
+    region.input_down('LeftShift', True)
+    yield .08
+    region.input_down('LeftShift', False)
     region.input_down('W', True)
     try:
         yield .96
+        region.check('Tap Shift enables sprint', pawn.character_movement.max_walk_speed == 660)
         region.check('Owner-only arm pose replaces baseline in motion', arms.is_visible() and not view.is_visible()
                      and arms.get_editor_property('only_owner_see'))
         samples = []

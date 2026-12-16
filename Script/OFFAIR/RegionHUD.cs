@@ -216,10 +216,10 @@ public partial class ARegionHUD : AHUD
         Label(key,x+w/2,y,h*.73f,white,true);
         return x+w;
     }
-    private float Key(string key,string action,float x,float y,float h=28)
+    private float Key(string key,string action,float x,float y,float h=28,bool active=false)
     {
         x=Cap(key,x,y,h)+12;
-        Label(action,x,y,h*.8f,white);
+        Label(action,x,y,h*.8f,active ? mint : white);
         return x+WidthOf(action,h*.8f)+26;
     }
     private void Prompt(string text,float y,string key="E",bool hold=false)
@@ -317,7 +317,8 @@ public partial class ARegionHUD : AHUD
             float x=Key("WASD","Move",47,y);
             x=Key("SPACE","Jump",x,y);
             x=Key("E","Interact",x,y);
-            if(d.RedNoteRead) Key("TAB","Records",x,y);
+            if(d.RedNoteRead) x=Key("TAB","Records",x,y);
+            Key("SHIFT",d.SprintEnabled ? "Walk" : "Sprint",x,y,active:d.SprintEnabled);
         }
         if(!d.PuzzleSubmitting && !string.IsNullOrEmpty(d.PromptText))
         {

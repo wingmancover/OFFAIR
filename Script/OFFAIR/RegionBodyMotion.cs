@@ -9,6 +9,8 @@ public partial class ARegionLoopDirector
 {
     private static readonly MotionProfile Traversal = new(MotionScale: 1.0);
     private FirstPersonMotion? bodyMotion;
+    private bool leftShiftHeld, rightShiftHeld;
+    internal bool SprintEnabled => bodyMotion?.SprintEnabled == true;
     private UCameraComponent? bodyEye;
     private FVector originalEye;
     private float restingFov, originalSpeed, originalAcceleration, originalBraking;
@@ -84,7 +86,7 @@ public partial class ARegionLoopDirector
         if (MovementCues.Count != 6) return;
         if (motion.Footfall)
         {
-            float volume = (float)(.14 + .15 * motion.Drive);
+            float volume = (float)(.14 + .15 * motion.Drive + .065 * motion.Run);
             UGameplayStatics.PlaySound2D(MovementCues[soleIndex], volume, (float)(.94 + .13 * motion.Run));
             if (motion.Run > .35)
                 UGameplayStatics.PlaySound2D(MovementCues[5], .043f, 1 + .04f * soleIndex);
@@ -211,6 +213,8 @@ public partial class ARegionLoopDirector
 
     private void TickBodyMotion(float delta)
     {
+        bool leftPressed = FreshPress("LeftShift", ref leftShiftHeld);
+        bool rightPressed = FreshPress("RightShift", ref rightShiftHeld);
         if (!presentationReady && Initialized) InitializePlayerPresentation();
         if (!CanDriveBodyView)
         {
@@ -241,7 +245,7 @@ public partial class ARegionLoopDirector
         var ahead = MathLibrary.GetForwardVector(yaw);
         var right = MathLibrary.GetRightVector(yaw);
         var frame = bodyMotion.Step(delta, velocity.X * ahead.X + velocity.Y * ahead.Y,
-            velocity.X * right.X + velocity.Y * right.Y, velocity.Z, movement.IsFalling());
+            velocity.X * right.X + velocity.Y * right.Y, velocity.Z, movement.IsFalling(), leftPressed || rightPressed);
         movement.MaxWalkSpeed = frame.SpeedLimit;
         PlayMotionCues(bodyMotion);
         SwingArms(bodyMotion, right);

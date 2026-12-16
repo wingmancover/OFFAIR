@@ -11,6 +11,15 @@ region.OUT = Path(__file__).resolve().parents[2] / 'Saved/BodyMotion'
 region.report['input'] = 'PIE injected keys and runtime fixtures. No physical input.'
 
 
+def tap_shift(key='LeftShift'):
+    region.input_down(key, True)
+    try:
+        yield .08
+    finally:
+        region.input_down(key, False)
+    yield .05
+
+
 def run():
     assert region.L.load_level('/Game/OFFAIR/Levels/Lvl_TwoRoom_Sandbox')
     region.L.editor_request_begin_play()
@@ -29,19 +38,44 @@ def run():
         region.check(label, offset() < .02 and abs(eye.field_of_view - base_fov) < .02,
                      [offset(), eye.field_of_view, base_fov])
 
+    def sample_stride(duration):
+        heights = []
+        end = u.GameplayStatics.get_time_seconds(region.w) + duration
+        while u.GameplayStatics.get_time_seconds(region.w) < end:
+            heights.append(eye.get_editor_property('relative_location').z - origin.z)
+            yield 0
+        return max(heights) - min(heights)
+
     region.check('Cruise at spawn', movement.max_walk_speed == 460, movement.max_walk_speed)
     region.pc.set_control_rotation(u.Rotator())
     region.input_down('W', True)
     try:
         yield .28
         region.check('Short approach stays precise', 360 < pawn.get_velocity().x < 500, pawn.get_velocity().x)
-        yield .77
-        region.check('Sustained advance gains speed', pawn.get_velocity().x > 620, pawn.get_velocity().x)
-        region.check('Bounded FOV increase', 3 < eye.field_of_view - base_fov < 5.1, eye.field_of_view)
+        walk_span = yield from sample_stride(.82)
+        region.check('W alone stays at cruise', abs(pawn.get_velocity().x - 460) < 5
+                     and abs(eye.field_of_view - base_fov) < .05, pawn.get_velocity().x)
+        yield from tap_shift()
+        yield .37
+        region.check('Sprint after releasing Shift', pawn.get_velocity().x > 640, pawn.get_velocity().x)
+        region.check('Bounded FOV increase', 4 < eye.field_of_view - base_fov < 5.6, eye.field_of_view)
+        run_span = yield from sample_stride(.45)
+        region.check('Stronger bounded stride without aim drift', walk_span * 1.18 < run_span < 2.4
+                     and abs(region.pc.get_control_rotation().yaw) < .01
+                     and abs(region.pc.get_control_rotation().pitch) < .01, [walk_span, run_span])
+        yield from tap_shift()
+        yield .58
+        region.check('Second tap returns to walking while W stays down', abs(pawn.get_velocity().x - 460) < 5
+                     and abs(eye.field_of_view - base_fov) < .05, [pawn.get_velocity().x, eye.field_of_view])
     finally:
         region.input_down('W', False)
     yield 1.2
     neutral('Stop settles without drift')
+    region.pos(400, 1800)
+    yield .4
+    yield from tap_shift('RightShift')
+    yield .3
+    neutral('Arming sprint while still does not shake')
     region.input_down('D', True)
     try:
         yield .45
@@ -50,6 +84,34 @@ def run():
     finally:
         region.input_down('D', False)
     yield .8
+    region.input_down('W', True)
+    try:
+        yield .55
+        region.check('Right Shift enabled sprint survives idle and strafe', pawn.get_velocity().x > 640,
+                     pawn.get_velocity().x)
+    finally:
+        region.input_down('W', False)
+    yield .95
+    neutral('Releasing W settles camera while sprint is enabled')
+    region.input_down('S', True)
+    try:
+        yield .48
+        region.check('Reverse stays at cruise', abs(pawn.get_velocity().x + 460) < 5, pawn.get_velocity().x)
+    finally:
+        region.input_down('S', False)
+    yield .4
+    region.input_down('W', True)
+    try:
+        yield .6
+        region.check('Forward resumes sprint without a new tap', pawn.get_velocity().x > 640, pawn.get_velocity().x)
+        region.input_down('RightShift', True)
+        yield .85
+        region.check('Holding Shift toggles only once', abs(pawn.get_velocity().x - 460) < 5,
+                     pawn.get_velocity().x)
+    finally:
+        region.input_down('RightShift', False)
+        region.input_down('W', False)
+    yield .7
     region.input_down('SpaceBar', True)
     yield .08
     region.input_down('SpaceBar', False)
@@ -69,9 +131,11 @@ def run():
     yield from region.wait_for_control()
     yield .3
     neutral('First rewind restores eye')
+    yield from tap_shift()
     region.input_down('W', True)
     try:
-        yield .95
+        yield .65
+        region.check('Sprinting before records', movement.max_walk_speed == 660, movement.max_walk_speed)
         region.input_down('Tab', True)
         yield .12
         region.input_down('Tab', False)
@@ -79,11 +143,24 @@ def run():
         neutral('Records immediately restore eye')
     finally:
         region.input_down('W', False)
-    region.key('Tab')
-    yield .3
+    region.input_down('LeftShift', True)
+    try:
+        yield .1
+        region.key('Tab')
+        yield .3
+        region.input_down('W', True)
+        yield .6
+        region.check('Shift held across records does not rearm sprint', movement.max_walk_speed == 460
+                     and pawn.get_velocity().x > 350, pawn.get_velocity().x)
+    finally:
+        region.input_down('LeftShift', False)
+        region.input_down('W', False)
+    yield .4
     yield from region.reach_training_camera()
     region.check('C1 suspends motion', region.prop('RemoteActive') and movement.max_walk_speed == 600)
     neutral('C1 retains neutral body')
+    yield from tap_shift()
+    neutral('Shift during camera control has no body kick')
     region.key('Q')
     yield .3
     region.check('Q resumes cruise', region.pc.get_view_target() == pawn and movement.max_walk_speed == 460)
@@ -93,6 +170,7 @@ def run():
     neutral('Card return clears motion')
     region.check('Next attempt starts at cruise', movement.max_walk_speed == 460 and region.prop('CardCollected'))
     region.pc.set_control_rotation(u.Rotator())
+    yield from tap_shift()
     region.input_down('W', True)
     try:
         yield 1
@@ -112,6 +190,14 @@ def run():
                  and not region.prop('RemoteActive') and region.pc.get_view_target() == pawn
                  and not region.pc.is_move_input_ignored() and movement.max_walk_speed == 460)
     neutral('No residual motion after remote death')
+    region.pc.set_control_rotation(u.Rotator())
+    region.input_down('W', True)
+    try:
+        yield .65
+        region.check('New attempt has no sprint latch', abs(pawn.get_velocity().x - 460) < 5,
+                     pawn.get_velocity().x)
+    finally:
+        region.input_down('W', False)
 
 
 if __name__ == '__main__':

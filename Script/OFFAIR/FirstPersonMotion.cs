@@ -44,11 +44,12 @@ internal sealed class FirstPersonMotion(MotionProfile profile)
     private static double Approach(double value, double target, double rate, double delta) =>
         target + (value - target) * Math.Exp(-rate * delta);
 
-    public BodyFrame Step(double delta, double forward, double side, double vertical, bool falling, bool toggleSprint)
+    public BodyFrame Step(double delta, double forward, double side, double vertical, bool falling, bool toggleSprint, bool low = false)
     {
         delta = Math.Clamp(delta, 0, .1);
         double speed = Math.Sqrt(forward * forward + side * side);
-        if (toggleSprint) SprintEnabled = !SprintEnabled;
+        if (low) SprintEnabled = false;
+        else if (toggleSprint) SprintEnabled = !SprintEnabled;
         bool advancing = speed > profile.CruiseSpeed * .45 && forward > Math.Abs(side) * .85;
         bool sprint = SprintEnabled && (falling ? running : advancing);
         if (sprint != running)

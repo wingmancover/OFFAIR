@@ -1,5 +1,13 @@
 # 双房间改图副本
 
+## 2026-12-16 · 独立 3C 测试场
+
+在 OFFAIR_Sandbox 新建 `/Game/OFFAIR/Levels/Lvl_3C_Test` 和两张子蓝图。见[场地与按键](../engineering/first-person-motion.md)。本次未保存旧地图、修改默认地图或添加打包入口。测试场复用沙盒内的运行时与基础资源，专用行为由地图导演实例的 MotionLab 开关启用。
+
+- Windows UE 5.8.3，锁定工具链下托管构建通过。编辑器生成地图并编译两张子蓝图。[新图专项](../../Tools/unreal/validate_motion_lab.py) 渲染离屏 PIE 44/44 通过，检查角色、奔跑与滑行、低顶碰撞、翻越与中断、攀上、跳跃、训练靶交互、成对拾取、鼠标控制监控、闸门、回收与有限补给、死亡和设备失效后归还视角、旧尝试隔离及整场复位。结果和截图位于本机 `Saved/LabPIE/`。
+- 沙盒原双房间[移动回归](../../Tools/unreal/validate_body_motion.py) 41/41 通过。两次启动在引擎初始化前均记录两条 `LogAutomationTest: Error: Condition failed`，原因未定位。托管编译仍有 `RegionLoopDirector.cs` 的 CS8604 警告。
+- 自动化包含固定站位和 UE 模拟输入。未用真实键鼠从头走完，未试听音效、重跑完整双房间剧情、验证打包或 macOS。手测时请从 Player Start 出生，分道体验后用 Backspace 重置，再检查按键和镜头是否恢复。
+
 ## Shift 切换奔跑
 
 Sandbox 已取消长按前进自动加速，操作与可调参数见[移动说明](../engineering/first-person-motion.md)。Windows UE 5.8.3 托管构建通过。[移动专项](../../Tools/unreal/validate_body_motion.py) 41/41 通过，覆盖左右 Shift 单击、长按防重复、松开移动键后恢复奔跑、横移和后退、Tab 按住跨界、监控退出与死亡复位。按住 W 两次切换，实测速度为 460 → 660 → 460 cm/s。平视步行和奔跑时镜头相对高度峰谷差约 1.18 和 1.70 cm，奔跑时 FOV 采样约 95.41°，控制器朝向未改变。移除 Sandbox 的 Shift 调试绑定后，复测日志无调试翻页。

@@ -1,0 +1,256 @@
+using UnrealSharp;
+using UnrealSharp.Core;
+using UnrealSharp.CoreUObject;
+using UnrealSharp.Engine;
+using UnrealSharp.InputCore;
+
+namespace Offair.Managed;
+
+public partial class ARegionLoopDirector
+{
+
+    private static readonly MotionProfile LabProfile = new(CruiseSpeed: 420, RunSpeed: 680, ExtraFov: 7);
+    private bool labLow, labClimbing, labVault, labTerminal, labControl, labOtherControl;
+    private double labBlend, labSlideTime, labClimbTime, labClimbLength, labClimbHeight;
+    private FVector labSlideAxis, labFrom, labTo;
+    private float labToastTime, labAction, labRecharge;
+    internal string LabToast { get; private set; } = "";
+    internal int LabOffline => LabDrones.Count(item => Alive(item) && item.ActorHiddenInGame);
+    internal bool LabControls { get; private set; }
+    internal double LabSpeed => Alive(player) ? player!.CharacterMovement.Velocity.Length() : 0;
+    internal float LabPulse { get; private set; }
+    internal string LabObjective => !LabLinked ? "Collect the earpiece + signal key"
+        : !CameraLearned ? "Link to the overhead camera" : !SecurityDisabled ? "Use the camera to trigger the relay"
+        : !HasGun ? "Enter the range and collect the simulator"
+        : LabOffline == LabDrones.Count ? "All drones offline   /   Backspace to replay"
+        : Ammo == 0 && LabCells.All(cell => cell.ActorHiddenInGame) ? "Range empty   /   recover the blade or restart"
+        : "Practice range   /   collect floor cells";
+
+    private void LabMessage(string text, float seconds = 1.4f)
+    {
+        LabToast = text;
+        labToastTime = seconds;
+    }
+
+    private void StartLab()
+    {
+        controller = UGameplayStatics.GetPlayerController(0);
+        player = UGameplayStatics.GetPlayerCharacter(0);
+        if (!Alive(controller) || !Alive(player)) return;
+        if (!Alive(StartA) || !Alive(TutorialCamera) || !Alive(TutorialCameraTarget) || !Alive(TutorialGate)
+            || !Alive(LabRelay) || !Alive(LabReceiver) || !Alive(LabDisc) || !Alive(LabUnlock)
+            || LabDrones.Count == 0 || LabCells.Count == 0 || LabObstacles.Count == 0
+            || BaselineActors.Count == 0 || BaselineActors.Any(item => !Alive(item)))
+        {
+            FailureText = "3C stage references missing";
+            return;
+        }
+        foreach (var item in BaselineActors)
+            baseline.Add(new(item,item.ActorTransform,item.ActorHiddenInGame,item.ActorEnableCollision));
+        closedGateLocation = TutorialGate.ActorLocation;
+        InitializeRecall();
+        InitializePlayerPresentation();
+        var lens = player!.GetComponentsByClass<UCameraComponent>().First();
+        lens.FieldOfView = 95;
+        BuildLabProps(lens);
+        Initialized = true;
+        ResetLab(false);
+    }
+
+    private void ResetLab(bool died)
+    {
+        if (RemoteActive) ExitRemote(false);
+        ClearShotFeedback();
+        ResetLabEquipment();
+        if (labClimbing) EndClimb();
+        StopBodyMotion();
+        if (died) DeathCount++;
+        AttemptId++;
+        Health = 100;
+        if (!died) LabLinked = false;
+        HasGun = SecurityDisabled = CameraLearned = LabSliding = labLow = LabControls = false;
+        labAction = labRecharge = LabPulse = slideTime = 0;
+        labBlend = labSlideTime = 0;
+        Ammo = 0;
+        LabTool = 1;
+        LabDiscReady = true;
+        LabStance = "STAND";
+        PromptText = FailureText = "";
+        var body = player!;
+        body.CharacterMovement.StopMovementImmediately();
+        body.StopJumping();
+        body.SetActorLocationAndRotation(StartA.ActorLocation, StartA.ActorRotation, false, out _, true);
+        body.UnCrouch();
+        body.CharacterMovement.MaxWalkSpeedCrouched = 180;
+        controller!.ControlRotation = StartA.ActorRotation;
+        controller.SetViewTargetWithBlend(body);
+        foreach (var saved in baseline)
+        {
+            if (!Alive(saved.Actor)) continue;
+            saved.Actor.SetActorTransform(saved.Transform, false, out _, true);
+            saved.Actor.ActorHiddenInGame = saved.Hidden;
+            saved.Actor.ActorEnableCollision = saved.Collision;
+        }
+        LabDisc.ActorHiddenInGame = true;
+        LabReceiver.ActorHiddenInGame = LabLinked;
+        LabMessage(died ? "REWIND   /   gear reset" : "STAGE  03   /   motion test");
+    }
+
+    private bool LabPress(string name) => controller!.WasInputKeyJustPressed(new FKey(name));
+
+    private void StepMotionLab(float delta)
+    {
+        if (!Initialized) StartLab();
+        if (!Initialized || !Alive(controller) || !Alive(player))
+        {
+            StopBodyMotion();
+            return;
+        }
+        bool ctrl = FreshPress("LeftControl", ref labControl);
+        bool otherCtrl = FreshPress("RightControl", ref labOtherControl);
+        bool interact = FreshPress("E", ref interactHeld);
+        bool link = FreshPress("Q", ref labTerminal);
+        bool restart = LabPress("BackSpace");
+        if (restart || player!.ActorLocation.Z < -220)
+        {
+            ResetLab(!restart);
+            return;
+        }
+        TickShotFeedback(delta);
+        TickLabEquipment(delta);
+        labToastTime -= delta;
+        labAction = Math.Max(0,labAction - delta);
+        labRecharge = Math.Max(0,labRecharge - delta);
+        LabPulse = Math.Max(0,LabPulse - delta);
+        if (labToastTime <= 0) LabToast = "";
+        if (LabPress("Tab")) LabControls = !LabControls;
+        PromptText = "";
+        if (SecurityDisabled && slideTime < 1)
+        {
+            slideTime = Math.Min(1,slideTime + delta / .85f);
+            TutorialGate.SetActorLocation(closedGateLocation + new FVector(0,0,440 * SmoothLab(slideTime)),false,out _,true);
+        }
+        if (RemoteActive) LabRemote(interact, link);
+        else
+        {
+            UpdateLabTraversal(delta, ctrl || otherCtrl);
+            if (!labClimbing && !LabSliding) LabInteract(interact, link);
+        }
+        PoseLabProps(delta);
+        TickBodyMotion(delta);
+        LabStance = RemoteActive ? "MONITOR" : labClimbing ? (labVault ? "VAULT" : "CLIMB")
+            : LabSliding ? "SLIDE" : labLow ? "SNEAK" : player.CharacterMovement.IsFalling() ? "AIR"
+            : bodyMotion?.Run > .35 ? "SPRINT" : LabSpeed > 8 ? "WALK" : "STAND";
+    }
+
+    private static double SmoothLab(double value) => value * value * (3 - 2 * value);
+
+    private void ApplyLabView(ref FVector offset, float delta)
+    {
+        bodyEye!.FieldOfView -= 13 * labFocus;
+        labBlend = Math.Clamp(labBlend + (labLow ? 1 : -1) * delta / .22,0,1);
+        double crouch = SmoothLab(labBlend);
+        if (crouch > 0 || player!.IsCrouched)
+        {
+            var floor = player!.ActorLocation.Z - player.CapsuleComponent.ScaledCapsuleHalfHeight;
+            var socket = bodyEye!.AttachParent.GetSocketTransform(bodyEye.AttachSocketName);
+            double baseZ = MathLibrary.TransformLocation(socket, originalEye).Z;
+            offset = offset * (1 - crouch * .55);
+            offset.Z += floor + 167 - crouch * 64 - baseZ;
+        }
+        if (LabSliding)
+        {
+            offset.Z -= 7 * Math.Sin(Math.PI * labSlideTime / .58);
+            bodyEye!.FieldOfView += (float)(3 * Math.Sin(Math.PI * labSlideTime / .58));
+        }
+        if (labClimbing) offset.Z -= 7 * Math.Sin(Math.PI * labClimbTime / labClimbLength);
+        if (labAction > 0) offset.Z -= 1.8 * Math.Sin(Math.PI * labAction / .28);
+    }
+
+    private void UpdateLabTraversal(float delta, bool duck)
+    {
+        var body = player!;
+        var movement = body.CharacterMovement;
+        if (labClimbing) { AdvanceClimb(delta); return; }
+        if (duck && !movement.IsFalling() && !LabSliding)
+        {
+            if (labLow || body.IsCrouched)
+            {
+                body.UnCrouch();
+                labLow = false;
+            }
+            else
+            {
+                LabSliding = movement.Velocity.Length() > 550 && SprintEnabled;
+                labSlideAxis = MathLibrary.GetForwardVector(new FRotator(0,body.ActorRotation.Yaw,0));
+                labSlideTime = 0;
+                body.Crouch();
+                labLow = true;
+                if (MovementCues.Count == 6) UGameplayStatics.PlaySound2D(MovementCues[5],LabSliding ? .35f : .15f);
+            }
+        }
+        if (LabSliding)
+        {
+            labSlideTime = Math.Min(.58,labSlideTime + delta);
+            LabSliding = labSlideTime < .58 && !movement.IsFalling() && movement.Velocity.Length() > 35;
+            movement.MaxWalkSpeedCrouched = LabSliding ? (float)(690 - 470 * labSlideTime / .58) : 180;
+            if (LabSliding) movement.Velocity = labSlideAxis * movement.MaxWalkSpeedCrouched;
+        }
+        labLow = body.IsCrouched || movement.WantsToCrouch;
+        if (!labLow && (!movement.IsFalling() || (LabPress("SpaceBar") && movement.Velocity.Z > 0)))
+        {
+            foreach (var obstacle in LabObstacles)
+                if (CanClimb(obstacle)) break;
+        }
+    }
+
+    private bool CanClimb(AActor obstacle)
+    {
+        if (!Alive(obstacle)) return false;
+        obstacle.GetActorBounds(true, out var center, out var half);
+        var body = player!;
+        var origin = body.ActorLocation;
+        double height = center.Z + half.Z - origin.Z + body.CapsuleComponent.ScaledCapsuleHalfHeight;
+        var forward = MathLibrary.GetForwardVector(new FRotator(0,body.ActorRotation.Yaw,0));
+        double direction = Math.Sign(forward.X);
+        double gap = (center.X - origin.X) * direction - half.X;
+        if (height < 65 || height > 170 || gap < 0 || gap > 135 || Math.Abs(forward.X) < .75
+            || Math.Abs(origin.Y - center.Y) > half.Y - 35) return false;
+        bool vault = half.X < 70;
+        PromptText = vault ? "[SPACE]  Vault" : "[SPACE]  Climb";
+        if (!LabPress("SpaceBar")) return true;
+        labClimbing = true;
+        labVault = vault;
+        labFrom = origin;
+        labTo = new FVector(center.X + direction * (vault ? half.X + 85 : 0), origin.Y, origin.Z + (vault ? 0 : height));
+        labClimbHeight = origin.Z + height + 12;
+        labClimbTime = 0;
+        labClimbLength = vault ? .57 : .71;
+        body.StopJumping();
+        body.CharacterMovement.StopMovementImmediately();
+        body.CharacterMovement.SetMovementMode(EMovementMode.MOVE_Flying);
+        controller!.IgnoreMoveInput = true;
+        if (MovementCues.Count == 6) UGameplayStatics.PlaySound2D(MovementCues[5],.35f);
+        return true;
+    }
+
+    private void AdvanceClimb(float delta)
+    {
+        labClimbTime = Math.Min(labClimbLength,labClimbTime + delta);
+        double t = labClimbTime / labClimbLength;
+        double cross = SmoothLab(Math.Clamp((t - .34) / .42,0,1));
+        var next = labFrom + (labTo - labFrom) * cross;
+        next.Z = t < .34 ? labFrom.Z + (labClimbHeight - labFrom.Z) * SmoothLab(t / .34)
+            : labClimbHeight + (labTo.Z - labClimbHeight) * SmoothLab(Math.Max(0,(t - .76) / .24));
+        player!.SetActorLocation(next,true,out var hit,false);
+        if (hit.BlockingHit || t >= 1) EndClimb();
+    }
+
+    private void EndClimb()
+    {
+        labClimbing = false;
+        controller!.IgnoreMoveInput = false;
+        player!.CharacterMovement.SetMovementMode(EMovementMode.MOVE_Walking);
+        bodyMotion?.Impulse(.32);
+    }
+}

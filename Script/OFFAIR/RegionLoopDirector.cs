@@ -12,6 +12,20 @@ namespace Offair.Managed;
 [UClass]
 public partial class ARegionLoopDirector : AActor
 {
+    [UProperty(PropertyFlags.EditAnywhere)] public partial bool MotionLab { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial AActor LabRelay { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial AActor LabReceiver { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial AActor LabDisc { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial AActor LabUnlock { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial IList<AActor> LabCells { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial IList<AActor> LabDrones { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial IList<AActor> LabObstacles { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool LabLinked { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool LabDiscReady { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool LabSliding { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial int LabTool { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial string LabStance { get; set; }
+
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor StartA { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor StartB { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor Note { get; set; }
@@ -96,6 +110,7 @@ public partial class ARegionLoopDirector : AActor
     [UFunction(FunctionFlags.BlueprintCallable)]
     public void StepRegion(float delta)
     {
+        if (MotionLab) { StepMotionLab(delta); return; }
         // Damage may request a reset inside a projectile's own Hit callback. Let that stack
         // finish before destroying its components or any other in-flight projectile.
         foreach (var a in retiringProjectiles) if (Alive(a)) a.DestroyActor();
@@ -330,6 +345,7 @@ public partial class ARegionLoopDirector : AActor
     public bool RequestRegionDeath(int expectedAttempt)
     {
         if (!Initialized || Transition != 0 || expectedAttempt != AttemptId || !Alive(player) || !Alive(controller)) return false;
+        if (MotionLab) { ResetLab(true); return true; }
         BeginDeath(false); return true;
     }
 

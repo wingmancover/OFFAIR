@@ -26,6 +26,7 @@ public partial class ARegionHUD : AHUD
         if(sizeX<=0 || sizeY<=0) return;
         unit=Math.Min(sizeX/1600f,sizeY/900f);
         viewW=sizeX/unit; viewH=sizeY/unit;
+        if (d.MotionLab) { DrawMotionLab(d); return; }
         if(d.TitleActive && d.Transition==0)
         {
             // Original A wordmark, authored at 6400px; downsample rather than enlarge a font atlas.

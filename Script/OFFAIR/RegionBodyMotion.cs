@@ -87,6 +87,7 @@ public partial class ARegionLoopDirector
         if (motion.Footfall)
         {
             float volume = (float)(.14 + .15 * motion.Drive + .065 * motion.Run);
+            if (MotionLab && labLow) volume *= .24f;
             UGameplayStatics.PlaySound2D(MovementCues[soleIndex], volume, (float)(.94 + .13 * motion.Run));
             if (motion.Run > .35)
                 UGameplayStatics.PlaySound2D(MovementCues[5], .043f, 1 + .04f * soleIndex);
@@ -107,7 +108,8 @@ public partial class ARegionLoopDirector
 
     private void SwingArms(FirstPersonMotion motion, FVector right)
     {
-        if (HasGun || motion.Drive < .02 || movingArms is null || viewModel is null ||
+        double drive = MotionLab ? Math.Max(motion.Drive,LabPoseWeight) : motion.Drive;
+        if ((HasGun && !MotionLab) || drive < .02 || movingArms is null || viewModel is null ||
             !SystemLibrary.IsValid(movingArms) || !SystemLibrary.IsValid(viewModel))
         {
             EndArmPose();
@@ -116,7 +118,7 @@ public partial class ARegionLoopDirector
         movingArms.CopyPoseFromSkeletalComponent(viewModel);
         const EBoneSpaces space = EBoneSpaces.WorldSpace;
         FVector Joint(FName bone) => movingArms.GetBoneLocationByName(bone, space);
-        double weight = Math.Clamp(motion.Drive * 1.38, 0, 1);
+        double weight = Math.Clamp(drive * 1.38, 0, 1);
         double relax = Math.Min(1, weight * 1.5);
         foreach (var finger in fingerBones)
         {
@@ -154,6 +156,7 @@ public partial class ARegionLoopDirector
             var outside = right * side;
             var wrist = eye + ahead * (22 + lead * 13) + outside * (27 - lead * 8)
                 - up * (25 - 13 * lead - 3 * motion.Run);
+            if (MotionLab) wrist = LabWrist(wrist,eye,ahead,outside,up,side);
             var reach = wrist - shoulder;
             double distance = Math.Clamp(reach.Length(), Math.Abs(humerus - forearm) + .1, humerus + forearm - .1);
             var axis = FVector.Normalize(reach);
@@ -231,9 +234,10 @@ public partial class ARegionLoopDirector
             originalSpeed = movement.MaxWalkSpeed;
             originalAcceleration = movement.MaxAcceleration;
             originalBraking = movement.BrakingDecelerationWalking;
-            movement.MaxAcceleration = Traversal.Acceleration;
-            movement.BrakingDecelerationWalking = Traversal.Braking;
-            bodyMotion = new(Traversal);
+            var profile = MotionLab ? LabProfile : Traversal;
+            movement.MaxAcceleration = profile.Acceleration;
+            movement.BrakingDecelerationWalking = profile.Braking;
+            bodyMotion = new(profile);
         }
         if (bodyEye is null || !SystemLibrary.IsValid(bodyEye))
         {
@@ -245,12 +249,14 @@ public partial class ARegionLoopDirector
         var ahead = MathLibrary.GetForwardVector(yaw);
         var right = MathLibrary.GetRightVector(yaw);
         var frame = bodyMotion.Step(delta, velocity.X * ahead.X + velocity.Y * ahead.Y,
-            velocity.X * right.X + velocity.Y * right.Y, velocity.Z, movement.IsFalling(), leftPressed || rightPressed);
+            velocity.X * right.X + velocity.Y * right.Y, velocity.Z, movement.IsFalling(), leftPressed || rightPressed,
+            MotionLab && (labLow || labClimbing));
         movement.MaxWalkSpeed = frame.SpeedLimit;
         PlayMotionCues(bodyMotion);
         SwingArms(bodyMotion, right);
         bodyEye.FieldOfView = restingFov + frame.FovOffset;
         var offset = ahead * frame.Forward + right * frame.Side + new FVector(0, 0, frame.Height);
+        if (MotionLab) ApplyLabView(ref offset, delta);
         var parent = bodyEye.AttachParent;
         if (parent is not null)
             offset = MathLibrary.InverseTransformDirection(parent.GetSocketTransform(bodyEye.AttachSocketName), offset);

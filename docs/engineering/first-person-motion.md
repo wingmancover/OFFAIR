@@ -1,5 +1,26 @@
 # Sandbox 第一人称移动试调
 
+## 独立测试场 Lvl_3C_Test
+
+在 **OFFAIR_Sandbox** 的 Content Browser 打开 `/Game/OFFAIR/Levels/Lvl_3C_Test`，以 Player Start 开始 Play。地图自带 `BP_3C_Mode` 和 `BP_3C_Pawn`，不会更换双房间默认角色。没有修改编辑器、独立游戏或打包的默认地图。
+
+| 站点 | 体验 |
+|---|---|
+| 左侧蓝色通道 | Ctrl 切换蹲伏。低顶阻止站起，移出后才可恢复站姿。靠近训练无人机时可用 F 测试蹲伏交互。 |
+| 正中障碍 | 对正矮栏或高台，出现提示时按 Space 翻越或攀上。无提示时正常跳跃。 |
+| 右侧跑道 | Shift 单击切换奔跑，跑起来后按 Ctrl 滑行，结束时保持蹲伏。 |
+| SIGNAL KEY | E 同时拾取耳机和信号钥匙。瞄准左上方青色机位按 Q，转动鼠标将中心对准琥珀色面板，按 E 抬起闸门，Q 回到本体。 |
+| 后场 | 提供模拟器、两份地面补给和练习靶。仅手动拾取补给时增加计数。可回收道具只有一份，消耗后需回到掉落位置拾取。 |
+| 任意位置 | Tab 显示按键表。Backspace 完整重置测试场，清除装备与本轮状态，无需重开 PIE。 |
+
+此图使用独立参数，步行、奔跑、蹲伏分别为 420、680、180 cm/s，基础视野 95°，奔跑额外 7°。滑行约 0.58 秒。测试场用实体胶囊体、指定障碍的包围盒和带碰撞扫描的分段位移验证动作。仅支持沿测试道正反方向跨越已登记的障碍。手臂、设备和交互采用程序化表现，近身动作以训练靶反馈代替正式敌人演出。没有宿舍、对白或正式剧情。
+
+**作用域与复位**　[MotionLab.cs](../../Script/OFFAIR/MotionLab.cs) 仅在导演实例显式启用 MotionLab 时执行，引用由关卡作者脚本绑定。复用 Sandbox 内的基础导演、角色、HUD、移动和材质，未复制整套框架。正常双房间地图该开关默认关闭。死亡复位时只携带已拾取的耳机与钥匙，清空计数、飞行状态、交互、动作、监控和镜头反馈，恢复登记的可变对象。旧 AttemptId 的死亡请求失效。无跨会话存档。
+
+**重建与验证**　先按 [UnrealSharp 接入](unrealsharp.md) 完成 managed-build。需要重制时才在 UE 里运行 [build_motion_lab.py](../../Tools/unreal/build_motion_lab.py)，它只重建测试图的 OA_3C_AUTHORED 标记层，重新配置两张专用子蓝图。手工布景保持独立标签。运行 [validate_motion_lab.py](../../Tools/unreal/validate_motion_lab.py) 的报告在 Saved/LabPIE/puzzle-result.json，截图需要有渲染的 PIE。
+
+## 双房间现有手感
+
 这版用于比较近距离站位和长距离跑动。只在独立实验工程生效，使用同一 RegionLoopDirector 的两张图都会应用。保留模板的移动输入、跳跃、空气控制、碰撞和鼠标转向。Sandbox 的 DefaultInput.ini 解除左右 Shift 的调试翻页绑定。
 
 ## 如何体验

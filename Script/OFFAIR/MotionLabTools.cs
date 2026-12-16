@@ -275,6 +275,8 @@ public partial class ARegionHUD
         }
         bool remote = stage.RemoteActive;
         var tint = remote ? amber : mint;
+        if (stage.LabShade > 0 && stage.LabEdge is { } edge)
+            DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,stage.LabShade));
         ShadeEdge(false);
         ShadeEdge(true);
         Stroke(46,36,46,110,tint,3);

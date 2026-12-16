@@ -12,8 +12,32 @@ public partial class ARegionLoopDirector
     private bool labAtCamera;
     private readonly Dictionary<AActor,UStaticMeshComponent> labBackLights = new();
 
+    private TStrongObjectPtr<UTexture2D>? labEdge;
+    internal UTexture2D? LabEdge => labEdge?.Value;
+    internal float LabShade => RemoteActive || bodyMotion is null ? 0 : .55f*(float)SmoothLab(labBlend);
+
+    // A small, bilinearly filtered alpha mask. Generate it once for the test stage only.
+    private static UTexture2D MakeLabEdge()
+    {
+        const int size = 128, header = 18;
+        var tga = new byte[header + size*size*4];
+        tga[2] = 2; // uncompressed BGRA
+        tga[12] = tga[14] = size;
+        tga[16] = 32;
+        tga[17] = 8;
+        for (int row=0; row<size; row++)
+        for (int col=0; col<size; col++)
+        {
+            double x = 2.0*col/(size-1)-1, y = 2.0*row/(size-1)-1;
+            double radius = Math.Sqrt(x*x*x*x + y*y*y*y);
+            tga[header + (row*size+col)*4 + 3] = (byte)Math.Round(255*RampLab(radius,.30,1.36));
+        }
+        return RenderingLibrary.ImportBufferAsTexture2D(tga);
+    }
+
     private void BuildLabProps(UCameraComponent lens)
     {
+        labEdge = new TStrongObjectPtr<UTexture2D>(MakeLabEdge());
         var ball = ((AStaticMeshActor)LabDrones[0]).StaticMeshComponent.StaticMesh;
         var dark = ((AStaticMeshActor)LabReceiver).StaticMeshComponent.GetMaterial(0);
         var ivory = ((AStaticMeshActor)LabDrones[0]).StaticMeshComponent.GetMaterial(0);

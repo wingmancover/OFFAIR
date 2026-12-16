@@ -1,6 +1,7 @@
 """Rendered Motion Lab PIE. Inject UE keys and reset test positions between stations."""
 from pathlib import Path
 import sys
+import math
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -102,14 +103,30 @@ def run():
         point = [round((origin-wrist).dot(axis),2) for axis in (forward,inward,across)]
         initial = (6.5,4.9,2.1) if side=='l' else (8.1,3.3,3.1)
         check(label,anchor.is_visible() and max(abs(x-y) for x,y in zip(point,initial))<.25,point)
+    def reader_thumb(label):
+        _,forward,_,across = palm('l')
+        proximal = joint('thumb_03_l')-joint('thumb_02_l')
+        proximal /= proximal.length()
+        # SK_OA_StrideHands uses local +X for thumb_03_l. Its terminal bone has no child.
+        distal = arms.get_bone_rotation_by_name('thumb_03_l',u.BoneSpaces.WORLD_SPACE).get_forward_vector()
+        check(label,distal.dot(forward)>.5 and distal.dot(across)<-.25
+              and distal.dot(across)<proximal.dot(across) and distal.dot(proximal)>.45,
+              [round(v,3) for v in (proximal.dot(across),distal.dot(across),distal.dot(forward))])
     def sample_gait(label,seconds):
         heights, differences, shoulders, segments = [], [], [], []
+        wrist_angles = []
         end = u.GameplayStatics.get_time_seconds(stage.w)+seconds
         while u.GameplayStatics.get_time_seconds(stage.w)<end:
             heights.append(height())
             differences.append(joint('hand_l').z-joint('hand_r').z)
             shoulders.append((joint('upperarm_l').z+joint('upperarm_r').z)*.5)
             segments.append((joint('index_01_r')-joint('index_02_r')).length())
+            if label == 'Sprint':
+                for side in ('l','r'):
+                    wrist,forward,_,_ = palm(side)
+                    fore = wrist-joint('lowerarm_'+side)
+                    cosine = forward.dot(fore)/fore.length()
+                    wrist_angles.append(math.degrees(math.acos(max(-1,min(1,cosine)))))
             yield 0
         extent = lambda items: round(max(items)-min(items),2)
         check(label+' shoulders follow eye and fingers preserve length',
@@ -117,6 +134,9 @@ def run():
               min(segments)>.5 and extent(segments)<.06,
               [round(min(shoulders),2),round(max(shoulders),2),extent(segments)])
         check(label+' arms alternate',min(differences)<0<max(differences),[min(differences),max(differences)])
+        if label == 'Sprint':
+            check('Both sprint fists follow forearms throughout the stride',
+                  max(wrist_angles)<12,round(max(wrist_angles),2))
         return extent(heights),extent(differences)
     check('Lab starts',prop('Initialized') and prop('MotionLab'),[prop('FailureText'),state()])
     check('Isolated pawn',pawn.get_class().get_name()=='BP_3C_Pawn_C',pawn.get_class().get_name())
@@ -176,6 +196,8 @@ def run():
         check('Stronger sprint feedback without aim drift',
               walk[0]*1.7<run[0]<4.8 and walk[1]<run[1] and abs(pc.get_control_rotation().pitch)<.01
               and abs(pc.get_control_rotation().yaw)<.01,[walk,run])
+        # Capture the fist near the top of a swing instead of an arbitrary frame below the viewport.
+        yield from stage.until(lambda: max(joint('hand_l').z,joint('hand_r').z)>-10.5,2)
         yield from action_frame('sprint')
         yield from tap('LeftControl',.12)
         check('Sliding',prop('LabSliding') and pawn.is_crouched,state())
@@ -324,9 +346,16 @@ def run():
     yield from tap('E')
     check('Pair picked up together',prop('LabLinked') and hidden(receiver),state())
     held('l','Reader follows the left hand on pickup')
+    reader_thumb('Left thumb pad turns in towards reader on pickup')
     yield from face(target)
     held('l','Reader stays on left palm after looking up')
+    reader_thumb('Looking up keeps left thumb curved down the panel')
     yield from shot('camera')
+    yield from tap('LeftControl',.4)
+    yield from face(target)
+    check('Crouched reader view',pawn.is_crouched and prop('LabStance')=='SNEAK',state())
+    reader_thumb('Crouching keeps left thumb curved down the panel')
+    yield from shot('camera-low')
     yield from tap('Q')
     check('Q opens camera',pc.get_view_target()==camera and prop('RemoteActive') and pc.is_move_input_ignored(),state())
     check('No handheld props in camera',not any(a.is_visible() for a in anchors.values()))
@@ -342,6 +371,10 @@ def run():
     yield .94
     check('Q returns and gate clears',pc.get_view_target()==pawn and not pc.is_move_input_ignored()
           and prop('TutorialGate').get_actor_location().z>580,state())
+    check('Leaving camera returns to sneak',pawn.is_crouched and prop('LabStance')=='SNEAK',state())
+    yield from shot('camera-return-low')
+    yield from tap('LeftControl',.4)
+    check('Stand after camera',not pawn.is_crouched,state())
     yield from position(2690,820)
     yield from tap('Two')
     yield .28

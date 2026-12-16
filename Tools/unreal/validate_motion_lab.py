@@ -78,6 +78,30 @@ def run():
         return actor.get_editor_property('hidden')
     def joint(bone):
         return arms.get_bone_location_by_name(bone,u.BoneSpaces.WORLD_SPACE) - lens.get_world_location()
+    def palm(side):
+        def unit(v):
+            return v/v.length()
+        wrist = joint('hand_'+side)
+        forward = unit(joint('middle_01_'+side)-wrist)
+        edge = joint('index_01_'+side)-joint('pinky_01_'+side)
+        sign = 1 if side=='r' else -1
+        inward = unit(forward.cross(edge))*sign
+        return wrist, forward, inward, inward.cross(forward)*sign
+    def curls():
+        result = []
+        for side in ('l','r'):
+            _,forward,_,_ = palm(side)
+            for finger in ('index','middle','ring','pinky'):
+                span = joint(finger+'_03_'+side) - joint(finger+'_01_'+side)
+                result.append(round(span.dot(forward),2))
+        return result
+    def held(side,label):
+        anchor = anchors[side]
+        origin = anchor.get_world_location()-lens.get_world_location()
+        wrist,forward,inward,across = palm(side)
+        point = [round((origin-wrist).dot(axis),2) for axis in (forward,inward,across)]
+        initial = (6.5,4.9,2.1) if side=='l' else (8.1,3.3,3.1)
+        check(label,anchor.is_visible() and max(abs(x-y) for x,y in zip(point,initial))<.25,point)
     def sample_gait(label,seconds):
         heights, differences, shoulders, segments = [], [], [], []
         end = u.GameplayStatics.get_time_seconds(stage.w)+seconds
@@ -97,6 +121,9 @@ def run():
     check('Lab starts',prop('Initialized') and prop('MotionLab'),[prop('FailureText'),state()])
     check('Isolated pawn',pawn.get_class().get_name()=='BP_3C_Pawn_C',pawn.get_class().get_name())
     check('Default profile',movement.max_walk_speed==420 and abs(lens.field_of_view-95)<.1,state())
+    anchors = {str(part.get_attach_socket_name())[-1]:part for part in pawn.get_components_by_class(u.SceneComponent)
+               if part.get_attach_parent()==arms and str(part.get_attach_socket_name()) in ('hand_l','hand_r')}
+    check('Two hand sockets start empty',set(anchors)=={'l','r'} and not any(a.is_visible() for a in anchors.values()))
     yield from shot('entry')
     yield from play_time(.2)
     yield from tap('Tab')
@@ -109,6 +136,7 @@ def run():
     try:
         yield .36
         walk = yield from sample_gait('Walk',.89)
+        check('Walk uses relaxed hands',min(curls())>1,curls())
         yield from action_frame('walk')
     finally:
         down('W',False)
@@ -131,6 +159,7 @@ def run():
         check('Last Shift released restores walk while W stays down',
               abs(pawn.get_velocity().x-420)<5 and movement.max_walk_speed==420
               and prop('LabStance')=='WALK' and abs(lens.field_of_view-95)<.2,state())
+        check('Releasing Shift opens both hands',min(curls())>1,curls())
     finally:
         down('LeftShift',False)
         down('RightShift',False)
@@ -142,6 +171,7 @@ def run():
     try:
         yield from play_time(.52)
         check('Holding Left Shift before moving sprints',pawn.get_velocity().x>720 and 102<lens.field_of_view<104,state())
+        check('Both sprint fists closed',max(curls())<-1,curls())
         run = yield from sample_gait('Sprint',.53)
         check('Stronger sprint feedback without aim drift',
               walk[0]*1.7<run[0]<4.8 and walk[1]<run[1] and abs(pc.get_control_rotation().pitch)<.01
@@ -156,6 +186,23 @@ def run():
     check('Slide finishes crouched',prop('LabStance')=='SNEAK' and 93<height()<119,state())
     yield from tap('LeftControl',.5)
     check('Stand up',not pawn.is_crouched and height()>148,state())
+    yield from position(255,820)
+    yield from tap('Two',.35)
+    standing_grip = curls()[4:]
+    down('LeftShift',True)
+    down('W',True)
+    try:
+        yield from play_time(.61)
+        held('r','Right prop follows wrist while running')
+        fingers = curls()
+        check('Only the free hand forms a sprint fist',prop('LabStance')=='SPRINT' and max(fingers[:4])<-1
+              and max(abs(a-b) for a,b in zip(fingers[4:],standing_grip))<.25,fingers)
+        yield from action_frame('sprint-equipped')
+    finally:
+        down('W',False)
+        down('LeftShift',False)
+    yield from tap('One',.4)
+    check('Switching back to hands releases grip',not anchors['r'].is_visible() and min(curls())>1,curls())
     yield from position(755,-820)
     down('W',True)
     yield .62
@@ -276,10 +323,13 @@ def run():
     yield from shot('kit')
     yield from tap('E')
     check('Pair picked up together',prop('LabLinked') and hidden(receiver),state())
+    held('l','Reader follows the left hand on pickup')
     yield from face(target)
+    held('l','Reader stays on left palm after looking up')
     yield from shot('camera')
     yield from tap('Q')
     check('Q opens camera',pc.get_view_target()==camera and prop('RemoteActive') and pc.is_move_input_ignored(),state())
+    check('No handheld props in camera',not any(a.is_visible() for a in anchors.values()))
     yield from shot('feed')
     yield from tap('E')
     check('Off-axis relay does not open gate',not prop('SecurityDisabled'),state())
@@ -295,13 +345,25 @@ def run():
     yield from position(2690,820)
     yield from tap('Two')
     yield .28
+    held('r','Training prop follows right palm')
     yield from shot('blade')
+    down('RightMouseButton',True)
+    try:
+        yield from play_time(.35)
+        held('r','Right grip stays aligned during focus')
+        yield from action_frame('blade-focus')
+    finally:
+        down('RightMouseButton',False)
+    yield from tap('LeftControl',.32)
+    held('r','Right grip stays aligned while crouching')
+    yield from tap('LeftControl',.32)
     bot = prop('LabDrones')[1]
     yield from face(bot)
     yield from tap('LeftMouseButton',.53)
     disc = prop('LabDisc')
     check('Single recoverable item',hidden(bot) and not prop('LabDiscReady') and not hidden(disc),
           [state(),str(disc.get_actor_location())])
+    check('Released prop clears hand',not anchors['r'].is_visible())
     initial = disc.get_actor_location()
     yield from tap('LeftMouseButton',.38)
     check('No duplicate',not prop('LabDiscReady') and (disc.get_actor_location()-initial).length()<1)
@@ -309,6 +371,7 @@ def run():
     yield from face(disc)
     yield from tap('E')
     check('Physical recovery',prop('LabDiscReady') and hidden(disc),state())
+    held('r','Recovered prop returns to right grip')
     yield from position(3380,0)
     down('W',True)
     yield 1.19

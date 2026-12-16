@@ -21,10 +21,12 @@ public partial class ARegionLoopDirector
         var mint = PlayerTracerMaterial;
         var red = GuardTracerMaterial;
 
-        USceneComponent HandAnchor()
+        USceneComponent HandAnchor(string? socket = null)
         {
             var anchor = player!.AddComponentByClass<USceneComponent>(true,FTransform.Identity);
-            anchor.AttachToComponent(lens,default,EAttachmentRule.SnapToTarget,EAttachmentRule.SnapToTarget,
+            USceneComponent parent = socket is not null && movingArms is not null ? movingArms : lens;
+            anchor.AttachToComponent(parent,socket is null ? default : new FName(socket),
+                EAttachmentRule.SnapToTarget,EAttachmentRule.SnapToTarget,
                 EAttachmentRule.SnapToTarget,false);
             return anchor;
         }
@@ -113,10 +115,10 @@ public partial class ARegionLoopDirector
         Detail(LabUnlock,new(-26,0,0),new(4,38,12),amber);
         Detail(LabDisc,new(0,0,4),new(28,10,3),dark);
         Detail(LabDisc,new(0,0,6),new(15,6,2),mint);
-        labReaderView = HandAnchor();
+        labReaderView = HandAnchor("hand_l");
         Receiver(player!,labReaderView,.85);
         labRangeView = HandAnchor();
-        labTokenView = HandAnchor();
+        labTokenView = HandAnchor("hand_r");
         void View(USceneComponent anchor,FVector center,FVector size,UMaterialInterface color,bool round=false) =>
             Detail(player!,center,size,color,round,anchor);
         View(labRangeView,new(4,0,0),new(15,8,8),ivory);
@@ -127,7 +129,7 @@ public partial class ARegionLoopDirector
         View(labRangeView,new(4,0,4.5),new(8,.6,.42),mint);
         View(labTokenView,new(1,0,1),new(17,2,4),dark);
         View(labTokenView,new(2,0,3),new(15,2.2,.55),mint);
-        View(labTokenView,new(-3,0,1),new(1.1,2.6,5),amber);
+        View(labTokenView,new(1.65,0,1),new(1.1,2.6,5),amber);
         HideLabProps();
     }
 
@@ -154,20 +156,38 @@ public partial class ARegionLoopDirector
         double breath = Math.Sin(labTime*2.3)*.12;
         double kick = Math.Sin(labAction/.28*Math.PI);
         double swing = bodyMotion?.Swing ?? 0;
-        labReaderView.SetVisibility(labRaise > .01,true);
+        labReaderView.SetVisibility(labRaise > .12 && movingArms is not null,true);
         labRangeView!.SetVisibility(LabTool==3 && labEquip > .01,true);
-        labTokenView!.SetVisibility(LabTool==2 && labEquip > .01 && LabDiscReady,true);
+        labTokenView!.SetVisibility(LabTool==2 && labEquip > .12 && LabDiscReady && movingArms is not null,true);
         static FTransform ViewPose(FRotator angle,FVector location) =>
             new(angle,location*1.8,new FVector(1.8,1.8,1.8));
-        labReaderView.SetRelativeTransform(ViewPose(new FRotator(-13,17,-9),
-            new FVector(39,-14+swing,-11.6+breath-19*(1-labRaise))),false,out _,true);
         var right = new FVector(39-3*kick,14-7*labFocus+swing,-13+breath+1.6*labFocus+1.2*kick-18*(1-labEquip));
         labRangeView.SetRelativeTransform(ViewPose(new FRotator(5+6*kick,-9,1),right),false,out _,true);
-        labTokenView.SetRelativeTransform(ViewPose(new FRotator(35,-15,15),right),false,out _,true);
+    }
+
+    // Resolve each prop once in its hand socket's local space. The solved mesh owns all motion after that.
+    private bool labLeftBound, labRightBound;
+    private void BindLabProp(FName hand, int side, FVector forward, FVector inward, FVector across)
+    {
+        bool left = side < 0;
+        if (left ? labLeftBound : labRightBound) return;
+        var anchor = left ? labReaderView : labTokenView;
+        if (anchor is null || movingArms is null) return;
+        var inverse = FQuat.Inverse(new FQuat(movingArms.GetBoneRotationByName(hand,EBoneSpaces.WorldSpace)));
+        FVector Local(FVector direction) => inverse.RotateVector(direction);
+        var origin = left ? forward*6.5 + inward*4.9 + across*2.1
+            : forward*8.1 + inward*3.3 + across*3.1;
+        var angle = left ? MathLibrary.MakeRotFromXZ(Local(forward),Local(across))
+            : MathLibrary.MakeRotFromXZ(Local(across),Local(-forward));
+        anchor.SetRelativeTransform(new FTransform(angle,Local(origin),left ? FVector.One : new FVector(1.14,1,1)),
+            false,out _,true);
+        if (left) labLeftBound = true;
+        else labRightBound = true;
     }
 
     // Camera-local wrist targets in cm. The two-bone solver still enforces the character's reach.
-    private readonly record struct LabHand(FVector Wrist, double Pitch, double Open, double Brace);
+    private readonly record struct LabHand(FVector Wrist, double Pitch, double Open, double Brace,
+        double Fist, double Reader, double Token);
 
     private LabHand LabArmPose(FirstPersonMotion motion, int side)
     {
@@ -194,14 +214,25 @@ public partial class ARegionLoopDirector
             brace = .75*slide;
         }
         double hold = side < 0 ? labRaise : labEquip;
+        double reader = side < 0 ? SmoothLab(labRaise) : 0;
+        double token = side > 0 && LabTool == 2 && LabDiscReady ? SmoothLab(labEquip) : 0;
+        double action = Math.Sin(labAction/.28*Math.PI);
         if (hold > 0)
         {
             double shift = side > 0 ? labFocus * 9 : 0;
-            wrist = Blend(wrist,new(31,18-shift,-15+shift*.15),hold);
+            var target = reader > 0 ? new FVector(31,20.5,-9.5)
+                : token > 0 ? new FVector(31,19-shift*.72,-10.3+shift*.1)
+                : new FVector(31,18-shift,-15+shift*.15);
+            if (reader + token > 0)
+            {
+                target += new FVector(.55*swing*walk,-.6*swing*walk,breath+.65*rise*walk);
+                pitch += (.06-pitch)*(reader+token);
+            }
+            wrist = Blend(wrist,target,SmoothLab(hold));
             open *= 1-hold;
         }
-        double action = Math.Sin(labAction/.28*Math.PI);
-        if (side < 0) wrist = Blend(wrist,new(41,8,-7),action);
+        if (side < 0) wrist = Blend(wrist,new(41,8,-7),action*(1-reader));
+        double fist = RampLab(run,.08,.78)*(1-SmoothLab(hold))*(1-action);
         if (labClimbing)
         {
             // Lead hand reaches first. Arms carry the weight, sweep past the rim and recover.
@@ -215,6 +246,7 @@ public partial class ARegionLoopDirector
             palm = Blend(palm,new(20,27,-22),release);
             wrist = Blend(wrist,palm,reach);
             brace = reach;
+            fist *= 1-reach;
             open += (.96-open)*reach;
             pitch += (-.04-.15*press-pitch)*reach;
         }
@@ -237,6 +269,6 @@ public partial class ARegionLoopDirector
             open += (.9-.54*press-open)*reach;
             brace = (side < 0 ? .18 : .68)*reach;
         }
-        return new(wrist,pitch,open,brace);
+        return new(wrist,pitch,open,brace,fist,reader,token);
     }
 }

@@ -1,5 +1,12 @@
 # 双房间改图副本
 
+## 2026-12-16 · 测试场握拳与持物
+
+本次只调整沙盒第一人称程序化姿态、道具挂点和测试。未改本体、地图、角色模型、物品数量、互动规则或按键。
+
+- Windows UE 5.8.3 托管编译通过。[测试场专项](../../Tools/unreal/validate_motion_lab.py)渲染离屏 PIE 87/87 通过。检查双手四指的弯曲和恢复、持物跑步时空手握拳、切换后松手、接入监控隐藏、取回后再显示。对举起、抬头、奔跑、聚焦、蹲下和回收等站位，验证道具在相应手骨下，局部位置每轴偏差小于 0.25 cm。截图见本机 `Saved/LabPIE/sprint-equipped.png`、`blade.png`、`blade-focus.png`、`camera.png`。旧双房间[角色表现回归](../../Tools/unreal/validate_player_presentation.py) 14/14 通过。
+- 期间两个沙盒编辑器发生热重载冲突，离屏画面曾出现旧任务 HUD。核对界面源文件内容不变后重新编译，复查截图已显示测试场 HUD。仍有启动时两条既有 `LogAutomationTest: Error: Condition failed` 和编译 CS8604 警告。测试采用模拟键鼠与指定站位，不能证明所有动画帧均无穿插，未验证实体键鼠、打包和 macOS。
+
 ## 2026-12-16 · 测试场按住 Shift 奔跑
 
 仅 `Lvl_3C_Test` 改为按住任一 Shift 奔跑，松开最后一个 Shift 后平滑减速。Tab 按键表同步更新。双房间地图保留点按切换。本次未改地图、蓝图或输入配置。

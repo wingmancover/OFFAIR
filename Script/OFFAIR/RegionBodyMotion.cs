@@ -146,7 +146,7 @@ public partial class ARegionLoopDirector
         }
         var ahead = MathLibrary.GetForwardVector(controller!.ControlRotation);
         var up = FVector.Cross(ahead, right);
-        void AimJoint(FName bone, FName child, FVector target)
+        void AimJoint(FName bone, FName child, FVector target, double influence = 1)
         {
             var origin = Joint(bone);
             var current = FVector.Normalize(Joint(child) - origin);
@@ -154,7 +154,7 @@ public partial class ARegionLoopDirector
             var turn = new FQuat(FVector.Cross(current, desired), 1 + FVector.Dot(current, desired));
             if (turn.Length() < .0001) return;
             var original = new FQuat(movingArms.GetBoneRotationByName(bone, space));
-            var offset = FQuat.Slerp(FQuat.Identity, FQuat.Normalize(turn), weight);
+            var offset = FQuat.Slerp(FQuat.Identity, FQuat.Normalize(turn), weight*influence);
             movingArms.SetBoneRotationByName(bone, new FRotator(offset * original), space);
         }
         void Reach(FName upper, FName lower, FName hand, FName knuckle, int side)
@@ -179,15 +179,15 @@ public partial class ARegionLoopDirector
             var elbow = shoulder + axis * along + bend * Math.Sqrt(Math.Max(0, humerus * humerus - along * along));
             AimJoint(upper, lower, elbow);
             AimJoint(lower, hand, shoulder + axis * distance);
-            double pump = MotionLab ? motion.Run * (1-pose.Brace) * (1-labBlend) : 0;
-            var fingers = MotionLab ? ahead - outside * (.28-.13*pose.Brace-.24*pump) + up*pose.Pitch
+            double pump = pose.Fist;
+            var fingers = MotionLab ? ahead - outside * (.28-.13*pose.Brace-.24*pump+.39*pose.Token) + up*pose.Pitch
                 : ahead * 8 - outside * 3 + up;
             AimJoint(hand, knuckle, Joint(hand) + fingers);
             var palm = FVector.Normalize(Joint(knuckle) - Joint(hand));
             var edge = side < 0 ? Joint("index_01_l") - Joint("pinky_01_l")
                                 : Joint("index_01_r") - Joint("pinky_01_r");
             var thumbUp = up * (1 - .95 * pose.Brace - .15*pump)
-                - outside * (.55 + pose.Brace * .45 + .22*pump);
+                - outside * (.55 + pose.Brace * .45 + .33*pump - .48*pose.Reader - .25*pose.Token);
             edge -= palm * FVector.Dot(palm, edge);
             thumbUp -= palm * FVector.Dot(palm, thumbUp);
             double roll = Math.Atan2(FVector.Dot(palm, FVector.Cross(edge, thumbUp)), FVector.Dot(edge, thumbUp));
@@ -200,23 +200,53 @@ public partial class ARegionLoopDirector
                                   : Joint("index_01_r") - Joint("pinky_01_r");
             var inward = FVector.Normalize(FVector.Cross(forward, across)) * side;
             var hinge = FVector.Normalize(FVector.Cross(forward, inward));
-            double tension = MotionLab ? .4 * pump - .16 * pose.Open : .09 * motion.Run + .06 * lead;
+            var axisUp = -hinge*side;
+            if (MotionLab) BindLabProp(hand,side,forward,inward,axisUp);
+            double tension = MotionLab ? -.16 * pose.Open : .09 * motion.Run + .06 * lead;
+            double closed = pose.Fist + pose.Token + pose.Reader;
+            double BlendGrip(double initial, double fist, double token, double reader) =>
+                initial*(1-closed) + fist*pose.Fist + token*pose.Token + reader*pose.Reader;
             var thumb = side < 0 ? new FName("thumb_03_l") : new FName("thumb_03_r");
             var thumbRotation = new FQuat(movingArms.GetBoneRotationByName(thumb, space));
-            var thumbCurl = FQuat.CreateFromAxisAngle(inward, -side * (.35 + tension) * weight);
+            var thumbCurl = FQuat.CreateFromAxisAngle(inward, -side * (.35+tension) * weight * (1-closed));
             movingArms.SetBoneRotationByName(thumb, new FRotator(thumbCurl * thumbRotation), space);
+            if (closed > .001)
+            {
+                FName root = side < 0 ? "thumb_01_l" : "thumb_01_r";
+                FName middle = side < 0 ? "thumb_02_l" : "thumb_02_r";
+                FVector Direction(FVector fist, FVector token, FVector reader)
+                {
+                    var local = (fist*pose.Fist + token*pose.Token + reader*pose.Reader)/closed;
+                    return forward*local.X + inward*local.Y + axisUp*local.Z;
+                }
+                AimJoint(root,middle,Joint(root) + Direction(new(.72,.56,.2),new(.48,.78,.21),new(.09,.87,-.48)),closed);
+                AimJoint(middle,thumb,Joint(middle) + Direction(new(.48,.7,-.55),new(.64,.52,-.52),new(.1,.97,-.18)),closed);
+                // The terminal phalanx has no child bone. Turn its incoming segment toward its pad.
+                var from = FVector.Normalize(Joint(thumb)-Joint(middle));
+                var to = FVector.Normalize(Direction(new(.16,-.27,-.95),new(.66,-.02,-.70),new(.66,.74,.02)));
+                var turn = new FQuat(FVector.Cross(from,to),1+FVector.Dot(from,to));
+                if (turn.Length() > .0001)
+                {
+                    var tip = new FQuat(movingArms.GetBoneRotationByName(thumb,space));
+                    var delta = FQuat.Slerp(FQuat.Identity,FQuat.Normalize(turn),closed);
+                    movingArms.SetBoneRotationByName(thumb,new FRotator(delta*tip),space);
+                }
+            }
             var digits = side < 0 ? leftDigits : rightDigits;
             for (int digit = 0; digit < digits.Count; digit++)
             {
                 var (baseJoint, middle, tip) = digits[digit];
-                double curl = (.54 + digit * .08) * (1 - .57 * pose.Open) + tension;
-                var gather = FVector.Normalize(across) * ((digit - 1.5) * (MotionLab ? .044+.035*pump-.095*pose.Open : .095));
+                double relaxed = (.54 + digit * .08) * (1 - .57 * pose.Open) + tension;
+                double curl = BlendGrip(relaxed,1.66 + digit*.046,1.40 - digit*.066,1.38 - digit*.12);
+                var gather = FVector.Normalize(across) * ((digit - 1.5) *
+                    (MotionLab ? BlendGrip(.044-.095*pose.Open,.074,.075,.036) : .095));
                 var proximal = forward * Math.Cos(curl) + inward * Math.Sin(curl) + gather;
                 AimJoint(baseJoint, middle, Joint(baseJoint) + proximal);
-                double bendAngle = curl + (.72 + digit * .05) * (1 - .61 * pose.Open) + tension;
+                double bendAngle = BlendGrip(relaxed + (.72 + digit*.05)*(1-.61*pose.Open) + tension,
+                    3.39 + digit*.03,2.97 - digit*.12,1.7 - digit*.08);
                 AimJoint(middle, tip, Joint(middle) + forward * Math.Cos(bendAngle) + inward * Math.Sin(bendAngle) + gather);
                 var tipRotation = new FQuat(movingArms.GetBoneRotationByName(tip, space));
-                var tipCurl = FQuat.CreateFromAxisAngle(hinge, (.23 + tension) * weight);
+                var tipCurl = FQuat.CreateFromAxisAngle(hinge, BlendGrip(.23+tension,1.04,1.23,.74)*weight);
                 movingArms.SetBoneRotationByName(tip, new FRotator(tipCurl * tipRotation), space);
             }
         }

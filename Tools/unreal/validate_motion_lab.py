@@ -113,11 +113,35 @@ def run():
     finally:
         down('W',False)
     yield from position(255,820)
-    yield from tap('LeftShift')
+    down('W',True)
+    try:
+        yield from tap('LeftShift',.46)
+        check('Quick Shift tap does not latch sprint',abs(pawn.get_velocity().x-420)<5
+              and movement.max_walk_speed==420 and lens.field_of_view<95.2,state())
+        down('RightShift',True)
+        yield from play_time(.48)
+        check('Right Shift held while moving starts sprint',pawn.get_velocity().x>720,state())
+        down('LeftShift',True)
+        yield from play_time(.08)
+        down('RightShift',False)
+        yield from play_time(.27)
+        check('One Shift still held keeps sprinting',pawn.get_velocity().x>720,state())
+        down('LeftShift',False)
+        yield from play_time(.57)
+        check('Last Shift released restores walk while W stays down',
+              abs(pawn.get_velocity().x-420)<5 and movement.max_walk_speed==420
+              and prop('LabStance')=='WALK' and abs(lens.field_of_view-95)<.2,state())
+    finally:
+        down('LeftShift',False)
+        down('RightShift',False)
+        down('W',False)
+    yield from position(255,820)
+    down('LeftShift',True)
+    yield from play_time(.15)
     down('W',True)
     try:
         yield from play_time(.52)
-        check('Sprint',pawn.get_velocity().x>720 and 102<lens.field_of_view<104,state())
+        check('Holding Left Shift before moving sprints',pawn.get_velocity().x>720 and 102<lens.field_of_view<104,state())
         run = yield from sample_gait('Sprint',.53)
         check('Stronger sprint feedback without aim drift',
               walk[0]*1.7<run[0]<4.8 and walk[1]<run[1] and abs(pc.get_control_rotation().pitch)<.01
@@ -126,6 +150,7 @@ def run():
         yield from tap('LeftControl',.12)
         check('Sliding',prop('LabSliding') and pawn.is_crouched,state())
     finally:
+        down('LeftShift',False)
         down('W',False)
     yield .8
     check('Slide finishes crouched',prop('LabStance')=='SNEAK' and 93<height()<119,state())
@@ -137,14 +162,17 @@ def run():
     down('W',False)
     check('Standing capsule blocked',pawn.get_actor_location().x<963,state())
     yield from tap('LeftControl',.4)
+    down('LeftShift',True)
     down('W',True)
     try:
-        yield .17
-        check('Faster crouch walk',250<pawn.get_velocity().x<270,state())
+        yield from play_time(.17)
+        check('Holding Shift stays crouched',250<pawn.get_velocity().x<270 and
+              movement.max_walk_speed==420 and prop('LabStance')=='SNEAK',state())
         sneak = yield from sample_gait('Sneak',1.43)
         check('Reduced swing while low',sneak[1]<walk[1] and sneak[0]<walk[0],[sneak,walk])
         yield from action_frame('low-walk')
     finally:
+        down('LeftShift',False)
         down('W',False)
     yield .2
     check('Sneak enters low pass',1000<pawn.get_actor_location().x<1550 and height()<121,state())
@@ -319,6 +347,13 @@ def run():
     yield .45
     check('Camera death restores control',not prop('RemoteActive') and not pc.is_move_input_ignored()
           and pc.get_view_target()==pawn and prop('AttemptId')==previous+1,state())
+    down('W',True)
+    try:
+        yield from play_time(.5)
+        check('Walk after respawn without Shift',abs(pawn.get_velocity().x-420)<5 and
+              movement.max_walk_speed==420 and abs(lens.field_of_view-95)<.2,state())
+    finally:
+        down('W',False)
     stage.call('RequestRegionDeath',previous)
     yield .15
     check('Old attempt ignored',prop('AttemptId')==previous+1,state())

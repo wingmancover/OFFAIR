@@ -31,7 +31,6 @@ internal sealed class FirstPersonMotion(MotionProfile profile)
     public double Swing => Math.Sin(phase) * amplitude * profile.ArmScale;
     public double Drive => amplitude * profile.ArmScale;
     public double Run => run;
-    public bool SprintEnabled { get; private set; }
     public double Landing { get; private set; }
     public bool Footfall { get; private set; }
     public bool Takeoff { get; private set; }
@@ -45,14 +44,12 @@ internal sealed class FirstPersonMotion(MotionProfile profile)
     private static double Approach(double value, double target, double rate, double delta) =>
         target + (value - target) * Math.Exp(-rate * delta);
 
-    public BodyFrame Step(double delta, double forward, double side, double vertical, bool falling, bool toggleSprint, bool low = false)
+    public BodyFrame Step(double delta, double forward, double side, double vertical, bool falling, bool sprintRequested)
     {
         delta = Math.Clamp(delta, 0, .1);
         double speed = Math.Sqrt(forward * forward + side * side);
-        if (low) SprintEnabled = false;
-        else if (toggleSprint) SprintEnabled = !SprintEnabled;
         bool advancing = speed > profile.CruiseSpeed * .45 && forward > Math.Abs(side) * .85;
-        bool sprint = SprintEnabled && (falling ? running : advancing);
+        bool sprint = sprintRequested && (falling ? running : advancing);
         if (sprint != running)
         {
             kick = falling ? 0 : profile.RunKick * (sprint ? 1 : -ramp);

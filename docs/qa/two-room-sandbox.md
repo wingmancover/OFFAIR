@@ -1,5 +1,11 @@
 # 双房间改图副本
 
+## 2026-12-16 · 测试场按住 Shift 奔跑
+
+仅 `Lvl_3C_Test` 改为按住任一 Shift 奔跑，松开最后一个 Shift 后平滑减速。Tab 按键表同步更新。双房间地图保留点按切换。本次未改地图、蓝图或输入配置。
+
+Windows UE 5.8.3 托管编译和测试场窗口热重载完成。[测试场](../../Tools/unreal/validate_motion_lab.py)离屏 PIE 72/72 通过，覆盖短按不锁定、先按 Shift 再前进、前进中按右 Shift、左右键交替、滑行、蹲行和复活。持续按 W 时，速度上限从 420 升到 740 cm/s，松开两侧 Shift 后恢复 420 cm/s，视野恢复约 95°。[双房间移动回归](../../Tools/unreal/validate_body_motion.py) 41/41 通过。测试采用 UE 模拟按键，未做实体键鼠、打包或 macOS 验证。编译仍有既有 CS8604 警告，两次离屏启动均记录两条既有 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-16 · 测试场步态、翻越和背后击倒
 
 本轮限于沙盒运行时代码、[动作测试](../../Tools/unreal/validate_motion_lab.py)和[移动说明](../engineering/first-person-motion.md)。未重存地图、基础蓝图或角色资产。Windows UE 5.8.3 托管构建通过。
@@ -17,7 +23,7 @@
 - 沙盒原双房间[移动回归](../../Tools/unreal/validate_body_motion.py) 41/41 通过。两次启动在引擎初始化前均记录两条 `LogAutomationTest: Error: Condition failed`，原因未定位。托管编译仍有 `RegionLoopDirector.cs` 的 CS8604 警告。
 - 自动化包含固定站位和 UE 模拟输入。未用真实键鼠从头走完，未试听音效、重跑完整双房间剧情、验证打包或 macOS。手测时请从 Player Start 出生，分道体验后用 Backspace 重置，再检查按键和镜头是否恢复。
 
-## Shift 切换奔跑
+## 双房间地图的 Shift 切换奔跑
 
 Sandbox 已取消长按前进自动加速，操作与可调参数见[移动说明](../engineering/first-person-motion.md)。Windows UE 5.8.3 托管构建通过。[移动专项](../../Tools/unreal/validate_body_motion.py) 41/41 通过，覆盖左右 Shift 单击、长按防重复、松开移动键后恢复奔跑、横移和后退、Tab 按住跨界、监控退出与死亡复位。按住 W 两次切换，实测速度为 460 → 660 → 460 cm/s。平视步行和奔跑时镜头相对高度峰谷差约 1.18 和 1.70 cm，奔跑时 FOV 采样约 95.41°，控制器朝向未改变。移除 Sandbox 的 Shift 调试绑定后，复测日志无调试翻页。
 

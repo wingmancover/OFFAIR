@@ -308,7 +308,7 @@ public partial class ARegionHUD
         if (stage.LabControls)
         {
             Box(cx-365,cy-200,730,400,shadow);
-            string[] lines = {"TEST STAGE     /     TAB TO CLOSE","WASD    Move       SHIFT    Toggle sprint",
+            string[] lines = {"TEST STAGE     /     TAB TO CLOSE","WASD    Move       SHIFT    Hold to sprint",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Pick up / operate     F    Sneak behind drone","Q    Link camera    /    return to body",
                 "1  2  3    Select       LMB    Use       RMB    Focus","BACKSPACE    Reset stage"};

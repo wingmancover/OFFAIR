@@ -8,7 +8,7 @@
 |---|---|
 | 左侧蓝色通道 | Ctrl 切换蹲伏。低顶阻止站起，移出后才可恢复站姿。绕到训练无人机背面，蹲下看向青色背灯，出现提示后按 F。 |
 | 正中障碍 | 对正矮栏或高台，出现提示时按 Space 翻越或攀上。无提示时正常跳跃。 |
-| 右侧跑道 | Shift 单击切换奔跑，跑起来后按 Ctrl 滑行，结束时保持蹲伏。 |
+| 右侧跑道 | 按住左或右 Shift 向前奔跑，松开后恢复步行。奔跑中保持 Shift 并按 Ctrl 滑行，结束时保持蹲伏。 |
 | SIGNAL KEY | E 同时拾取耳机和信号钥匙。瞄准左上方青色机位按 Q，转动鼠标将中心对准琥珀色面板，按 E 抬起闸门，Q 回到本体。 |
 | 后场 | 提供模拟器、两份地面补给和练习靶。仅手动拾取补给时增加计数。可回收道具只有一份，消耗后需回到掉落位置拾取。 |
 | 任意位置 | Tab 显示按键表。Backspace 完整重置测试场，清除装备与本轮状态，无需重开 PIE。 |
@@ -33,13 +33,13 @@
 
 ## 如何体验
 
-在 Sandbox 按 Play。按住 W 会一直步行。点按左或右 Shift 开启奔跑，松开 Shift 仍会跑，再按一次切回步行。HUD 显示下一次操作，步行时显示 SHIFT Sprint，开启后显示 SHIFT Walk。长按不会连续切换。
+在双房间地图按 Play。按住 W 会一直步行。点按左或右 Shift 开启奔跑，松开 Shift 仍会跑，再按一次切回步行。HUD 显示下一次操作，步行时显示 SHIFT Sprint，开启后显示 SHIFT Walk。长按不会连续切换。
 
 步行上限 460 cm/s。开启奔跑后，向前或斜前移动达到步速的 45% 时开始提速，速度上限用 0.22 秒升到 660 cm/s。横移和后退使用步速。停步不取消选择，站定时切换没有震动。空中不从步行起跑。打开记录、进入监控、GM、锁定演出或死亡时清除选择和镜头反馈。退出时仍按住 Shift 需松开后再按。
 
 ## 调参与扩展
 
-- [FirstPersonMotion.cs](../../Script/OFFAIR/FirstPersonMotion.cs) 不依赖 UE。Step 接收本体局部速度、离地状态及本帧切换事件，输出 BodyFrame。MotionProfile 中 RunRamp 控制提速时间，RunKick 控制起跑和减速时短暂的前后、上下位移，RunFootfall 控制跑步时每次脚落地的附加震动。步相跟随水平速度，落地吸收量来自本次腾空的最大下落速度。
+- [FirstPersonMotion.cs](../../Script/OFFAIR/FirstPersonMotion.cs) 不依赖 UE。Step 接收本体局部速度、离地状态及当前是否请求奔跑，输出 BodyFrame。测试场按住任一 Shift 即请求奔跑，松开最后一个 Shift 时减速。双房间保留点按切换。MotionProfile 中 RunRamp 控制提速时间，RunKick 控制起跑和减速时短暂的前后、上下位移，RunFootfall 控制跑步时每次脚落地的附加震动。步相跟随水平速度，落地吸收量来自本次腾空的最大下落速度。
 - [RegionBodyMotion.cs](../../Script/OFFAIR/RegionBodyMotion.cs) 负责 UE 接入。在 Traversal 中覆盖参数，例如 `new(MotionScale: 0)` 可关闭位移和视野变化，保留移动曲线。只去掉视野变化可用 `new(ExtraFov: 0)`。默认最大增量为 5.5°。不写控制器旋转或监控相机。
 - 新增姿态时由一个入口选择移动参数，在 BodyFrame 汇总反馈，避免多个模块同时覆盖速度或镜头。下蹲、翻越等需要碰撞处理的能力应由角色移动层负责；姿态改变基础眼高前先释放本层，恢复后重新采集基准。
 - [RegionLoopDirector.cs](../../Script/OFFAIR/RegionLoopDirector.cs) 在输入处理后更新本体。锁输入时立即释放镜头，GM、非本体视角和演出期间暂停。释放时归还原始速度、加速、制动、眼位和 FOV，清空步相、惯性、提速和落地历史。没有独立计时器、异步回调或跨循环保存的数据。

@@ -10,7 +10,7 @@ public partial class ARegionLoopDirector
     private static readonly MotionProfile Traversal = new(MotionScale: 1.0);
     private FirstPersonMotion? bodyMotion;
     private bool leftShiftHeld, rightShiftHeld;
-    internal bool SprintEnabled => bodyMotion?.SprintEnabled == true;
+    internal bool SprintEnabled { get; private set; }
     private UCameraComponent? bodyEye;
     private FVector originalEye;
     private float restingFov, originalSpeed, originalAcceleration, originalBraking;
@@ -234,8 +234,9 @@ public partial class ARegionLoopDirector
 
     private void TickBodyMotion(float delta)
     {
-        bool leftPressed = FreshPress("LeftShift", ref leftShiftHeld);
-        bool rightPressed = FreshPress("RightShift", ref rightShiftHeld);
+        // Keep tracking key edges across view changes only for the two-room toggle.
+        bool leftPressed = !MotionLab && FreshPress("LeftShift", ref leftShiftHeld);
+        bool rightPressed = !MotionLab && FreshPress("RightShift", ref rightShiftHeld);
         if (!presentationReady && Initialized) InitializePlayerPresentation();
         if (!CanDriveBodyView)
         {
@@ -266,9 +267,10 @@ public partial class ARegionLoopDirector
         var velocity = movement.Velocity;
         var ahead = MathLibrary.GetForwardVector(yaw);
         var right = MathLibrary.GetRightVector(yaw);
+        if (MotionLab) SprintEnabled = LabSprintHeld && !labLow && !labClimbing;
+        else if (leftPressed || rightPressed) SprintEnabled = !SprintEnabled;
         var frame = bodyMotion.Step(delta, velocity.X * ahead.X + velocity.Y * ahead.Y,
-            velocity.X * right.X + velocity.Y * right.Y, velocity.Z, movement.IsFalling(), leftPressed || rightPressed,
-            MotionLab && (labLow || labClimbing));
+            velocity.X * right.X + velocity.Y * right.Y, velocity.Z, movement.IsFalling(), SprintEnabled);
         movement.MaxWalkSpeed = frame.SpeedLimit;
         PlayMotionCues(bodyMotion);
         if (!MotionLab) SwingArms(bodyMotion, right);
@@ -284,6 +286,7 @@ public partial class ARegionLoopDirector
 
     private void StopBodyMotion()
     {
+        SprintEnabled = false;
         if (bodyMotion is null) return;
         EndArmPose();
         soleIndex = 0;

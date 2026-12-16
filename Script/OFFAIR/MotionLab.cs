@@ -101,6 +101,8 @@ public partial class ARegionLoopDirector
     }
 
     private bool LabPress(string name) => controller!.WasInputKeyJustPressed(new FKey(name));
+    private bool LabSprintHeld => controller!.IsInputKeyDown(new FKey("LeftShift"))
+        || controller.IsInputKeyDown(new FKey("RightShift"));
 
     private void StepMotionLab(float delta)
     {
@@ -217,7 +219,7 @@ public partial class ARegionLoopDirector
             }
             else
             {
-                LabSliding = movement.Velocity.Length() > 550 && SprintEnabled;
+                LabSliding = movement.Velocity.Length() > 550 && SprintEnabled && LabSprintHeld;
                 labSlideAxis = MathLibrary.GetForwardVector(new FRotator(0,body.ActorRotation.Yaw,0));
                 labSlideTime = 0;
                 body.Crouch();

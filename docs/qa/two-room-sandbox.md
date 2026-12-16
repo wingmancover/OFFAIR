@@ -1,5 +1,9 @@
 # 双房间改图副本
 
+## 空手近景手指修正
+
+Windows UE 5.8.3，Sandbox 的 `validate_player_presentation.py` 离屏 PIE 通过 13 项。前进时采样 18 次，两手共 20 段指骨长度波动均小于 0.05 cm，平视时食指根部始终高于小指根部。检查了左右摆臂截图、停步恢复、死亡清理与复活模型。旧网格占用导致原位重导失败，改用独立的 SK_OA_StrideHands。C# 构建通过，仍有 RegionLoopDirector.cs 的 CS8604 和引擎启动时两条 LogAutomationTest Condition failed。未做真人手感、完整通关、打包或 Mac 验证。
+
 ## 2026-12-15 玩家模型和移动表现
 
 使用用户提供的 model.fbx，绑定到 Sandbox 玩家实际使用的骨架。新增 3 个网格、1 个材质、1 张贴图和 6 段移动音效。见[角色表现和作者流程](../engineering/first-person-motion.md)。不改地图、模板或原工程。参考骨架导出需要有渲染的 UE，首次 NullRHI 导出触发 MeshObject 断言，随后用 RenderOffscreen 导出成功。首次中间 FBX 写入不兼容，改用引擎自带 Autodesk SDK。早期两个网格导入有平滑组提示，随后近景摆臂网格使用细分、平滑组及导入法线。旧网格在编辑器使用中未强制覆盖，通过组件显式指定服装材质。首次热重载的属性生成报错已修复。

@@ -35,7 +35,7 @@ def run():
     region.check('Both animation graphs are active', bool(pawn.mesh.get_anim_instance() and view.get_anim_instance()))
     region.check('Six distinct foley cues', len({cue.get_name() for cue in region.prop('MovementCues') if cue}) == 6)
     region.check('Only one local body at rest', arms and not arms.is_visible() and view.is_visible())
-    region.check('Close-up pose uses smooth mesh', arms.get_skinned_asset().get_name() == 'SK_OA_Stride')
+    region.check('Close-up pose uses aligned fingers', arms.get_skinned_asset().get_name() == 'SK_OA_StrideHands')
     camera = region.actors['OA_C1_Camera']
     original = camera.get_actor_transform()
     focus = pawn.get_actor_location()
@@ -58,9 +58,18 @@ def run():
         region.check('Owner-only arm pose replaces baseline in motion', arms.is_visible() and not view.is_visible()
                      and arms.get_editor_property('only_owner_see'))
         samples = []
+        palm_heights = []
+        lengths = {}
         region.report['projections'] = []
         manager = ue.GameplayStatics.get_player_camera_manager(region.w, 0)
         for index in range(18):
+            for side in ('l', 'r'):
+                palm_heights.append(round(arms.get_socket_location('index_01_' + side).z
+                                          - arms.get_socket_location('pinky_01_' + side).z, 2))
+                for digit in ('thumb', 'index', 'middle', 'ring', 'pinky'):
+                    points = [arms.get_socket_location(f'{digit}_0{joint}_{side}') for joint in range(1, 4)]
+                    for number, (start, end) in enumerate(zip(points, points[1:])):
+                        lengths.setdefault((side, digit, number), []).append((end - start).length())
             samples.append([round(arms.get_socket_location(bone).z, 2) for bone in ('hand_l', 'hand_r')])
             if index in (0, 4, 9):
                 ue.GameplayStatics.set_global_time_dilation(region.w, .08)
@@ -74,6 +83,9 @@ def run():
             yield .035
         region.check('Alternating hand movement', max(pair[0] - pair[1] for pair in samples) > 5
                      and min(pair[0] - pair[1] for pair in samples) < -5, samples)
+        region.check('Finger segments keep their length', all(min(series) > .5 and max(series) - min(series) < .05
+                     for series in lengths.values()))
+        region.check('Both index knuckles stay above little fingers', min(palm_heights) > 0, palm_heights)
         controller.set_control_rotation(ue.Rotator(pitch=-35))
         yield .12
         yield from capture('running-down')

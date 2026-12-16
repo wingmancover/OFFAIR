@@ -116,7 +116,7 @@ def build():
     cue('S_OA_Landing', 311, 'land')
     cue('S_OA_Fabric', 888, 'cloth')
     material = costume()
-    for name in ('SK_OA_Player', 'SK_OA_View', 'SK_OA_Stride'):
+    for name in ('SK_OA_Player', 'SK_OA_View', 'SK_OA_StrideHands'):
         mesh(name, material)
     ue.log('OA player presentation ready')
 

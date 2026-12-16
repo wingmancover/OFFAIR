@@ -21,7 +21,7 @@
 
 ## 角色表现
 
-仅在独立工程运行时替换玩家两个组件的网格，沿用原骨架与动画蓝图。编辑器中模板默认模型不变。全身使用 `SK_OA_Player`，本体使用去除头颈面的 `SK_OA_View`，空手摆臂近景使用细分的 `SK_OA_Stride`。第一人称网格的 BoundsScale 扩大到 3，避免手臂伸到参考姿势包围盒之外后被错误剔除，不修改胶囊体。游戏内过场的专用道具手套仍独立。新网格、衣料、鞋底和落地音效位于已有 Cook 目录 `Content/OFFAIR/Region/Recall/Player/`。
+仅在独立工程运行时替换玩家两个组件的网格，沿用原骨架与动画蓝图。编辑器中模板默认模型不变。全身使用 `SK_OA_Player`，本体使用去除头颈面的 `SK_OA_View`，空手摆臂近景使用细分的 `SK_OA_StrideHands`。第一人称网格的 BoundsScale 扩大到 3，避免手臂伸到参考姿势包围盒之外后被错误剔除，不修改胶囊体。游戏内过场的专用道具手套仍独立。新网格、衣料、鞋底和落地音效位于已有 Cook 目录 `Content/OFFAIR/Region/Recall/Player/`。
 
 空手移动时，本地姿态组件复制动画图的骨骼姿态，通过肩肘两段求解和腕部朝向叠加摆臂。原相机保持挂在源网格头骨上，手部动作不反向带动相机。停步、装备切换、读信、GM、远程控制、死亡和演出时恢复源网格。姿态组件随玩家存续、无碰撞，不注册为关卡临时物。音效引用保留到会话结束；单次短音自然衰减，不启用循环、定时器或跨尝试回调。
 
@@ -33,6 +33,7 @@
 
 1. 在有渲染的 Sandbox 编辑器运行 [export_player_reference.py](../../Tools/unreal/export_player_reference.py)，在 PIE 读取实际玩家并导出 `Saved/AvatarBuild/Reference.fbx`。不要用 NullRHI 导出。
 2. 使用带 bpy 4.3.0 与 NumPy 1.26.4 的 Python 3.11 运行 [bind_player.py](../../Tools/unreal/bind_player.py)，最后一个参数是用户提供的 FBX。工具仅在 Saved 下写入源文件副本、贴图和蒙皮中间数据。原始 FBX 不入库。
-3. 用 MSVC x64 的 /MD、/EHsc、/std:c++17、/DFBXSDK_SHARED 编译 [write_player_fbx.cpp](../../Tools/unreal/write_player_fbx.cpp)，头文件和 libfbxsdk.lib 使用 UE 安装目录下的 FBX SDK 2020.2，DLL 取自 Engine/Binaries/Win64。在 Saved/AvatarBuild 分别以 SK_OA_Player、SK_OA_View、SK_OA_Stride 为参数运行。
+3. 用 MSVC x64 的 /MD、/EHsc、/std:c++17、/DFBXSDK_SHARED 编译 [write_player_fbx.cpp](../../Tools/unreal/write_player_fbx.cpp)，头文件和 libfbxsdk.lib 使用 UE 安装目录下的 FBX SDK 2020.2，DLL 取自 Engine/Binaries/Win64。在 Saved/AvatarBuild 分别以 SK_OA_Player、SK_OA_View、SK_OA_StrideHands 为参数运行。
+   仅重做空手近景时，在 FBX 路径前加 `--stride-only` 运行绑定脚本，再只转换 `SK_OA_StrideHands`。每指前两段按目标骨节的方向和长度绑定，指尖延续第二段方向。旧 `SK_OA_Stride` 保留作加载失败时的回退。摆臂时用食指与小指的相对位置约束腕部旋转，起停按移动权重混合指姿。每帧从动画重新取姿，不跨死亡保留。
 4. 通过 UE 运行 [build_player_presentation.py](../../Tools/unreal/build_player_presentation.py) 导入准备好的文件并生成六段原创 PCM 音效。跳过同名资产。更换来源时先在独立路径验证，不要直接覆盖已加载包。
 5. [validate_player_presentation.py](../../Tools/unreal/validate_player_presentation.py) 在有渲染的 PIE 临时调整相机并截图，不保存地图。检查 `Saved/PlayerPreview/` 下的 JSON 与截图。

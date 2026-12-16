@@ -22,7 +22,7 @@ def basis(direction, across):
     return Matrix((axis, normal.cross(axis), normal)).transposed()
 
 
-def bindings(source, target):
+def bindings(source, target, closeup=False):
     names = dict(Hips='pelvis', Spine='spine_01', Spine1='spine_03', Spine2='spine_05',
                  Neck='neck_01', Head='head')
     rotations = {}
@@ -43,6 +43,19 @@ def bindings(source, target):
         for bone in names:
             if bone.startswith(hand):
                 rotations[bone] = wrist
+        if closeup:
+            for finger in ('Thumb', 'Index', 'Middle', 'Ring', 'Pinky'):
+                chain = [hand + finger + str(number) for number in range(1, 4)]
+                for parent, tip in zip(chain, chain[1:]):
+                    before = source[tip] - source[parent]
+                    after = target[names[tip]] - target[names[parent]]
+                    aligned = (wrist @ before).rotation_difference(after).to_matrix() @ wrist
+                    stretch = Matrix.Identity(3) + Matrix([
+                        before * (component * (after.length / before.length - 1) / before.length_squared)
+                        for component in before])
+                    rotations[parent] = aligned @ stretch
+                    assert (rotations[parent] @ before - after).length < .001
+                rotations[chain[-1]] = aligned
         for start, end in [('Arm', 'ForeArm'), ('ForeArm', 'Hand'), ('UpLeg', 'Leg'), ('Leg', 'Foot')]:
             parent, tip = side + start, side + end
             before = source[tip] - source[parent]
@@ -54,7 +67,7 @@ def bindings(source, target):
     return names, rotations
 
 
-def build(filename):
+def build(filename, closeup):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     local = OUT / 'Player.fbx'
     if Path(filename).resolve() != local:
@@ -73,7 +86,7 @@ def build(filename):
              if conn.props[1] in models}
     clusters = {links[obj.props[0]]: obj for obj in objects if obj.id == b'Deformer' and obj.props[2] == b'Cluster'}
     target = {key: Vector(child(cluster, b'TransformLink').props[0][12:15]) for key, cluster in clusters.items()}
-    names, rotations = bindings(source, target)
+    names, rotations = bindings(source, target, closeup)
     weights = {}
     for vertex in mesh.data.vertices:
         rest = (mesh.matrix_world @ vertex.co) * 100
@@ -95,8 +108,8 @@ def build(filename):
         vertex.co = position
     mesh.data.update()
     mesh.data.calc_loop_triangles()
-    for asset in ('SK_OA_Player', 'SK_OA_View', 'SK_OA_Stride'):
-        if asset == 'SK_OA_Stride':
+    for asset in (('SK_OA_StrideHands',) if closeup else ('SK_OA_Player', 'SK_OA_View')):
+        if closeup:
             bpy.context.view_layer.objects.active = mesh
             mesh.modifiers.clear()
             smooth = mesh.modifiers.new('Closeup', 'SUBSURF')
@@ -123,4 +136,6 @@ def build(filename):
 
 
 if __name__ == '__main__':
-    build(sys.argv[-1])
+    if '--stride-only' not in sys.argv:
+        build(sys.argv[-1], False)
+    build(sys.argv[-1], True)

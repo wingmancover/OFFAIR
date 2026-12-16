@@ -15,6 +15,7 @@ public partial class ARegionLoopDirector
     private USkeletalMeshComponent? viewModel;
     private UPoseableMeshComponent? movingArms;
     private readonly List<FName> fingerBones = new();
+    private readonly List<(FName Base, FName Middle, FName Tip)> leftDigits = new(), rightDigits = new();
     private bool posingArms, presentationReady;
     private int soleIndex;
 
@@ -38,11 +39,19 @@ public partial class ARegionLoopDirector
         var view = PlayerAsset<USkeletalMesh>("SK_OA_View");
         var costume = PlayerAsset<UMaterialInterface>("M_OA_Player");
         if (world is null || view is null || costume is null) return;
-        var stride = PlayerAsset<USkeletalMesh>("SK_OA_Stride") ?? view;
+        var stride = PlayerAsset<USkeletalMesh>("SK_OA_StrideHands") ?? PlayerAsset<USkeletalMesh>("SK_OA_Stride") ?? view;
         foreach (string side in new[] { "l", "r" })
             foreach (string finger in new[] { "thumb", "index", "middle", "ring", "pinky" })
-                for (int joint = 1; joint <= 3; joint++)
-                    fingerBones.Add(new FName($"{finger}_0{joint}_{side}"));
+            {
+                var proximal = new FName($"{finger}_01_{side}");
+                var middle = new FName($"{finger}_02_{side}");
+                var distal = new FName($"{finger}_03_{side}");
+                fingerBones.Add(proximal);
+                fingerBones.Add(middle);
+                fingerBones.Add(distal);
+                if (finger != "thumb")
+                    (side == "l" ? leftDigits : rightDigits).Add((proximal, middle, distal));
+            }
         viewModel = FirstPersonModel(player);
         if (viewModel is null) return;
         player!.Mesh.SetSkinnedAssetAndUpdate(world, true);
@@ -103,10 +112,22 @@ public partial class ARegionLoopDirector
             return;
         }
         movingArms.CopyPoseFromSkeletalComponent(viewModel);
-        foreach (var finger in fingerBones) movingArms.ResetBoneTransformByName(finger);
         const EBoneSpaces space = EBoneSpaces.WorldSpace;
         FVector Joint(FName bone) => movingArms.GetBoneLocationByName(bone, space);
         double weight = Math.Clamp(motion.Drive * 1.38, 0, 1);
+        double relax = Math.Min(1, weight * 1.5);
+        foreach (var finger in fingerBones)
+        {
+            if (relax >= 1)
+            {
+                movingArms.ResetBoneTransformByName(finger);
+                continue;
+            }
+            var animated = new FQuat(movingArms.GetBoneRotationByName(finger, space));
+            movingArms.ResetBoneTransformByName(finger);
+            var relaxed = new FQuat(movingArms.GetBoneRotationByName(finger, space));
+            movingArms.SetBoneRotationByName(finger, new FRotator(FQuat.Slerp(animated, relaxed, relax)), space);
+        }
         var eye = bodyEye!.GetSocketLocation(default);
         var ahead = MathLibrary.GetForwardVector(controller!.ControlRotation);
         var up = FVector.Cross(ahead, right);
@@ -141,6 +162,40 @@ public partial class ARegionLoopDirector
             AimJoint(upper, lower, elbow);
             AimJoint(lower, hand, shoulder + axis * distance);
             AimJoint(hand, knuckle, Joint(hand) + ahead * 8 - outside * 3 + up);
+            var palm = FVector.Normalize(Joint(knuckle) - Joint(hand));
+            var edge = side < 0 ? Joint("index_01_l") - Joint("pinky_01_l")
+                                : Joint("index_01_r") - Joint("pinky_01_r");
+            var thumbUp = up - outside * .55;
+            edge -= palm * FVector.Dot(palm, edge);
+            thumbUp -= palm * FVector.Dot(palm, thumbUp);
+            double roll = Math.Atan2(FVector.Dot(palm, FVector.Cross(edge, thumbUp)), FVector.Dot(edge, thumbUp));
+            var correction = FQuat.CreateFromAxisAngle(palm, Math.Clamp(roll, -1.4, 1.4) * weight);
+            var rotation = new FQuat(movingArms.GetBoneRotationByName(hand, space));
+            movingArms.SetBoneRotationByName(hand, new FRotator(correction * rotation), space);
+            var forward = FVector.Normalize(Joint(knuckle) - Joint(hand));
+            var across = side < 0 ? Joint("index_01_l") - Joint("pinky_01_l")
+                                  : Joint("index_01_r") - Joint("pinky_01_r");
+            var inward = FVector.Normalize(FVector.Cross(forward, across)) * side;
+            var hinge = FVector.Normalize(FVector.Cross(forward, inward));
+            double tension = .09 * motion.Run + .06 * lead;
+            var thumb = side < 0 ? new FName("thumb_03_l") : new FName("thumb_03_r");
+            var thumbRotation = new FQuat(movingArms.GetBoneRotationByName(thumb, space));
+            var thumbCurl = FQuat.CreateFromAxisAngle(inward, -side * (.35 + tension) * weight);
+            movingArms.SetBoneRotationByName(thumb, new FRotator(thumbCurl * thumbRotation), space);
+            var digits = side < 0 ? leftDigits : rightDigits;
+            for (int digit = 0; digit < digits.Count; digit++)
+            {
+                var (baseJoint, middle, tip) = digits[digit];
+                double curl = .54 + digit * .08 + tension;
+                var gather = FVector.Normalize(across) * ((digit - 1.5) * .095);
+                var proximal = forward * Math.Cos(curl) + inward * Math.Sin(curl) + gather;
+                AimJoint(baseJoint, middle, Joint(baseJoint) + proximal);
+                double bendAngle = curl + .72 + digit * .05 + tension;
+                AimJoint(middle, tip, Joint(middle) + forward * Math.Cos(bendAngle) + inward * Math.Sin(bendAngle) + gather);
+                var tipRotation = new FQuat(movingArms.GetBoneRotationByName(tip, space));
+                var tipCurl = FQuat.CreateFromAxisAngle(hinge, (.23 + tension) * weight);
+                movingArms.SetBoneRotationByName(tip, new FRotator(tipCurl * tipRotation), space);
+            }
         }
         Reach("upperarm_l", "lowerarm_l", "hand_l", "middle_01_l", -1);
         Reach("upperarm_r", "lowerarm_r", "hand_r", "middle_01_r", 1);

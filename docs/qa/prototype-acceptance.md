@@ -1,5 +1,14 @@
 # OFFAIR 原型验收清单
 
+## 2026-12-15 记忆调谐与巨蛋观众席
+
+Windows 编辑器托管构建成功，主编辑器热更新完成。BP_RegionLoopDirector、BP_RegionHUD 编译通过。沿用既有 CS8604 警告。
+
+- [validate_memory_b.py](../../Tools/unreal/validate_memory_b.py) 在离屏 PIE 通过 48/48 项，包含 14 张 1600×900 的截图生成检查。报告在 `Saved/MemoryB/puzzle-result.json`。使用固定站位和受控守卫，不经 GM 完成开场、交战、拾卡、两台摄像机、正确提交、B 保存及步行上平台。检查信件恢复、字幕顺序、看台开合、返回后移除临时组件、标题与复活。另用 GM 准备 B，在闪回期间触发死亡并确认恢复。
+- 在截图中确认教学房和红信带扫描线，字幕清晰，观众远景、剪影近景、追光和标题均可见。17.5 秒为记忆时间轴长度，本轮从交互助手返回到恢复输入约 18.43 秒，包含多次高分辨率截图的停顿。
+- [validate_region_vista.py](../../Tools/unreal/validate_region_vista.py) 通过 24/24 项，包含 3 张截图检查。报告在 `Saved/PresentationFix/Vista/puzzle-result.json`。GM 准备 B 后分别完整播放、看台打开后跳过、死亡、销毁镜头。三种中断均恢复天空和本体、释放看台及追光、保留 B。跳过后标题约 3.01 秒，期间可移动。死亡和镜头失效未触发标题。
+- 两组进程均正常退出。切换 PIE 会话出现既有 CrowdManager 找不到 RecastNavMesh 的警告，另有一次退出 PIE 时音频队列等待超时。需手动检查调谐和合成欢呼的听感、跳过后的声音、节奏与实际按键。平台第三人称镜头可见占位角色，手中没有第一人称道具。未验证自由战斗导航、打包或 macOS。
+
 ## 2026-12-15 记忆 B 与红信
 
 Windows 离屏 PIE 运行 [validate_memory_b.py](../../Tools/unreal/validate_memory_b.py)，结果 `Saved/MemoryB/puzzle-result.json` 为 passed，38/38 项，包含 9 张截图生成检查。托管构建成功，原有 CS8604 警告仍在。BP_RegionLoopDirector 和 BP_RegionHUD 编译通过。

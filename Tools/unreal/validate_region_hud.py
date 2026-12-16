@@ -94,7 +94,7 @@ def run():
         yield 0
     q.check('Vista',q.prop('VistaActive'))
     yield from q.shot('vista')
-    yield from q.until(lambda:q.prop('TitleActive'),14)
+    yield from q.until(lambda:q.prop('TitleActive'),26)
     yield from q.capture_frame('title')
     yield from q.until(lambda:not q.prop('TitleActive'))
     q.check('Control after title',not q.pc.is_move_input_ignored() and not q.prop('FailureText'))

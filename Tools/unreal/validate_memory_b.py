@@ -17,8 +17,10 @@ def run():
     for name in ['BP_RegionLoopDirector','BP_RegionHUD']:
         check(name+' compiles',u.BlueprintEditorLibrary.compile_blueprint(u.load_asset(q.BASE+name)))
     yield from recall.begin()
-    check('Four audio assets load',all(u.load_asset('/Game/OFFAIR/Region/Recall/S_'+s)
-          for s in ('Rise','Recollect','Paper','Ident')))
+    check('Six audio assets load',all(u.load_asset('/Game/OFFAIR/Region/Recall/S_'+s)
+          for s in ('Rise','Recollect','Paper','Ident','Tuning','Gallery')))
+    sky=q.actors['OA_Dome_Shell'].static_mesh_component
+    closed=sky.get_material(0)
     yield from q.interact(q.actors['OA_C2_Housing'],(7100,4100))
     yield .6
     q.aim_feed_at(q.actors['OA_C2_Camera'],q.actors['OA_POI_T'].get_actor_location())
@@ -29,6 +31,7 @@ def run():
     yield from q.tiles(457)
     yield from q.press_submit()
     yield from q.interact(q.actors['OA_MemoryB_Case'],(9200,4400))
+    start=u.GameplayStatics.get_time_seconds(q.w)
     check('Save precedes memory, direct route',prop('CheckpointSaved') and prop('GuideShot')==6
           and prop('CardCollected') and prop('DeathCount')==1 and not prop('DebugPrepared')
           and not prop('PassRevealed') and q.pc.is_move_input_ignored())
@@ -46,7 +49,6 @@ def run():
     check('Only camera returned to A',q.p.get_actor_location().x>9000 and not prop('VistaActive'))
     yield .56
     yield from q.capture_frame('room')
-    u.GameplayStatics.set_global_time_dilation(q.w,.55)
     yield from q.until(lambda:q.pc.get_view_target().get_actor_rotation().pitch < -43)
     yield from q.capture_frame('held')
     yield from q.until(lambda:q.pc.get_view_target().get_actor_location().z<88)
@@ -55,13 +57,14 @@ def run():
     check('Opening line recalled','Welcome to the arena' in prop('SubtitleText'))
     yield .46
     yield from q.capture_frame('placed')
-    u.GameplayStatics.set_global_time_dilation(q.w,1.)
     yield from q.until(lambda:prop('SubtitleText')=='That note...')
     check('Return to B before recognition',q.pc.get_view_target().get_actor_location().x>9000)
     yield from q.until(lambda:prop('SubtitleText')=='I left it there.')
     check('Recognition is internal',prop('SubtitleSpeaker')==2)
     yield from q.capture_frame('realization')
     yield from q.wait_for_control()
+    elapsed=u.GameplayStatics.get_time_seconds(q.w)-start
+    check('Memory timing after interaction',16.7<=elapsed<=18.8,elapsed)
     check('Note restored after memory',note.get_editor_property('hidden')==hidden and
           (note.get_actor_location()-original).length()<.01 and not prop('NoteCollected'))
     check('Control restored, no automatic vista',q.pc.get_view_target()==q.p and not q.pc.is_move_input_ignored()
@@ -75,10 +78,30 @@ def run():
         yield 0
     check('Walk starts vista once',prop('VistaActive') and prop('VistaPlayCount')==1)
     yield from q.until(lambda:prop('SubtitleText')=='Well done, contestant.')
-    yield from q.until(lambda:prop('SubtitleText')=="Now, let's begin.")
     check('Host at panorama, no early title',prop('SubtitleSpeaker')==1 and not prop('TitlePlayed'))
     yield from q.capture_frame('panorama')
+    yield from q.until(lambda:prop('SubtitleText')=='Ladies and gentlemen...')
+    yield from q.until(lambda:prop('GalleryOpen')>.60)
+    check('Shutters active and crowd present',sky.get_material(0)!=closed and
+          any(c.get_instance_count()==96 for c in q.d.get_components_by_class(u.InstancedStaticMeshComponent)))
+    yield from q.capture_frame('opening')
+    yield from q.until(lambda:prop('GalleryOpen')>.988)
+    yield from q.capture_frame('ring')
+    yield from q.until(lambda:prop('AudiencePhase')==3)
+    check('Crowd welcome',prop('SubtitleText')=='Please welcome our newest contestant!')
+    yield 2
+    yield from q.capture_frame('crowd')
+    yield from q.until(lambda:prop('AudiencePhase')==4)
+    yield .7
+    yield from q.capture_frame('closing')
+    yield from q.until(lambda:prop('AudiencePhase')==5)
+    yield 1.6
+    check('Closed before final line',prop('GalleryOpen')==0 and prop('SubtitleText')=="Now, let's begin.")
+    yield from q.capture_frame('spot')
     yield from q.until(lambda:prop('TitleActive'))
+    check('Sky and platform restored',sky.get_material(0)==closed and not prop('AudiencePhase')
+          and not q.d.get_components_by_class(u.InstancedStaticMeshComponent)
+          and not q.d.get_components_by_class(u.SpotLightComponent))
     check('Live control at title',not q.pc.is_move_input_ignored() and prop('TitleRemaining')>=2.9)
     yield from q.capture_frame('title')
     yield from q.until(lambda:not prop('TitleActive'))

@@ -68,6 +68,14 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.Transient)] public partial USoundBase DrawCue { get; set; }
     [UProperty(PropertyFlags.Transient)] public partial USoundBase RelayCue { get; set; }
     [UProperty(PropertyFlags.Transient)] public partial USoundBase RiseCue { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial UMaterialInterface AnalogSignal { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial UMaterialInterface RevealSurface { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial UStaticMesh AudienceBay { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial UStaticMesh LightShaft { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial USoundBase GalleryCue { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial USoundBase TuningCue { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial int AudiencePhase { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial float GalleryOpen { get; set; }
     [UProperty(PropertyFlags.Transient)] public partial USoundBase RecollectCue { get; set; }
     [UProperty(PropertyFlags.Transient)] public partial USoundBase PaperCue { get; set; }
     [UProperty(PropertyFlags.Transient)] public partial USoundBase IdentCue { get; set; }
@@ -108,10 +116,11 @@ public partial class ARegionLoopDirector : AActor
             Health = MaximumHealth > 0 ? MaximumHealth : 500; AttemptId = 1; Initialized = true;
             PromptText = ""; ThoughtText = ""; FailureText = "";
             InitializeRecall();
+            LoadBroadcast();
             InitializeTutorial();
             if (Initialized) InitializePuzzle();
         }
-        if (!Alive(player) || !Alive(controller)) { EndGuide();FailureText = "Player unavailable. Restart PIE."; return; }
+        if (!Alive(player) || !Alive(controller)) { EndGuide();FinishVista();FailureText = "Player unavailable. Restart PIE."; return; }
         if (RemoteActive && !Alive(remoteTarget)) ExitRemote(false);
         thoughtRemaining = Math.Max(0, thoughtRemaining - delta);
         if (thoughtRemaining == 0) ThoughtText = "";
@@ -1294,6 +1303,7 @@ public partial class ARegionLoopDirector : AActor
             SetRegionFiring(false);ClearProjectiles();ClearDialogue();
             vistaBodyRotation=controller!.ControlRotation;VistaPlayed=true;VistaActive=true;VistaPlayCount++;
             vistaPhase=1;vistaTime=0;VistaProgress=0;GMOpen=false;
+            PrepareBroadcast();
             VistaCamera.SetActorLocationAndRotation(VistaStart.ActorLocation,
                 MathLibrary.FindLookAtRotation(VistaStart.ActorLocation,VistaFocus.ActorLocation),false,out _,true);
             LockInput(true);controller.SetViewTargetWithBlend(VistaCamera,.6f);
@@ -1302,11 +1312,10 @@ public partial class ARegionLoopDirector : AActor
         if(!Alive(VistaCamera) || !Alive(VistaStart) || !Alive(VistaEnd) || !Alive(VistaFocus))
         { FinishVista();ClearDialogue();Notice("View interrupted. Memory B is safe.");return; }
         float previous=vistaTime;
-        vistaTime+=delta;
+        vistaTime+=Math.Min(delta,.1f);
         if(vistaPhase==1 && previous<3.55f && vistaTime>=3.55f)
         {
             Host("Well done, contestant.",subtitleSeconds:1.65f);
-            Host("Now, let's begin.",subtitleSeconds:1.65f);
         }
         if(vistaPhase==1)
         {
@@ -1314,9 +1323,9 @@ public partial class ARegionLoopDirector : AActor
             double smooth=t*t*(3-2*t);
             var at=VistaStart.ActorLocation+(VistaEnd.ActorLocation-VistaStart.ActorLocation)*smooth;
             VistaCamera.SetActorLocationAndRotation(at,MathLibrary.FindLookAtRotation(at,VistaFocus.ActorLocation),false,out _,true);
-            if(t>=1) { vistaPhase=2;vistaTime=0; }
+            if(t>=1) { vistaPhase=2;vistaTime=5; }
         }
-        else if(vistaPhase==2 && vistaTime>=2) ReturnFromVista(false);
+        else if(vistaPhase==2) AudienceShot(previous,vistaTime);
         else if(vistaPhase==3 && vistaTime>=1) FinishVista(true);
     }
 
@@ -1324,6 +1333,10 @@ public partial class ARegionLoopDirector : AActor
     {
         if(!VistaActive || vistaPhase==3) return;
         if(skipped) ClearDialogue();
+        if(AudiencePhase!=0 && Alive(VistaCamera) && Alive(VistaStart) && Alive(VistaFocus))
+            VistaCamera.SetActorLocationAndRotation(VistaStart.ActorLocation,
+                MathLibrary.FindLookAtRotation(VistaStart.ActorLocation,VistaFocus.ActorLocation),false,out _,true);
+        StopBroadcast();
         vistaPhase=3;vistaTime=0;
         if(Alive(controller) && Alive(player))
         { controller!.ControlRotation=vistaBodyRotation;controller.SetViewTargetWithBlend(player!,1); }
@@ -1332,6 +1345,7 @@ public partial class ARegionLoopDirector : AActor
     private void FinishVista(bool completed=false)
     {
         if(!VistaActive) return;
+        StopBroadcast();
         VistaActive=false;vistaPhase=0;vistaTime=0;
         if(Alive(controller) && Alive(player))
         { controller!.SetViewTargetWithBlend(player!);controller.ControlRotation=vistaBodyRotation; }

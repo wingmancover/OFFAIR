@@ -96,7 +96,8 @@ def run():
     yield from shot('vista-mid');yield 1.4;yield from shot('vista-wide')
     check('Vista endpoint gives elevated overview',prop('VistaEnd').get_actor_location().z>=14000)
     check('Vista fills wide viewport without engine pillarboxes',not prop('VistaCamera').get_component_by_class(u.CameraComponent).get_editor_property('constrain_aspect_ratio'))
-    yield from shot('vista-ultrawide','2560x1080');yield 4
+    yield from shot('vista-ultrawide','2560x1080')
+    yield from q.until(lambda:not prop('VistaActive'),23)
     check('Normal end restores player view and controls',not prop('VistaActive') and q.pc.get_view_target()==q.p and not q.pc.is_move_input_ignored())
     check('Save and puzzle intact after vista',prop('CheckpointSaved') and prop('PuzzleSolved') and prop('HasGun') and prop('PuzzleMask')==457)
     yield from shot('ui-after-vista')

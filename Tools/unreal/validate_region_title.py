@@ -13,9 +13,7 @@ q.report={'status':'running','checks':[],'captures':[],
 check=q.check;prop=q.prop;key=q.key;call=q.call
 
 def await_title():
-    for _ in range(200):
-        if prop('TitleActive'):break
-        yield .05
+    yield from q.until(lambda:prop('TitleActive'),26)
     check('Title starts after completed return',prop('TitleActive') and not prop('VistaActive') and q.pc.get_view_target()==q.p)
 
 def run():
@@ -60,10 +58,9 @@ def run():
         if prop('VistaActive'):break
         q.p.add_movement_input(u.Vector(1,0,0),1,False);yield 0
     check('Normal walk starts cinematic without title',prop('VistaActive') and not prop('TitleActive'))
-    yield 4.8
+    yield from q.until(lambda:prop('AudiencePhase')==5 and prop('SubtitleText')=="Now, let's begin.",24)
     check('Title absent while cinematic runs',not prop('TitleActive'))
-    # Explicit reading-time fixture: keep the existing legitimate inner line alive through the return,
-    # so pause/resume is tested even though ordinary vista dialogue usually finishes before 8 seconds.
+    # Extend the final line through the return to test subtitle pause/resume.
     check('Legitimate vista subtitle available for timing fixture',bool(prop('SubtitleText')))
     q.d.set_editor_property('SubtitleRemaining',6.)
     yield from await_title()

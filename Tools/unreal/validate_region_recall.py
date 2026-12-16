@@ -132,7 +132,7 @@ def run():
     yield from q.press_submit()
     yield from q.interact(q.actors['OA_MemoryB_Case'],(9200,4400))
     check('Bypass reaches memory B',prop('CheckpointSaved') and prop('GuideShot')==6)
-    yield from q.until(lambda:prop('SubtitleText')=='I left it there.',14)
+    yield from q.until(lambda:prop('SubtitleText')=='I left it there.',20)
     yield from q.wait_for_control()
     check('Recognition returns control before overlook',not q.pc.is_move_input_ignored()
           and q.pc.get_view_target()==q.p and not prop('VistaPlayed'))

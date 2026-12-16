@@ -120,7 +120,14 @@ public partial class ARegionLoopDirector : AActor
             InitializeTutorial();
             if (Initialized) InitializePuzzle();
         }
-        if (!Alive(player) || !Alive(controller)) { EndGuide();FinishVista();FailureText = "Player unavailable. Restart PIE."; return; }
+        if (!Alive(player) || !Alive(controller))
+        {
+            StopBodyMotion();
+            EndGuide();
+            FinishVista();
+            FailureText = "Player unavailable. Restart PIE.";
+            return;
+        }
         if (RemoteActive && !Alive(remoteTarget)) ExitRemote(false);
         thoughtRemaining = Math.Max(0, thoughtRemaining - delta);
         if (thoughtRemaining == 0) ThoughtText = "";
@@ -165,6 +172,7 @@ public partial class ARegionLoopDirector : AActor
         if (controller!.WasInputKeyJustReleased(new FKey("LeftMouseButton"))) SetRegionFiring(false);
         if (controller.WasInputKeyJustPressed(new FKey("LeftMouseButton"))) SetRegionFiring(true);
         if (Transition == 0 && player!.ActorLocation.Z < -300) RequestRegionDeath(AttemptId);
+        TickBodyMotion(delta);
     }
 
     private bool FreshPress(string name, ref bool held)
@@ -292,6 +300,7 @@ public partial class ARegionLoopDirector : AActor
 
     private void LockInput(bool locked)
     {
+        if (locked) StopBodyMotion();
         if (!Alive(controller) || !Alive(player)) return;
         controller!.ResetIgnoreInputFlags();
         controller.IgnoreMoveInput = locked; controller.IgnoreLookInput = locked;

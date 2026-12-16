@@ -11,6 +11,11 @@ public partial class ARegionLoopDirector
     private float labDiscTime, labDiscDuration, labFocus;
     private FVector labDiscStart, labDiscEnd;
     private AActor? labContact;
+    private AActor? labTakeTarget;
+    private FTransform labTakePose;
+    private const double LabTakeDuration = .84;
+    private double labTakeTime;
+    private double LabTakePhase => labTakeTime / LabTakeDuration;
     internal bool LabFocus => labFocus > .3;
     internal bool LabInFlight => labDiscTime > 0;
     internal bool LabPanelInSight { get; private set; }
@@ -101,14 +106,29 @@ public partial class ARegionLoopDirector
 
         foreach (var bot in LabDrones)
         {
-            if (!Alive(bot) || bot.ActorHiddenInGame || !AimAt(bot,185,.88)) continue;
-            PromptText = labLow ? "[F]  Silent takedown" : "[CTRL]  Sneak";
-            if (labLow && LabPress("F"))
+            if (!Alive(bot) || bot.ActorHiddenInGame || !AimAt(bot,160,.9)) continue;
+            // The lens is on local -X. The lit back panel follows local +X, including rotated drones.
+            var towardPlayer = player!.ActorLocation - bot.ActorLocation;
+            towardPlayer.Z = 0;
+            var back = MathLibrary.GetForwardVector(new FRotator(0,bot.ActorRotation.Yaw,0));
+            bool behind = towardPlayer.Length() > 1 && FVector.Dot(back,towardPlayer) >= .65 * towardPlayer.Length();
+            bool ready = labLow && player.IsCrouched && !player.CharacterMovement.IsFalling();
+            PromptText = !behind ? "Move behind the drone" : !ready ? "[CTRL]  Sneak" : "[F]  Silent takedown";
+            if (behind && ready && LabPress("F"))
             {
-                labAction = .28f;
-                LabTag(bot);
+                labTakeTarget = bot;
+                labTakePose = bot.ActorTransform;
+                labTakeTime = labAction = labInspect = 0;
+                labAtCamera = false;
+                player.CharacterMovement.StopMovementImmediately();
+                player.StopJumping();
+                controller!.IgnoreMoveInput = true;
+                controller.IgnoreLookInput = true;
+                PromptText = "";
+                if (MovementCues.Count == 6) UGameplayStatics.PlaySound2D(MovementCues[5],.34f);
                 return;
             }
+            break;
         }
 
         if (LabTool == 1 || labRecharge > 0 || !LabPress("LeftMouseButton")) return;
@@ -152,6 +172,52 @@ public partial class ARegionLoopDirector
         }
     }
 
+    private void AdvanceLabTakedown(float delta)
+    {
+        var target = labTakeTarget!;
+        if (!Alive(target) || target.ActorHiddenInGame || !player!.IsCrouched || player.CharacterMovement.IsFalling())
+        {
+            EndLabTakedown();
+            return;
+        }
+        double previous = LabTakePhase;
+        labTakeTime = Math.Min(LabTakeDuration, labTakeTime + delta);
+        double t = LabTakePhase;
+        double press = RampLab(t,.34,.61);
+        double settle = RampLab(t,.61,.84);
+        var pose = labTakePose;
+        var angle = new FRotator(pose.Rotation);
+        angle.Pitch -= 17 * press - 5 * settle;
+        angle.Roll += 16 * press;
+        var center = pose.Location;
+        center.Z -= 24 * press - 5 * settle;
+        target.SetActorLocationAndRotation(center,angle,false,out _,true);
+        if (previous < .4 && t >= .4)
+        {
+            labBackLights[target].SetVisibility(false);
+            bodyMotion?.Impulse(.68);
+            if (MovementCues.Count == 6) UGameplayStatics.PlaySound2D(MovementCues[4],.3f,1.15f);
+        }
+        if (t < 1) return;
+        LabTag(target);
+        EndLabTakedown();
+    }
+
+    private void EndLabTakedown()
+    {
+        if (labTakeTarget is null) return;
+        if (Alive(labTakeTarget))
+        {
+            labTakeTarget.SetActorTransform(labTakePose,false,out _,true);
+            labBackLights[labTakeTarget].SetVisibility(true);
+        }
+        labTakeTarget = null;
+        labTakeTime = 0;
+        if (!Alive(controller)) return;
+        controller!.IgnoreMoveInput = false;
+        controller.IgnoreLookInput = false;
+    }
+
     private bool LabPickup(AActor item, string label, bool pressed)
     {
         if (!Alive(item) || item.ActorHiddenInGame || !AimAt(item,295,.95)) return false;
@@ -176,7 +242,7 @@ public partial class ARegionLoopDirector
 
     private void TickLabEquipment(float delta)
     {
-        bool focus = !RemoteActive && !labClimbing && !LabSliding && LabTool != 1
+        bool focus = !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding && LabTool != 1
             && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
         labFocus = Math.Clamp(labFocus + (focus ? 1 : -1)*delta*6,0,1);
         if (!LabInFlight) return;
@@ -244,7 +310,7 @@ public partial class ARegionHUD
             Box(cx-365,cy-200,730,400,shadow);
             string[] lines = {"TEST STAGE     /     TAB TO CLOSE","WASD    Move       SHIFT    Toggle sprint",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
-                "E    Pick up    /    operate relay        F    Takedown","Q    Link camera    /    return to body",
+                "E    Pick up / operate     F    Sneak behind drone","Q    Link camera    /    return to body",
                 "1  2  3    Select       LMB    Use       RMB    Focus","BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-161+46*row,25,row==0 ? mint : white);
         }

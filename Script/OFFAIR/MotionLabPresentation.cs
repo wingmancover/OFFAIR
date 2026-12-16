@@ -10,6 +10,7 @@ public partial class ARegionLoopDirector
     private USceneComponent? labReaderView, labRangeView, labTokenView;
     private float labInspect, labRaise, labEquip, labTime;
     private bool labAtCamera;
+    private readonly Dictionary<AActor,UStaticMeshComponent> labBackLights = new();
 
     private void BuildLabProps(UCameraComponent lens)
     {
@@ -27,7 +28,7 @@ public partial class ARegionLoopDirector
                 EAttachmentRule.SnapToTarget,false);
             return anchor;
         }
-        void Detail(AActor owner, FVector center, FVector size, UMaterialInterface material,
+        UStaticMeshComponent Detail(AActor owner, FVector center, FVector size, UMaterialInterface material,
             bool round = false, USceneComponent? anchor = null, double pitch = 0)
         {
             bool firstPerson = anchor is not null;
@@ -50,7 +51,12 @@ public partial class ARegionLoopDirector
             if (firstPerson)
                 mesh.SetRelativeTransform(new FTransform(rotation,center,size * .01),false,out _,true);
             else
-                mesh.SetWorldTransform(new FTransform(rotation,owner.ActorLocation + center,size * .01),false,out _,true);
+            {
+                var basis = owner.ActorTransform.Rotation;
+                mesh.SetWorldTransform(new FTransform(basis * rotation.ToQuaternion,
+                    owner.ActorLocation + basis.RotateVector(center),size * .01),false,out _,true);
+            }
+            return mesh;
         }
 
         foreach (var bot in LabDrones)
@@ -60,6 +66,8 @@ public partial class ARegionLoopDirector
             Detail(bot,new(-48,0,0),new(16,35,35),dark,true);
             Detail(bot,new(-54,0,0),new(8,19,19),amber,true);
             Detail(bot,new(-57,3,3),new(4,6,6),ivory,true);
+            Detail(bot,new(39,0,0),new(10,37,37),dark,true);
+            labBackLights[bot] = Detail(bot,new(44,0,0),new(3,18,6),mint);
             foreach (int side in new[]{-1,1})
             {
                 Detail(bot,new(1,side*39,0),new(23,15,47),dark,true);
@@ -137,9 +145,10 @@ public partial class ARegionLoopDirector
         if (RemoteActive || labReaderView is null) { HideLabProps(); return; }
         labTime += delta;
         labInspect = Math.Max(0,labInspect - delta);
-        bool showReader = LabLinked && (labInspect > 0 || labAtCamera) && !labClimbing;
+        bool busy = labClimbing || labTakeTarget is not null || LabSliding;
+        bool showReader = LabLinked && (labInspect > 0 || labAtCamera) && !busy;
         labRaise = Math.Clamp(labRaise + (showReader ? 1 : -1)*delta*5,0,1);
-        bool showTool = labRaise <= .01 && !labClimbing && !LabSliding &&
+        bool showTool = labRaise <= .01 && !busy &&
             ((LabTool == 2 && LabDiscReady) || (LabTool == 3 && HasGun));
         labEquip = Math.Clamp(labEquip + (showTool ? 1 : -1)*delta*6,0,1);
         double breath = Math.Sin(labTime*2.3)*.12;
@@ -157,22 +166,77 @@ public partial class ARegionLoopDirector
         labTokenView.SetRelativeTransform(ViewPose(new FRotator(35,-15,15),right),false,out _,true);
     }
 
-    private double LabPoseWeight => Math.Max(Math.Max(labRaise,labEquip),labClimbing ? 1 : Math.Sin(labAction/.28*Math.PI));
-    private FVector LabWrist(FVector wrist, FVector eye, FVector forward, FVector outside, FVector up, int side)
+    // Camera-local wrist targets in cm. The two-bone solver still enforces the character's reach.
+    private readonly record struct LabHand(FVector Wrist, double Pitch, double Open, double Brace);
+
+    private LabHand LabArmPose(FirstPersonMotion motion, int side)
     {
-        if (labClimbing)
+        static FVector Blend(FVector from, FVector to, double amount) => from + (to-from)*amount;
+        double low = SmoothLab(labBlend);
+        double run = motion.Run * (1-low);
+        double walk = RampLab(motion.Drive,0,.55);
+        double swing = -side * Math.Sin(motion.Phase - .21);
+        double rise = -side * Math.Sin(motion.Phase - .55);
+        double breath = .28 * Math.Sin(labTime*2.35 + side*.17);
+        var idle = new FVector(24,25,-25+breath);
+        var stride = new FVector(28+6*swing,22-2.8*swing,-17.4+4*rise+breath);
+        var pump = new FVector(26+7.6*swing,21-4*swing,-16.5+7.2*rise);
+        var sneak = new FVector(31+2.6*swing*walk,20+side*1.1-1.3*swing*walk,
+            -14.6+side*.45+1.6*rise*walk+breath);
+        var wrist = Blend(Blend(Blend(idle,stride,walk),pump,run),sneak,low);
+        double pitch = .12 + .07 * rise * walk + run * (.11 + .05*rise) - .15*low;
+        double open = .26 + .36*low - .24*run;
+        double brace = 0;
+        if (LabSliding)
         {
-            double stretch = Math.Sin(Math.PI * labClimbTime / labClimbLength);
-            return eye + forward * (29+8*stretch) + outside*16 - up*(27-15*stretch);
+            double slide = Math.Sin(Math.PI*labSlideTime/.58);
+            wrist = Blend(wrist,side < 0 ? new(33,16,-9) : new(20,27,-20),slide);
+            brace = .75*slide;
         }
         double hold = side < 0 ? labRaise : labEquip;
         if (hold > 0)
         {
             double shift = side > 0 ? labFocus * 9 : 0;
-            var grip = eye + forward*31 + outside*(18-shift) - up*(15-shift*.15);
-            return wrist + (grip-wrist)*hold;
+            wrist = Blend(wrist,new(31,18-shift,-15+shift*.15),hold);
+            open *= 1-hold;
         }
         double action = Math.Sin(labAction/.28*Math.PI);
-        return wrist + (eye+forward*41+outside*8-up*7-wrist)*(side < 0 ? action : 0);
+        if (side < 0) wrist = Blend(wrist,new(41,8,-7),action);
+        if (labClimbing)
+        {
+            // Lead hand reaches first. Arms carry the weight, sweep past the rim and recover.
+            double t = LabCrossPhase;
+            double delay = side > 0 ? (labVault ? .09 : .05) : 0;
+            double press = RampLab(t,.25+delay,.61);
+            double release = RampLab(t,.54+delay,.82);
+            double reach = RampLab(t,delay,.24+delay) - RampLab(t,.68,.99);
+            var palm = new FVector(34,16+side,labVault ? -7 : -3);
+            palm = Blend(palm,new(29,18,labVault ? -13 : -12),press);
+            palm = Blend(palm,new(20,27,-22),release);
+            wrist = Blend(wrist,palm,reach);
+            brace = reach;
+            open += (.96-open)*reach;
+            pitch += (-.04-.15*press-pitch)*reach;
+        }
+        if (labTakeTarget is not null)
+        {
+            double t = LabTakePhase;
+            double reach = RampLab(t,side < 0 ? .02 : .12,side < 0 ? .31 : .39)
+                - RampLab(t,side < 0 ? .68 : .6,.98);
+            double press = RampLab(t,.38,.61);
+            // Track the projected back panel without changing where the player is looking.
+            var toPanel = labBackLights[labTakeTarget].GetSocketLocation(default) - bodyEye!.GetSocketLocation(default);
+            var view = controller!.ControlRotation;
+            var right = MathLibrary.GetRightVector(view);
+            double depth = Math.Max(35,FVector.Dot(toPanel,MathLibrary.GetForwardVector(view)));
+            double x = Math.Clamp(32*FVector.Dot(toPanel,right)/depth,-8,8);
+            double z = Math.Clamp(32*FVector.Dot(toPanel,MathLibrary.GetUpVector(view))/depth,-8,8);
+            var palm = side < 0 ? new FVector(32,13-x,z+1-2*press) : new FVector(32,7+x,z+3-2*press);
+            wrist = Blend(wrist,palm,reach);
+            pitch += (.09-.2*press-pitch)*reach;
+            open += (.9-.54*press-open)*reach;
+            brace = (side < 0 ? .18 : .68)*reach;
+        }
+        return new(wrist,pitch,open,brace);
     }
 }

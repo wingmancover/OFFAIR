@@ -27,6 +27,7 @@ internal sealed class FirstPersonMotion(MotionProfile profile)
     private bool airborne, running;
     private double kickAge, kick;
     private double pulseAge, pulseStrength, contactCooldown;
+    public double Phase => phase;
     public double Swing => Math.Sin(phase) * amplitude * profile.ArmScale;
     public double Drive => amplitude * profile.ArmScale;
     public double Run => run;

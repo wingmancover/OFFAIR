@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-16 · 测试场步态、翻越和背后击倒
+
+本轮限于沙盒运行时代码、[动作测试](../../Tools/unreal/validate_motion_lab.py)和[移动说明](../engineering/first-person-motion.md)。未重存地图、基础蓝图或角色资产。Windows UE 5.8.3 托管构建通过。
+
+- `Lvl_3C_Test` 渲染离屏 PIE 67/67 通过。按 W 在平直路面采样，蹲行 260 cm/s，奔跑 740 cm/s。镜头高度峰谷差依次约为蹲行 0.23、步行 0.81、奔跑 3.00 cm，测试期间控制器俯仰和偏航无漂移。双腕高度差的变化范围分别约为 4.44、16.03、28.74 cm。检查了本地肩线相对镜头的高度、右手食指一段骨节长度和左右手交替摆动。
+- 翻越包含伸手、撑压、通过、动作中重置，攀上包含抬手与落点。站立、正面和侧面不能击倒，转动无人机后按实际背向判断。验证了接触前不记为离线、机身下沉、重复按键、完整收手、Backspace、死亡和目标销毁后的移动与转向恢复。截图见本机 `Saved/LabPIE/` 下的 walk、sprint、low-walk、vault、vault-push、climb、takedown、takedown-contact。
+- 旧沙盒双房间[移动回归](../../Tools/unreal/validate_body_motion.py) 41/41 和[角色表现回归](../../Tools/unreal/validate_player_presentation.py) 14/14 通过。后者起初两次未能起跑。记录到高分辨率截图后，编辑器继续计时而游戏时钟停在 6.229 秒，模拟 Shift 的按下与释放落在同一游戏时刻。改用游戏时间等待截图后恢复与按键释放，保留原来的速度、双手交替、指节长度、手掌方向和死亡清理断言。
+- 三次最终 PIE 启动仍各有两条既有 `LogAutomationTest: Error: Condition failed`，托管编译仍有 `RegionLoopDirector.cs` 的 CS8604 警告。以上测试使用模拟键鼠输入和受控站位，未做实体键鼠长时间手感评估、声音试听、完整剧情通关、打包或 macOS 验证。
+
 ## 2026-12-16 · 独立 3C 测试场
 
 在 OFFAIR_Sandbox 新建 `/Game/OFFAIR/Levels/Lvl_3C_Test` 和两张子蓝图。见[场地与按键](../engineering/first-person-motion.md)。本次未保存旧地图、修改默认地图或添加打包入口。测试场复用沙盒内的运行时与基础资源，专用行为由地图导演实例的 MotionLab 开关启用。

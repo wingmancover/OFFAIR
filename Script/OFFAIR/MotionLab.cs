@@ -9,7 +9,10 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
 
-    private static readonly MotionProfile LabProfile = new(CruiseSpeed: 420, RunSpeed: 680, ExtraFov: 7);
+    private static readonly MotionProfile LabProfile = new(CruiseSpeed: 420, RunSpeed: 740, Acceleration: 2850,
+        RunRamp: .17, RunKick: 1.12, RunFootfall: .54, StrideLength: 356, ExtraFov: 8.5);
+    private const float LabSneakSpeed = 260;
+    private const double LabDuckSeconds = .15;
     private bool labLow, labClimbing, labVault, labTerminal, labControl, labOtherControl;
     private double labBlend, labSlideTime, labClimbTime, labClimbLength, labClimbHeight;
     private FVector labSlideAxis, labFrom, labTo;
@@ -62,6 +65,7 @@ public partial class ARegionLoopDirector
         if (RemoteActive) ExitRemote(false);
         ClearShotFeedback();
         ResetLabEquipment();
+        EndLabTakedown();
         if (labClimbing) EndClimb();
         StopBodyMotion();
         if (died) DeathCount++;
@@ -81,7 +85,7 @@ public partial class ARegionLoopDirector
         body.StopJumping();
         body.SetActorLocationAndRotation(StartA.ActorLocation, StartA.ActorRotation, false, out _, true);
         body.UnCrouch();
-        body.CharacterMovement.MaxWalkSpeedCrouched = 180;
+        body.CharacterMovement.MaxWalkSpeedCrouched = LabSneakSpeed;
         controller!.ControlRotation = StartA.ActorRotation;
         controller.SetViewTargetWithBlend(body);
         foreach (var saved in baseline)
@@ -103,6 +107,7 @@ public partial class ARegionLoopDirector
         if (!Initialized) StartLab();
         if (!Initialized || !Alive(controller) || !Alive(player))
         {
+            EndLabTakedown();
             StopBodyMotion();
             return;
         }
@@ -131,6 +136,7 @@ public partial class ARegionLoopDirector
             TutorialGate.SetActorLocation(closedGateLocation + new FVector(0,0,440 * SmoothLab(slideTime)),false,out _,true);
         }
         if (RemoteActive) LabRemote(interact, link);
+        else if (labTakeTarget is not null) AdvanceLabTakedown(delta);
         else
         {
             UpdateLabTraversal(delta, ctrl || otherCtrl);
@@ -138,18 +144,33 @@ public partial class ARegionLoopDirector
         }
         PoseLabProps(delta);
         TickBodyMotion(delta);
-        LabStance = RemoteActive ? "MONITOR" : labClimbing ? (labVault ? "VAULT" : "CLIMB")
+        LabStance = RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
+            : labClimbing ? (labVault ? "VAULT" : "CLIMB")
             : LabSliding ? "SLIDE" : labLow ? "SNEAK" : player.CharacterMovement.IsFalling() ? "AIR"
             : bodyMotion?.Run > .35 ? "SPRINT" : LabSpeed > 8 ? "WALK" : "STAND";
     }
 
     private static double SmoothLab(double value) => value * value * (3 - 2 * value);
+    private static double RampLab(double t, double begin, double end) =>
+        SmoothLab(Math.Clamp((t - begin) / (end - begin), 0, 1));
+    private double LabCrossPhase => labClimbing ? labClimbTime / labClimbLength : 0;
 
     private void ApplyLabView(ref FVector offset, float delta)
     {
         bodyEye!.FieldOfView -= 13 * labFocus;
-        labBlend = Math.Clamp(labBlend + (labLow ? 1 : -1) * delta / .22,0,1);
+        labBlend = Math.Clamp(labBlend + (labLow ? 1 : -1) * delta / LabDuckSeconds,0,1);
         double crouch = SmoothLab(labBlend);
+        var motion = bodyMotion!;
+        double run = motion.Run * (1 - crouch) * (1 - labFocus);
+        if (run > 0 && !labClimbing && !player!.CharacterMovement.IsFalling())
+        {
+            // Body-space movement only. Neither aim nor remote cameras inherit a rotation.
+            var heading = new FRotator(0,player.ActorRotation.Yaw,0);
+            double phase = motion.Phase;
+            offset.Z += run * (-.76 * Math.Cos(2 * phase) + .16 * Math.Sin(4 * phase));
+            offset += MathLibrary.GetRightVector(heading) * (.58 * run * Math.Sin(phase - .28))
+                - MathLibrary.GetForwardVector(heading) * (.46 * run * Math.Sin(2 * phase));
+        }
         if (crouch > 0 || player!.IsCrouched)
         {
             var floor = player!.ActorLocation.Z - player.CapsuleComponent.ScaledCapsuleHalfHeight;
@@ -163,7 +184,22 @@ public partial class ARegionLoopDirector
             offset.Z -= 7 * Math.Sin(Math.PI * labSlideTime / .58);
             bodyEye!.FieldOfView += (float)(3 * Math.Sin(Math.PI * labSlideTime / .58));
         }
-        if (labClimbing) offset.Z -= 7 * Math.Sin(Math.PI * labClimbTime / labClimbLength);
+        if (labClimbing)
+        {
+            // The collision capsule clears the edge first. Let the eye follow a continuous arc.
+            double t = LabCrossPhase;
+            double arc = labVault ? 64 * Math.Pow(Math.Sin(Math.PI * t),2)
+                : (labTo.Z - labFrom.Z) * RampLab(t,.12,.84) + 6 * Math.Sin(Math.PI*t);
+            offset.Z += arc - (player!.ActorLocation.Z - labFrom.Z);
+            offset.Y += Math.Sign(labTo.X - labFrom.X) * (labVault ? -5 : 2) * Math.Sin(Math.Tau*t);
+        }
+        if (labTakeTarget is not null)
+        {
+            double t = LabTakePhase;
+            double lean = RampLab(t,.04,.4) - RampLab(t,.59,1);
+            offset += MathLibrary.GetForwardVector(new FRotator(0,player!.ActorRotation.Yaw,0)) * (lean * 12);
+            offset.Z += 5 * lean - 10 * (RampLab(t,.38,.56) - RampLab(t,.56,.92));
+        }
         if (labAction > 0) offset.Z -= 1.8 * Math.Sin(Math.PI * labAction / .28);
     }
 
@@ -193,7 +229,9 @@ public partial class ARegionLoopDirector
         {
             labSlideTime = Math.Min(.58,labSlideTime + delta);
             LabSliding = labSlideTime < .58 && !movement.IsFalling() && movement.Velocity.Length() > 35;
-            movement.MaxWalkSpeedCrouched = LabSliding ? (float)(690 - 470 * labSlideTime / .58) : 180;
+            movement.MaxWalkSpeedCrouched = LabSliding ?
+                (float)(LabProfile.RunSpeed + (LabSneakSpeed - LabProfile.RunSpeed) * labSlideTime / .58)
+                : LabSneakSpeed;
             if (LabSliding) movement.Velocity = labSlideAxis * movement.MaxWalkSpeedCrouched;
         }
         labLow = body.IsCrouched || movement.WantsToCrouch;
@@ -225,7 +263,7 @@ public partial class ARegionLoopDirector
         labTo = new FVector(center.X + direction * (vault ? half.X + 85 : 0), origin.Y, origin.Z + (vault ? 0 : height));
         labClimbHeight = origin.Z + height + 12;
         labClimbTime = 0;
-        labClimbLength = vault ? .57 : .71;
+        labClimbLength = vault ? .72 : .86;
         body.StopJumping();
         body.CharacterMovement.StopMovementImmediately();
         body.CharacterMovement.SetMovementMode(EMovementMode.MOVE_Flying);
@@ -236,14 +274,22 @@ public partial class ARegionLoopDirector
 
     private void AdvanceClimb(float delta)
     {
+        double previous = LabCrossPhase;
         labClimbTime = Math.Min(labClimbLength,labClimbTime + delta);
         double t = labClimbTime / labClimbLength;
+        if (previous < .27 && t >= .27 && MovementCues.Count == 6)
+            UGameplayStatics.PlaySound2D(MovementCues[4],.23f,1.24f);
         double cross = SmoothLab(Math.Clamp((t - .34) / .42,0,1));
         var next = labFrom + (labTo - labFrom) * cross;
         next.Z = t < .34 ? labFrom.Z + (labClimbHeight - labFrom.Z) * SmoothLab(t / .34)
             : labClimbHeight + (labTo.Z - labClimbHeight) * SmoothLab(Math.Max(0,(t - .76) / .24));
         player!.SetActorLocation(next,true,out var hit,false);
-        if (hit.BlockingHit || t >= 1) EndClimb();
+        if (hit.BlockingHit || t >= 1)
+        {
+            EndClimb();
+            if (t >= 1 && MovementCues.Count == 6)
+                UGameplayStatics.PlaySound2D(MovementCues[4],labVault ? .39f : .24f);
+        }
     }
 
     private void EndClimb()

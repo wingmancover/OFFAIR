@@ -12,19 +12,25 @@ stage.report['input'] = 'Engine keys and Mouse2D, controlled body positions and 
 check, prop, down = stage.check, stage.prop, stage.input_down
 
 
+def play_time(seconds):
+    end = u.GameplayStatics.get_time_seconds(stage.w) + seconds
+    while u.GameplayStatics.get_time_seconds(stage.w)<end:
+        yield 0
+
+
 def tap(name, delay=.18):
     down(name,True)
     try:
-        yield .08
+        yield from play_time(.08)
     finally:
         down(name,False)
-    yield delay
+    yield from play_time(delay)
 
 
 def position(x,y,z=100):
     stage.pos(x,y,z)
     stage.pc.set_control_rotation(u.Rotator())
-    yield .35
+    yield from play_time(.35)
 
 
 def face(actor):
@@ -42,6 +48,17 @@ def shot(name):
     stage.report['captures'].append(str(path))
 
 
+def action_frame(name):
+    # Hold the action long enough to render a frame without skipping its recovery.
+    u.GameplayStatics.set_global_time_dilation(stage.w,.12)
+    try:
+        yield from play_time(.018)
+        yield from shot(name)
+        yield from play_time(.02)
+    finally:
+        u.GameplayStatics.set_global_time_dilation(stage.w,1)
+
+
 def run():
     assert stage.L.load_level('/Game/OFFAIR/Levels/Lvl_3C_Test')
     stage.L.editor_request_begin_play()
@@ -50,6 +67,7 @@ def run():
     pawn,pc = stage.p,stage.pc
     movement = pawn.character_movement
     lens = pawn.get_component_by_class(u.CameraComponent)
+    arms = pawn.get_component_by_class(u.PoseableMeshComponent)
     def height():
         return lens.get_world_location().z
     def state():
@@ -58,18 +76,53 @@ def run():
                 round(height()),movement.max_walk_speed,round(lens.field_of_view,2)]
     def hidden(actor):
         return actor.get_editor_property('hidden')
+    def joint(bone):
+        return arms.get_bone_location_by_name(bone,u.BoneSpaces.WORLD_SPACE) - lens.get_world_location()
+    def sample_gait(label,seconds):
+        heights, differences, shoulders, segments = [], [], [], []
+        end = u.GameplayStatics.get_time_seconds(stage.w)+seconds
+        while u.GameplayStatics.get_time_seconds(stage.w)<end:
+            heights.append(height())
+            differences.append(joint('hand_l').z-joint('hand_r').z)
+            shoulders.append((joint('upperarm_l').z+joint('upperarm_r').z)*.5)
+            segments.append((joint('index_01_r')-joint('index_02_r')).length())
+            yield 0
+        extent = lambda items: round(max(items)-min(items),2)
+        check(label+' shoulders follow eye and fingers preserve length',
+              arms.is_visible() and -27<min(shoulders)<=max(shoulders)<-20 and
+              min(segments)>.5 and extent(segments)<.06,
+              [round(min(shoulders),2),round(max(shoulders),2),extent(segments)])
+        check(label+' arms alternate',min(differences)<0<max(differences),[min(differences),max(differences)])
+        return extent(heights),extent(differences)
     check('Lab starts',prop('Initialized') and prop('MotionLab'),[prop('FailureText'),state()])
     check('Isolated pawn',pawn.get_class().get_name()=='BP_3C_Pawn_C',pawn.get_class().get_name())
     check('Default profile',movement.max_walk_speed==420 and abs(lens.field_of_view-95)<.1,state())
     yield from shot('entry')
+    yield from play_time(.2)
     yield from tap('Tab')
     yield from shot('help')
+    yield from play_time(.2)
     yield from tap('Tab')
+    yield from tap('BackSpace',.35)
+    yield from position(255,820)
+    down('W',True)
+    try:
+        yield .36
+        walk = yield from sample_gait('Walk',.89)
+        yield from action_frame('walk')
+    finally:
+        down('W',False)
+    yield from position(255,820)
     yield from tap('LeftShift')
     down('W',True)
     try:
-        yield .68
-        check('Sprint',pawn.get_velocity().x>640 and lens.field_of_view>99,state())
+        yield from play_time(.52)
+        check('Sprint',pawn.get_velocity().x>720 and 102<lens.field_of_view<104,state())
+        run = yield from sample_gait('Sprint',.53)
+        check('Stronger sprint feedback without aim drift',
+              walk[0]*1.7<run[0]<4.8 and walk[1]<run[1] and abs(pc.get_control_rotation().pitch)<.01
+              and abs(pc.get_control_rotation().yaw)<.01,[walk,run])
+        yield from action_frame('sprint')
         yield from tap('LeftControl',.12)
         check('Sliding',prop('LabSliding') and pawn.is_crouched,state())
     finally:
@@ -85,15 +138,21 @@ def run():
     check('Standing capsule blocked',pawn.get_actor_location().x<963,state())
     yield from tap('LeftControl',.4)
     down('W',True)
-    yield 1.2
-    down('W',False)
+    try:
+        yield .17
+        check('Faster crouch walk',250<pawn.get_velocity().x<270,state())
+        sneak = yield from sample_gait('Sneak',1.43)
+        check('Reduced swing while low',sneak[1]<walk[1] and sneak[0]<walk[0],[sneak,walk])
+        yield from action_frame('low-walk')
+    finally:
+        down('W',False)
     yield .2
     check('Sneak enters low pass',1000<pawn.get_actor_location().x<1550 and height()<121,state())
     yield from shot('sneak')
     yield from tap('LeftControl',.32)
     check('Ceiling prevents standing',pawn.is_crouched,state())
     down('W',True)
-    yield 3.2
+    yield 1.66
     down('W',False)
     yield .4
     check('Walk through and stand',pawn.get_actor_location().x>1640 and not pawn.is_crouched,state())
@@ -106,27 +165,77 @@ def run():
     yield from position(905,0)
     yield from tap('SpaceBar',.13)
     check('Vault starts',prop('LabStance')=='VAULT',state())
+    check('Vault reaches over edge',arms.is_visible() and joint('hand_l').z>-15 and joint('hand_r').z>-17,
+          [joint('hand_l').z,joint('hand_r').z])
+    yield from action_frame('vault')
+    yield .19
+    check('Vault pushes down',joint('hand_l').z<-10,joint('hand_l').z)
+    yield from action_frame('vault-push')
     yield .78
     check('Vault crosses',pawn.get_actor_location().x>1130 and not pc.is_move_input_ignored(),state())
     yield from position(1415,0)
     check('Climb prompt','Climb' in prop('PromptText'),state())
     yield from tap('SpaceBar',.17)
     check('Climb starts',prop('LabStance')=='CLIMB',state())
+    check('Climb reaches up',joint('hand_l').z>-12,joint('hand_l').z)
+    yield from action_frame('climb')
     yield 1
     check('Climb lands',pawn.get_actor_location().z>235 and not pc.is_move_input_ignored(),state())
     yield from position(2030,0)
     yield from tap('SpaceBar')
     check('Free jump',movement.is_falling(),state())
     yield .95
-    yield from position(1790,-820)
     bot = prop('LabDrones')[0]
+    original = bot.get_actor_transform()
+    yield from position(2065,-820)
     yield from face(bot)
     yield from tap('F')
-    check('No standing takedown',not hidden(bot),state())
+    check('No standing takedown',not hidden(bot) and not pc.is_move_input_ignored(),state())
     yield from tap('LeftControl',.4)
+    for direction,x,y in [('front',1790,-820),('side',1930,-680)]:
+        yield from position(x,y,63)
+        yield from face(bot)
+        yield from tap('F')
+        check('No '+direction+' takedown',not hidden(bot) and not pc.is_move_input_ignored()
+              and 'behind' in prop('PromptText'),state())
+    yield from position(2065,-820,63)
+    bot.set_actor_rotation(u.Rotator(yaw=180),False)
     yield from face(bot)
     yield from tap('F')
-    check('Sneak interaction',hidden(bot),state())
+    check('Back follows drone rotation',not hidden(bot) and 'behind' in prop('PromptText'),state())
+    bot.set_actor_transform(original,False,True)
+    yield from face(bot)
+    check('Rear interaction available','[F]' in prop('PromptText'),state())
+    yield from tap('F',.24)
+    check('Takedown reaches before disabling',prop('LabStance')=='TAKEDOWN' and not hidden(bot)
+          and pc.is_move_input_ignored() and pc.is_look_input_ignored() and joint('hand_l').z>-10,state())
+    yield from action_frame('takedown')
+    yield from play_time(.09)
+    check('Drone responds to contact',not hidden(bot) and bot.get_actor_location().z<110,state())
+    yield from action_frame('takedown-contact')
+    yield from tap('BackSpace',.45)
+    check('Interrupted takedown restores drone and input',not hidden(bot) and not pc.is_move_input_ignored()
+          and not pc.is_look_input_ignored() and abs(bot.get_actor_location().z-124)<.1
+          and abs(bot.get_actor_rotation().pitch)<.1,state())
+    yield from position(2065,-820)
+    yield from tap('LeftControl',.35)
+    yield from face(bot)
+    yield from tap('F',.3)
+    check('Takedown active before death',prop('LabStance')=='TAKEDOWN',state())
+    attempt = prop('AttemptId')
+    stage.call('RequestRegionDeath',attempt)
+    yield from play_time(.95)
+    check('Death cancels pending contact and releases input',not hidden(bot)
+          and prop('AttemptId')==attempt+1 and not pc.is_move_input_ignored() and not pc.is_look_input_ignored()
+          and abs(bot.get_actor_location().z-124)<.1 and not pawn.is_crouched,state())
+    yield from position(2065,-820)
+    yield from tap('LeftControl',.35)
+    yield from face(bot)
+    yield from tap('F')
+    yield from tap('F')
+    yield .55
+    check('Rear takedown finishes once',hidden(bot) and not pc.is_move_input_ignored()
+          and not pc.is_look_input_ignored() and prop('LabStance')=='SNEAK',state())
     yield from tap('LeftControl',.4)
     yield from position(2070,0)
     receiver = prop('LabReceiver')
@@ -227,6 +336,16 @@ def run():
     yield .3
     check('Missing camera restores control',not prop('RemoteActive') and pc.get_view_target()==pawn
           and not pc.is_move_input_ignored(),state())
+    yield from position(2065,-820)
+    yield from tap('LeftControl',.35)
+    bot = prop('LabDrones')[0]
+    yield from face(bot)
+    yield from tap('F',.12)
+    check('Takedown active before target loss',prop('LabStance')=='TAKEDOWN',state())
+    bot.destroy_actor()
+    yield from play_time(.22)
+    check('Missing drone releases both inputs',not pc.is_move_input_ignored()
+          and not pc.is_look_input_ignored() and prop('LabStance')=='SNEAK',state())
 
 
 if __name__=='__main__':

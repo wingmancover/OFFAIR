@@ -15,6 +15,9 @@ def capture(label):
     ue.SystemLibrary.execute_console_command(region.w, f'HighResShot 960x540 filename="{path.as_posix()}"')
     yield from region.until(lambda: path.exists() and path.stat().st_mtime_ns > previous, 8)
     region.report['captures'].append(str(path))
+    # Slate can keep ticking after a screenshot while PIE is still paused.
+    captured_at = ue.GameplayStatics.get_time_seconds(region.w)
+    yield from region.until(lambda: ue.GameplayStatics.get_time_seconds(region.w) > captured_at)
 
 
 def run():
@@ -53,8 +56,11 @@ def run():
     controller.set_control_rotation(ue.Rotator())
     yield .3
     region.input_down('LeftShift', True)
-    yield .08
-    region.input_down('LeftShift', False)
+    try:
+        release = ue.GameplayStatics.get_time_seconds(region.w) + .08
+        yield from region.until(lambda: ue.GameplayStatics.get_time_seconds(region.w) >= release)
+    finally:
+        region.input_down('LeftShift', False)
     region.input_down('W', True)
     try:
         yield .96

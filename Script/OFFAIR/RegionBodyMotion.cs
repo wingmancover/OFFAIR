@@ -108,7 +108,8 @@ public partial class ARegionLoopDirector
 
     private void SwingArms(FirstPersonMotion motion, FVector right)
     {
-        double drive = MotionLab ? Math.Max(motion.Drive,LabPoseWeight) : motion.Drive;
+        // Lab blends to a relaxed idle pose instead of switching meshes at low speed.
+        double drive = MotionLab ? 1 : motion.Drive;
         if ((HasGun && !MotionLab) || drive < .02 || movingArms is null || viewModel is null ||
             !SystemLibrary.IsValid(movingArms) || !SystemLibrary.IsValid(viewModel))
         {
@@ -133,6 +134,16 @@ public partial class ARegionLoopDirector
             movingArms.SetBoneRotationByName(finger, new FRotator(FQuat.Slerp(animated, relaxed, relax)), space);
         }
         var eye = bodyEye!.GetSocketLocation(default);
+        if (MotionLab)
+        {
+            // The template keeps its animation standing when the capsule crouches.
+            // Translate only the owner-visible mesh, never the camera's source skeleton.
+            var root = player!.Mesh.GetSocketLocation(default);
+            double shoulderZ = .5 * (Joint("upperarm_l").Z + Joint("upperarm_r").Z);
+            double localZ = shoulderZ - movingArms.GetSocketLocation(default).Z;
+            root.Z = eye.Z - 23.5 - localZ;
+            movingArms.SetWorldLocation(root,false,out _,true);
+        }
         var ahead = MathLibrary.GetForwardVector(controller!.ControlRotation);
         var up = FVector.Cross(ahead, right);
         void AimJoint(FName bone, FName child, FVector target)
@@ -156,25 +167,32 @@ public partial class ARegionLoopDirector
             var outside = right * side;
             var wrist = eye + ahead * (22 + lead * 13) + outside * (27 - lead * 8)
                 - up * (25 - 13 * lead - 3 * motion.Run);
-            if (MotionLab) wrist = LabWrist(wrist,eye,ahead,outside,up,side);
+            var pose = MotionLab ? LabArmPose(motion,side) : default;
+            if (MotionLab)
+                wrist = eye + ahead * pose.Wrist.X + outside * pose.Wrist.Y + up * pose.Wrist.Z;
             var reach = wrist - shoulder;
             double distance = Math.Clamp(reach.Length(), Math.Abs(humerus - forearm) + .1, humerus + forearm - .1);
             var axis = FVector.Normalize(reach);
-            var pole = outside * .5 - up;
+            var pole = outside * (.5 + pose.Brace * .36) - up;
             var bend = FVector.Normalize(pole - axis * FVector.Dot(pole, axis));
             double along = (humerus * humerus - forearm * forearm + distance * distance) / (2 * distance);
             var elbow = shoulder + axis * along + bend * Math.Sqrt(Math.Max(0, humerus * humerus - along * along));
             AimJoint(upper, lower, elbow);
             AimJoint(lower, hand, shoulder + axis * distance);
-            AimJoint(hand, knuckle, Joint(hand) + ahead * 8 - outside * 3 + up);
+            double pump = MotionLab ? motion.Run * (1-pose.Brace) * (1-labBlend) : 0;
+            var fingers = MotionLab ? ahead - outside * (.28-.13*pose.Brace-.24*pump) + up*pose.Pitch
+                : ahead * 8 - outside * 3 + up;
+            AimJoint(hand, knuckle, Joint(hand) + fingers);
             var palm = FVector.Normalize(Joint(knuckle) - Joint(hand));
             var edge = side < 0 ? Joint("index_01_l") - Joint("pinky_01_l")
                                 : Joint("index_01_r") - Joint("pinky_01_r");
-            var thumbUp = up - outside * .55;
+            var thumbUp = up * (1 - .95 * pose.Brace - .15*pump)
+                - outside * (.55 + pose.Brace * .45 + .22*pump);
             edge -= palm * FVector.Dot(palm, edge);
             thumbUp -= palm * FVector.Dot(palm, thumbUp);
             double roll = Math.Atan2(FVector.Dot(palm, FVector.Cross(edge, thumbUp)), FVector.Dot(edge, thumbUp));
-            var correction = FQuat.CreateFromAxisAngle(palm, Math.Clamp(roll, -1.4, 1.4) * weight);
+            double maxRoll = MotionLab ? Math.PI : 1.4;
+            var correction = FQuat.CreateFromAxisAngle(palm, Math.Clamp(roll, -maxRoll, maxRoll) * weight);
             var rotation = new FQuat(movingArms.GetBoneRotationByName(hand, space));
             movingArms.SetBoneRotationByName(hand, new FRotator(correction * rotation), space);
             var forward = FVector.Normalize(Joint(knuckle) - Joint(hand));
@@ -182,7 +200,7 @@ public partial class ARegionLoopDirector
                                   : Joint("index_01_r") - Joint("pinky_01_r");
             var inward = FVector.Normalize(FVector.Cross(forward, across)) * side;
             var hinge = FVector.Normalize(FVector.Cross(forward, inward));
-            double tension = .09 * motion.Run + .06 * lead;
+            double tension = MotionLab ? .4 * pump - .16 * pose.Open : .09 * motion.Run + .06 * lead;
             var thumb = side < 0 ? new FName("thumb_03_l") : new FName("thumb_03_r");
             var thumbRotation = new FQuat(movingArms.GetBoneRotationByName(thumb, space));
             var thumbCurl = FQuat.CreateFromAxisAngle(inward, -side * (.35 + tension) * weight);
@@ -191,11 +209,11 @@ public partial class ARegionLoopDirector
             for (int digit = 0; digit < digits.Count; digit++)
             {
                 var (baseJoint, middle, tip) = digits[digit];
-                double curl = .54 + digit * .08 + tension;
-                var gather = FVector.Normalize(across) * ((digit - 1.5) * .095);
+                double curl = (.54 + digit * .08) * (1 - .57 * pose.Open) + tension;
+                var gather = FVector.Normalize(across) * ((digit - 1.5) * (MotionLab ? .044+.035*pump-.095*pose.Open : .095));
                 var proximal = forward * Math.Cos(curl) + inward * Math.Sin(curl) + gather;
                 AimJoint(baseJoint, middle, Joint(baseJoint) + proximal);
-                double bendAngle = curl + .72 + digit * .05 + tension;
+                double bendAngle = curl + (.72 + digit * .05) * (1 - .61 * pose.Open) + tension;
                 AimJoint(middle, tip, Joint(middle) + forward * Math.Cos(bendAngle) + inward * Math.Sin(bendAngle) + gather);
                 var tipRotation = new FQuat(movingArms.GetBoneRotationByName(tip, space));
                 var tipCurl = FQuat.CreateFromAxisAngle(hinge, (.23 + tension) * weight);
@@ -253,7 +271,7 @@ public partial class ARegionLoopDirector
             MotionLab && (labLow || labClimbing));
         movement.MaxWalkSpeed = frame.SpeedLimit;
         PlayMotionCues(bodyMotion);
-        SwingArms(bodyMotion, right);
+        if (!MotionLab) SwingArms(bodyMotion, right);
         bodyEye.FieldOfView = restingFov + frame.FovOffset;
         var offset = ahead * frame.Forward + right * frame.Side + new FVector(0, 0, frame.Height);
         if (MotionLab) ApplyLabView(ref offset, delta);
@@ -261,6 +279,7 @@ public partial class ARegionLoopDirector
         if (parent is not null)
             offset = MathLibrary.InverseTransformDirection(parent.GetSocketTransform(bodyEye.AttachSocketName), offset);
         bodyEye.SetRelativeLocation(originalEye + offset, false, out _, true);
+        if (MotionLab) SwingArms(bodyMotion, right);
     }
 
     private void StopBodyMotion()

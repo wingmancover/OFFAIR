@@ -85,6 +85,7 @@ def run():
     q.input_down('E',False)
     yield .3
     yield from retry.tap('Q')
+    yield from q.wait_for_control()
     yield from q.interact(q.actors['OA_G1_Weapon'],(1270,2400))
     art.shell('G1','Amber')
     yield from q.interact(q.actors['OA_C1_Housing'],(4000,2350))

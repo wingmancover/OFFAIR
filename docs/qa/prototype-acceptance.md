@@ -1,5 +1,13 @@
 # OFFAIR 原型验收清单
 
+## 2026-12-15 F 版 3B 携卡、安保镜头与随身物品
+
+Windows 离屏 PIE 运行 [validate_region_recall.py](../../Tools/unreal/validate_region_recall.py)，三次独立试玩共 69/69 项通过，含 10 张截图的生成检查。结果见 `Saved/RegionRecall/puzzle-result.json`。托管构建和两项蓝图编译通过，保留原有 CS8604 警告。测试使用固定站位、受控守卫和游戏输入接口，未接管桌面键鼠。
+
+- 实际清场、拾卡、开门，错误提交后回 A。举卡停稳时无提前独白，独白出现时内心提示音触发一次。检查 Security 特写、Tab 随身物品及临时模型和补光清理。
+- 临时挡墙遮住本体视野。解除安保后等待 Q，独立机位展示两座 SAFE 展台，结束时还原位置和朝向。再循环后单击解除，无重复特写，可免战取枪。直接到 B 的路线保存卡片且无掏卡演出。
+- 分别在举卡、安保及展台特写中模拟死亡，检查视角、输入、道具和安保恢复。音效检查覆盖资源加载与触发时机，实际混音和镜头舒适度待人工试听试玩。未打包。
+
 ## 2026-12-15 F 版 3A+ 游玩界面
 
 Windows 离屏 PIE 运行 [validate_region_hud.py](../../Tools/unreal/validate_region_hud.py)，最终记录 `Saved/RegionHUD/puzzle-result.json` 为 passed，48/48 项，含 24 张截图的生成检查。托管构建通过，保留原有 CS8604 警告。测试使用固定站位、受控守卫、游戏输入接口及编辑器按键注入，未使用 GM 跳关或桌面键鼠。

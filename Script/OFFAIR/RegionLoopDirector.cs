@@ -57,6 +57,17 @@ public partial class ARegionLoopDirector : AActor
     private ACharacter? player;
     private float remaining, thoughtRemaining;
     private bool firstMemoryDeath;
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial int GuideShot { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool PassRevealed { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial int HostCueCount { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial int InnerCueCount { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial int DrawCueCount { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial int RelayCueCount { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial USoundBase OnAirCue { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial USoundBase InnerCue { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial USoundBase DrawCue { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial USoundBase RelayCue { get; set; }
+    [UProperty(PropertyFlags.Transient)] public partial UStaticMesh GripMesh { get; set; }
     private float RewindSeconds => firstMemoryDeath ? 2f : 1.2f;
     internal float RewindProgress => Transition == 2 ? Math.Clamp(1 - remaining / RewindSeconds, 0, 1) : 0;
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool FirstReturnActive { get; set; }
@@ -92,6 +103,7 @@ public partial class ARegionLoopDirector : AActor
                 baseline.Add(new(a, a.ActorTransform, a.ActorHiddenInGame, a.ActorEnableCollision));
             Health = MaximumHealth > 0 ? MaximumHealth : 500; AttemptId = 1; Initialized = true;
             PromptText = ""; ThoughtText = ""; FailureText = "";
+            InitializeRecall();
             InitializeTutorial();
             if (Initialized) InitializePuzzle();
         }
@@ -109,6 +121,7 @@ public partial class ARegionLoopDirector : AActor
             }
         }
         if (FirstReturnActive) TickFirstReturn(delta);
+        if (GuideShot!=0) TickGuide(delta);
         UpdateFocus();
         TickTutorial(delta);
         TickDroppedCard(delta);
@@ -169,7 +182,7 @@ public partial class ARegionLoopDirector : AActor
     private void UpdateFocus()
     {
         focused = null; PromptText = "";
-        if (!Initialized || Transition != 0 || RemoteActive || VistaActive || RecordsOpen || FirstReturnActive) return;
+        if (!Initialized || Transition != 0 || RemoteActive || VistaActive || RecordsOpen || FirstReturnActive || GuideShot!=0) return;
         if (UpdateTutorialFocus()) return;
         if (UpdatePuzzleFocus()) return;
         if (!CheckpointSaved && !NoteCollected && Alive(Note) && AimAt(Note, 330))
@@ -181,7 +194,7 @@ public partial class ARegionLoopDirector : AActor
     [UFunction(FunctionFlags.BlueprintCallable)]
     public void HandleRegionInput(string key)
     {
-        if (!Initialized || FirstReturnActive) return;
+        if (!Initialized || FirstReturnActive || GuideShot!=0) return;
         if (RecordsOpen)
         {
             if ((key == "E" && !noteNeedsKeyRelease) || (key == "Tab" && RedNoteRead)) CloseRecords();
@@ -276,6 +289,8 @@ public partial class ARegionLoopDirector : AActor
     private void ExitRemote(bool normal = true)
     {
         bool wasRemote = RemoteActive;
+        bool showStands=normal && wasRemote && displaysPending && remoteLesson && SecurityDisabled && !HasGun;
+        displaysPending=false;
         CompleteRemoteLesson(normal);
         RemoteActive = false;
         PuzzleRemote = false;
@@ -285,6 +300,7 @@ public partial class ARegionLoopDirector : AActor
         if (Alive(player) && Alive(controller)) controller!.SetViewTargetWithBlend(player!);
         if (wasRemote && Alive(controller)) controller!.ControlRotation = bodyRotation;
         if (Transition == 0 && !RecordsOpen) LockInput(false);
+        if (showStands) StartDisplays();
     }
 
     [UFunction(FunctionFlags.BlueprintCallable)]
@@ -296,6 +312,7 @@ public partial class ARegionLoopDirector : AActor
 
     private void BeginDeath(bool memory)
     {
+        EndGuide();
         firstMemoryDeath = memory;
         FirstReturnActive = false;
         RecordsOpen = false;
@@ -351,6 +368,7 @@ public partial class ARegionLoopDirector : AActor
             Say("I remember that note.", subtitleSeconds: 1.75f);
             Say("What if I went straight for one of the guns?");
         }
+        else if (!CheckpointSaved && CardCollected && !PassRevealed) StartInspection();
         else Say(CheckpointSaved ? "I'm back at the memory. The completed area is still intact."
             : MemoryExperienced ? RepeatThought()
             : "Back at the beginning. That red note is still here.", 5);
@@ -846,12 +864,13 @@ public partial class ARegionLoopDirector : AActor
     private void DisableSecurity()
     {
         SetSecurityDisabled(true);
+        if (RelayCue is not null) { UGameplayStatics.PlaySound2D(RelayCue,.58f); RelayCueCount++; }
         securityHeld = false;
         SecurityCharge = 0;
         if (!OverrideLearned)
         {
             OverrideLearned = true;
-            Say("Security's off. I can take a pistol without setting off the alarm.");
+            displaysPending=true;
         }
     }
 
@@ -949,7 +968,7 @@ public partial class ARegionLoopDirector : AActor
     {
         if (CardCollected)
             return OverrideLearned ? "Security's back on. I remember the override."
-                : "I still have the card. What if I shut down security before taking a weapon?";
+                : "I can use the card to shut down security before I choose.";
         return previousChoice==1 ? "The amber pistol brought a crowd. Maybe I should choose the cyan one." : "";
     }
 
@@ -1240,6 +1259,7 @@ public partial class ARegionLoopDirector : AActor
             {
                 activeLine=dialogue[0];dialogue.RemoveAt(0);
                 SubtitleText=activeLine.Text;SubtitleSpeaker=activeLine.Speaker;SubtitleRemaining=activeLine.Duration;
+                PlaySpeaker(SubtitleSpeaker);
             }
         }
         DialogueQueueCount=dialogue.Count;

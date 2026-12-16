@@ -73,6 +73,7 @@ def run():
     q.check('No gun cannot open D1', q.prop('DoorInSight') and not q.prop('DoorOpening')
             and not q.prop('CameraLearned') and q.actors['OA_TutorialGate'].get_actor_enable_collision())
     yield from tap('Q')
+    yield from q.wait_for_control()
     yield from q.interact(q.actors['OA_G1_Weapon'], (1270,2400))
     q.check('Amber bypass', q.prop('HasGun') and not q.guards() and not q.prop('CardDropped'))
     yield from q.interact(q.actors['OA_C1_Housing'], (4000,2350))

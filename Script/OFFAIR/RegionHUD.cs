@@ -66,7 +66,7 @@ public partial class ARegionHUD : AHUD
             Records(d);
             return;
         }
-        if(!d.VistaActive && !d.TitleActive && !d.FirstReturnActive && d.Transition==0)
+        if(!d.VistaActive && !d.TitleActive && !d.FirstReturnActive && d.GuideShot==0 && d.Transition==0)
         {
             ShadeEdge(false);
             ShadeEdge(true);
@@ -82,7 +82,7 @@ public partial class ARegionHUD : AHUD
             Key("SPACE","Skip view",viewW-235,bar/2);
         }
         if(d.Transition==0 && !d.TitleActive && !string.IsNullOrEmpty(d.SubtitleText)) Subtitle(d);
-        if(d.GMOpen && !d.FirstReturnActive)
+        if(d.GMOpen && !d.FirstReturnActive && d.GuideShot==0)
         {
             string[] rows={"GM  /  F1 CLOSE",$"Attempt {d.AttemptId}   Deaths {d.DeathCount}   HP {d.Health:0}   B {d.CheckpointSaved}",
                 $"Gun {d.HasGun}  Card {d.HasAccessCard}  Camera {d.CameraLearned}  Puzzle {d.PuzzleSolved}",
@@ -423,15 +423,32 @@ public partial class ARegionHUD : AHUD
     private void Records(ARegionLoopDirector d)
     {
         Box(0,0,viewW,viewH,new FLinearColor(.004f,.003f,.002f,.79f));
-        float x=viewW/2-332,y=viewH/2-172;
-        Box(x-44,y-44,752,432,new FLinearColor(.012f,.012f,.011f,.96f));
+        bool carried=d.CardCollected && d.HasAccessCard;
+        float extra=carried ? 150 : 0;
+        float x=viewW/2-332,y=viewH/2-172-extra/2;
+        Box(x-44,y-44,752,432+extra,new FLinearColor(.012f,.012f,.011f,.96f));
         Label(d.RedNoteRead ? "R E C O R D S" : "R E C O V E R E D   D O C U M E N T",x,y+10,21,mint);
-        if(d.HasAccessCard) Pass(x+664,y+10);
         Box(x,y+50,664,1,mint);
         Box(x,y+83,6,35,coral);
         Label("Red note",x+23,y+99,42,white);
         var lines=Lines("When the lights came on, I knew what the voice would say. I wish I could remember how.",660,31);
         for(int i=0;i<lines.Count;i++) Label(lines[i],x,y+166+i*40,31,white);
+        if(carried)
+        {
+            Box(x,y+275,664,1,mint);
+            Label("C A R R I E D   I T E M S",x,y+316,21,mint);
+            Pass(x+664,y+316);
+            string use=d.CheckpointSaved ? "Camera access is active."
+                : d.PuzzleSolved ? "The Lab exit is open."
+                : d.CameraLearned ? "Use the Signal Lab camera to find the pattern."
+                : d.HasGun ? "Use the training camera to open the Lab after combat."
+                : d.SecurityDisabled ? "Security offline. Both stands are safe."
+                : "Use the camera to disable security before choosing.";
+            string status=d.CheckpointSaved ? "Saved with memory B." : d.PassRevealed ? "Kept across loops." : "Camera access granted.";
+            Label(status,x,y+366,26,white);
+            Label(use,x,y+400,24,white);
+            y+=extra;
+        }
         if(d.RedNoteRead) x=Cap("TAB",x,y+327,28)+10;
         Key("E",d.RedNoteRead ? "Close" : "Continue",x,y+327);
     }

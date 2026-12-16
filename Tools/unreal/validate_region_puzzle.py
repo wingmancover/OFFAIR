@@ -37,7 +37,7 @@ def press_submit():
     yield from until(lambda:prop('PromptText')=='[E] Submit pattern',2)
     input_down('E',True);yield .1;input_down('E',False);yield .1
 def wait_for_control():
-    while prop('Transition') or prop('FirstReturnActive'):
+    while prop('Transition') or prop('FirstReturnActive') or prop('GuideShot'):
         yield .05
 
 def confirm_ground_note():
@@ -277,6 +277,7 @@ def run():
     check('C2 initial orientation restored',abs(actors['OA_C2_Camera'].get_actor_rotation().yaw-20)<.1)
     yield 3.5
     check('No delayed second death',prop('AttemptId')==attempt+1)
+    yield from wait_for_control()
     yield from teaching()
     # Stay on the Lab floor. X=5000 was outside the west wall and could
     # trigger a fall reset during a slow frame, invalidating the next check.

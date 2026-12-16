@@ -111,7 +111,10 @@ def run():
     q.check('Gun, combat, card and camera work while skipping note', not q.prop('NoteCollected') and q.prop('HasAccessCard'))
     yield from q.interact(q.actors['OA_PuzzleSubmitButton'], (6150,3370))
     yield from rewind_duration(False)
-    q.check('Puzzle retry goes directly to character control', not q.prop('FirstReturnActive') and not q.pc.is_move_input_ignored())
+    q.check('First carried retry shows the pass instead of the note intro',
+            not q.prop('FirstReturnActive') and q.prop('GuideShot')==1 and q.pc.is_move_input_ignored())
+    yield from q.wait_for_control()
+    q.check('Inspection returns control',q.prop('PassRevealed') and not q.pc.is_move_input_ignored())
     q.check('Puzzle death keeps record and resets world', q.prop('DeathCount') == 2 and q.prop('RedNoteRead')
             and not q.prop('HasGun') and q.prop('HasAccessCard') and not q.prop('CameraLearned')
             and q.prop('PuzzleMask') == 0 and not note.get_editor_property('hidden'))

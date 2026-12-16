@@ -35,6 +35,10 @@ public partial class ARegionLoopDirector
             c.CollisionEnabled=ECollisionEnabled.NoCollision;
             c.CastShadow=false;
             c.DisallowNanite=true;
+            // Match the first-person rig's view mask. External cameras already
+            // render the separate world representation attached to the body.
+            c.OnlyOwnerSee=true;
+            c.VisibleInRayTracing=false;
             c.FirstPersonPrimitiveType=EFirstPersonPrimitiveType.FirstPerson;
             c.SetStaticMesh(source.StaticMesh);
             c.SetMaterial(0,source.GetMaterial(0));
@@ -75,7 +79,8 @@ public partial class ARegionLoopDirector
             outlineAge=0;
         }
         outlineAge+=delta;
-        TrainingOutlineVolume.BlendWeight=visible ? .84f+.16f*MathF.Max(0,1-outlineAge/.65f) : 0;
+        float weight=visible ? .84f+.16f*MathF.Max(0,1-outlineAge/.65f) : 0;
+        if (TrainingOutlineVolume.BlendWeight!=weight) TrainingOutlineVolume.BlendWeight=weight;
     }
 
     private AStaticMeshActor CreateEffect(FVector point, UMaterialInterface material)
@@ -129,12 +134,17 @@ public partial class ARegionLoopDirector
     {
         HitMarkerTime=Math.Max(0,HitMarkerTime-delta);
         fadingEffects.RemoveAll(a=>!Alive(a));
+        if (flyingTrails.Count==0) return;
         foreach (var pair in flyingTrails)
         {
             if (Alive(pair.Key)) PositionTrail(pair.Value,pair.Key.ActorLocation);
-            else ExpireEffect(pair.Value.Mesh,pair.Value.FromPlayer ? .025f : .12f);
+            else
+            {
+                ExpireEffect(pair.Value.Mesh,pair.Value.FromPlayer ? .025f : .12f);
+                // .NET supports removal of the current dictionary entry during enumeration.
+                flyingTrails.Remove(pair.Key);
+            }
         }
-        foreach (var expired in flyingTrails.Keys.Where(a=>!Alive(a)).ToArray()) flyingTrails.Remove(expired);
     }
 
     private void FinishShotFeedback(AActor projectile,AActor other,FHitResult hit)

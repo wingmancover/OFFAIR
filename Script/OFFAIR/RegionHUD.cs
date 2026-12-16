@@ -161,9 +161,16 @@ public partial class ARegionHUD : AHUD
     }
 
     // Use one scale for measurement and drawing, including the font's baseline space.
+    // Keep the caches on this HUD only. A stream of varying numeric readouts
+    // must not grow them indefinitely. Widths are in virtual, not screen, units.
+    private readonly Dictionary<(string,float),float> labelWidths=new();
+    private readonly Dictionary<(string,float,float),List<string>> wrappedLabels=new();
     private float WidthOf(string text,float height)
     {
-        GetTextSize(text,out var width,out _,height<=24 ? SmallPlayFont : PlayFont,height<=24 ? height/27 : height/35);
+        if(labelWidths.TryGetValue((text,height),out var width)) return width;
+        GetTextSize(text,out width,out _,height<=24 ? SmallPlayFont : PlayFont,height<=24 ? height/27 : height/35);
+        if(labelWidths.Count>=512) labelWidths.Clear();
+        labelWidths[(text,height)]=width;
         return width;
     }
     private void Label(string text,float x,float y,float height,FLinearColor color,bool centered=false)
@@ -184,6 +191,7 @@ public partial class ARegionHUD : AHUD
         => Label(text,viewW/2,y,height,color,true);
     private List<string> Lines(string text,float width,float height)
     {
+        if(wrappedLabels.TryGetValue((text,width,height),out var cached)) return cached;
         var lines=new List<string>();
         foreach(string paragraph in text.Split('\n'))
         {
@@ -196,6 +204,8 @@ public partial class ARegionHUD : AHUD
             }
             if(line.Length>0) lines.Add(line);
         }
+        if(wrappedLabels.Count>=64) wrappedLabels.Clear();
+        wrappedLabels[(text,width,height)]=lines;
         return lines;
     }
     private float Cap(string key,float x,float y,float h)

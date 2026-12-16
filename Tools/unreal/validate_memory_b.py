@@ -12,11 +12,25 @@ q.OUT=Path(__file__).resolve().parents[2]/'Saved/MemoryB'
 check,prop=q.check,q.prop
 
 
+def check_views(stage):
+    item=q.p.get_editor_property('Current Weapon')
+    meshes=item.get_components_by_class(u.MeshComponent)
+    fp=[m for m in meshes if m.is_visible() and m.get_editor_property('first_person_primitive_type')
+        ==u.FirstPersonPrimitiveType.FIRST_PERSON]
+    external=[m for m in meshes if m.is_visible() and not m.get_editor_property('only_owner_see')]
+    check(stage+' single owner-only cosmetic',item.get_owner()==q.p and len(fp)==1
+          and fp[0].get_editor_property('only_owner_see') and not fp[0].get_editor_property('owner_no_see'))
+    check(stage+' single external representation',len(external)==1 and
+          external[0].get_editor_property('first_person_primitive_type')==
+          u.FirstPersonPrimitiveType.WORLD_SPACE_REPRESENTATION)
+
+
 def run():
     assert q.L.load_level('/Game/OFFAIR/Levels/Lvl_TwoRoom_Blockout')
     for name in ['BP_RegionLoopDirector','BP_RegionHUD']:
         check(name+' compiles',u.BlueprintEditorLibrary.compile_blueprint(u.load_asset(q.BASE+name)))
     yield from recall.begin()
+    check_views('Cyan')
     check('Six audio assets load',all(u.load_asset('/Game/OFFAIR/Region/Recall/S_'+s)
           for s in ('Rise','Recollect','Paper','Ident','Tuning','Gallery')))
     sky=q.actors['OA_Dome_Shell'].static_mesh_component
@@ -97,7 +111,10 @@ def run():
     yield from q.until(lambda:prop('AudiencePhase')==5)
     yield 1.6
     check('Closed before final line',prop('GalleryOpen')==0 and prop('SubtitleText')=="Now, let's begin.")
+    check_views('Spotlight')
     yield from q.capture_frame('spot')
+    yield .61
+    yield from q.capture_frame('spot-close')
     yield from q.until(lambda:prop('TitleActive'))
     check('Sky and platform restored',sky.get_material(0)==closed and not prop('AudiencePhase')
           and not q.d.get_components_by_class(u.InstancedStaticMeshComponent)
@@ -105,7 +122,11 @@ def run():
     check('Live control at title',not q.pc.is_move_input_ignored() and prop('TitleRemaining')>=2.9)
     yield from q.capture_frame('title')
     yield from q.until(lambda:not prop('TitleActive'))
+    check_views('Back to body')
+    yield from q.capture_frame('after-title')
     yield from recall.retry.die()
+    check_views('B respawn')
+    yield from q.capture_frame('after-respawn')
     check('B recovery never restarts inserts',not prop('GuideShot') and prop('TitlePlayCount')==1
           and prop('HasAccessCard') and prop('HasGun') and prop('CheckpointSaved'))
     yield from presentation.fresh_debug_saved(wait_for_memory=False)
@@ -116,6 +137,15 @@ def run():
           and q.p.get_actor_location().x>9000 and not prop('TitlePlayed')
           and not any(c.static_mesh and c.static_mesh.get_name()=='SM_F_Grip_Glove'
                       for c in q.p.get_components_by_class(u.StaticMeshComponent)))
+    check_views('GM recovery')
+    q.pos(10400,4400)
+    yield from q.until(lambda:prop('AudiencePhase')==3,16)
+    q.key('SpaceBar')
+    yield from q.until(lambda:prop('TitleActive'))
+    check('Skipped gallery restores body and sky',q.pc.get_view_target()==q.p
+          and not q.pc.is_move_input_ignored() and prop('TitlePlayCount')==1
+          and q.actors['OA_Dome_Shell'].static_mesh_component.get_material(0)==closed)
+    check_views('Skipped return')
 
 
 q.run=run

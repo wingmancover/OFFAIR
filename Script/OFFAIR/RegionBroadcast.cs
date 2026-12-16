@@ -57,12 +57,18 @@ public partial class ARegionLoopDirector
             c.CollisionEnabled=ECollisionEnabled.NoCollision;
             c.CastShadow=false;
             c.DisallowNanite=true;
+            // Unlit silhouettes outside the shell only contribute to the direct view.
+            c.VisibleInRayTracing=false;
+            c.AffectDynamicIndirectLighting=false;
+            c.AffectDistanceFieldLighting=false;
+            c.SetVisibility(false);
             c.SetStaticMesh(AudienceBay);
         });
         // One mesh section and a single instance buffer. All spectators move in the vertex shader.
-        for(int i=0;i<96;i++)
-            gallery.AddInstance(new FTransform(new FRotator(0,i*3.75,0),roofCenter),true);
-        gallery.SetVisibility(false);
+        var bays=new FTransform[96];
+        for(int i=0;i<bays.Length;i++)
+            bays[i]=new FTransform(new FRotator(0,i*3.75,0),roofCenter);
+        gallery.AddInstances(bays,false,true,false);
         searchLight=AddComponentByClass<USpotLightComponent>(true,FTransform.Identity,c=>
         {
             c.Mobility=EComponentMobility.Movable;
@@ -82,6 +88,9 @@ public partial class ARegionLoopDirector
                 c.CollisionEnabled=ECollisionEnabled.NoCollision;
                 c.CastShadow=false;
                 c.DisallowNanite=true;
+                c.VisibleInRayTracing=false;
+                c.AffectDynamicIndirectLighting=false;
+                c.AffectDistanceFieldLighting=false;
                 c.SetStaticMesh(LightShaft);
             });
             beamPower=shaft.CreateDynamicMaterialInstance(0);
@@ -139,9 +148,13 @@ public partial class ARegionLoopDirector
         if(last<5.94f && now>=5.94f) Host("Ladies and gentlemen...",subtitleSeconds:2.2f);
         if(last<9.35f && now>=9.35f) Host("Please welcome our newest contestant!",subtitleSeconds:2.8f);
         if(last<17.86f && now>=17.86f) Host("Now, let's begin.",subtitleSeconds:1.66f);
-        GalleryOpen=(float)(Ease((now-OpeningAt)/(CutToCrowd-OpeningAt))-Ease((now-WideAgain)/(ClosedAt-WideAgain)));
-        shutters.SetScalarParameterValue("Reveal",GalleryOpen);
-        gallery.SetVisibility(GalleryOpen>0);
+        float opening=(float)(Ease((now-OpeningAt)/(CutToCrowd-OpeningAt))-Ease((now-WideAgain)/(ClosedAt-WideAgain)));
+        if(opening!=GalleryOpen)
+        {
+            if((opening>0)!=(GalleryOpen>0)) gallery.SetVisibility(opening>0);
+            GalleryOpen=opening;
+            shutters.SetScalarParameterValue("Reveal",opening);
+        }
         if(cheering is not null && SystemLibrary.IsValid(cheering))
         {
             cheering.LowPassFilterFrequency=470+GalleryOpen*9500;

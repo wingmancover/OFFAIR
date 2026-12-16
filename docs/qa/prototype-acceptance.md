@@ -1,5 +1,23 @@
 # OFFAIR 原型验收清单
 
+## 2026-12-15 追光镜头与双房间性能抽样
+
+- [validate_memory_b.py](../../Tools/unreal/validate_memory_b.py) 离屏 PIE 通过 64/64 项，含 17 张截图生成检查。主路线从红信经两名受控守卫、取卡、C1、C2、正确提交、B 保存、步行上平台至正常结尾。另用 GM 准备中断恢复和跳过分支。核对 `Saved/MemoryB/spot-close.png`、`after-title.png`、`after-respawn.png`，外部镜头只见一个世界模型，第一人称外观回到本体后正常。更正上轮对远景中道具缺失的判断，原先是第一人称装饰和世界模型同时进入追光画面。
+- [validate_security_override.py](../../Tools/unreal/validate_security_override.py) 通过 34/34 项，含 3 张截图生成检查。覆盖 Tab 重读、琥珀路线十名守卫生成和取卡前死亡清场、两格切换与清除、T 形误答、持卡复活、长按和快速解除、两种展台、空提交、已知答案直答和 B 复活。检查 `Saved/SecurityOverride/amber-owner.png`。这两套回归均使用脚本控制站位或输入，未验证自由战斗寻路和物理键鼠。已有场景退出 RecastNavMesh、清场 StateTree StopLogic 和托管 CS8604 警告仍在。
+- [profile_two_room.py](../../Tools/unreal/profile_two_room.py) 用固定站位和受控守卫在 Windows 编辑器离屏走同一路线。原始逐帧记录在 `Saved/TwoRoomProfile/frames.json`，按阶段汇总在 `phases.json`，引擎线程统计在 `Saved/Profiling/CSV/`。同名结果下次采样会覆盖。每次采样排除启动 CSV 的前 10 帧后计算下列数据。PIE 画布为 994×341，记录 Slate 帧间隔，包含编辑器开销。
+
+| 阶段 | 修改前 P95 毫秒 | 修改后 P95 毫秒 |
+|---|---:|---:|
+| 交火与取卡 | 27.16 | 21.58 |
+| C1 | 27.43 | 15.93 |
+| C2 | 19.39 | 13.86 |
+| Lab | 24.32 | 32.76 |
+| B 闪回 | 18.76 | 29.91 |
+| 看台特写 | 11.01 | 84.68 |
+| 整段 | 21.21 | 27.57 |
+
+两趟各采一次，整段超过 33.33 毫秒的帧由 58/6536 变为 95/5355。第二趟后半段 GPU 耗时整体增加，包含已经撤掉看台的标题后场景。随后在回归期间采样到显卡温控降频，测试进程退出后其他程序仍有约 52%–54% 的 3D 占用。无法分离外部负载与游戏开销。保留原画质与分辨率设置，待相同显卡负载下用实际游玩窗口及最终打包版复测。
+
 ## 2026-12-15 记忆调谐与巨蛋观众席
 
 Windows 编辑器托管构建成功，主编辑器热更新完成。BP_RegionLoopDirector、BP_RegionHUD 编译通过。沿用既有 CS8604 警告。

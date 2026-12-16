@@ -59,6 +59,12 @@ def run():
     region.check('Landing compression', .3 < offset() < 4, offset())
     yield 1
     neutral('Landing settles')
+    region.call('ApplyRegionDamage', 1., region.prop('AttemptId'))
+    yield .04
+    region.check('Damage impulse shifts eye without changing aim', .02 < offset() < 2
+                 and abs(region.pc.get_control_rotation().yaw) < .01, offset())
+    yield .7
+    neutral('Damage impulse settles')
     yield from region.confirm_ground_note()
     yield from region.wait_for_control()
     yield .3

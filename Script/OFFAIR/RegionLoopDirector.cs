@@ -64,6 +64,7 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial int DrawCueCount { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial int RelayCueCount { get; set; }
     [UProperty(PropertyFlags.Transient)] public partial USoundBase OnAirCue { get; set; }
+    [UProperty(PropertyFlags.Transient | PropertyFlags.BlueprintReadOnly)] public partial IList<USoundBase> MovementCues { get; set; }
     [UProperty(PropertyFlags.Transient)] public partial USoundBase InnerCue { get; set; }
     [UProperty(PropertyFlags.Transient)] public partial USoundBase DrawCue { get; set; }
     [UProperty(PropertyFlags.Transient)] public partial USoundBase RelayCue { get; set; }
@@ -419,6 +420,7 @@ public partial class ARegionLoopDirector : AActor
     {
         if (!Initialized || Transition != 0 || expectedAttempt != AttemptId || damage <= 0) return;
         Health = Math.Max(0, Health - damage);
+        if (Health > 0 && CanDriveBodyView) bodyMotion?.Impulse(.72);
         if (Health == 0) RequestRegionDeath(expectedAttempt);
     }
 

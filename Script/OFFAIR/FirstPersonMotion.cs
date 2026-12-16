@@ -12,6 +12,8 @@ internal sealed record MotionProfile(
     double StepWidth = .85,
     double LateralWeight = 1.9,
     double LandingWeight = 3.4,
+    double ShakeScale = 1,
+    double ArmScale = 1,
     double ExtraFov = 5,
     double MotionScale = 1);
 
@@ -22,6 +24,19 @@ internal sealed class FirstPersonMotion(MotionProfile profile)
     private double travelTime, phase, amplitude, run, sideLean, forwardLean, lift;
     private double previousForward, previousSide, fallSpeed, landingAge, impact;
     private bool airborne;
+    private double pulseAge, pulseStrength, contactCooldown;
+    public double Swing => Math.Sin(phase) * amplitude * profile.ArmScale;
+    public double Drive => amplitude * profile.ArmScale;
+    public double Run => run;
+    public double Landing { get; private set; }
+    public bool Footfall { get; private set; }
+    public bool Takeoff { get; private set; }
+
+    public void Impulse(double strength)
+    {
+        pulseStrength = Math.Clamp(strength, 0, 1);
+        pulseAge = 0;
+    }
 
     private static double Approach(double value, double target, double rate, double delta) =>
         target + (value - target) * Math.Exp(-rate * delta);
@@ -41,7 +56,18 @@ internal sealed class FirstPersonMotion(MotionProfile profile)
         double pace = Math.Clamp(speed / profile.RunSpeed, 0, 1);
         run = Approach(run, stride * pace, 7, delta);
         amplitude = Approach(amplitude, falling ? 0 : pace, 13, delta);
+        double priorPhase = phase;
         if (!falling) phase = (phase + Math.Tau * speed * delta / profile.StrideLength) % Math.Tau;
+        contactCooldown = Math.Max(0, contactCooldown - delta);
+        Footfall = !falling && !airborne && contactCooldown == 0 && speed > 100 &&
+            (phase < priorPhase || (priorPhase < Math.PI && phase >= Math.PI));
+        Takeoff = !airborne && falling && vertical > 80;
+        Landing = 0;
+        if (Footfall)
+        {
+            contactCooldown = .15;
+            if (pulseAge > .15) Impulse(.1 * pace * pace);
+        }
 
         double surge = Math.Clamp((forward - previousForward) / profile.RunSpeed, -1, 1);
         double sway = Math.Clamp((side - previousSide) / profile.RunSpeed, -1, 1);
@@ -53,7 +79,13 @@ internal sealed class FirstPersonMotion(MotionProfile profile)
         if (falling) fallSpeed = Math.Max(fallSpeed, -vertical);
         else if (airborne)
         {
-            impact = profile.LandingWeight * Math.Clamp((fallSpeed - 120) / 420, 0, 1);
+            Landing = Math.Clamp((fallSpeed - 120) / 420, 0, 1);
+            impact = profile.LandingWeight * Landing;
+            if (Landing > 0)
+            {
+                Impulse(Landing);
+                contactCooldown = .19;
+            }
             landingAge = fallSpeed = 0;
         }
         airborne = falling;
@@ -61,8 +93,11 @@ internal sealed class FirstPersonMotion(MotionProfile profile)
         landingAge = Math.Min(landingAge + delta, 1);
         double compression = impact * Math.Sin(landingAge * 19) * Math.Exp(-landingAge * 10);
         double scale = profile.MotionScale;
+        pulseAge = Math.Min(1, pulseAge + delta);
+        double shock = profile.ShakeScale * pulseStrength * Math.Exp(-17 * pulseAge);
         return new BodyFrame((float)limit, (float)(profile.ExtraFov * run * scale),
-            forwardLean * scale, (sideLean + profile.StepWidth * amplitude * Math.Sin(phase)) * scale,
-            (lift - compression - profile.StepHeight * amplitude * Math.Cos(2 * phase)) * scale);
+            (forwardLean - shock * Math.Sin(47 * pulseAge)) * scale,
+            (sideLean + profile.StepWidth * amplitude * Math.Sin(phase) + .73 * shock * Math.Sin(83 * pulseAge)) * scale,
+            (lift - compression - profile.StepHeight * amplitude * Math.Cos(2 * phase) + shock * Math.Sin(109 * pulseAge)) * scale);
     }
 }

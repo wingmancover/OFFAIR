@@ -1,5 +1,13 @@
 # 双房间改图副本
 
+## 2026-12-15 玩家模型和移动表现
+
+使用用户提供的 model.fbx，绑定到 Sandbox 玩家实际使用的骨架。新增 3 个网格、1 个材质、1 张贴图和 6 段移动音效。见[角色表现和作者流程](../engineering/first-person-motion.md)。不改地图、模板或原工程。参考骨架导出需要有渲染的 UE，首次 NullRHI 导出触发 MeshObject 断言，随后用 RenderOffscreen 导出成功。首次中间 FBX 写入不兼容，改用引擎自带 Autodesk SDK。早期两个网格导入有平滑组提示，随后近景摆臂网格使用细分、平滑组及导入法线。旧网格在编辑器使用中未强制覆盖，通过组件显式指定服装材质。首次热重载的属性生成报错已修复。
+
+Windows 托管编译、热重载与 MSVC 作者工具编译通过。保留原有 CS8604 警告。渲染 PIE 中 [validate_player_presentation.py](../../Tools/unreal/validate_player_presentation.py) 通过 11 项。检查了两套动画图、服装、近景网格、声音引用、手腕交替、松键及死亡恢复。初测平视时手腕在运动但网格不可见，扩大第一人称渲染范围后，人工检查正面、低头与跑步截图，确认贴图及左右手分别入镜。截图测试用临时机位、键盘注入及局部慢放。手指仍有近景弯曲偏硬的情况。
+
+最终版 [validate_body_motion.py](../../Tools/unreal/validate_body_motion.py) 在 Windows NullRHI PIE 通过 28 项，包括受击时视点位移、瞄准朝向不变、恢复稳定、起跳落地、持卡重试、C1 进出及 GM C2 死亡恢复。未做真人操作与耳机混音评估、完整两条通关路径、不同画幅、性能对比、打包或 Mac 测试。引擎初始化两条既有 LogAutomationTest Condition failed 仍出现。未从空内容目录重跑全部作者流程。
+
 ## 2026-12-15 第一人称移动试调
 
 [参数与扩展](../engineering/first-person-motion.md)。独立工程 Windows 托管构建成功，保留原有 CS8604 警告。编辑器首次增量编译漏掉新增文件，随后确认 C# 热重载完成。Windows NullRHI 离屏 PIE 的 [移动专项](../../Tools/unreal/validate_body_motion.py) 最终 26/26 通过。短移 460、持续前进 660 cm/s，跑动采样约 94.37°，停步后约 90°。覆盖横移、跳跃落地、红信首次复活、Tab、受控战斗取卡、C1 进出、持卡复活、奔跑中 GM 接入 C2 和远程死亡恢复。

@@ -83,6 +83,12 @@ public partial class ARegionLoopDirector
         double limit = found ? hit.Time : 1;
         surface = found ? hit.Actor : null;
         bone = found ? hit.BoneName : default;
+        // The detachable parts use query boxes. Pin the blade to their driving bone on a kill.
+        if (found && surface==labSentry)
+        {
+            if (hit.Component.Object==labCoreHit) bone = "spine_04";
+            else if (hit.Component.Object==labSensor) bone = "neck_02";
+        }
         normal = found ? (FVector)hit.ImpactNormal : default;
         var delta = end-start;
         foreach (var panel in labPanels)

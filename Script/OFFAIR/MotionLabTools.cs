@@ -133,7 +133,8 @@ public partial class ARegionLoopDirector
                 labHushStreak = CreateEffect(end,PlayerTracerMaterial);
                 ExpireEffect(labHushStreak,.055f);
             }
-            LabTag(target);
+            if (target is not null && target==labSentry) ShootLabSentry(hit,forward);
+            else LabTag(target);
         }
     }
 
@@ -189,10 +190,7 @@ public partial class ARegionLoopDirector
         {
             if (Alive(controller)) controller!.ControlRotation = labCutView;
             if (!resetting && Alive(labSentry) && labTakeTime >= StrikeAt*ExecuteSeconds)
-            {
-                if (labSentryDown) PoseLabSparks(1);
-                else ResetLabSentry();
-            }
+                FinishLabExtraction();
         }
         else if (Alive(labTakeTarget))
         {

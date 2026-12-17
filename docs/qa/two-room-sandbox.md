@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-17 · 机器人头部、背部核心与撕取处决
+
+仅在独立 3C 测试场修改[分区受击和追击](../../Script/OFFAIR/MotionLabDamage.cs)、[处决与复活](../../Script/OFFAIR/MotionLabSentry.cs)，并更新手枪入口、飞刀附着和训练场表现。原工程、地图、共享模型和配置未动。规则和操作见[第一人称说明](../engineering/first-person-motion.md)。
+
+- Windows UE 5.8.3 托管构建成功。[守卫专项](../../Tools/unreal/validate_lab_sentry.py) 64/64 项通过。背面直接命中和转身后的核心均一枪停机。正面瞄准背板位置要三枪。单次击落头壳后能近身出拳，原头顶附近的空位没有碰撞。头部与身体混打、头部后连击颈部传感器两条路径均逐枪核对余弹、亮灯数与倒地状态。
+- 首次测试对移动中的传感器使用过时的瞄准点，后两枪未熄灯。改为触发输入前持续跟随传感器，未扩大命中范围。处决检查覆盖方向、遮挡、原模块脱离、抛出后隐藏、拔出后死亡、目标失效、返还控制、复活与飞刀回收。
+- [格斗专项](../../Tools/unreal/validate_lab_fight.py) 159/159 项通过，包括三拳、左右反击、格挡与重新生成。使用本机 `Saved/LabArmAfter/fight.py` 根据 50% 水平灵敏度等比调整大幅转身的模拟鼠标输入，未写入玩家设置。此轮格斗验证在最后微调处决右手位置之前完成。
+- 结果位于本机 `Saved/LabSentryPIE`、`Saved/LabFightPIE`。另以 30 fps 离屏录制 `Saved/LabCoreCapture/Core-Extraction.webp` 与 `Headless-Chase.webp`，分别 70 帧与 84 帧。使用受控站位和引擎输入，未用实体键鼠试玩或试听混音，未跑全套 3C、打包及 macOS。原有 CS8604 和每次启动时的两条 `LogAutomationTest: Error: Condition failed` 仍在。
+
 ## 2026-12-17 · 移动和跳跃换弹的双手衔接
 
 仅调整独立沙盒的 [HUSH 换弹动作](../../Script/OFFAIR/MotionLabReload.cs) 和 [送匣时的左前臂](../../Script/OFFAIR/RegionBodyMotion.cs)。退匣时枪身最大侧倾由约 57° 减至 34°，抬枪与转腕错开，左手从摆臂过渡到送匣再回位。换弹时长、退匣和装入时点、弹药结算及移动规则未改。原工程、地图、骨架资产和玩家设置未改。

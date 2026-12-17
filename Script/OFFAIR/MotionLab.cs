@@ -181,6 +181,7 @@ public partial class ARegionLoopDirector
                 LabInteract(slot, interact, usePressed && (LabTool != 3 || (!toggle && !reload)));
             }
         }
+        TickLabDamage(delta);
         TickLabFight(delta,guardPressed,usePressed,selecting);
         TickLabReload(delta,reload,selecting);
         PoseLabProps(delta);

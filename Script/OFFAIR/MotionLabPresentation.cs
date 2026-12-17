@@ -44,6 +44,7 @@ public partial class ARegionLoopDirector
         var ivory = ((AStaticMeshActor)LabDrones[0]).StaticMeshComponent.GetMaterial(0);
         var amber = ((AStaticMeshActor)LabRelay).StaticMeshComponent.GetMaterial(0);
         labFuseMaterials = (dark,amber,ivory);
+        labShellShape = ball;
         var mint = PlayerTracerMaterial;
         var red = GuardTracerMaterial;
 

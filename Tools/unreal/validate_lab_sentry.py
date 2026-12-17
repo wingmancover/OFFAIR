@@ -25,6 +25,9 @@ def run():
     lens = pawn.get_component_by_class(u.CameraComponent)
     mesh = lambda: sentry().skeletal_mesh_component
     falling = lambda: mesh().is_simulating_physics('pelvis')
+    boxes = lambda: sentry().get_components_by_class(u.BoxComponent)
+    core = lambda: next(b for b in boxes() if b.get_unscaled_box_extent().z==12)
+    sensor = lambda: next(b for b in boxes() if b.get_unscaled_box_extent().z==6)
     post = sentry().get_actor_location()
     center = post+u.Vector(0,0,120)
 
@@ -73,12 +76,17 @@ def run():
     check('Execution starts before reset',not free() and not falling())
     yield from reset()
     yield from behind()
-    yield from tap('F',.64)
+    original_core=core()
+    socket=original_core.get_attach_parent().get_attach_parent()
+    yield from tap('F',.81)
     attempt=prop('AttemptId')
-    check('Contact before death',not free() and not falling())
+    check('Extraction before death',not free() and not falling() and
+          (original_core.get_world_location()-socket.get_world_location()).length()>4)
     stage.call('RequestRegionDeath',attempt)
     yield from play_time(1.74)
     check('Death cancels pending fall',free() and not falling() and prop('AttemptId')==attempt+1)
+    check('Death replaces detached core',core()!=original_core and core().get_attach_parent().is_visible() and
+          (core().get_world_location()-sentry().get_actor_location()-u.Vector(-15,0,134)).length()<4)
     yield from behind()
     yield from tap('F',.24)
     sentry().destroy_actor()
@@ -102,11 +110,16 @@ def run():
     check('Execution locks only during action',pc.is_move_input_ignored() and pc.is_look_input_ignored()
           and prop('LabStance')=='TAKEDOWN' and lens.get_world_location().z>132 and not falling())
     yield from action_frame('reach')
+    mount = core().get_attach_parent().get_attach_parent()
+    check('Charge module starts on spine',(core().get_world_location()-mount.get_world_location()).length()<3)
     yield from tap('F',0)
     down('LeftMouseButton',True)
     try:
         yield from stage.until(lambda:falling(),1)
         check('Body enters physics before return',not free() and prop('LabDiscReady'))
+        yield from action_frame('extracted')
+        gap = (core().get_world_location()-mount.get_world_location()).length()
+        check('Same module torn off, socket stays with body',gap>24 and core().get_attach_parent().is_visible(),gap)
         yield from stage.until(free,1.4)
         yield from play_time(1.15)
         check('Guard settles on floor',-5<mesh().get_socket_location('pelvis').z<42,
@@ -115,6 +128,7 @@ def run():
               and max(map(abs,delta(view,pc.get_control_rotation())))<.1 and abs(lens.field_of_view-95)<.2)
     finally:
         down('LeftMouseButton',False)
+    check('Spent module cleared after throw',not core().get_attach_parent().is_visible())
     yield from face(mesh().get_socket_location('pelvis'))
     yield from tap('F')
     check('No execution on downed guard',free() and falling() and 'Execute' not in prop('PromptText'))
@@ -179,12 +193,12 @@ def run():
     yield from tap('E')
     yield from stage.until(lambda:prop('Ammo')==3,2)
     yield from position(post.x-270,post.y)
-    yield from face(center)
+    yield from face(core().get_world_location())
     down('RightMouseButton',True)
     try:
         yield from play_time(.29)
         yield from tap('LeftMouseButton',.35)
-        check('HUSH hits the standing guard',falling() and prop('Ammo')==2)
+        check('One round through the exposed rear module',falling() and prop('Ammo')==2)
     finally:
         down('RightMouseButton',False)
     old=sentry()
@@ -192,12 +206,80 @@ def run():
     yield from play_time(5.2)
     check('HUSH kill resets only guard',not falling() and sentry()!=old and prop('Ammo')==2
           and prop('LabTool')==3 and prop('AttemptId')==attempt and prop('SecurityDisabled'))
-    yield from face(center)
+    sentry().set_actor_rotation(u.Rotator(yaw=0),False)
+    yield from position(post.x,post.y-245)
+    yield from face(core().get_world_location())
     down('RightMouseButton',True)
     try:
         yield from play_time(.35)
         yield from tap('LeftMouseButton',.37)
-        check('Respawned guard can be shot again',falling() and prop('Ammo')==1)
+        check('Rotated core follows respawned guard',falling() and prop('Ammo')==1)
+    finally:
+        down('RightMouseButton',False)
+    yield from tap('I',1.7)
+
+    def lights():
+        panel=core().get_attach_parent()
+        return sum(c.is_visible() for c in sentry().get_components_by_class(u.StaticMeshComponent)
+                   if c.get_attach_parent()==panel and abs(c.get_relative_transform().scale3d.x-.07)<.001)
+
+    def respawn():
+        old=sentry()
+        yield from stage.until(lambda:sentry()!=old,6)
+        yield from play_time(.38)
+        check('Reset core and head, no old sensor',len(boxes())==1 and
+              core().get_attach_parent().is_visible() and lights()==3 and not falling() and prop('Ammo')==3)
+
+    def fire_at(target,delay=.38):
+        # Track the moving socket until the trigger frame, including during the first stride.
+        end=u.GameplayStatics.get_time_seconds(stage.w)+.09
+        while u.GameplayStatics.get_time_seconds(stage.w)<end:
+            stage.look(target())
+            yield 0
+        stage.look(target())
+        yield from tap('LeftMouseButton',delay)
+
+    def damage(n):
+        return (falling()==(n==3) and prop('Ammo')==3-n and lights()==3-n)
+
+    def head():
+        return mesh().get_socket_location('head')+u.Vector(0,0,5)
+
+    yield from respawn()
+    yield from position(post.x+300,post.y)
+    down('RightMouseButton',True)
+    try:
+        yield from play_time(.34)
+        for n in range(1,4):
+            # The chest shields the actual rear module even when aimed straight through it.
+            yield from fire_at(core().get_world_location)
+            check(f'Frontal torso round {n}',damage(n) and len(boxes())==1)
+        yield from respawn()
+        yield from play_time(.22)
+        yield from fire_at(head,.05)
+        check('Head ejected, core alive',damage(1) and len(boxes())==2)
+        yield from action_frame('head-hit')
+        yield from play_time(.65)
+        check('Headless pursuit',sentry().get_actor_location().x>post.x+35 and not falling())
+        yield from shot('pursuit')
+        above=sensor().get_world_location()+u.Vector(0,0,13)
+        axis=u.Vector(44,0,0)
+        gap=u.SystemLibrary.line_trace_single(stage.w,above-axis,above+axis,u.TraceTypeQuery.ECC_VISIBILITY,
+                                              False,[pawn],u.DrawDebugTrace.NONE,True)
+        check('No invisible skull above sensor',not gap or not gap.to_tuple()[0])
+        yield from stage.until(lambda:pawn.get_actor_location().x>post.x+310,3)
+        check('Headless sentry can still land a punch',not falling() and prop('Ammo')==2)
+        yield from position(post.x+450,post.y)
+        for n in (2,3):
+            yield from fire_at(lambda:mesh().get_socket_location('spine_04'))
+            check(f'Mixed round {n}',damage(n),[prop('Ammo'),lights()])
+        yield from respawn()
+        yield from position(post.x+335,post.y)
+        yield from fire_at(head,.27)
+        check('Second head ejected',len(boxes())==2 and damage(1))
+        for n in (2,3):
+            yield from fire_at(sensor().get_world_location,.24)
+            check(f'Head socket round {n}',damage(n),[prop('Ammo'),lights()])
     finally:
         down('RightMouseButton',False)
     yield from reset()

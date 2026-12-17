@@ -344,7 +344,7 @@ public partial class ARegionHUD
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Pick up / operate     F    Sneak behind drone","Q    Hack camera    /    return to body",
                 "1  Hands    2  Blade    3  HUSH    LMB  Use    RMB  Aim",
-                "Hands    LMB  Swing / uppercut    RMB  Guard / parry",
+                "Hands    LMB  Jab / uppercut    RMB  Guard / parry",
                 "R    Reload    /    I    Toggle infinite reserve","BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-207+46*row,25,row==0 ? mint : white);
         }

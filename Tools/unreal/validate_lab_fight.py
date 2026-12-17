@@ -55,6 +55,13 @@ def run():
         check('Clean retry',free() and not falling() and abs(rate()-1)<.001 and stance()=='STAND'
               and abs(lens.field_of_view-95)<.2 and abs(grade()-original)<.001,report())
 
+    sound=u.load_asset('/Game/OFFAIR/MotionLab/S_LabHeartbeat')
+    check('Dedicated heartbeat has full window duration',sound and abs(sound.duration-1.6)<.01)
+
+    def heartbeat():
+        return any(c.get_editor_property('sound')==sound and c.is_playing()
+                   for c in u.ObjectIterator(u.AudioComponent))
+
     original=grade()
     openings=[]
 
@@ -81,10 +88,10 @@ def run():
         yield from play_time(.05)
         down(RMB,False)
         yield from stage.until(lambda:stance()=='PERFECT' or gap()>122,.30)
-        check(side+' tap opens uppercut',stance()=='PERFECT' and .19<rate()<.21 and abs(gap()-112)<2
+        check(side+' tap opens uppercut',stance()=='PERFECT' and .49<rate()<.51 and abs(gap()-112)<2
               and side+' uppercut' in prompt() and free() and abs(grade()-.78)<.01,report())
 
-    # No target required to raise the guard or swing.
+    # No target required to raise the guard or jab.
     down(RMB,True)
     yield from play_time(.3)
     poses=[[wrist(s),joint('lowerarm_'+s),forearm(s)] for s in 'lr']
@@ -106,13 +113,14 @@ def run():
             set_rate(.12)
             try:
                 yield from play_time(.092)
-                yield from shot('swing-'+hand)
-                check('Free swing '+hand,stance()==hand.upper()+' SWING' and wrist(hand)[0]>wrist(other)[0]+6,
+                yield from shot('jab-'+hand)
+                check('Free jab '+hand,stance()==hand.upper()+' JAB' and wrist(hand)[0]>wrist(other)[0]+9
+                      and abs(wrist(hand)[1])<9 and -5<wrist(hand)[2]<3,
                       [wrist(hand),wrist(other)])
             finally:
                 set_rate(1)
             yield from play_time(.62)
-            check('Held swing returns to rest',stance()=='STAND' and not falling(),report())
+            check('Held jab returns to rest',stance()=='STAND' and not falling(),report())
         finally:
             down(LMB,False)
         yield from play_time(.1)
@@ -123,11 +131,11 @@ def run():
         down(LMB,True)
         yield from play_time(.078)
         down(LMB,False)
-        check('Alternating punch '+str(hit),stance()==hand+' SWING' and rate()==1,report())
+        check('Alternating punch '+str(hit),stance()==hand+' JAB' and rate()==1,report())
         yield from play_time(.205)
         check('Sentry takes hit '+str(hit),falling()==(hit==3) and abs(gap()-112)<2,report())
         if hit==1:
-            yield from shot('swing-hit')
+            yield from shot('jab-hit')
         yield from play_time(.24)
     yield from reset()
 
@@ -157,7 +165,7 @@ def run():
     yield from approach()
     yield from tap(LMB,.0)
     yield from tap('Two',.25)
-    check('Equipping blade cancels swing',not falling() and prop('LabTool')==2 and stance()!='R SWING',report())
+    check('Equipping blade cancels jab',not falling() and prop('LabTool')==2 and stance()!='R JAB',report())
     yield from reset()
 
     for side in ('Right','Left'):
@@ -168,44 +176,52 @@ def run():
             return sentry().skeletal_mesh_component.get_socket_location('hand_'+s).x-base.x
         check(side+' fist actually leads',reach(hand)>reach(other)+30,[reach(hand),reach(other)])
         # Sample the leading hand at the peak of the block recoil, before the guard settles.
-        yield from play_time(.018)
+        yield from play_time(.045)
         check(side+' impact guard stays ahead of camera',wrist(other)[0]>=18 and forearm(other)>.88,
               [wrist(other),forearm(other)])
+        check(side+' heartbeat on perfect guard',heartbeat())
         yield from shot('parry-'+name)
         check('Focus tightens during block',lens.field_of_view<86,report())
+        # Don't count the slow screenshot frame as time holding attack.
+        yield 0
+        yield 0
         down(LMB,True)
         yield from play_time(.05)
         down(LMB,False)
         check(side+' uppercut restores time and camera grade',stance()==side[0]+' UPPER' and rate()==1
               and abs(grade()-original)<.001 and not falling() and free(),report())
+        ground=pawn.get_actor_location().z
         set_rate(.12)
         try:
             yield from play_time(.075)
             low=wrist(hand)
             yield from shot('load-'+name)
-            check(side+' fist loads below guard',low[2]<-15 and low[2]<wrist(other)[2]-9,
+            check(side+' fist loads below guard',low[2]<-15 and low[2]<wrist(other)[2]-8,
                   [low,wrist(other)])
             yield from stage.until(falling,.2)
             high=wrist(hand)
             yield from shot('impact-'+name)
             check(side+' uppercut drives up through centre',abs(high[1])<14 and high[2]-low[2]>11,[low,high,forearm(hand)])
             pelvis=sentry().skeletal_mesh_component.get_socket_location('pelvis')
-            yield from play_time(.085)
+            yield from play_time(.113)
             rise=sentry().skeletal_mesh_component.get_socket_location('pelvis').z-pelvis.z
             yield from shot('finish-'+name)
-            check('Uppercut lifts sentry and follows through',rise>2 and wrist(hand)[2]>high[2]+4,
-                  [rise,wrist(hand),high])
+            hop=pawn.get_actor_location().z-ground
+            check('Rising counter carries player and launches guard higher',
+                  4<hop<60 and rise>hop and wrist(hand)[2]>high[2]+6,[rise,hop,wrist(hand),high])
+            check('Counter stops heartbeat',not heartbeat())
         finally:
             set_rate(1)
         yield from play_time(.84)
         check(side+' uppercut drops guard and recovers',falling() and free() and stance()=='STAND'
-              and abs(lens.field_of_view-95)<.2,report())
+              and abs(lens.field_of_view-95)<.2 and abs(pawn.get_actor_location().z-ground)<2,report())
         yield from reset()
 
     down(RMB,True)
     first=yield from approach()
     yield from stage.until(lambda:' punch' in prompt() and not prompt().startswith(first),1.35)
     yield from play_time(.65)
+    check('Basic guard stays silent',not heartbeat())
     check('Hold blocks both without free parry',stance()=='BLOCK' and abs(gap()-112)<2
           and rate()==1 and not falling(),report())
     yield from reset()
@@ -213,14 +229,40 @@ def run():
     yield from tap(RMB,.56)
     check('An early tap released before contact misses',gap()>124 and rate()==1,report())
     yield from reset()
-    down(LMB,True)
-    yield from play_time(.61)
-    yield from timed()
-    start=real()
-    yield from stage.until(lambda:rate()>.99,1)
-    check('Held attack cannot consume counter, window expires',.49<real()-start<.91
-          and not falling() and free(),[real()-start,report()])
-    yield from reset()
+    # Measure on consecutive game frames. Retry once if an editor stall spans the deadline.
+    for attempt in range(2):
+        down(LMB,True)
+        yield from play_time(.61)
+        yield from timed()
+        start=real()
+        while rate()<.99 and real()-start<2.5:
+            last=real()-start
+            yield 0
+        elapsed=real()-start
+        if not attempt and last<1.6<elapsed and elapsed-last>.11:
+            u.log_warning(f'Guard deadline missed by editor frame {last:.3f} -> {elapsed:.3f}')
+            yield from reset()
+            continue
+        check('Held attack cannot consume counter, window expires',1.50<elapsed<1.71
+              and not falling() and free() and rate()==1,[last,elapsed,report()])
+        yield from reset()
+        break
+
+    # Hold off until the old opening has elapsed. The parried arm must still own the response.
+    for side in ('Left','Right'):
+        yield from timed(side)
+        start=real()
+        yield from stage.until(lambda:real()-start>=1.42,1)
+        check(side+' counter is available late',stance()=='PERFECT' and side+' uppercut' in prompt()
+              and rate()==.5 and abs(gap()-112)<2,report())
+        down(LMB,True)
+        yield from play_time(.07)
+        down(LMB,False)
+        check(side+' late counter uses original side',stance()==side[0]+' UPPER' and rate()==1,report())
+        yield from play_time(.27)
+        check('Late counter connects',falling() and free(),report())
+        yield from reset()
+        check('Retry cancels ascent',abs(pawn.get_actor_location().z-98)<4 and not heartbeat(),report())
 
     # Acquire gently in front of the sentry. Keep the body at the edge of the attack radius.
     stage.pos(base.x+136,base.y)
@@ -250,7 +292,7 @@ def run():
     yield from reset()
     yield from timed()
     yield from tap('Two',.32)
-    check('Gear change restores speed',prop('LabTool')==2 and rate()==1 and not falling(),report())
+    check('Gear change restores speed',not heartbeat() and prop('LabTool')==2 and rate()==1 and not falling(),report())
     yield from reset()
     yield from timed()
     sentry().destroy_actor()
@@ -261,7 +303,7 @@ def run():
     attempt=prop('AttemptId')
     stage.call('RequestRegionDeath',attempt)
     yield from play_time(.4)
-    check('Death during slow motion',prop('AttemptId')==attempt+1 and free() and not falling() and rate()==1,report())
+    check('Death during slow motion',not heartbeat() and prop('AttemptId')==attempt+1 and free() and not falling() and rate()==1,report())
     yield from timed()
     down(LMB,True)
     yield from play_time(.055)
@@ -272,7 +314,7 @@ def run():
     yield from timed()
     yield from reset()
 
-    # Walking into a guarded attack must stop at the torso, not ride the swinging arm.
+    # Walking into a guarded attack must stop at the torso, not ride the punching arm.
     yield from approach()
     down(RMB,True)
     down('W',True)
@@ -307,7 +349,7 @@ def run():
     try:
         shutter.set_actor_location(base+u.Vector(60,0,195),False,True)
         yield from play_time(.35)
-        check('Cover cancels uppercut before contact',free() and not falling() and rate()==1,report())
+        check('Cover cancels uppercut before contact',abs(pawn.get_actor_location().z-98)<4 and free() and not falling() and rate()==1,report())
     finally:
         shutter.set_actor_transform(saved,False,True)
     yield from reset()
@@ -355,7 +397,7 @@ def run():
         down(RMB,True)
         yield from stage.until(lambda:stance()=='PERFECT',.32)
         down(RMB,False)
-        check('Slow motion scales existing time',abs(rate()-.12)<.001,report())
+        check('Slow motion scales existing time',abs(rate()-.30)<.001,report())
         yield from tap('BackSpace',.28)
         check('Restore pre-existing rate',abs(rate()-.6)<.001 and free(),report())
     finally:
@@ -365,7 +407,7 @@ def run():
     yield from timed()
     stage.d.destroy_actor()
     yield from play_time(.13)
-    check('Removing director restores world time',rate()==1,rate())
+    check('Removing director restores world time',not heartbeat() and rate()==1,rate())
 
 
 if __name__=='__main__':

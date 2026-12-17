@@ -20,7 +20,7 @@ public partial class ARegionLoopDirector
     private bool labSentryDown;
     private double labPunchTime, labFlinch;
     private bool labFollowUp;
-    private int labSwingHits;
+    private int labJabHits;
     internal bool ExecutingSentry => labTakeTarget is not null && labTakeTarget == labSentry;
     private const double ExecuteSeconds = 1.55, StrikeAt = .435, ReleaseAt = .555;
     internal float LabCutWeight => (float)(RampLab(LabTakePhase,0,.17)-RampLab(LabTakePhase,.83,1));
@@ -35,8 +35,8 @@ public partial class ARegionLoopDirector
         if (Alive(labSentry)) labSentry!.DestroyActor();
         labPunchSide = 0;
         labSentryDown = labFollowUp = false;
-        labNextSwing = 1;
-        labSwingHits = 0;
+        labNextJab = 1;
+        labJabHits = 0;
         labFlinch = 0;
         labPunchTime = 0;
         labSparks.Clear();
@@ -74,13 +74,13 @@ public partial class ARegionLoopDirector
     // cannot be played directly on this single-animation unarmed mesh.
     private void HitLabSentry(FVector forward,FVector across)
     {
-        if (++labSwingHits>=3)
+        if (++labJabHits>=3)
         {
             DropLabSentry(forward+across*.38);
             LabMessage("Sentry offline");
             return;
         }
-        labFuseBars[labSwingHits-1].SetVisibility(false);
+        labFuseBars[labJabHits-1].SetVisibility(false);
         AttachLabPlate();
         labPunchSide = 0;
         labPunchTime = -.15;
@@ -126,7 +126,9 @@ public partial class ARegionLoopDirector
         }
 
         double previous = labPunchTime;
-        labPunchTime += delta;
+        // A parried arm recoils in place. Never start the opposite hand during the offer.
+        labPunchTime = LabPerfect ? Math.Min(PunchContact+.12,labPunchTime+delta*.15)
+            : labPunchTime+delta;
         double t = labPunchTime;
         bool right = labPunchSide>0;
         double pull = RampLab(t,0,PunchContact-ParryLead);
@@ -287,9 +289,9 @@ public partial class ARegionLoopDirector
         mesh.SimulatePhysics = true;
         mesh.WakeAllRigidBodies();
         mesh.SetAllPhysicsAngularVelocityInDegrees(new FVector(),false);
-        mesh.SetAllPhysicsLinearVelocity(uppercut ? forward*164+new FVector(0,0,206)
+        mesh.SetAllPhysicsLinearVelocity(uppercut ? forward*127+new FVector(0,0,495)
             : forward*78+new FVector(0,0,-95),false);
-        mesh.AddImpulse(uppercut ? forward*232+new FVector(0,0,285)
+        mesh.AddImpulse(uppercut ? forward*135+new FVector(0,0,305)
             : forward*160+new FVector(0,0,-60),"spine_05",true);
         if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.38f,.78f);
     }

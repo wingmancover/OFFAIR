@@ -1,5 +1,12 @@
 # 双房间改图副本
 
+## 2026-12-17 · 攀爬与翻越的墙沿接触
+
+仅改沙盒 `Lvl_3C_Test`。原先手跟随镜头，胶囊提前升高时手仍悬在障碍物上方。[墙沿姿态](../../Script/OFFAIR/MotionLabLedge.cs)按测试场障碍的碰撞边缘与上饰面固定支点，调整接近与撑起时的视点。保留原碰撞路径、按键、动作时长及落点。
+
+- Windows UE 5.8.3 托管编译通过。40 fps 离屏 PIE [贴手专项](../../Tools/unreal/validate_lab_ledge.py) 24/24，[完整 3C](../../Tools/unreal/validate_motion_lab.py) 273/273。使用受控站位与视角、引擎 Space 和 Backspace 输入。高台正反面、矮栏、近处斜向、远处斜向、动作中重开共六组。检查两套骨骼的腕、指根和指尖相对上沿的坐标。撑压阶段每组取 5 至 7 帧，视角变化时腕部漂移均低于 0.5 cm。
+- 抽查本机 `Saved/LabLedgePIE/` 的六个站位截图。骨点检查无法排除全部皮肤网格穿插。未验证任意旋转或移动的障碍、真人键鼠、打包、macOS 或本体流程。沿用既有 `RegionLoopDirector.cs:804` CS8604 和启动时两条 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-17 · 3C 影子与监控回看
 
 仅改独立沙盒 `Lvl_3C_Test` 的运行时表现。测试环境为 Windows UE 5.8.3 离屏 PIE、固定 40 fps、受控站位和引擎键鼠输入。

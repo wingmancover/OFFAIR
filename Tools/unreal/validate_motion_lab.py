@@ -19,6 +19,36 @@ def first_person_arms(pawn):
     return arms
 
 
+def ledge_contacts(arms,lens,obstacle,direction):
+    # Compare both rigs at rendered depth, not the unscaled camera-space wrist.
+    center,half = obstacle.get_actor_bounds(True)
+    edge = center.x-direction*half.x
+    top = center.z+half.z+1  # Course_Top
+    body, = [c for c in stage.p.get_components_by_class(u.PoseableMeshComponent)
+             if c.get_editor_property('first_person_primitive_type')==u.FirstPersonPrimitiveType.WORLD_SPACE_REPRESENTATION]
+    eye=lens.get_world_location()
+    view=stage.pc.get_control_rotation().get_forward_vector()
+    scale=lens.get_editor_property('first_person_scale') if lens.get_editor_property('enable_first_person_scale') else 1
+    ratio=math.tan(math.radians(lens.field_of_view/2))/math.tan(math.radians(lens.get_editor_property('first_person_field_of_view')/2))
+    def sample(mesh,bone):
+        p=mesh.get_bone_location_by_name(bone,u.BoneSpaces.WORLD_SPACE)
+        if mesh==arms:
+            ray=p-eye
+            p=eye+(ray*ratio+view*(ray.dot(view)*(1-ratio)))*scale
+        return [round((p.x-edge)*direction,2),round(p.y-center.y,2),round(p.z-top,2)]
+    return [[sample(mesh,b+'_'+side) for b in ('hand','middle_01','middle_03','thumb_03','index_03','pinky_03')]
+            for mesh in (arms,body) for side in ('l','r')]
+
+
+def planted(hands):
+    for wrist,knuckle,*tips in hands:
+        if not (-1<wrist[0]<2.5 and 2<wrist[2]<4 and 5<knuckle[0]<13 and 1<knuckle[2]<3.5):
+            return False
+        if not all(0<p[0]<24 and .25<p[2]<2.3 for p in tips):
+            return False
+    return True
+
+
 def play_time(seconds):
     end = u.GameplayStatics.get_time_seconds(stage.w) + seconds
     while u.GameplayStatics.get_time_seconds(stage.w)<end:
@@ -606,8 +636,9 @@ def run():
     yield from position(905,0)
     yield from tap('SpaceBar',.13)
     check('Vault starts',prop('LabStance')=='VAULT',state())
-    check('Vault reaches over edge',arms.is_visible() and joint('hand_l').z>-15 and joint('hand_r').z>-17,
-          [joint('hand_l').z,joint('hand_r').z])
+    vault,climb = sorted(prop('LabObstacles'),key=lambda o:o.get_actor_bounds(True)[1].x)
+    hands = ledge_contacts(arms,lens,vault,1)
+    check('Vault braces both hands on the lip',arms.is_visible() and planted(hands),hands)
     yield from action_frame('vault')
     yield .19
     check('Vault pushes down',joint('hand_l').z<-10,joint('hand_l').z)
@@ -618,7 +649,8 @@ def run():
     check('Climb prompt','Climb' in prop('PromptText'),state())
     yield from tap('SpaceBar',.17)
     check('Climb starts',prop('LabStance')=='CLIMB',state())
-    check('Climb reaches up',joint('hand_l').z>-12,joint('hand_l').z)
+    hands = ledge_contacts(arms,lens,climb,1)
+    check('Climb braces both hands on the lip',arms.is_visible() and planted(hands),hands)
     yield from action_frame('climb')
     yield 1
     check('Climb lands',pawn.get_actor_location().z>235 and not pc.is_move_input_ignored(),state())

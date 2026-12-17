@@ -209,6 +209,7 @@ public partial class ARegionLoopDirector
         FinishLabBoxingPose();
         AlignLabHushLight();
         PoseLabWorldBody();
+        PlantLabPalms();
         LabStance = LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
             : labClimbing ? (labVault ? "VAULT" : "CLIMB")
             : LabSliding ? "SLIDE" : labLow ? "SNEAK" : player.CharacterMovement.IsFalling() ? "AIR"
@@ -251,15 +252,7 @@ public partial class ARegionLoopDirector
             offset.Z -= 7 * Math.Sin(Math.PI * labSlideTime / .58);
             bodyEye!.FieldOfView += (float)(3 * Math.Sin(Math.PI * labSlideTime / .58));
         }
-        if (labClimbing)
-        {
-            // The collision capsule clears the edge first. Let the eye follow a continuous arc.
-            double t = LabCrossPhase;
-            double arc = labVault ? 64 * Math.Pow(Math.Sin(Math.PI * t),2)
-                : (labTo.Z - labFrom.Z) * RampLab(t,.12,.84) + 6 * Math.Sin(Math.PI*t);
-            offset.Z += arc - (player!.ActorLocation.Z - labFrom.Z);
-            offset.Y += Math.Sign(labTo.X - labFrom.X) * (labVault ? -5 : 2) * Math.Sin(Math.Tau*t);
-        }
+        if (labClimbing) ApplyLabRimView(ref offset);
         if (labGuard>0) ApplyLabFightView(ref offset);
         if (labImpact!=LabImpact.None) ApplyLabImpact(ref offset);
         if (ExecutingSentry) { ApplyLabExecutionView(ref offset); return; }
@@ -330,6 +323,7 @@ public partial class ARegionLoopDirector
         labClimbing = true;
         labVault = vault;
         labFrom = origin;
+        BeginLabRim(center,half,direction);
         labTo = new FVector(center.X + direction * (vault ? half.X + 85 : 0), origin.Y, origin.Z + (vault ? 0 : height));
         labClimbHeight = origin.Z + height + 12;
         labClimbTime = 0;
@@ -365,6 +359,7 @@ public partial class ARegionLoopDirector
     private void EndClimb()
     {
         labClimbing = false;
+        labRim = labRimForward = default;
         controller!.IgnoreMoveInput = false;
         player!.CharacterMovement.SetMovementMode(EMovementMode.MOVE_Walking);
         bodyMotion?.Impulse(.32);

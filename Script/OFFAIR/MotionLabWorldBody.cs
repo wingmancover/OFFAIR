@@ -216,6 +216,21 @@ public partial class ARegionLoopDirector
         Tilt("spine_04",-.19*pitch);
         Tilt("neck_01",-.54*pitch-lean*.88);
 
+        if (labClimbing)
+        {
+            // The locomotion graph also tucks the spine in the air. Use the
+            // final head joint as the reference, not a fixed pelvis offset.
+            double follow = RampLab(LabCrossPhase,0,.19)-RampLab(LabCrossPhase,.79,1);
+            var change = (eye-labRimForward*6-up*8-Joint("head"))*follow;
+            mesh.SetWorldLocation(root+change,false,out _,true);
+            double ground = labFrom.Z-pawn.CapsuleComponent.ScaledCapsuleHalfHeight+8;
+            FVector AboveGround(FVector foot) => new(foot.X,foot.Y,Math.Max(foot.Z,ground));
+            if (Joint("foot_l").Z<ground)
+                Limb("thigh_l","calf_l","foot_l",AboveGround(Joint("foot_l")),forward-right*.36,leftShoe);
+            if (Joint("foot_r").Z<ground)
+                Limb("thigh_r","calf_r","foot_r",AboveGround(Joint("foot_r")),forward+right*.36,rightShoe);
+        }
+
         // Transfer the hand targets and rotations, never the near-camera scale
         // or the displaced first-person shoulder joints.
         void Arm(int side,FName top,FName mid,FName hand)

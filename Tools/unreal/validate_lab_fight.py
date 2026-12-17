@@ -1,4 +1,4 @@
-"""Motion Lab bare hands. Rendered PIE, UE input events, controlled positions."""
+"""Motion Lab melee. Rendered PIE, UE input events, controlled positions."""
 from pathlib import Path
 import math
 import sys
@@ -6,7 +6,8 @@ import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_lab_sentry import sentry
-from validate_motion_lab import stage, check, prop, down, play_time, tap, position, shot, mouse, delta
+from validate_motion_lab import (stage, check, prop, down, play_time, tap, position, shot, mouse, delta,
+                                 throw_for_fists, face, link_camera, mouse_aim)
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabFightPIE'
 stage.report['input']='UE key edges, Mouse2D and controlled positions in Lvl_3C_Test'
@@ -71,6 +72,12 @@ def run():
         check('Clean retry',free() and not falling() and abs(rate()-1)<.001 and stance()=='STAND'
               and abs(lens.field_of_view-95)<.2 and abs(grade()-original)<.001 and abs(roll())<.01,report()+[roll()])
 
+        check('Retry restores the blade',held_blade(),report())
+
+    def reset_fists():
+        yield from reset()
+        yield from throw_for_fists()
+
     contacts={name:u.load_asset('/Game/OFFAIR/MotionLab/S_Lab'+name) for name in ('Jab','Block','Uppercut','JabAir','JabCrack')}
     check('Fist contacts are separate short sounds',all(c and .1<c.duration<.55 for c in contacts.values()))
 
@@ -97,6 +104,8 @@ def run():
         return opening
 
     def timed(side=None):
+        if prop('LabDiscReady'):
+            yield from throw_for_fists()
         first=yield from approach()
         if side is None:
             side=first
@@ -148,9 +157,8 @@ def run():
         check('Hold cannot repeat a slash',not stance().endswith('CUT') and held_blade(),report())
         yield from play_time(.14)
     yield from tap(LMB,0)
-    yield from tap('One',.42)
-    check('Stowing cancels a slash',prop('LabTool')==1 and prop('LabDiscReady') and not blade.is_visible()
-          and not stance().endswith('CUT'),report())
+    yield from tap('One',0)
+    check('Melee alias does not stow a slash',held_blade() and stance().endswith('CUT'),report())
     yield from reset()
 
     # A held guard must not coexist with a cut or come back on recovery.
@@ -182,8 +190,8 @@ def run():
 
     for armed in (False,True):
         mode='Blade' if armed else 'Hands'
-        if armed:
-            yield from tap('Two',.43)
+        if not armed:
+            yield from throw_for_fists()
         yield from approach()
         down('F',True)
         try:
@@ -193,26 +201,136 @@ def run():
         finally:
             down('F',False)
         yield from reset()
-        if armed:
-            yield from tap('Two',.43)
+        if not armed:
+            yield from throw_for_fists()
         first=yield from approach()
         yield from play_time(.445)
         yield from tap('F',0)
         yield from stage.until(lambda:stance()=='PERFECT' or gap()>122,.31)
         check(mode+' timed F parries',stance()=='PERFECT' and .49<rate()<.51 and heartbeat()
-              and ('Rising cut' if armed else first+' uppercut') in prompt(),report())
+              and ('Stomp knee and stab core' if armed else first+' uppercut') in prompt(),report())
         yield from tap(LMB,0)
         check(mode+' counter on LMB',rate()==1 and stance()==('RIPOSTE' if armed else first[0]+' UPPER')
               and (not armed or held_blade()),report())
-        yield from stage.until(stunned,.45)
-        check(mode+' counter leaves live execution target',not falling() and prop('LabDiscReady'),report())
-        if armed:
-            yield from play_time(.53)
-            yield from tap('E',.82)
-            check('Riposte into E hides blade during pin',not free() and not blade.is_visible() and not falling(),report())
-            yield from stage.until(free,2.3)
+        if not armed:
+            yield from stage.until(stunned,.45)
+            check('Uppercut leaves live execution target',not falling() and not prop('LabDiscReady'),report())
+        else:
+            core=next(b for b in sentry().get_components_by_class(u.BoxComponent) if b.get_unscaled_box_extent().z==12)
+            panel=core.get_attach_parent()
+            def powered():
+                return sum(c.is_visible() for c in sentry().get_components_by_class(u.StaticMeshComponent)
+                           if c.get_attach_parent()==panel and abs(c.get_relative_transform().scale3d.x-.07)<.001)
+            def projected(point,fov):
+                view=camera.get_camera_rotation()
+                ray=point-camera.get_camera_location()
+                scale=ray.dot(view.get_forward_vector())*math.tan(math.radians(fov*.5))
+                return [ray.dot(axis)/scale for axis in (view.get_right_vector(),view.get_up_vector())]
+            def tip_error():
+                face=panel.get_world_location()-panel.get_right_vector()*5.4
+                return math.dist(projected(face,lens.field_of_view),projected(blade.get_world_location(),
+                                 lens.get_editor_property('first_person_field_of_view')))
+            def capture(label):
+                set_rate(.12)
+                try:
+                    yield from shot('riposte-'+label)
+                finally:
+                    set_rate(1)
+            started=u.GameplayStatics.get_time_seconds(stage.w)
+            def at(t):
+                yield from stage.until(lambda:u.GameplayStatics.get_time_seconds(stage.w)-started>=t,1)
+            mesh=sentry().skeletal_mesh_component
+            def height(bone):
+                return mesh.get_socket_location(bone).z-base.z
+            def forward_grip():
+                across=arms.get_bone_location_by_name('index_01_r',u.BoneSpaces.WORLD_SPACE)-arms.get_bone_location_by_name('pinky_01_r',u.BoneSpaces.WORLD_SPACE)
+                return blade.get_forward_vector().dot(across)/across.length()
+            check('Catch frontal punch with a live target',sentry().get_actor_right_vector().x>.96
+                  and not free() and held_blade() and powered()==3 and not heartbeat(),report())
+            clearance=[]
+            while u.GameplayStatics.get_time_seconds(stage.w)-started<.20:
+                eye=camera.get_camera_location()
+                clearance.extend((mesh.get_socket_location(hand)-eye).length() for hand in ('hand_l','hand_r'))
+                yield 0
+            check('Caught fist clears the advancing camera',min(clearance)>15,min(clearance))
+            yield from at(.295)
+            yield from capture('turn')
+            yield from at(.656)
+            yield from capture('back')
+            check('Turn before kicking',sentry().get_actor_right_vector().x<-.98
+                  and height('pelvis')>85 and height('calf_r')>40 and forward_grip()>.75,report())
+            yield from at(.985)
+            yield from capture('knee')
+            foot=arms.get_bone_location_by_name('ball_r',u.BoneSpaces.WORLD_SPACE)
+            boot=projected(foot,lens.get_editor_property('first_person_field_of_view'))
+            knee=projected(mesh.get_socket_location('calf_r'),lens.field_of_view)
+            check('Player boot meets back of right knee',math.dist(boot,knee)<.19,[boot,knee])
+            yield from at(1.216)
+            check('Struck knee buckles first',height('calf_r')<height('calf_l')-3,
+                  [height('calf_r'),height('calf_l')])
+            yield from at(1.47)
+            yield from capture('kneel')
+            heights=[height(b) for b in ('calf_r','calf_l','pelvis','head')]
+            check('Kneeling on both knees, torso upright',all(3<h<16 for h in heights[:2])
+                  and 42<heights[2]<56 and heights[3]>98 and powered()==3 and not falling(),heights)
+            yield from at(1.775)
+            yield from capture('draw')
+            yield from at(2.023)
+            yield from capture('strike')
+            yield from at(2.135)
+            yield from capture('hold')
+            error=tip_error()
+            check('Forward grip and tip on core, no collapse during thrust',error<.032 and held_blade()
+                  and forward_grip()>.75 and not falling() and not free() and powered()==3 and height('head')>98,
+                  [error,forward_grip(),height('head'),report()])
+            yield from stage.until(lambda:powered()==0,.46)
+            yield from capture('withdraw')
+            check('Power cuts on withdrawal, not before',not falling() and held_blade()
+                  and forward_grip()>.75 and tip_error()>.09,report())
+            yield from stage.until(falling,.38)
+            check('Ragdoll starts from knees with player still holding blade',not free() and held_blade()
+                  and height('pelvis')<60 and height('head')>65,report())
+            yield from play_time(.52)
+            yield from capture('collapse')
+            yield from stage.until(free,1)
             yield from play_time(.38)
-            check('Extraction restores knife grip',held_blade() and falling(),report())
+            check('Powerless sentry on floor without E',held_blade() and falling() and not stunned()
+                  and height('head')<54 and panel.is_visible() and powered()==0 and blade.get_forward_vector().z>.55
+                  and abs(roll())<.05 and abs(lens.field_of_view-95)<.2,[height('head'),report()])
+        yield from reset()
+
+    # A shutter behind the target must block the fall, without locking the player.
+    yield from approach()
+    yield from play_time(.445)
+    yield from tap('F',0)
+    yield from stage.until(lambda:stance()=='PERFECT',.32)
+    shutter=prop('TutorialGate')
+    saved=shutter.get_actor_transform()
+    try:
+        shutter.set_actor_location(base+u.Vector(-90,0,195),False,True)
+        yield from tap(LMB,.14)
+        check('No room to fall keeps control and blade',free() and held_blade() and not falling()
+              and stance()=='PERFECT',report())
+    finally:
+        shutter.set_actor_transform(saved,False,True)
+    yield from reset()
+
+    for interrupted in ('retry','loss','withdrawal'):
+        yield from approach()
+        yield from play_time(.445)
+        yield from tap('F',0)
+        yield from stage.until(lambda:stance()=='PERFECT',.32)
+        yield from tap(LMB,2.34 if interrupted=='withdrawal' else 1.6)
+        check(interrupted+' during kneeling execution',not free() and held_blade() and not falling(),report())
+        attempt=prop('AttemptId')
+        if interrupted!='loss':
+            stage.call('RequestRegionDeath',attempt)
+        else:
+            sentry().destroy_actor()
+        yield from play_time(.65)
+        check(interrupted+' releases view, inputs and stance',free() and held_blade() and rate()==1
+              and blade.get_forward_vector().z>.55 and abs(roll())<.05
+              and (interrupted=='loss' or (prop('AttemptId')==attempt+1 and not falling())),report())
         yield from reset()
 
     for mixed in (False,True):
@@ -220,7 +338,12 @@ def run():
         yield from approach()
         for hit in (1,2,3):
             if mixed and hit==3:
-                yield from tap('One',.24)
+                # Throw clear of the sentry, then return for the third melee contact.
+                yield from position(base.x+400,base.y)
+                yield from throw_for_fists()
+                stage.pos(base.x+112,base.y)
+                pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
+                yield from play_time(.08)
             yield from tap(LMB,.14)
             check(('Mixed' if mixed else 'Blade')+' melee contact '+str(hit),not falling()
                   and stunned()==(hit==3) and (stance()=='R JAB' if mixed and hit==3 else
@@ -235,7 +358,7 @@ def run():
     try:
         yield from play_time(.27)
         yield from tap(LMB,.16)
-        check('Release selects hands before rebound ends',prop('LabTool')==1 and not prop('LabDiscReady')
+        check('Release enables fists in melee before rebound ends',prop('LabTool')==2 and not prop('LabDiscReady')
               and not blade.is_visible() and not disc.get_attach_parent_actor(),report())
         yield from tap(LMB,0)
         check('Fresh attack jabs during rebound',stance()=='R JAB' and not prop('LabDiscReady'),report())
@@ -248,7 +371,34 @@ def run():
     yield from play_time(.19)
     down(RMB,False)
     check('Fresh RMB guards with empty hand',stance()=='GUARD',report())
-    yield from reset()
+    yield from reset_fists()
+
+    for keys in (('F',),(RMB,),('F',RMB)):
+        label='+'.join(keys)
+        for key in keys:
+            down(key,True)
+        try:
+            yield from play_time(.25)
+            check(label+' raises fist guard',stance()=='GUARD' and wrist('l')[2]>-10,report())
+            yield from tap(LMB,.07)
+            check(label+' jab lowers guard',stance()=='R JAB' and wrist('l')[2]<-8,[report(),wrist('l')])
+            yield from play_time(.66)
+            check(label+' held through jab stays unguarded',stance()=='STAND',report())
+            yield from approach()
+            yield from play_time(.7)
+            check(label+' held after jab cannot block a punch',gap()>122 and rate()==1 and
+                  stance() not in ('BLOCK','GUARD','PERFECT'),report())
+        finally:
+            for key in keys:
+                down(key,False)
+        yield from play_time(.14)
+        down(keys[0],True)
+        try:
+            yield from play_time(.21)
+            check(label+' fresh press restores guard',stance()=='GUARD',report())
+        finally:
+            down(keys[0],False)
+        yield from reset_fists()
 
     # No target required to raise the guard or jab.
     down(RMB,True)
@@ -308,7 +458,7 @@ def run():
         finally:
             down(LMB,False)
         yield from play_time(.1)
-    yield from reset()
+    yield from reset_fists()
 
     # A visible pair of ready fists is not an automatic block. Aim too high to connect.
     yield from approach()
@@ -320,7 +470,7 @@ def run():
           all(-14<wrist(s)[2]<-9 and 11<abs(wrist(s)[1])<17 for s in 'lr'),[report(),wrist('r'),wrist('l')])
     yield from play_time(.34)
     check('Ready stance alone does not block',gap()>124 and rate()==1,report())
-    yield from reset()
+    yield from reset_fists()
 
     yield from approach()
     game_time=lambda:u.GameplayStatics.get_time_seconds(stage.w)
@@ -381,7 +531,7 @@ def run():
           and 2.8<game_time()-start<3.6,report())
     yield from tap(LMB,.31)
     check('Recovered guard can be stunned again',stunned() and not falling(),report())
-    yield from reset()
+    yield from reset_fists()
 
     # Start three strikes but cancel each before impact. No accumulated strikes on the next hit.
     for cancel in ('turn','distance','cover'):
@@ -405,12 +555,12 @@ def run():
     yield from approach()
     yield from tap(LMB,.27)
     check('Missed strikes add no hits',not falling() and not stunned() and free(),report())
-    yield from reset()
-    yield from approach()
-    yield from tap(LMB,.0)
-    yield from tap('Two',.25)
-    check('Equipping blade cancels jab',not falling() and prop('LabTool')==2 and stance()!='R JAB',report())
-    yield from reset()
+    yield from reset_fists()
+    yield from face(disc)
+    yield from tap(LMB,0)
+    yield from tap('E',.42)
+    check('Picking up blade cancels jab',held_blade() and stance()!='R JAB',report())
+    yield from reset_fists()
 
     for side in ('Right','Left'):
         yield from timed(side)
@@ -503,7 +653,7 @@ def run():
             yield from stage.until(lambda:sentry()!=guard,5.5)
             check('Pin respawns one live guard',not falling() and free() and not stunned()
                   and (sentry().get_actor_location()-base).length()<1,report())
-        yield from reset()
+        yield from reset_fists()
 
     # Both directions in the same combo. Check the rendered POV separately from mouse aim.
     down(RMB,True)
@@ -520,13 +670,13 @@ def run():
     check('Basic guard has no heartbeat',not heartbeat())
     check('Hold blocks both without free parry',stance()=='BLOCK' and abs(gap()-112)<2
           and rate()==1 and not falling(),report())
-    yield from reset()
+    yield from reset_fists()
     incoming=yield from approach()
     yield from tap(RMB,.56)
     check('Unguarded hit has a stronger kick',lean(incoming,4.3) and playing('Jab'),
           [incoming,roll(),playing('Jab')])
     check('An early tap released before contact misses',gap()>124 and rate()==1,report())
-    yield from reset()
+    yield from reset_fists()
     incoming=yield from approach()
     yield from stage.until(lambda:gap()>113,.8)
     yield from play_time(.045)
@@ -534,7 +684,7 @@ def run():
     yield from shot('hurt')
     yield from play_time(.4)
     check('Hurt settles with aim unlocked',abs(roll())<.01 and free(),report()+[roll()])
-    yield from reset()
+    yield from reset_fists()
     # Measure on consecutive game frames. Retry once if an editor stall spans the deadline.
     for attempt in range(2):
         down(LMB,True)
@@ -547,11 +697,11 @@ def run():
         elapsed=real()-start
         if not attempt and last<1.6<elapsed and elapsed-last>.11:
             u.log_warning(f'Guard deadline missed by editor frame {last:.3f} -> {elapsed:.3f}')
-            yield from reset()
+            yield from reset_fists()
             continue
         check('Held attack cannot consume counter, window expires',1.50<elapsed<1.71
               and not falling() and free() and rate()==1,[last,elapsed,report()])
-        yield from reset()
+        yield from reset_fists()
         break
 
     # Hold off until the old opening has elapsed. The parried arm must still own the response.
@@ -583,7 +733,7 @@ def run():
             pc.set_control_rotation(u.Rotator(yaw=45))
             yield from play_time(.8)
             check('Turning away drops buffered pin',not stunned() and free() and not falling(),report())
-        yield from reset()
+        yield from reset_fists()
         check('Retry cancels ascent',abs(pawn.get_actor_location().z-98)<4 and not heartbeat(),report())
 
     # E must be pressed after contact. A held key, distance and occlusion cannot pull a target in.
@@ -611,7 +761,7 @@ def run():
     yield from stage.until(stunned,.5)
     yield from stage.until(lambda:' punch' in prompt(),3.4)
     check('Expired stun resumes attack without respawning',free() and not falling() and not stunned(),report())
-    yield from reset()
+    yield from reset_fists()
     yield from timed()
     yield from tap(LMB,1.03)
     yield from tap('E',.37)
@@ -620,7 +770,7 @@ def run():
     yield from play_time(.35)
     check('Lost pin target restores input',free() and rate()==1 and not stunned()
           and abs(lens.field_of_view-95)<.2,report())
-    yield from reset()
+    yield from reset_fists()
 
     # Acquire gently in front of the sentry. Keep the body at the edge of the attack radius.
     stage.pos(base.x+136,base.y)
@@ -641,22 +791,37 @@ def run():
     check('Broad mouse turn breaks assist without pullback',abs(delta(first,released)[0])>55
           and max(map(abs,delta(released,pc.get_control_rotation())))<.2 and free(),
           [delta(first,released),delta(released,pc.get_control_rotation())])
-    yield from reset()
+    yield from reset_fists()
 
     yield from timed()
     pc.set_control_rotation(u.Rotator(yaw=85))
     yield from tap(LMB,.2)
     check('Turning away breaks slow motion and counter',abs(rate()-1)<.001 and free() and not falling(),report())
-    yield from reset()
+    yield from reset_fists()
+    yield from position(2070,0)
+    yield from face(prop('LabReceiver'))
+    yield from tap('E')
+    yield from face(prop('TutorialCameraTarget'))
+    yield from link_camera()
+    yield from mouse_aim(prop('TutorialCamera'),prop('LabRelay').get_actor_location())
+    yield from tap('E')
+    yield from tap('Q',1)
+    yield from position(3915,0)
+    yield from face(prop('LabUnlock'))
+    yield from tap('E',.64)
+    yield from tap('One',.44)
     yield from timed()
-    yield from tap('Two',.32)
-    check('Gear change restores speed',not heartbeat() and prop('LabTool')==2 and rate()==1 and not falling(),report())
-    yield from reset()
+    yield from tap('Two',.1)
+    check('Reselecting melee preserves parry',heartbeat() and prop('LabTool')==2 and rate()==.5
+          and not prop('LabDiscReady') and stance()=='PERFECT',report())
+    yield from tap('Three',.32)
+    check('Gear change restores speed',not heartbeat() and prop('LabTool')==3 and rate()==1 and not falling(),report())
+    yield from reset_fists()
     yield from timed()
     sentry().destroy_actor()
     yield from play_time(.25)
     check('Target loss releases time and input',rate()==1 and free() and stance()=='STAND',report())
-    yield from reset()
+    yield from reset_fists()
     yield from timed()
     attempt=prop('AttemptId')
     stage.call('RequestRegionDeath',attempt)
@@ -666,11 +831,11 @@ def run():
     down(LMB,True)
     yield from play_time(.055)
     down(LMB,False)
-    yield from reset()
+    yield from reset_fists()
     yield from play_time(.54)
     check('No late counter on new guard',not falling() and free() and rate()==1,report())
     yield from timed()
-    yield from reset()
+    yield from reset_fists()
 
     # Walking into a guarded attack must stop at the torso, not ride the punching arm.
     yield from approach()
@@ -685,7 +850,7 @@ def run():
     finally:
         down('W',False)
         down(RMB,False)
-    yield from reset()
+    yield from reset_fists()
     # Close contact and leaving reach after a perfect block.
     yield from approach(83)
     yield from play_time(.445)
@@ -697,7 +862,7 @@ def run():
     stage.pos(base.x+182,base.y)
     yield from tap(LMB,.24)
     check('Out of reach cancels counter',free() and rate()==1 and not falling(),report())
-    yield from reset()
+    yield from reset_fists()
     yield from timed()
     down(LMB,True)
     yield from play_time(.06)
@@ -710,12 +875,12 @@ def run():
         check('Cover cancels uppercut before contact',abs(pawn.get_actor_location().z-98)<4 and free() and not falling() and rate()==1,report())
     finally:
         shutter.set_actor_transform(saved,False,True)
-    yield from reset()
+    yield from reset_fists()
 
     # Looking away or holding a blade cannot turn RMB into an unarmed block.
     for armed in (False,True):
         if armed:
-            yield from tap('Two',.45)
+            yield from reset()
         stage.pos(base.x+112,base.y)
         pc.set_control_rotation(u.Rotator(yaw=180 if armed else 0,pitch=-10))
         down(RMB,True)
@@ -728,7 +893,7 @@ def run():
                 check('Blade aim stays zoomed after recoil',abs(roll())<.01 and lens.field_of_view<84,report()+[roll()])
         finally:
             down(RMB,False)
-        yield from reset()
+        yield from reset_fists()
 
     # An input outside the final window must not become a parry even when held through contact.
     yield from approach()
@@ -740,7 +905,7 @@ def run():
               and abs(gap()-112)<2,report())
     finally:
         down(RMB,False)
-    yield from reset()
+    yield from reset_fists()
     yield from timed()
     start=real()
     down('Tab',True)
@@ -750,7 +915,7 @@ def run():
               [real()-start,report()])
     finally:
         down('Tab',False)
-    yield from reset()
+    yield from reset_fists()
     set_rate(.6)
     try:
         yield from approach()

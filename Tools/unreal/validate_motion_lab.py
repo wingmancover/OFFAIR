@@ -150,6 +150,18 @@ def quick_throw(delay=0):
         down('RightMouseButton',False)
 
 
+def throw_for_fists():
+    # Put the real blade on the floor within reach. Never grant fists through a debug property.
+    look=stage.pc.get_control_rotation()
+    stage.pc.set_control_rotation(u.Rotator(pitch=-60,yaw=90))
+    yield from play_time(.08)
+    yield from quick_throw()
+    yield from play_time(.52)
+    stage.pc.set_control_rotation(look)
+    check('Throw keeps melee selected',prop('LabTool')==2 and not prop('LabDiscReady')
+          and not prop('LabDisc').get_editor_property('hidden'))
+
+
 def check_flight(anchor):
     disc,gate = prop('LabDisc'),prop('TutorialGate')
     world = disc.static_mesh_component
@@ -170,7 +182,7 @@ def check_flight(anchor):
     def reset():
         yield from tap('BackSpace',.35)
         check('Release and reset blade',prop('LabDiscReady') and not disc.get_attach_parent_actor()
-              and disc.get_editor_property('hidden') and not anchor.is_visible())
+              and disc.get_editor_property('hidden') and anchor.is_visible() and prop('LabTool')==2)
 
     aim = u.Vector(3650,0,166)
     yield from launch((2650,0),aim)
@@ -215,7 +227,7 @@ def check_flight(anchor):
                   and not disc.get_attach_parent_actor() and abs(lens.field_of_view-82)<.2)
             eye = lens.get_world_location()
             yield from tap('LeftMouseButton',.47)
-            check('Held aim does not turn into guard after release',prop('LabTool')==1
+            check('Held aim does not turn into guard after release',prop('LabTool')==2 and not prop('LabDiscReady')
                   and prop('LabStance') not in ('GUARD','BLOCK','PERFECT') and abs(lens.field_of_view-95)<.2)
             hit = disc.get_actor_location()
             seconds = (3617.5-offset-eye.x-30)/4600
@@ -239,14 +251,13 @@ def check_flight(anchor):
     yield from reset()
     check('Hit drone restored',not target.get_editor_property('hidden'))
 
-    # A tool change during the draw has no deferred world event.
+    # Re-selecting melee during a throw cannot stow it, cancel it or create another blade.
     yield from position(2650,0)
-    yield from tap('Two',.32)
     yield from face(aim)
     yield from quick_throw()
     yield from tap('One',.46)
-    check('Switch before release cancels throw',prop('LabTool')==1 and prop('LabDiscReady')
-          and disc.get_editor_property('hidden') and not anchor.is_visible())
+    check('Melee shortcut cannot stow a pending throw',prop('LabTool')==2 and not prop('LabDiscReady')
+          and not disc.get_editor_property('hidden') and not anchor.is_visible())
     yield from reset()
 
     yield from launch((4950,850),u.Vector(4950,1610,170))
@@ -273,7 +284,7 @@ def check_flight(anchor):
           and disc.get_editor_property('hidden'))
     stage.call('RequestRegionDeath',prop('AttemptId'))
     yield from play_time(.8)
-    check('Death cancels pending throw',prop('LabDiscReady') and not anchor.is_visible()
+    check('Death cancels pending throw',prop('LabDiscReady') and anchor.is_visible()
           and disc.get_editor_property('hidden'))
     yield from launch((2650,0),aim)
     check('In flight before death',not prop('LabDiscReady') and not disc.get_attach_parent_actor())
@@ -392,7 +403,8 @@ def run():
     check('Two reusable reload props start hidden',len(roots)==2 and not visible_cells())
     anchors = {str(part.get_attach_socket_name())[-1]:part for part in pawn.get_components_by_class(u.SceneComponent)
                if part!=pistol and part.get_attach_parent()==arms and str(part.get_attach_socket_name()) in ('hand_l','hand_r')}
-    check('Two hand sockets start empty',set(anchors)=={'l','r'} and not any(a.is_visible() for a in anchors.values()))
+    check('Start in melee with the physical blade',set(anchors)=={'l','r'} and not anchors['l'].is_visible()
+          and anchors['r'].is_visible() and prop('LabDiscReady') and prop('LabTool')==2)
     # The view mesh uses its own horizontal FOV even as the world camera zooms.
     blade = next(part for part in pawn.get_components_by_class(u.StaticMeshComponent)
                  if part.get_attach_parent()==anchors['r'])
@@ -446,10 +458,10 @@ def run():
     yield from shot('help')
     yield from play_time(.2)
     yield from tap('Tab')
-    yield from wheel_select('wheel-locked',22,-12,1)
+    yield from wheel_select('wheel-locked',22,-12,2)
     yield from wheel_select('wheel-blade',-22,-12,2)
     yield from wheel_select('wheel-center',0,0,2)
-    yield from wheel_select('wheel-hands',0,22,1)
+    yield from wheel_select('wheel-seam',0,22,2)
     down('Tab',True)
     try:
         yield from play_time(.34)
@@ -458,20 +470,22 @@ def run():
         stage.call('RequestRegionDeath',previous)
         yield from play_time(.32)
         check('Held Tab cannot reopen on respawn',not pc.is_look_input_ignored()
-              and prop('LabTool')==1 and prop('AttemptId')==previous+1)
+              and prop('LabTool')==2 and blade.is_visible() and prop('AttemptId')==previous+1)
     finally:
         down('Tab',False)
     yield from play_time(.2)
-    yield from tap('Two',0)
-    check('Blade selected before draw interruption',prop('LabTool')==2)
+    yield from throw_for_fists()
+    yield from face(prop('LabDisc'))
+    yield from tap('E',0)
+    check('Recovery starts blade draw',prop('LabDiscReady') and prop('LabTool')==2)
     previous=prop('AttemptId')
     stage.call('RequestRegionDeath',previous)
     yield from play_time(.55)
-    check('Death cancels a pending draw',prop('AttemptId')==previous+1 and prop('LabTool')==1
-          and not blade.is_visible() and not hush.is_visible(),
-          [previous,prop('AttemptId'),prop('LabTool'),blade.is_visible(),hush.is_visible()])
+    check('Death resets a pending recovery draw',prop('AttemptId')==previous+1 and prop('LabTool')==2
+          and blade.is_visible() and not hush.is_visible() and prop('LabDiscReady'),state())
     yield from tap('BackSpace',.35)
     yield from check_flight(anchors['r'])
+    yield from throw_for_fists()
     yield from position(255,820)
     down('W',True)
     try:
@@ -529,8 +543,8 @@ def run():
     check('Slide finishes crouched',prop('LabStance')=='SNEAK' and 93<height()<119,state())
     yield from tap('LeftControl',.5)
     check('Stand up',not pawn.is_crouched and height()>148,state())
+    yield from tap('BackSpace',.35)
     yield from position(255,820)
-    yield from tap('Two',.35)
     standing_grip = curls()[4:]
     down('LeftShift',True)
     down('W',True)
@@ -547,7 +561,7 @@ def run():
         down('W',False)
         down('LeftShift',False)
     yield from tap('One',.4)
-    check('Switching back to hands releases grip',not anchors['r'].is_visible() and min(curls())>1,curls())
+    check('One cannot put away a recovered blade',anchors['r'].is_visible() and prop('LabTool')==2)
     yield from position(755,-820)
     down('W',True)
     yield .62
@@ -859,9 +873,9 @@ def run():
     yield from tap('LeftMouseButton',.38)
     check('No duplicate',not prop('LabDiscReady') and (disc.get_actor_location()-initial).length()<1)
     yield from tap('One')
-    yield from wheel_select('wheel-recover',-22,-12,1)
+    yield from wheel_select('wheel-recover',-22,-12,2)
     yield from tap('Two')
-    check('Cannot equip absent blade',prop('LabTool')==1 and not prop('LabDiscReady'))
+    check('Cannot equip absent blade',prop('LabTool')==2 and not prop('LabDiscReady') and not blade.is_visible())
     yield from position(2880,820)
     yield from face(disc)
     yield from tap('E',.4)
@@ -890,6 +904,26 @@ def run():
     yield from tap('E')
     yield from stage.until(lambda:prop('Ammo')==3,2)
     check('Floor pickup once',prop('Ammo')==3 and hidden(cell),state())
+    # Switch out during a windup, then try both directions with the real blade on the floor.
+    yield from position(255,820)
+    yield from tap('One',.5)
+    yield from quick_throw()
+    yield from tap('Three',.54)
+    check('HUSH cancels windup without a world blade',prop('LabTool')==3 and prop('LabDiscReady')
+          and hidden(disc) and not blade.is_visible() and pistol.is_visible())
+    yield from tap('Two',.5)
+    yield from throw_for_fists()
+    yield from tap('Three',.52)
+    yield from wheel_select('wheel-fists',-28,0,2)
+    check('Melee from HUSH with blade away selects fists',not prop('LabDiscReady')
+          and not blade.is_visible() and not pistol.is_visible())
+    yield from tap('LeftMouseButton',0)
+    check('Melee slot jabs after switching back',prop('LabStance').endswith('JAB'),state())
+    yield from tap('Three',.48)
+    yield from face(disc)
+    yield from tap('E',.45)
+    check('Retrieving blade leaves HUSH equipped',prop('LabTool')==3 and prop('LabDiscReady')
+          and hidden(disc) and not blade.is_visible() and pistol.is_visible())
     # Compare a complete cycle per loadout. Extremes avoid synchronising the stride clock.
     def sample_left(slot,stance):
         sprint = stance=='SPRINT'
@@ -902,7 +936,7 @@ def run():
         try:
             yield from play_time(.55)
             check(stance+' loadout '+slot,prop('LabStance')==stance and
-                  pistol.is_visible()==(slot=='Three') and not anchors['r'].is_visible(),state())
+                  pistol.is_visible()==(slot=='Three') and anchors['r'].is_visible()==(slot=='One'),state())
             samples,angles = [],[]
             end = u.GameplayStatics.get_time_seconds(stage.w)+(.67 if sprint else 1.55)
             while u.GameplayStatics.get_time_seconds(stage.w)<end:
@@ -1124,7 +1158,7 @@ def run():
     yield .15
     check('Old attempt ignored',prop('AttemptId')==previous+1,state())
     check('Death clears HUSH',not pistol.is_visible() and not hidden(prop('LabUnlock'))
-          and prop('Ammo')==0 and not hidden(other) and prop('LabTool')==1,state())
+          and prop('Ammo')==0 and not hidden(other) and prop('LabTool')==2 and blade.is_visible(),state())
     check('Death keeps receiver only',prop('LabLinked') and not prop('HasGun') and not hidden(cell)
           and not hidden(bot) and not prop('SecurityDisabled') and prop('LabDiscReady'),state())
     yield from tap('BackSpace',.5)

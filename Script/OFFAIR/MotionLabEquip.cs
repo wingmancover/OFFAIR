@@ -6,8 +6,14 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     // LabTool is the player's choice. The hand changes sockets only below the frame.
-    private bool labHandsHeld, labBladeHeld, labPistolHeld;
-    private int labHandTool = 1;
+    // Keep the existing Blueprint slot IDs. Both old melee keys now select
+    // slot 2. Only the physical blade's presence determines its move set.
+    private bool labMeleeHeld, labAltMeleeHeld, labPistolHeld;
+    private int labHandTool = 2;
+    private bool LabMeleeEquipped => LabTool==2;
+    private bool LabBladeEquipped => LabMeleeEquipped && LabDiscReady;
+    private bool LabFistsEquipped => LabMeleeEquipped && !LabDiscReady;
+    private bool LabHandHasProp => labHandTool==2 ? LabDiscReady : labHandTool==3 && HasGun;
     private double labDraw = 1;
     private LabHand? labCarryPose;
     internal bool LabSwitching => labHandTool != LabTool || labDraw < 1;
@@ -15,10 +21,10 @@ public partial class ARegionLoopDirector
     // Sample even when the wheel or camera owns input. Preserve held edges across retries.
     private int ReadLabSlot()
     {
-        bool hands = FreshPress("One",ref labHandsHeld);
-        bool blade = FreshPress("Two",ref labBladeHeld);
+        bool melee = FreshPress("One",ref labMeleeHeld);
+        bool alternate = FreshPress("Two",ref labAltMeleeHeld);
         bool pistol = FreshPress("Three",ref labPistolHeld);
-        return pistol ? 3 : blade ? 2 : hands ? 1 : 0;
+        return pistol ? 3 : melee || alternate ? 2 : 0;
     }
 
     private void ResetLabSwitch()
@@ -26,6 +32,20 @@ public partial class ARegionLoopDirector
         labHandTool = LabTool;
         labDraw = 1;
         labCarryPose = null;
+    }
+
+    private void RecoverLabBlade()
+    {
+        ReleaseLabDisc();
+        CancelLabThrow();
+        LabDiscReady = true;
+        // Don't take a pistol away or interrupt a draw already in progress.
+        if (!LabMeleeEquipped || labHandTool!=2) return;
+        ClearLabFight();
+        labWaitForAimUp = labAimButton.Held;
+        labCarryPose = null;
+        labDraw = 0;
+        labEquip = 1;
     }
 
     private void TickLabSwitch(double seconds)
@@ -43,7 +63,7 @@ public partial class ARegionLoopDirector
             labHandTool = LabTool;
             labCarryPose = null;
             labDraw = 0;
-            labEquip = labHandTool != 1 && LabAvailable(labHandTool) ? 1 : 0;
+            labEquip = LabHandHasProp ? 1 : 0;
             if (MovementCues.Count == 6)
                 UGameplayStatics.PlaySound2D(MovementCues[5],.14f,labHandTool == 3 ? .93f : 1.15f);
         }

@@ -318,7 +318,7 @@ public partial class ARegionLoopDirector
 
     private void BeginLabExecution(ASkeletalMeshActor guard,FVector dir)
     {
-        if (labPunchTime>0 || labFlinch>0 || labClosing) IdleLabSentry();
+        if (!labStabbing && (labPunchTime>0 || labFlinch>0 || labClosing)) IdleLabSentry();
         labClosing = false;
         labFlinch = 0;
         labPunchSide = 0;
@@ -363,8 +363,9 @@ public partial class ARegionLoopDirector
         mesh.SetAllPhysicsAngularVelocityInDegrees(new FVector(),false);
         // A pinned chassis is already on the mat. Let it settle without a second launch.
         mesh.SetAllPhysicsLinearVelocity(labPinning ? new FVector(0,0,-16)
+            : labStabbing ? forward*18+new FVector(0,0,-26)
             : forward*78+new FVector(0,0,-95),false);
-        if (!labPinning) mesh.AddImpulse(forward*160+new FVector(0,0,-60),"spine_05",true);
+        if (!labPinning && !labStabbing) mesh.AddImpulse(forward*160+new FVector(0,0,-60),"spine_05",true);
         if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.38f,.78f);
     }
 
@@ -454,6 +455,7 @@ public partial class ARegionLoopDirector
     private void ApplyLabExecutionView(ref FVector offset)
     {
         double t = LabTakePhase;
+        if (labStabbing) { ApplyLabRiposteView(labTakeTime,ref offset); return; }
         double weight = RampLab(t,0,.25)-RampLab(t,.74,1);
         double strain = RampLab(t,.285,.415)-RampLab(t,.415,StrikeAt);
         double yank = RampLab(t,StrikeAt,.54)-RampLab(t,.54,.71);

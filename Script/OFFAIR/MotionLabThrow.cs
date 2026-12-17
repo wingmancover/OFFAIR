@@ -30,9 +30,10 @@ public partial class ARegionLoopDirector
             {
                 controller!.GetPlayerViewPoint(out var eye,out var view);
                 LaunchLabDisc(eye,view);
-                // The hand is empty on release. Finish the cast without playing a second stow.
-                LabTool = 1;
-                ResetLabSwitch();
+                // Stay in melee. LaunchLabDisc takes the physical blade away
+                // and the next attack can immediately interrupt the follow-through.
+                labEquip = 0;
+                labCarryPose = null;
                 labWaitForAimUp = labAimButton.Held;
                 bodyMotion?.Impulse(.25);
                 flightStep = labThrowTime - labThrowRelease;

@@ -6,7 +6,7 @@ import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_motion_lab import (stage,prop,check,position,play_time,face,tap,down,shot,
-                                 link_camera,mouse_aim)
+                                 link_camera,mouse_aim,throw_for_fists)
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabArmsPIE'
 stage.report['input']='PIE input, controlled positions and camera sweeps. No physical input.'
@@ -65,6 +65,7 @@ def run():
             check(label+' elbows stay on their own side',min(elbows)>6 and prop('LabStance')=='GUARD',
                   round(min(elbows),2))
 
+    yield from throw_for_fists()
     yield from sweep('Idle')
     down('RightMouseButton',True)
     try:
@@ -78,7 +79,9 @@ def run():
     finally:
         down('RightMouseButton',False)
     yield from tap('LeftControl',.42)
-    yield from tap('Two',.55)
+    yield from face(prop('LabDisc'))
+    yield from tap('E',.55)
+    check('Recovered blade before sweep',prop('LabDiscReady') and prop('LabTool')==2)
     yield from sweep('Blade')
     yield from position(2070,0)
     yield from face(prop('LabReceiver'))

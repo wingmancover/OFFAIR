@@ -43,9 +43,14 @@ public partial class ARegionLoopDirector
         var ignore = new List<AActor>{player,labSentry};
         if (SystemLibrary.LineTraceByChannel(eye,chest,ETraceTypeQuery.TraceTypeQuery1,
             false,ignore,EDrawDebugTrace.None,out _,true)) return false;
+        return HasLabFallSpace(labStunOrigin,FVector.Normalize(to),ignore);
+    }
+
+    private bool HasLabFallSpace(FVector origin,FVector direction,List<AActor> ignore)
+    {
         // Leave space for the shoulders and head to go down on the far side.
-        var start = labStunOrigin+new FVector(0,0,36);
-        return !SystemLibrary.SphereTraceByChannel(start,start+FVector.Normalize(to)*108,30,
+        var start = origin+new FVector(0,0,36);
+        return !SystemLibrary.SphereTraceByChannel(start,start+direction*108,30,
             ETraceTypeQuery.TraceTypeQuery1,false,ignore,EDrawDebugTrace.None,out _,true);
     }
 

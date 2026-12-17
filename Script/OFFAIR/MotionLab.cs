@@ -83,7 +83,7 @@ public partial class ARegionLoopDirector
         labHushStreak = null;
         CloseLabWheel();
         labTabHeld = controller!.IsInputKeyDown(new FKey("Tab"));
-        LabTool = 1;
+        LabTool = 2;
         ResetLabEquipment();
         EndLabTakedown(resetting:true);
         if (labClimbing) EndClimb();
@@ -193,7 +193,7 @@ public partial class ARegionLoopDirector
         }
         TickLabDamage(delta);
         // A valid crouched F takedown has already claimed the input in LabInteract.
-        bool mouseGuard = LabTool==1 && !labWaitForAimUp;
+        bool mouseGuard = LabFistsEquipped && !labWaitForAimUp;
         bool guardPressed = labBlockButton.Sample(labFGuardHeld || (mouseGuard && labGuardHeld),
             keyGuardPressed || (mouseGuard && mouseGuardPressed));
         TickLabFight(delta,guardPressed,usePressed,selecting);
@@ -202,6 +202,7 @@ public partial class ARegionLoopDirector
         PoseLabProps(delta);
         PoseLabCells();
         TickBodyMotion(delta);
+        if (labStabbing) PoseLabStomp();
         FinishLabBoxingPose();
         AlignLabHushLight();
         LabStance = LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"

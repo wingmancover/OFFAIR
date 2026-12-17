@@ -25,7 +25,7 @@ public partial class ARegionLoopDirector
     private ULabImpactCamera? labImpactCamera;
 
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue, labBlockCue;
-    private enum LabImpact { None, Jab, Upper, Cut, Riposte, Block, Parry, Hurt }
+    private enum LabImpact { None, Jab, Upper, Cut, Block, Parry, Hurt }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
     private int labImpactSide;
@@ -52,7 +52,6 @@ public partial class ARegionLoopDirector
             LabImpact.Jab   => (.165,labJabCue,.91f,.92f),
             LabImpact.Upper => (.26,labUpperCue,1f,.91f),
             LabImpact.Cut => (.19,labJabCrack,.87f,1.21f),
-            LabImpact.Riposte => (.26,labUpperCue,.96f,1.08f),
             LabImpact.Block => (.25,labBlockCue,.80f,.94f),
             LabImpact.Parry => (.48,labBlockCue,.82f,1.18f),
             _               => (.34,labJabCue,.94f,.72f)
@@ -97,7 +96,6 @@ public partial class ARegionLoopDirector
             LabImpact.Jab   => (0.0, .42, 1.35, 3.35, .55, 3.35),
             LabImpact.Upper => (3.20, .62, 2.05, 3.4, .85, 4.6),
             LabImpact.Cut => (-.80, 1.3, 2.2, 2.1, .85, 1.9),
-            LabImpact.Riposte => (2.35, 1.5, 2.55, 3.25, .93, 3.1),
             LabImpact.Block => (-1.8, 1.2, 4.15, 1.3, 3.2, .0),
             LabImpact.Parry => (-1.3, .95, 4.6, 1.4, 3.0, .0),
             _               => (4.15, 3.1, 6.25, 5.2, 4.4, -4.2)
@@ -106,7 +104,7 @@ public partial class ARegionLoopDirector
         double lean = labImpactSide*recoil;
         offset += MathLibrary.GetRightVector(view)*(lean*side)-MathLibrary.GetForwardVector(view)*(back*recoil);
         // Aiming with a blade or HUSH retains the equipment's own zoom curve.
-        if (LabTool==1 || LabBladeEquipped && labFocus<=0) bodyEye!.FieldOfView -= (float)(zoom*recoil);
+        if (LabFistsEquipped || LabBladeEquipped && labFocus<=0) bodyEye!.FieldOfView -= (float)(zoom*recoil);
         if (labImpactCamera is not null && SystemLibrary.IsValid(labImpactCamera))
             labImpactCamera.Kick = new FRotator(pitch*recoil,yaw*lean,roll*lean);
     }

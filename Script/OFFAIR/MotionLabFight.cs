@@ -12,10 +12,9 @@ public partial class ARegionLoopDirector
     private int labNextJab = 1;
     private double labJabFlow;
     private bool labCounterStrike, labFGuardHeld, labWaitForAimUp;
-    private bool LabBladeEquipped => LabTool==2 && LabDiscReady;
-    private double LabStrikeContact => LabBladeEquipped ? (labCounterStrike ? RiposteContact : CutContact)
+    private double LabStrikeContact => LabBladeEquipped ? CutContact
         : labCounterStrike ? UpperContact : JabContact;
-    private double LabStrikeLength => LabBladeEquipped ? (labCounterStrike ? RiposteLength : CutLength)
+    private double LabStrikeLength => LabBladeEquipped ? CutLength
         : labCounterStrike ? UpperLength : JabLength;
 
     // UE can report both mouse buttons up for a single sample as one is released.
@@ -49,8 +48,8 @@ public partial class ARegionLoopDirector
     private bool LabPerfect => labSlowRate > 0;
     internal float LabCounterFraction => LabPerfect
         ? (float)Math.Clamp((labCounterEnd-UGameplayStatics.RealTimeSeconds)/CounterSeconds,0,1) : 0;
-    private string? LabFightStance => labStrikeSide!=0
-        ? LabBladeEquipped ? labCounterStrike ? "RIPOSTE" : labStrikeSide>0 ? "R CUT" : "L CUT"
+    private string? LabFightStance => labStabbing ? "RIPOSTE" : labStrikeSide!=0
+        ? LabBladeEquipped ? labStrikeSide>0 ? "R CUT" : "L CUT"
             : labCounterStrike ? (labStrikeSide>0 ? "R UPPER" : "L UPPER") : (labStrikeSide>0 ? "R JAB" : "L JAB")
         : LabPerfect ? "PERFECT" : labBlockBeat>0 ? "BLOCK" : labHighGuard>.5 ? "GUARD" : labGuard>.5 ? "READY" : null;
 
@@ -71,7 +70,7 @@ public partial class ARegionLoopDirector
         {
             CloseLabSettings(false);
             RestoreLabLook();
-            if (labPinning) EndLabTakedown(resetting:true);
+            if (labPinning || labStabbing) EndLabTakedown(resetting:true);
             ClearLabFight();
         }
         base.EndPlay(endPlayReason);
@@ -172,7 +171,7 @@ public partial class ARegionLoopDirector
     {
         usePressed = labJabButton.Sample(labUseHeld,usePressed);
         if (LabThrowing && !LabDiscReady && (guardPressed || usePressed)) CancelLabThrow();
-        bool melee = (LabTool==1 || (LabBladeEquipped && !LabWantsFocus)) && !LabThrowing
+        bool melee = LabMeleeEquipped && !LabWantsFocus && !LabThrowing
             && !LabSwitching && !LabControls && !selecting && !LabScanning
             && labRaise<.1 && labInspect<=0 && labAction<=0 && !RemoteActive && !labClimbing
             && !LabSliding && labTakeTarget is null && bodyEye is not null;
@@ -229,6 +228,15 @@ public partial class ARegionLoopDirector
         }
         else if (melee && usePressed && !lostCounter)
         {
+            if (LabPerfect && LabBladeEquipped)
+            {
+                var direction = FVector.Normalize(-toBody);
+                if (!player!.CharacterMovement.IsFalling() &&
+                    HasLabFallSpace(labSentry!.ActorLocation,direction,new List<AActor>{labSentry,player}))
+                    BeginLabRiposte(direction);
+                else PromptText = "Need room for counter";
+                return;
+            }
             labCounterStrike = LabPerfect;
             labStrikeSide = labCounterStrike ? labPunchSide : LabBladeEquipped ? labNextCut : labNextJab;
             // Capture the cadence once. The next frame refreshes the ready timer.
@@ -241,12 +249,9 @@ public partial class ARegionLoopDirector
             StopLabCounter();
             labParryArmed = false;
             labStrikeAge = 0;
-            if (LabBladeEquipped)
-            {
-                labBlockBeat = 0;
-                if (labImpact is LabImpact.Block or LabImpact.Parry) ClearLabImpact();
-            }
-            if (labCounterStrike && !LabBladeEquipped)
+            labBlockBeat = 0;
+            if (labImpact is LabImpact.Block or LabImpact.Parry) ClearLabImpact();
+            if (labCounterStrike)
             {
                 // Set the lane on commitment. The fist keeps rising through the stagger.
                 var view = controller!.ControlRotation;
@@ -256,7 +261,7 @@ public partial class ARegionLoopDirector
                 labUpperLane = Math.Clamp(4+labStrikeSide*across*22/depth,1.2,7);
             }
             if (LabBladeEquipped && labJabAir?.Value is { } swish)
-                UGameplayStatics.SpawnSound2D(swish,.59f,labCounterStrike ? .77f : 1.13f+.08f*labStrikeSide);
+                UGameplayStatics.SpawnSound2D(swish,.59f,1.13f+.08f*labStrikeSide);
             else if (!labCounterStrike && labJabAir?.Value is { } air)
                 UGameplayStatics.SpawnSound2D(air,.39f,1f+labStrikeSide*.03f);
             else if (MovementCues.Count==6)
@@ -264,14 +269,13 @@ public partial class ARegionLoopDirector
         }
 
         bool striking = labStrikeSide!=0;
-        // A cut consumes F until release. Neither a held key nor a press
-        // during the windup can re-raise the guard on the recovery frame.
-        bool cutting = LabBladeEquipped && striking;
-        if (cutting) labBlockButton.ConsumeHold();
+        // A jab, cut or counter consumes the combined F / RMB guard.
+        // A held input cannot defend during the strike or re-arm on recovery.
+        if (striking) labBlockButton.ConsumeHold();
         bool high = melee && (labBlockButton.Held || labParryArmed || LabPerfect || labBlockBeat>0);
         // Keep both fists up briefly between clicks. Only a real block defends against damage.
         labReadyTime = !melee || high ? 0 : striking ? .22 : Math.Max(0,labReadyTime-dt);
-        labHighGuard = Math.Clamp(labHighGuard+(high ? 10 : cutting ? -18 : -9)*dt,0,1);
+        labHighGuard = Math.Clamp(labHighGuard+(high ? 10 : striking ? -18 : -9)*dt,0,1);
         double raiseSpeed = striking && !labCounterStrike ? 19 : 11;
         labGuard = Math.Clamp(labGuard+(high || striking || labReadyTime>0 ? raiseSpeed : -8)*dt,0,1);
         if (striking) PromptText = "";
@@ -279,7 +283,7 @@ public partial class ARegionLoopDirector
         TickLabSentry(delta,exposed,facing && !striking,guardPressed,toBody);
         if (striking) return;
         if (LabPerfect)
-            PromptText = LabBladeEquipped ? "[LMB]   Rising cut" :
+            PromptText = LabBladeEquipped ? "[LMB]   Stomp knee and stab core" :
                 labPunchSide>0 ? "[LMB]   Right uppercut" : "[LMB]   Left uppercut";
         else if (facing)
         {
@@ -311,16 +315,16 @@ public partial class ARegionLoopDirector
                     bool blade = LabBladeEquipped;
                     if (labCounterStrike)
                     {
-                        StunLabSentry(uppercut:!blade);
+                        StunLabSentry(uppercut:true);
                         // Let character movement handle the ascent, ceiling collision and landing.
-                        if (!blade && !player!.CharacterMovement.IsFalling() && !player.IsCrouched)
+                        if (!player!.CharacterMovement.IsFalling() && !player.IsCrouched)
                             player.LaunchCharacter(new FVector(0,0,295),false,true);
                     }
                     else HitLabSentry(forward,across,melee:true);
                     if (blade)
                     {
                         StartLabSparks(labManny!.GetSocketLocation("spine_04")-forward*14,forward);
-                        StartLabImpact(labCounterStrike ? LabImpact.Riposte : LabImpact.Cut,labStrikeSide);
+                        StartLabImpact(LabImpact.Cut,labStrikeSide);
                         if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.37f,1.47f);
                     }
                     else StartLabImpact(labCounterStrike ? LabImpact.Upper : LabImpact.Jab,labStrikeSide);
@@ -363,7 +367,7 @@ public partial class ARegionLoopDirector
             double load = RampLab(t,0,.08)-RampLab(t,.08,LabStrikeContact);
             double cutDrive = RampLab(t,.07,LabStrikeContact)-RampLab(t,LabStrikeContact+.05,LabStrikeLength);
             offset += forward*(cutDrive*3.6-load*1.4)+right*(labStrikeSide*(1.5*load-2.3*cutDrive));
-            offset.Z += labCounterStrike ? 3*cutDrive-3*load : .7*load-1.2*cutDrive;
+            offset.Z += .7*load-1.2*cutDrive;
             return;
         }
         if (!labCounterStrike)
@@ -481,16 +485,10 @@ public partial class ARegionLoopDirector
         }
         else if (labPunchSide==-side)
             wrist += new FVector(.85,-2.25,-2.35)*LabGuardLoad;
-        if (LabBladeEquipped && !labCounterStrike)
+        if (LabBladeEquipped)
         {
             // Keep the free hand down during both diagonals and their low handoff.
             wrist += (new FVector(18,22,-23)-wrist)*(1-high);
-        }
-        else if (LabBladeEquipped && labStrikeSide!=0)
-        {
-            // Keep the support hand below the path of the returning edge.
-            double tuck = RampLab(labStrikeAge,0,.085)-RampLab(labStrikeAge,LabStrikeContact+.06,LabStrikeLength);
-            wrist += (new FVector(16,19,-16)-wrist)*tuck;
         }
         else if (labStrikeSide==side)
         {

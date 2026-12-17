@@ -206,7 +206,7 @@ public partial class ARegionLoopDirector
         labTime += delta;
         labInspect = Math.Max(0,labInspect - delta);
         bool busy = labClimbing || labTakeTarget is not null || LabSliding;
-        if (LabThrowing && (busy || LabTool != (LabDiscReady ? 2 : 1))) CancelLabThrow();
+        if (LabThrowing && (busy || !LabMeleeEquipped)) CancelLabThrow();
         bool showReader = LabLinked && (labInspect > 0 || LabScanning) && !busy && !LabThrowing;
         labRaise = Math.Clamp(labRaise + (showReader ? 1 : -1)*delta*5,0,1);
         // The signal key only occupies the left hand.
@@ -216,7 +216,7 @@ public partial class ARegionLoopDirector
             ResetLabSwitch();
         }
         else TickLabSwitch(delta);
-        bool showTool = !busy && labHandTool != 1 && LabAvailable(labHandTool);
+        bool showTool = (!busy || labStabbing) && LabHandHasProp;
         labEquip = Math.Clamp(labEquip + (showTool ? 1 : -1)*delta*6,0,1);
         if (LabTool != 3 || !showTool) labPistolFeedback = 0;
         labReaderView.SetVisibility(labRaise > .12 && movingArms is not null,true);
@@ -247,6 +247,8 @@ public partial class ARegionLoopDirector
         else
         {
             var palm = MathLibrary.MakeRotFromXZ(Local(forward),Local(across)).ToQuaternion;
+            labBladeTipInPalm = FQuat.Inverse(palm).RotateVector(
+                Local(origin)+angle.ToQuaternion.RotateVector(new FVector(16.5*1.14,.50,.07)));
             var mount = palm * FQuat.Inverse(LabPistolPalm);
             var seat = palm.RotateVector(LabHushSeat);
             // Center of the front face of SM_LabHush, in its authored local frame.
@@ -337,6 +339,7 @@ public partial class ARegionLoopDirector
             open += (.96-open)*reach;
             pitch += (-.04-.15*press-pitch)*reach;
         }
+        if (labStabbing) return PoseLabRiposte(new LabHand(wrist,pitch,open,brace,fist,reader,token),side);
         if (ExecutingSentry) return PoseLabExecution(new LabHand(wrist,pitch,open,brace,fist,reader,token),side);
         if (labTakeTarget is not null)
         {

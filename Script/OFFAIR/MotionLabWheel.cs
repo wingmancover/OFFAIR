@@ -17,7 +17,7 @@ public partial class ARegionLoopDirector
     internal int LabWheelSlot { get; private set; }
     internal double LabWheelAngle { get; private set; }
     internal float LabWheelFade => (float)RampLab(labTabTime,LabWheelDelay,LabWheelDelay+.10);
-    internal bool LabAvailable(int slot) => slot switch { 1 => true, 2 => LabDiscReady, 3 => HasGun, _ => false };
+    internal bool LabAvailable(int slot) => slot==2 || (slot==3 && HasGun);
     private double wheelX, wheelY;
 
     private void CloseLabWheel()
@@ -41,7 +41,7 @@ public partial class ARegionLoopDirector
             {
                 if (LabAvailable(LabWheelSlot)) LabTool = LabWheelSlot;
                 else if (LabWheelSlot != 0)
-                    LabMessage(LabWheelSlot==3 ? "HUSH locked   /   visit the range" : "Recover the blade first");
+                    LabMessage("HUSH locked   /   visit the range");
             }
             else if (labTabTime>0 || pressed) LabControls = !LabControls;
             if (wasOpen || labTabTime>0) CloseLabWheel();
@@ -67,7 +67,7 @@ public partial class ARegionLoopDirector
         double length = Math.Sqrt(wheelX*wheelX + wheelY*wheelY);
         if (length>64) { wheelX *= 64/length; wheelY *= 64/length; }
         LabWheelAngle = Math.Atan2(wheelX, wheelY);
-        LabWheelSlot = length < 9 ? 0 : Math.Abs(LabWheelAngle) < Math.PI/3 ? 1 : wheelX < 0 ? 2 : 3;
+        LabWheelSlot = length < 9 || Math.Abs(wheelX)<3 ? 0 : wheelX < 0 ? 2 : 3;
         return true;
     }
 
@@ -100,7 +100,7 @@ public partial class ARegionLoopDirector
                 continue;
             }
             double a=Math.Abs(Math.Atan2(dx,dy));
-            double edge=Math.Min(Math.Abs(a-Math.PI/3),Math.PI-a)*r;
+            double edge=Math.Abs(dx);
             if (edge<3 || r<144) continue;
             if (r>320)
             {
@@ -111,7 +111,7 @@ public partial class ARegionLoopDirector
             }
             if (r>316 || r<146 || edge<4.4) Paint(160,190,194,192);
             else Paint(12,25,35,(byte)(223-.19*(r-144)));
-            int slot=a<Math.PI/3 ? 1 : dx<0 ? 2 : 3;
+            int slot=dx<0 ? 2 : 3;
             index+=((slot&1)+(slot>>1)*width)*size*4;
             byte alpha = r>309 || r<147 || edge<5 ? (byte)255 : (byte)(41+.50*(r-144));
             Paint(255,255,255,alpha);
@@ -136,26 +136,24 @@ public partial class ARegionHUD
                 (tile%2)*.5f,(tile/2)*.5f,.5f,.5f,tint);
         Layer(0,new FLinearColor(1,1,1,1));
         Layer(slot,accent);
-        string name=slot==1 ? "HANDS" : slot==2 ? "BLADE" : "HUSH";
+        string name=slot==2 ? "MELEE" : "HUSH";
         string availability=slot==3 ? (stage.HasGun ? stage.LabAmmoReadout : "AT THE RANGE")
-            : slot==2 ? (stage.LabDiscReady ? "01  /  01" : stage.LabInFlight ? "IN FLIGHT" : "RECOVER")
-            : "UNARMED";
+            : stage.LabDiscReady ? "BLADE   1 / 1" : stage.LabInFlight ? "IN FLIGHT" : "RECOVER BLADE";
         Center(!ready ? "UNAVAILABLE" : slot==stage.LabTool ? "EQUIPPED" : "SELECT",cy-53,20,accent);
         Center(name,cy-6,43,white);
         Stroke(cx-32,cy+26,cx+32,cy+26,accent,3);
         Center(availability,cy+57,22,white);
-        for (int i=1;i<=3;i++)
+        for (int i=2;i<=3;i++)
         {
-            float x=cx+(i==1 ? 0 : i==2 ? -196 : 196);
-            float y=cy+(i==1 ? -229 : 112);
+            float x=cx+(i==2 ? -230 : 230);
             bool unlocked=stage.LabAvailable(i);
             var ink=unlocked ? white : new FLinearColor(.30f,.34f,.36f,1);
             var light=i==slot ? accent : unlocked ? mint : amber;
-            LabWheelIcon(i,x,i==1 ? y-13 : y-7,ink,light);
-            var label=i==1 ? "1   HANDS" : i==2 ? (unlocked ? "2   BLADE   1" : "2   RECOVER")
-                : unlocked ? $"3   HUSH   {stage.LabAmmoReadout}" : "3   LOCKED";
-            Label(label,x,y+41,22,unlocked ? white : amber,true);
-            if (i==stage.LabTool) Box(x-13,y+65,26,4,mint);
+            LabWheelIcon(i,stage.LabDiscReady,x,cy-11,ink,light);
+            var label=i==2 ? (stage.LabDiscReady ? "1/2   BLADE" : "1/2   FISTS")
+                : unlocked ? "3   HUSH" : "3   LOCKED";
+            Label(label,x,cy+40,21,unlocked ? white : amber,true);
+            if (i==stage.LabTool) Box(x-13,cy+65,26,4,mint);
         }
         if (hover!=0)
         {
@@ -168,12 +166,12 @@ public partial class ARegionHUD
         Center("MOVE MOUSE TO SELECT     /     RELEASE TAB TO EQUIP",cy+390,23,white);
     }
 
-    private void LabWheelIcon(int slot,float x,float y,FLinearColor ink,FLinearColor light)
+    private void LabWheelIcon(int slot,bool hasBlade,float x,float y,FLinearColor ink,FLinearColor light)
     {
         var dark=new FLinearColor(.012f,.028f,.039f,1);
         void Line(float a,float b,float c,float d,float thickness,FLinearColor color) =>
             Stroke(x+a,y+b,x+c,y+d,color,thickness);
-        if (slot==1)
+        if (slot==2 && !hasBlade)
         {
             for(int i=0;i<4;++i)
             {

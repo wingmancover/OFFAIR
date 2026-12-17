@@ -147,9 +147,9 @@ public partial class ARegionLoopDirector
             var root = player!.Mesh.GetSocketLocation(default);
             double shoulderZ = .5 * (Joint("upperarm_l").Z + Joint("upperarm_r").Z);
             double localZ = shoulderZ - movingArms.GetSocketLocation(default).Z;
-            // During a pin the eye travels past the capsule. Keep the view-only
+            // During either ground finisher the eye passes the capsule. Keep the view-only
             // mesh bounds with the hands while the world body stays in place.
-            if (labPinning) { root.X = eye.X; root.Y = eye.Y; }
+            if (labPinning || labStabbing) { root.X = eye.X; root.Y = eye.Y; }
             root.Z = eye.Z - 23.5 - localZ;
             movingArms.SetWorldLocation(root,false,out _,true);
         }
@@ -194,6 +194,11 @@ public partial class ARegionLoopDirector
             // A blade keeps the middle knuckle in line with the forearm.
             // Only HUSH needs the lateral elbow offset for its grip.
             var forearmAxis = pistol ? FVector.Normalize(palmAxis - outside*.20) : palmAxis;
+            if (guided && labStabbing)
+            {
+                double thrust = RampLab(labTakeTime,1.89,CoreAt)-RampLab(labTakeTime,2.335,2.5);
+                forearmAxis = FVector.Normalize(palmAxis+(up*.27-outside*.13)*thrust);
+            }
             var elbowGuide = guided ? wrist - forearmAxis*forearm : default;
             if (MotionLab)
             {

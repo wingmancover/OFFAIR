@@ -13,10 +13,10 @@ public partial class ARegionLoopDirector
     private FTransform labTakePose;
     private const double LabTakeDuration = .84;
     private double labTakeTime;
-    private double LabTakeLength => labPinning ? PinSeconds : ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
+    private double LabTakeLength => labStabbing ? StabSeconds : labPinning ? PinSeconds : ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
     private double LabTakePhase => labTakeTime / LabTakeLength;
     private bool LabWantsFocus => !LabSettingsOpen && !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
-        && (LabTool == 3 || (LabBladeEquipped && !labFGuardHeld && !LabPerfect && labStrikeSide==0
+        && (LabTool == 3 || (LabBladeEquipped && !labWaitForAimUp && !labFGuardHeld && !LabPerfect && labStrikeSide==0
             && labBlockBeat<=0 && !LabControls))
         && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
     internal bool LabPanelInSight { get; private set; }
@@ -56,7 +56,6 @@ public partial class ARegionLoopDirector
     private void LabInteract(int slot, bool interact, bool usePressed)
     {
         if (slot == 3 && !HasGun) LabMessage("HUSH pistol at the far end of the stage");
-        else if (slot == 2 && !LabDiscReady) LabMessage("Recover the marked blade first");
         else if (slot != 0) LabTool = slot;
 
         // An E tap on the staggered robot takes priority over a pickup at its feet.
@@ -71,10 +70,7 @@ public partial class ARegionLoopDirector
         }
         if (!LabDiscReady && !LabInFlight && LabPickup(LabDisc,"Recover training blade",interact))
         {
-            ReleaseLabDisc();
-            CancelLabThrow();
-            LabDiscReady = true;
-            if (LabTool==1) LabTool = 2;
+            RecoverLabBlade();
             LabMessage("Training blade recovered");
             return;
         }
@@ -112,8 +108,8 @@ public partial class ARegionLoopDirector
             break;
         }
 
-        if (LabTool == 1 || LabSwitching || LabReloading || labRecharge > 0 || !usePressed) return;
-        bool disc = LabTool == 2;
+        if (LabFistsEquipped || LabSwitching || LabReloading || labRecharge > 0 || !usePressed) return;
+        bool disc = LabBladeEquipped;
         if (disc && !LabWantsFocus) return;
         if (!disc && (!HasGun || Ammo == 0)) { LabMessage("Empty   /   collect a floor pickup"); return; }
         if (disc)
@@ -160,15 +156,16 @@ public partial class ARegionLoopDirector
     private void AdvanceLabTakedown(float delta)
     {
         var target = labTakeTarget!;
-        if (!Alive(target) || target.ActorHiddenInGame || (!labPinning && !player!.IsCrouched)
+        if (!Alive(target) || target.ActorHiddenInGame || (!labPinning && !labStabbing && !player!.IsCrouched)
             || player!.CharacterMovement.IsFalling())
         {
             EndLabTakedown();
             return;
         }
-        double previous = LabTakePhase;
+        double previous = labStabbing ? labTakeTime : LabTakePhase;
         labTakeTime = Math.Min(LabTakeLength, labTakeTime + delta);
         double t = LabTakePhase;
+        if (labStabbing) { AdvanceLabRiposte(previous,labTakeTime); return; }
         if (ExecutingSentry) { AdvanceLabExecution(previous,t); return; }
         double press = RampLab(t,.34,.61);
         double settle = RampLab(t,.61,.84);
@@ -196,7 +193,8 @@ public partial class ARegionLoopDirector
         if (ExecutingSentry)
         {
             if (Alive(controller)) controller!.ControlRotation = labCutView;
-            if (!resetting && Alive(labSentry))
+            if (labStabbing) EndLabRiposte(resetting);
+            else if (!resetting && Alive(labSentry))
             {
                 if (LabTakePhase>=StrikeAt) FinishLabExtraction();
                 else if (labPinning) CancelLabPin();
@@ -314,15 +312,14 @@ public partial class ARegionHUD
         }
         else
         {
-            string disc = stage.LabDiscReady ? "1" : stage.LabInFlight ? "IN FLIGHT" : "RECOVER";
+            string melee = stage.LabDiscReady ? "Blade  1" : stage.LabInFlight ? "Fists  /  Blade in flight" : "Fists  /  Recover blade";
             string rounds = stage.HasGun ? stage.LabAmmoReadout : "LOCKED";
             if (hush || stage.LabInfinite)
             {
                 string supply = (hush ? "[R]  Reload      " : "") + (stage.LabInfinite ? "[I]  Infinite ON" : "[I]  Infinite OFF");
                 Label(supply,viewW-48-WidthOf(supply,22),95,22,stage.LabInfinite ? amber : mint);
             }
-            float x = Key("1","Hands",46,viewH-56,28,stage.LabTool==1);
-            x = Key("2","Blade  " + disc,x,viewH-56,28,stage.LabTool==2);
+            float x = Key("1/2",melee,46,viewH-56,28,stage.LabTool==2);
             x = Key("3","HUSH  " + rounds,x,viewH-56,28,stage.LabTool==3);
             x = Key("TAB","Hold for gear",x,viewH-56);
             Key("O","Settings",x,viewH-56);
@@ -364,9 +361,9 @@ public partial class ARegionHUD
             string[] lines = {"TAP TAB   /   CLOSE      HOLD TAB   /   GEAR","WASD    Move       SHIFT    Hold to sprint",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Use / finish    F    Crouched rear takedown","Q    Hack camera    /    return to body",
-                "1  Hands    2  Blade    3  HUSH    LMB  Attack",
-                "F  Guard / parry    RMB  Guard when unarmed",
-                "Blade    LMB  Slash    Hold RMB + LMB  Throw",
+                "1 / 2  Melee    3  HUSH    LMB  Slash / jab",
+                "F  Guard / parry    RMB  Guard with fists",
+                "RMB + LMB  Throw    E  Recover blade",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-213+42*row,24,row==0 ? mint : white);
         }

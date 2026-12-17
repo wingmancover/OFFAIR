@@ -1,0 +1,139 @@
+"""UE Python. Bake the Motion Lab sentry's knee buckle and transfer to ragdoll.
+The template skeleton and idle source are read only. Manny faces local +Y.
+"""
+import math
+import unreal as u
+
+FOLDER = '/Game/OFFAIR/MotionLab'
+NAME = 'AS_LabKneeBuckle'
+FPS = 60
+FRAMES = 90
+V, Q = u.Vector, u.Quat
+
+
+def ramp(t, lo, hi):
+    x = max(0, min(1, (t-lo)/(hi-lo)))
+    return x*x*(3-2*x)
+
+
+def axis(x, y, z, radians):
+    s = math.sin(radians/2)
+    return Q(x*s, y*s, z*s, math.cos(radians/2))
+
+
+def unit(v):
+    return v*(1/max(.00001,v.length()))
+
+
+def aim(a, b):
+    a, b = unit(a), unit(b)
+    v = a.cross(b)
+    return Q(v.x,v.y,v.z,1+a.dot(b)).normalized()
+
+
+def bake(idle):
+    pose = idle.get_anim_pose_at_time(0.,u.AnimPoseEvaluationOptions())
+    names = ['pelvis','spine_01','spine_03','neck_01']
+    for part in ('thigh','calf','foot','upperarm','lowerarm'):
+        names.extend([part+'_l',part+'_r'])
+    local = {b:pose.get_bone_pose(b) for b in names}
+    model = {b:pose.get_bone_pose(b,u.AnimPoseSpaces.WORLD) for b in names}
+    keys = {name:([],[],[]) for name in names}
+
+    for frame in range(FRAMES+1):
+        t = frame/FPS
+        sink = ramp(t,.01,.385)
+        catch = ramp(t,.24,.38)-ramp(t,.38,.53)
+        stagger = ramp(t,0,.18)-ramp(t,.18,.46)
+        hit = ramp(t,.97,1.026)-ramp(t,1.026,1.16)
+        pull = ramp(t,1.20,1.34)-ramp(t,1.34,1.46)
+        limp = ramp(t,1.34,1.55)
+        shift = V(-3*stagger,6*sink+3*stagger, -44*sink-1.6*catch)
+        lean = -.22*sink-.22*catch-.19*hit+.08*pull-.55*limp
+        turns = {}
+
+        def twist(name, delta):
+            # A component-space delta expressed in the reference parent frame.
+            rot = model[name].rotation
+            turns[name] = local[name].rotation * rot.inversed() * delta * rot
+
+        twist('spine_01',axis(1,0,0,lean*.62)*axis(0,1,0,-.19*stagger+.12*limp))
+        twist('spine_03',axis(1,0,0,lean*.38)*axis(0,0,1,.11*hit-.08*stagger))
+        twist('neck_01',axis(1,0,0,-.18*sink-.25*catch+.19*hit-.48*limp))
+        for side,sign in (('r',-1),('l',1)):
+            def bone(part):
+                return part+'_'+side
+            thigh,calf,foot = [bone(p) for p in ('thigh','calf','foot')]
+            hip,knee,ankle = [model[b].translation for b in (thigh,calf,foot)]
+            # The struck knee folds first. The other boot stays planted briefly
+            # before sliding back. Solve both rigid leg segments against the mat.
+            fold = ramp(t,0,.29) if side=='r' else ramp(t,.14,.46)
+            goal = V(hip.x+sign*4,hip.y-17,10.8)
+            move = ankle+(goal-ankle)*fold+V(0,0,(2 if side=='r' else 7)*4*fold*(1-fold))
+            origin = hip+shift
+            a,b = (knee-hip).length(),(ankle-knee).length()
+            ray = move-origin
+            d = min(ray.length(),a+b-.005)
+            normal = unit(ray)
+            along = (a*a-b*b+d*d)/(2*d)
+            pole = V(sign*.08,1,0)
+            bend = unit(pole-normal*pole.dot(normal))
+            leg = normal*along+bend*math.sqrt(max(0,a*a-along*along))
+            take = ramp(t,0,.125)
+            leg = unit((knee-hip)*(1-take)+leg*take)*a
+            upper = aim(knee-hip,leg)*model[thigh].rotation
+            lower = aim(ankle-knee,normal*d-leg)*model[calf].rotation
+            shoe = axis(1,0,0,-2.22*fold)*model[foot].rotation
+            turns[thigh] = model['pelvis'].rotation.inversed()*upper
+            turns[calf] = upper.inversed()*lower
+            turns[foot] = lower.inversed()*shoe
+            flail = ramp(t,0,.2)-ramp(t,.2,.54)
+            twist(bone('upperarm'),axis(0,1,0,-sign*(.47*flail+.10*hit))*axis(1,0,0,.32*flail-.16*limp))
+            twist(bone('lowerarm'),axis(1,0,0,.38*flail+.16*sink-.36*limp))
+
+        for name,(pos,rot,scale) in keys.items():
+            base = local[name]
+            pos.append(base.translation+shift if name=='pelvis' else base.translation)
+            rot.append(turns.get(name,base.rotation).normalized())
+            scale.append(base.scale3d)
+    return keys
+
+
+def build():
+    idle = u.load_asset('/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle')
+    keys = bake(idle)
+    lib = u.EditorAssetLibrary
+    path = FOLDER+'/'+NAME
+    if lib.does_asset_exist(path):
+        anim = u.load_asset(path)
+        assert isinstance(anim,u.AnimSequence) and anim.get_skeleton()==idle.get_skeleton()
+    else:
+        factory = u.AnimSequenceFactory()
+        factory.set_editor_property('target_skeleton',idle.get_skeleton())
+        anim = u.AssetToolsHelpers.get_asset_tools().create_asset(NAME,FOLDER,u.AnimSequence,factory)
+    c = anim.controller
+    c.open_bracket('Bake sentry knee buckle',False)
+    try:
+        c.remove_all_bone_tracks(False)
+        c.set_frame_rate(u.FrameRate(FPS,1),False)
+        c.set_number_of_frames(u.FrameNumber(FRAMES),False)
+        for name,(pos,rot,scale) in keys.items():
+            assert c.add_bone_curve(name,False), name
+            assert c.set_bone_track_keys(name,pos,rot,scale,False), name
+    finally:
+        c.close_bracket(False)
+    assert abs(anim.get_play_length()-1.5)<.005
+    for t in (0.,.21,.38,.55,1.,1.5):
+        pose = anim.get_anim_pose_at_time(t,u.AnimPoseEvaluationOptions())
+        def height(name):
+            return round(pose.get_bone_pose(name,u.AnimPoseSpaces.WORLD).translation.z,2)
+        heights = [height(b) for b in ('pelvis','calf_r','calf_l','foot_r','foot_l','ball_r','ball_l','head')]
+        u.log('LabKnee sample '+str((t,heights)))
+        if t>=.55:
+            assert 44<heights[0]<54 and all(3<z<16 for z in heights[1:5]), heights
+    assert lib.save_loaded_asset(anim,False)
+    u.log('LabKnee baked '+path)
+
+
+if __name__=='__main__':
+    build()

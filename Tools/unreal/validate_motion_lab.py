@@ -92,7 +92,12 @@ def wheel_select(name,x,y,expected,click=False):
           [prop('LabTool'),prop('Ammo')])
 
 
-def hush_sample():
+def hush_front(mesh):
+    rot = mesh.get_world_rotation()
+    return mesh.get_world_location()+rot.get_forward_vector()*25.75+rot.get_up_vector()*6.15
+
+
+def hush_sample(mesh, capture=False):
     # Read the rendered effect's far end before expiry. Values are fractions of the half-view width.
     manager = u.GameplayStatics.get_player_camera_manager(stage.w,0)
     meshes = lambda: set(u.GameplayStatics.get_all_actors_of_class(stage.w,u.StaticMeshActor))
@@ -107,9 +112,26 @@ def hush_sample():
         created = [a for a in meshes()-existing if a.get_actor_scale3d().x>.5]
         check('HUSH draws one live effect',len(created)==1,len(created))
         fx = created[0]
-        end = fx.get_actor_location()+fx.get_actor_forward_vector()*(50*fx.get_actor_scale3d().x)
-        offset = end-eye
-        fov = stage.p.get_component_by_class(u.CameraComponent).field_of_view
+        def endpoint(sign):
+            return fx.get_actor_location()+fx.get_actor_forward_vector()*(sign*50*fx.get_actor_scale3d().x)
+        lens = stage.p.get_component_by_class(u.CameraComponent)
+        fov = lens.field_of_view
+        model_fov = lens.get_editor_property('first_person_field_of_view')
+        def error():
+            rotation,origin = manager.get_camera_rotation(),manager.get_camera_location()
+            def project(point,angle):
+                v = point-origin
+                scale = v.dot(rotation.get_forward_vector())*math.tan(math.radians(angle*.5))
+                return [v.dot(axis)/scale for axis in (rotation.get_right_vector(),rotation.get_up_vector())]
+            return math.dist(project(hush_front(mesh),model_fov),project(endpoint(-1),fov))
+        offset = endpoint(1)-eye
+        errors = [error()]
+        yield from play_time(.022)
+        errors.append(error())
+        check('HUSH light tracks the view mesh during animation',max(errors)<.004,
+              [round(e,6) for e in errors])
+        if capture:
+            yield from shot('pistol-light')
         half = offset.dot(view.get_forward_vector())*math.tan(math.radians(fov*.5))
         return [round(offset.dot(v)/half,5) for v in (view.get_right_vector(),view.get_up_vector())]
     finally:
@@ -742,6 +764,12 @@ def run():
     yield from position(4430,-705)
     yield from shot('pistol')
     yield from play_time(.15)
+    local_tip = hush_front(hush)-lens.get_world_location()
+    focal = .5/math.tan(math.radians(lens.get_editor_property('first_person_field_of_view')*.5))
+    x = .5+focal*local_tip.y/local_tip.x
+    y = .5-focal*local_tip.z/local_tip.x*16/9
+    check('HUSH keeps a raised lower-right silhouette',.58<x<.65 and .53<y<.62
+          and hush.get_world_rotation().pitch>0,[round(x,3),round(y,3)])
     bot = prop('LabDrones')[2]
     yield from face(bot)
     down('RightMouseButton',True)
@@ -750,11 +778,18 @@ def run():
     yield from shot('range')
     yield from play_time(.15)
     held('r','HUSH stays attached in focus',pistol)
+    axis = pc.get_control_rotation().get_right_vector()
+    lateral = [(p-lens.get_world_location()).dot(axis) for p in (hush.get_world_location(),hush_front(hush))]
+    wrist = joint('hand_r')
+    check('HUSH centers hand and prop in aim',max(map(abs,lateral))<.2 and abs(wrist.dot(axis))<2,
+          [*lateral,wrist.dot(axis)])
+    check('HUSH thumb and index have separate poses',
+          (joint('thumb_03_r')-joint('index_02_r')).length()>3.5)
     left,right = joint('hand_l'),joint('hand_r')
     try:
-        centered = yield from hush_sample()
+        centered = yield from hush_sample(hush)
         check('HUSH aim centers the effect',math.hypot(*centered)<.001,centered)
-        yield from play_time(.037)
+        yield from play_time(.018)
         changes = [(joint('hand_'+side)-start).length() for side,start in zip('lr',(left,right))]
         check('HUSH pulse moves right hand only',changes[0]<.35 and changes[1]>.4,changes)
         yield from play_time(.36)
@@ -767,7 +802,7 @@ def run():
     offsets = []
     for _ in range(2):
         try:
-            offsets.append((yield from hush_sample()))
+            offsets.append((yield from hush_sample(hush, capture=not offsets)))
         finally:
             down('LeftMouseButton',False)
         yield from play_time(.4)

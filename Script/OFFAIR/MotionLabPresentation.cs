@@ -207,7 +207,10 @@ public partial class ARegionLoopDirector
         {
             var palm = MathLibrary.MakeRotFromXZ(Local(forward),Local(across)).ToQuaternion;
             var mount = palm * FQuat.Inverse(LabPistolPalm);
-            labRangeView!.SetRelativeTransform(new FTransform(mount,Local(forward*7.85+inward*2.57),FVector.One),
+            var seat = palm.RotateVector(LabHushSeat);
+            // Center of the front face of SM_LabHush, in its authored local frame.
+            labHushLightLocal = seat + mount.RotateVector(new FVector(25.75,0,6.15));
+            labRangeView!.SetRelativeTransform(new FTransform(mount,seat,FVector.One),
                 false,out _,true);
             labRightBound = true;
         }

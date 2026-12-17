@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-16 · HUSH 右手姿态和第一人称光迹
+
+仅在独立沙盒调整测试场 HUSH 的画面位置、手臂和手指姿态、光迹起点。未改地图、蓝图、模型、配置、扩散或命中判定。
+
+- Windows UE 5.8.3 托管编译成功。[3C 渲染离屏 PIE](../../Tools/unreal/validate_motion_lab.py) 189/189 项通过，保存 38 张截图。站立持握时模型前端中心位于距画面左边缘 61.4% 宽度、距上边缘 58.1% 高度的位置。开镜时检查模型与右腕居中、拇指与食指分离。复查左手蹲行和冲刺、轮盘、监控、死亡及重试。
+- 分别按第一人称和场景视野投影模型前端与光迹起点。一次开镜、两次未开镜，在特效出现时和约 0.022 秒后各取样一次。6 次投影距离以半屏宽度归一化，保留六位小数均为 0。实机帧见 `Saved/LabPIE/pistol.png`、`range.png`、`pistol-light.png`。
+- [双房间角色表现](../../Tools/unreal/validate_player_presentation.py) 14/14 项通过，保存 6 张截图。使用引擎输入与固定站位，未测真人键鼠、完整双房间通关、打包或 macOS。仍见既有 CS8604、引擎初始化前两条 `LogAutomationTest: Error: Condition failed` 和测试场 VSM 队列溢出警告。
+- 本机 `Saved/LabGripPreview/OFFAIR-Hush-Pose.webp` 由 61 帧离屏实机画面封装，按游戏时间的 0.48 倍速回放，持握、开镜、恢复与光迹处加停顿。预览和临时脚本不纳入 Git。
+
 ## 2026-12-16 · 测试场物品轮盘与 HUSH 视野
 
 仅更改独立沙盒的 Motion Lab 托管逻辑、HUD、[3C 检查](../../Tools/unreal/validate_motion_lab.py)和说明。未改地图、蓝图、模型、配置或依赖。

@@ -153,11 +153,9 @@ public partial class ARegionLoopDirector
             if (labHushCue?.Value is { } cue) UGameplayStatics.PlaySound2D(cue,.43f);
             if (FeedbackShape is not null && PlayerTracerMaterial is not null)
             {
-                var begin = eye + forward * 60 + new FVector(0,0,-12);
-                var streak = CreateEffect(begin,PlayerTracerMaterial);
-                streak.SetActorTransform(new FTransform(MathLibrary.FindLookAtRotation(begin,end),(begin+end)*.5,
-                    new FVector((end-begin).Length()/100,.017,.017)),false,out _,true);
-                ExpireEffect(streak,.055f);
+                labHushEnd = end;
+                labHushStreak = CreateEffect(end,PlayerTracerMaterial);
+                ExpireEffect(labHushStreak,.055f);
             }
             LabTag(target);
         }

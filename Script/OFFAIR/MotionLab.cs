@@ -65,6 +65,7 @@ public partial class ARegionLoopDirector
     {
         if (RemoteActive) ExitRemote(false);
         ClearShotFeedback();
+        labHushStreak = null;
         CloseLabWheel();
         labTabHeld = controller!.IsInputKeyDown(new FKey("Tab"));
         ResetLabEquipment();
@@ -152,6 +153,7 @@ public partial class ARegionLoopDirector
         }
         PoseLabProps(delta);
         TickBodyMotion(delta);
+        AlignLabHushLight();
         LabStance = RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
             : labClimbing ? (labVault ? "VAULT" : "CLIMB")
             : LabSliding ? "SLIDE" : labLow ? "SNEAK" : player.CharacterMovement.IsFalling() ? "AIR"

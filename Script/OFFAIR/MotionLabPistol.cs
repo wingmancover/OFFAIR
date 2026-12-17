@@ -27,8 +27,41 @@ public partial class ARegionLoopDirector
         return FVector.Normalize(center + offset*r);
     }
 
+    private AStaticMeshActor? labHushStreak;
+    private FVector labHushEnd, labHushLightLocal;
+
+    // Sample the just-posed hand, before UE propagates the socket to its scene children.
+    private void AlignLabHushLight()
+    {
+        if (!Alive(labHushStreak)) { labHushStreak = null; return; }
+        var effect = labHushStreak!;
+        if (LabTool!=3 || !HasGun || RemoteActive || labEquip<=.12 || bodyEye is null || movingArms is null)
+        {
+            effect.DestroyActor();
+            labHushStreak = null;
+            return;
+        }
+        const EBoneSpaces world = EBoneSpaces.WorldSpace;
+        var hand = new FName("hand_r");
+        var rotation = new FQuat(movingArms.GetBoneRotationByName(hand,world));
+        var point = movingArms.GetBoneLocationByName(hand,world)+rotation.RotateVector(labHushLightLocal);
+        bodyEye.GetCameraView(0,out var camera);
+        var begin = UGameplayStatics.TransformWorldToFirstPerson(camera,point,false);
+        var segment = labHushEnd-begin;
+        if (FVector.Dot(segment,point-bodyEye.GetSocketLocation(default))<=0)
+        {
+            effect.ActorHiddenInGame = true;
+            return;
+        }
+        effect.ActorHiddenInGame = false;
+        effect.SetActorTransform(new FTransform(MathLibrary.FindLookAtRotation(begin,labHushEnd),
+            (begin+labHushEnd)*.5,new FVector(segment.Length()/100,.0018,.0018)),false,out _,true);
+    }
+
     // Constant rest rotation in Hush's visual frame. Its inverse is applied only once to the socket.
-    private static FQuat LabPistolPalm => MathLibrary.MakeRotFromXZ(new(1,-.45,.32),new(0,-.14,1)).ToQuaternion;
+    private static FQuat LabPistolPalm => MathLibrary.MakeRotFromXZ(new(1,.33,.49),new(0,-.20,1)).ToQuaternion;
+    // Coordinates relative to the palm basis (+X forward, -Y inwards).
+    private static readonly FVector LabHushSeat = new(7.85,-2.57,0);
 
     private LabHand PoseLabPistol(FVector free, double pitch, double open, double run, double low,
         double walk, double swing, double rise, double breath)
@@ -40,15 +73,18 @@ public partial class ARegionLoopDirector
         double settle = RampLab(t,.58,.81) - RampLab(t,.81,1);
         double gait = walk*(1-focus);
         double carry = run*(1-focus);
-        var rest = new FVector(32.1-.45*low,18.8-.7*low,-14.65+.4*low);
-        var wrist = rest + (new FVector(31,5.47,-11.28)-rest)*focus;
-        wrist += new FVector(-2.3,2.5,-1.2)*carry
+        // Author the silhouette in view space, then solve back to the wrist.
+        var rest = new FVector(36-.45*low,12.75-.4*low,-11.1+.3*low);
+        var origin = rest + (new FVector(33.35,0,-10.5)-rest)*focus;
+        origin += new FVector(-1.8,2.4,-1.25)*carry
             + new FVector(1.25*swing,-.9*swing,.92*rise)*(gait*(.62+carry))
             + new FVector(-1.35*pulse,0,.87*pulse-.18*settle+breath*(.7-.62*focus));
-        var facing = new FRotator(-2.8*(1-focus)-2.4*carry+5.4*pulse-.85*settle+.45*rise*gait,
-            -11*(1-focus)+3*carry+1.4*gait*swing,-4*(1-focus)-5*carry+.9*rise*gait);
+        var facing = new FRotator(2.65*(1-focus)-1.35*carry+4.6*pulse-.75*settle+.42*rise*gait,
+            -6.4*(1-focus)-2*carry+1.15*gait*swing,-1.5*(1-focus)-6*carry+.8*rise*gait);
+        var palm = facing.ToQuaternion*LabPistolPalm;
+        var wrist = origin-palm.RotateVector(LabHushSeat);
         return new(free+(wrist-free)*equip,pitch,open*(1-equip),0,RampLab(run,.08,.78)*(1-equip),
-            0,equip,PistolPalm:facing.ToQuaternion*LabPistolPalm);
+            0,equip,PistolPalm:palm);
     }
 }
 

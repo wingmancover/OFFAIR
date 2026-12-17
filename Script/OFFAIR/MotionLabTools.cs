@@ -141,7 +141,7 @@ public partial class ARegionLoopDirector
         else
         {
             controller!.GetPlayerViewPoint(out var eye, out var view);
-            var forward = MathLibrary.GetForwardVector(view);
+            var forward = LabHushDirection(view);
             labRecharge = .22f;
             labPistolFeedback = LabPistolBeat;
             var end = eye + forward * 4200;
@@ -234,7 +234,7 @@ public partial class ARegionLoopDirector
 
     private void TickLabEquipment(float delta)
     {
-        bool focus = !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
+        bool focus = !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
             && (LabTool == 3 || (LabTool == 2 && LabDiscReady))
             && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
         labFocus = Math.Clamp(labFocus + (focus ? 1 : -1)*delta*6,0,1);
@@ -252,10 +252,17 @@ public partial class ARegionHUD
             if (!string.IsNullOrEmpty(stage.FailureText)) Center(stage.FailureText,viewH/2,32,coral);
             return;
         }
+        if (stage.LabWheelOpen && stage.LabWheelSheet is { } sheet)
+        {
+            DrawLabWheel(stage,sheet);
+            return;
+        }
         bool remote = stage.RemoteActive;
         var tint = remote ? amber : mint;
-        if (stage.LabShade > 0 && stage.LabEdge is { } edge)
-            DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,stage.LabShade));
+        bool hush = !remote && stage.LabTool==3 && stage.HasGun;
+        float shade = Math.Max(stage.LabShade,hush ? .24f*stage.LabAim : 0);
+        if (shade>0 && stage.LabEdge is { } edge)
+            DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,shade));
         ShadeEdge(false);
         ShadeEdge(true);
         Stroke(46,36,46,110,tint,3);
@@ -275,24 +282,29 @@ public partial class ARegionHUD
             float x = Key("1","Hands",46,viewH-56,28,stage.LabTool==1);
             x = Key("2","Blade  " + disc,x,viewH-56,28,stage.LabTool==2);
             x = Key("3","HUSH  " + rounds,x,viewH-56,28,stage.LabTool==3);
-            Key("TAB","Controls",x,viewH-56);
+            Key("TAB","Hold for gear",x,viewH-56);
             string tally = $"DRONES   {stage.LabOffline} / {stage.LabDrones.Count}";
             Label(tally,viewW-48-WidthOf(tally,23),viewH-55,23,mint);
         }
         float cx = viewW/2, cy = viewH/2;
-        Dot(cx,cy,4,shadow);
-        Dot(cx,cy,2.5f,white);
-        if (stage.LabPulse > 0 || stage.LabPanelInSight || stage.LabFocus)
-            Outline(cx-15,cy-15,30,30,tint,8);
+        if (hush)
+            DrawLabHushReticle(stage,cx,cy);
+        else
+        {
+            Dot(cx,cy,4,shadow);
+            Dot(cx,cy,2.5f,white);
+            if (stage.LabPulse > 0 || stage.LabPanelInSight || stage.LabFocus)
+                Outline(cx-15,cy-15,30,30,tint,8);
+        }
         if (!string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,viewH*.63f,27,white);
         if (stage.LabToast.Length>0) Center(stage.LabToast,viewH-123,24,mint);
         if (stage.LabControls)
         {
             Box(cx-365,cy-200,730,400,shadow);
-            string[] lines = {"TEST STAGE     /     TAB TO CLOSE","WASD    Move       SHIFT    Hold to sprint",
+            string[] lines = {"TAP TAB   /   CLOSE      HOLD TAB   /   GEAR","WASD    Move       SHIFT    Hold to sprint",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Pick up / operate     F    Sneak behind drone","Q    Link camera    /    return to body",
-                "1  Hands    2  Blade    3  HUSH    LMB  Use    RMB  Focus","BACKSPACE    Reset stage"};
+                "1  Hands    2  Blade    3  HUSH    LMB  Use    RMB  Aim","BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-161+46*row,25,row==0 ? mint : white);
         }
     }

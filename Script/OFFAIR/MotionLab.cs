@@ -65,6 +65,8 @@ public partial class ARegionLoopDirector
     {
         if (RemoteActive) ExitRemote(false);
         ClearShotFeedback();
+        CloseLabWheel();
+        labTabHeld = controller!.IsInputKeyDown(new FKey("Tab"));
         ResetLabEquipment();
         EndLabTakedown();
         if (labClimbing) EndClimb();
@@ -110,6 +112,7 @@ public partial class ARegionLoopDirector
         if (!Initialized) StartLab();
         if (!Initialized || !Alive(controller) || !Alive(player))
         {
+            CloseLabWheel();
             EndLabTakedown();
             StopBodyMotion();
             return;
@@ -126,6 +129,7 @@ public partial class ARegionLoopDirector
             ResetLab(!restart);
             return;
         }
+        bool selecting = TickLabWheel(delta);
         TickShotFeedback(delta);
         TickLabEquipment(delta);
         labToastTime -= delta;
@@ -133,7 +137,6 @@ public partial class ARegionLoopDirector
         labRecharge = Math.Max(0,labRecharge - delta);
         LabPulse = Math.Max(0,LabPulse - delta);
         if (labToastTime <= 0) LabToast = "";
-        if (LabPress("Tab")) LabControls = !LabControls;
         PromptText = "";
         if (SecurityDisabled && slideTime < 1)
         {
@@ -142,7 +145,7 @@ public partial class ARegionLoopDirector
         }
         if (RemoteActive) LabRemote(interact, link);
         else if (labTakeTarget is not null) AdvanceLabTakedown(delta);
-        else
+        else if (!selecting)
         {
             UpdateLabTraversal(delta, ctrl || otherCtrl);
             if (!labClimbing && !LabSliding) LabInteract(interact, link, usePressed);
@@ -162,7 +165,9 @@ public partial class ARegionLoopDirector
 
     private void ApplyLabView(ref FVector offset, float delta)
     {
-        bodyEye!.FieldOfView -= 13 * labFocus;
+        if (LabTool==3 && HasGun)
+            bodyEye!.FieldOfView += (67-bodyEye.FieldOfView)*LabAim;
+        else bodyEye!.FieldOfView -= 13 * labFocus;
         labBlend = Math.Clamp(labBlend + (labLow ? 1 : -1) * delta / LabDuckSeconds,0,1);
         double crouch = SmoothLab(labBlend);
         var motion = bodyMotion!;

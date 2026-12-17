@@ -6,7 +6,7 @@ import unreal as u
 
 sys.path.insert(0, str(Path(__file__).parent))
 import validate_region_puzzle as stage
-from validate_remote_look import aim as mouse_aim
+from validate_remote_look import aim as mouse_aim, mouse, delta
 
 stage.OUT = Path(__file__).resolve().parents[2] / 'Saved/LabPIE'
 stage.report['input'] = 'Engine keys and Mouse2D, controlled body positions and death fixture'
@@ -56,6 +56,62 @@ def action_frame(name):
         yield from play_time(.018)
         yield from shot(name)
         yield from play_time(.02)
+    finally:
+        u.GameplayStatics.set_global_time_dilation(stage.w,1)
+
+
+def wheel_select(name,x,y,expected,click=False):
+    pc = stage.pc
+    entry = pc.get_control_rotation()
+    before = prop('LabTool')
+    ammo = prop('Ammo')
+    down('Tab',True)
+    try:
+        yield from play_time(.36)
+        check(name+' captures look only',pc.is_look_input_ignored() and not pc.is_move_input_ignored())
+        mouse(x,y)
+        for _ in range(5):
+            yield 0
+        # Zero the axis without flushing the held keys in the PIE input fixture.
+        mouse(0,0)
+        if click:
+            down('LeftMouseButton',True)
+        yield from play_time(.16)
+        check(name+' preview before release',pc.is_look_input_ignored() and prop('LabTool')==before
+              and max(map(abs,delta(entry,pc.get_control_rotation())))<.05)
+        yield from shot(name)
+        yield from play_time(.10)
+    finally:
+        down('Tab',False)
+        down('Mouse2D',False)
+        if click:
+            down('LeftMouseButton',False)
+    yield from play_time(.34)
+    check(name+' release restores look',prop('LabTool')==expected and not pc.is_look_input_ignored()
+          and prop('Ammo')==ammo and max(map(abs,delta(entry,pc.get_control_rotation())))<.05,
+          [prop('LabTool'),prop('Ammo')])
+
+
+def hush_sample():
+    # Read the rendered effect's far end before expiry. Values are fractions of the half-view width.
+    manager = u.GameplayStatics.get_player_camera_manager(stage.w,0)
+    meshes = lambda: set(u.GameplayStatics.get_all_actors_of_class(stage.w,u.StaticMeshActor))
+    u.GameplayStatics.set_global_time_dilation(stage.w,.1)
+    try:
+        yield from play_time(.02)
+        existing = meshes()
+        view,eye = manager.get_camera_rotation(),manager.get_camera_location()
+        before = prop('Ammo')
+        down('LeftMouseButton',True)
+        yield from stage.until(lambda: prop('Ammo')==before-1,.4)
+        created = [a for a in meshes()-existing if a.get_actor_scale3d().x>.5]
+        check('HUSH draws one live effect',len(created)==1,len(created))
+        fx = created[0]
+        end = fx.get_actor_location()+fx.get_actor_forward_vector()*(50*fx.get_actor_scale3d().x)
+        offset = end-eye
+        fov = stage.p.get_component_by_class(u.CameraComponent).field_of_view
+        half = offset.dot(view.get_forward_vector())*math.tan(math.radians(fov*.5))
+        return [round(offset.dot(v)/half,5) for v in (view.get_right_vector(),view.get_up_vector())]
     finally:
         u.GameplayStatics.set_global_time_dilation(stage.w,1)
 
@@ -286,6 +342,22 @@ def run():
     yield from shot('help')
     yield from play_time(.2)
     yield from tap('Tab')
+    yield from wheel_select('wheel-locked',22,-12,1)
+    yield from wheel_select('wheel-blade',-22,-12,2)
+    yield from wheel_select('wheel-center',0,0,2)
+    yield from wheel_select('wheel-hands',0,22,1)
+    down('Tab',True)
+    try:
+        yield from play_time(.34)
+        check('Wheel open at death',pc.is_look_input_ignored())
+        previous=prop('AttemptId')
+        stage.call('RequestRegionDeath',previous)
+        yield from play_time(.32)
+        check('Held Tab cannot reopen on respawn',not pc.is_look_input_ignored()
+              and prop('LabTool')==1 and prop('AttemptId')==previous+1)
+    finally:
+        down('Tab',False)
+    yield from play_time(.2)
     yield from tap('BackSpace',.35)
     yield from check_flight(anchors['r'])
     yield from position(255,820)
@@ -498,6 +570,11 @@ def run():
     check('Q opens camera',pc.get_view_target()==camera and prop('RemoteActive') and pc.is_move_input_ignored(),state())
     check('No handheld props in camera',not any(a.is_visible() for a in anchors.values()))
     yield from shot('feed')
+    down('Tab',True)
+    yield from play_time(.34)
+    down('Tab',False)
+    yield from play_time(.15)
+    check('Wheel does not take over remote view',prop('RemoteActive') and pc.get_view_target()==camera)
     yield from tap('E')
     check('Off-axis relay does not open gate',not prop('SecurityDisabled'),state())
     yield from mouse_aim(camera,prop('LabRelay').get_actor_location())
@@ -588,6 +665,9 @@ def run():
     initial = disc.get_actor_location()
     yield from tap('LeftMouseButton',.38)
     check('No duplicate',not prop('LabDiscReady') and (disc.get_actor_location()-initial).length()<1)
+    yield from tap('One')
+    yield from wheel_select('wheel-recover',-22,-12,1)
+    yield from tap('Two')
     yield from position(2880,820)
     yield from face(disc)
     yield from tap('E')
@@ -666,14 +746,15 @@ def run():
     yield from face(bot)
     down('RightMouseButton',True)
     yield .4
-    check('Focus',lens.field_of_view<85,state())
+    check('HUSH aim zoom',abs(lens.field_of_view-67)<.15,state())
     yield from shot('range')
     yield from play_time(.15)
     held('r','HUSH stays attached in focus',pistol)
     left,right = joint('hand_l'),joint('hand_r')
-    down('LeftMouseButton',True)
     try:
-        yield from play_time(.055)
+        centered = yield from hush_sample()
+        check('HUSH aim centers the effect',math.hypot(*centered)<.001,centered)
+        yield from play_time(.037)
         changes = [(joint('hand_'+side)-start).length() for side,start in zip('lr',(left,right))]
         check('HUSH pulse moves right hand only',changes[0]<.35 and changes[1]>.4,changes)
         yield from play_time(.36)
@@ -681,9 +762,18 @@ def run():
     finally:
         down('LeftMouseButton',False)
         down('RightMouseButton',False)
-    yield .3
-    for _ in range(3):
-        yield from tap('LeftMouseButton',.3)
+    yield from play_time(.38)
+    check('Release aim restores view',abs(lens.field_of_view-95)<.15,state())
+    offsets = []
+    for _ in range(2):
+        try:
+            offsets.append((yield from hush_sample()))
+        finally:
+            down('LeftMouseButton',False)
+        yield from play_time(.4)
+    check('Unfocused effects vary inside the reticle',math.dist(*offsets)>.00001
+          and max(math.hypot(*p) for p in offsets)<.034,offsets)
+    yield from tap('LeftMouseButton',.3)
     yield 1.3
     check('No refill',prop('Ammo')==0 and hidden(bot),state())
     other = prop('LabCells')[1]
@@ -693,7 +783,8 @@ def run():
     check('Second pickup once',prop('Ammo')==3 and hidden(other),state())
     yield from tap('Two',.3)
     check('Blade replaces HUSH',not pistol.is_visible() and anchors['r'].is_visible())
-    yield from tap('Three',.3)
+    yield from wheel_select('wheel-hush',22,-12,3)
+    yield from wheel_select('wheel-equipped',22,-12,3,click=True)
     check('HUSH returns with remaining count',pistol.is_visible() and not anchors['r'].is_visible()
           and prop('Ammo')==3,state())
     yield from position(2560,0)

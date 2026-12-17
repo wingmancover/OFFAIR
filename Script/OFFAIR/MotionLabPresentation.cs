@@ -38,6 +38,7 @@ public partial class ARegionLoopDirector
     private void BuildLabProps(UCameraComponent lens)
     {
         labEdge = new TStrongObjectPtr<UTexture2D>(MakeLabEdge());
+        labWheelSheet = new TStrongObjectPtr<UTexture2D>(MakeLabWheel());
         var ball = ((AStaticMeshActor)LabDrones[0]).StaticMeshComponent.StaticMesh;
         var dark = ((AStaticMeshActor)LabReceiver).StaticMeshComponent.GetMaterial(0);
         var ivory = ((AStaticMeshActor)LabDrones[0]).StaticMeshComponent.GetMaterial(0);

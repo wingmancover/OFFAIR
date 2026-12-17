@@ -67,7 +67,7 @@ public partial class ARegionLoopDirector
         if (Alive(labSentry)) labSentry!.DestroyActor();
         labPunchSide = 0;
         labSentryDown = labFollowUp = false;
-        labPinning = labPinQueued = false;
+        labStunLift = labPinning = labPinQueued = false;
         labStun = LabPinFraction = 0;
         labReturnTime = 0;
         if (!respawning) labNextJab = 1;
@@ -112,15 +112,22 @@ public partial class ARegionLoopDirector
 
     // Use only the initial lateral recoil. The rifle hit reactions are additive and
     // cannot be played directly on this single-animation unarmed mesh.
-    private void HitLabSentry(FVector forward,FVector across)
+    private void HitLabSentry(FVector forward,FVector across,bool jab)
     {
-        if (++labSentryHits>=3)
+        // A jab can expose the last fuse for E, never break it or extend an active stun.
+        if (jab && labStun>0) return;
+        if (labSentryHits>=2)
         {
+            if (jab)
+            {
+                StunLabSentry(uppercut:false);
+                return;
+            }
             DropLabSentry(forward+across*.38);
             LabMessage("Sentry offline");
             return;
         }
-        labFuseBars[labSentryHits-1].SetVisibility(false);
+        labFuseBars[labSentryHits++].SetVisibility(false);
         if (labStun>0) return;
         AttachLabPlate();
         labPunchSide = 0;

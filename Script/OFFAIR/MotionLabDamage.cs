@@ -47,13 +47,16 @@ public partial class ARegionLoopDirector
         return box;
     }
 
+    // Only the first blocking hit from behind can take out the core.
+    private bool HitsLabCore(FHitResult hit,FVector direction) =>
+        hit.Component.Object==labCoreHit && FVector.Dot(direction,MathLibrary.GetRightVector(labSentry!.ActorRotation))>0;
+
     private void ShootLabSentry(FHitResult hit,FVector forward)
     {
         if (labSentryDown) return;
         LabPulse = .2f;
         var across = MathLibrary.GetRightVector(controller!.ControlRotation);
-        // Only the first blocking hit can take out the core. Never project through the chest.
-        if (hit.Component.Object==labCoreHit && FVector.Dot(forward,MathLibrary.GetRightVector(labSentry!.ActorRotation))>0)
+        if (HitsLabCore(hit,forward))
         {
             StartLabSparks((FVector)hit.ImpactPoint,forward);
             DropLabSentry(forward);
@@ -65,7 +68,7 @@ public partial class ARegionLoopDirector
         if (!labHeadless && (bone.Equals("head",StringComparison.OrdinalIgnoreCase)
             || bone.StartsWith("neck_",StringComparison.OrdinalIgnoreCase)))
             SeverLabHead(forward,across);
-        HitLabSentry(forward,across);
+        HitLabSentry(forward,across,jab:false);
         if (labSentryDown) return;
         if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.36f,1.2f);
         LabMessage(labHeadless ? "Head lost   /   Core still active" : "Sentry damaged");

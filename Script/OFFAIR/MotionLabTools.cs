@@ -227,11 +227,6 @@ public partial class ARegionLoopDirector
 
     private void LabTag(AActor? target)
     {
-        if (target is not null && target == labSentry)
-        {
-            DropLabSentry(MathLibrary.GetForwardVector(controller!.ControlRotation));
-            return;
-        }
         if (!Alive(target) || !LabDrones.Contains(target!) || target!.ActorHiddenInGame) return;
         target.ActorHiddenInGame = true;
         target.ActorEnableCollision = false;

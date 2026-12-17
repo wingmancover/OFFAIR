@@ -1,5 +1,16 @@
 # 双房间改图副本
 
+## 2026-12-17 · 飞刀反弹、核心命中与刺拳处决
+
+仅改独立沙盒 `Lvl_3C_Test` 的运行逻辑和专项验证。未写入原工程、地图、蓝图、网格或配置。[飞刀](../../Script/OFFAIR/MotionLabFlight.cs)与[手枪](../../Script/OFFAIR/MotionLabDamage.cs)共用后方首个阻挡部件判定。飞刀打中护甲时保留同一把刀，弹开后不再造成伤害。普通拳沿用三次有效命中的进度，最后一拳触发[硬直和 E 处决](../../Script/OFFAIR/MotionLabPin.cs)。
+
+Windows UE 5.8.3 托管构建成功，保留 `RegionLoopDirector.cs:804` 的既有 CS8604 警告。离屏 PIE 使用固定 40 帧时间步，测试注入引擎输入并控制站位。
+
+- [守卫专项](../../Tools/unreal/validate_lab_sentry.py) 80/80。瞄准背板投影从正面投掷、打头、打后腰均触发侧向翻滚。头部保留，三盏灯全亮。胸口和头部反弹落地后可按 E 回收。回弹途中插入挡板，刀落在挡板近侧。重试取消空中翻滚。从后方命中时验证刀直接挂在核心面板上，随倒地保持局部位置，倒地和复活后均能回收。另覆盖 F 处决、断头追击、手枪与复位。
+- [格斗专项](../../Tools/unreal/validate_lab_fight.py) 185/185。第三拳后守卫仍存活，按 E 后先压倒再拆芯，停机约 5 秒复活。硬直中继续出拳不会击杀或刷新计时，超时后可再次打出硬直。左右上勾拳、遮挡、落地、转身取消和死亡仍通过。此轮在最终调整飞刀侧向速度和碰墙下落前运行。沿用本机 50% 水平灵敏度，验证入口等比放大模拟转身的鼠标位移。
+- [3C 综合](../../Tools/unreal/validate_motion_lab.py) 258/258。覆盖平射下坠、闸门随动、装饰墙、无人机命中、唯一飞刀回收、空中重置、换装、摄像头和手枪。三组报告分别在 `Saved/LabSentryPIE`、`Saved/LabFightPIE`、`Saved/LabPIE`。各进程启动时均有两条既有的 `LogAutomationTest: Error: Condition failed`，均在进入关卡前。上述计数只统计专项脚本的检查结果。
+- 另用固定 30 帧时间步采集正面弹开和背面插芯，共 132 帧，预览在 `Saved/LabBladeCapture/Ricochet.webp`。跟拍只用于录制。未做真人键鼠手感、音效听感、打包版或 macOS 验证。
+
 ## 2026-12-17 · 上勾拳硬直与 E 压倒处决
 
 独立沙盒 `Lvl_3C_Test` 的[上勾拳](../../Script/OFFAIR/MotionLabFight.cs)命中后，守卫进入 3.2 秒硬直。新按 E 可接[抓肩、翻身压倒和拔芯](../../Script/OFFAIR/MotionLabPin.cs)。抽离核心复用[潜行处决](../../Script/OFFAIR/MotionLabSentry.cs)的部件、线缆、火花和倒地复活流程。硬直期间停用格斗镜头跟随。仅在该动作中让[第一人称手臂](../../Script/OFFAIR/RegionBodyMotion.cs)的位置跟随镜头，避免俯身时双手被裁掉。原工程、地图、共享模型、蓝图和配置未改。

@@ -31,6 +31,11 @@ def run():
     post = sentry().get_actor_location()
     center = post+u.Vector(0,0,120)
 
+    def lights():
+        panel=core().get_attach_parent()
+        return sum(c.is_visible() for c in sentry().get_components_by_class(u.StaticMeshComponent)
+                   if c.get_attach_parent()==panel and abs(c.get_relative_transform().scale3d.x-.07)<.001)
+
     def free():
         return pc.get_view_target()==pawn and not pc.is_look_input_ignored() and not pc.is_move_input_ignored()
 
@@ -147,13 +152,72 @@ def run():
     yield from shot('respawn')
     yield from reset()
     disc = prop('LabDisc')
+    # Follow the real blade. A frontal throw through the core's screen position
+    # must hit armour, and a head hit must leave the shell and all three lamps intact.
+    for part in ('torso','head','shutter','rear waist'):
+        front=part!='rear waist'
+        yield from position(post.x+(320 if front else -320),post.y)
+        yield from tap('Two',.37)
+        target=core().get_world_location() if front else post+u.Vector(0,0,100)
+        if part=='head':
+            target=mesh().get_socket_location('head')+u.Vector(0,5,7)
+        yield from face(target)
+        yield from tap('LeftMouseButton',.19)
+        start=disc.get_actor_bounds(False)[0]
+        axis=disc.get_actor_forward_vector()
+        yield from play_time(.14)
+        moved=disc.get_actor_bounds(False)[0]-start
+        check(part+' deflects with spin',not falling() and not prop('LabDiscReady') and
+              not disc.get_attach_parent_actor() and lights()==3 and len(boxes())==1 and
+              (start-target).length()<85 and abs(moved.y)>13 and
+              axis.dot(disc.get_actor_forward_vector())<.45,[str(start),str(moved)])
+        if part=='shutter':
+            # Insert a wall in the return path after the initial armour contact.
+            try:
+                shutter.set_actor_location(post+u.Vector(120,0,199),False,True)
+                yield from play_time(1.15)
+                blade=disc.get_actor_location()
+                check('Deflected blade drops down the near side of cover',
+                      42<blade.x-post.x<88 and abs(blade.z-post.z)<6 and
+                      not disc.get_attach_parent_actor() and not prop('LabDiscReady'),str(blade))
+            finally:
+                shutter.set_actor_transform(saved,False,True)
+            yield from reset()
+            continue
+        if part=='rear waist':
+            yield from reset()
+            yield from play_time(.72)
+            check('Retry cancels tumbling blade',prop('LabDiscReady') and disc.get_editor_property('hidden')
+                  and not disc.get_attach_parent_actor() and lights()==3)
+            break
+        if part=='torso':
+            yield from action_frame('deflected')
+        yield from play_time(.86)
+        blade=disc.get_actor_location()
+        yield from play_time(.15)
+        check(part+' lands flat without damaging guard',not falling() and lights()==3 and
+              not disc.get_attach_parent_actor() and not prop('LabDiscReady') and
+              (disc.get_actor_location()-blade).length()<.1 and abs(disc.get_actor_forward_vector().z)<.05
+              and abs(blade.z-post.z)<6 and 80<(blade-post).length()<245,str(blade))
+        yield from position(blade.x+125,blade.y)
+        yield from face(disc)
+        yield from tap('E',.34)
+        check(part+' blade recovered',prop('LabDiscReady') and disc.get_editor_property('hidden'))
+        yield from reset()
+
     for recover in (True,False):
         yield from position(post.x-330,post.y)
         yield from tap('Two',.37)
-        yield from face(center)
-        yield from tap('LeftMouseButton',1.7)
-        check('Blade stays on falling guard',falling() and not prop('LabDiscReady') and
-              disc.get_attach_parent_actor()==sentry())
+        yield from face(core().get_world_location())
+        yield from tap('LeftMouseButton',.23)
+        panel=core().get_attach_parent()
+        check('Rear blade pierces actual core',falling() and not prop('LabDiscReady') and
+              disc.static_mesh_component.get_attach_parent()==panel and lights()==0 and
+              (disc.get_actor_location()-core().get_world_location()).length()<12)
+        local=disc.static_mesh_component.get_relative_transform().translation
+        yield from play_time(1.47)
+        check('Blade stays embedded as guard falls',falling() and disc.get_attach_parent_actor()==sentry()
+              and (disc.static_mesh_component.get_relative_transform().translation-local).length()<.1)
         if recover:
             blade=disc.get_actor_location()
             yield from position(blade.x-115,blade.y)
@@ -217,11 +281,6 @@ def run():
     finally:
         down('RightMouseButton',False)
     yield from tap('I',1.7)
-
-    def lights():
-        panel=core().get_attach_parent()
-        return sum(c.is_visible() for c in sentry().get_components_by_class(u.StaticMeshComponent)
-                   if c.get_attach_parent()==panel and abs(c.get_relative_transform().scale3d.x-.07)<.001)
 
     def respawn():
         old=sentry()

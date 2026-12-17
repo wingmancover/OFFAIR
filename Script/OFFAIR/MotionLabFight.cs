@@ -282,13 +282,12 @@ public partial class ARegionLoopDirector
                 {
                     if (labUppercut)
                     {
-                        StunLabSentry();
+                        StunLabSentry(uppercut:true);
                         // Let character movement handle the ascent, ceiling collision and landing.
                         if (!player!.CharacterMovement.IsFalling() && !player.IsCrouched)
                             player.LaunchCharacter(new FVector(0,0,295),false,true);
-                        labAssisting = false;
                     }
-                    else HitLabSentry(forward,across);
+                    else HitLabSentry(forward,across,jab:true);
                     StartLabImpact(labUppercut ? LabImpact.Upper : LabImpact.Jab,labStrikeSide);
                     bodyMotion?.Impulse(labUppercut ? 1.25 : .48);
                     LabPulse = labUppercut ? .18f : .095f;

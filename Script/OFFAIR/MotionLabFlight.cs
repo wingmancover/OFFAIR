@@ -16,6 +16,10 @@ public partial class ARegionLoopDirector
     private LabArc labFlight;
     private double labFlightTime;
     private readonly List<AActor> labDiscIgnore = new();
+    // The blade mesh pivots at its tip. Only the rebound traces its centre of mass.
+    private const double BladeHalfLength = 13.7;
+    private List<AActor>? labBounceIgnore;
+    private FRotator labBounceRotation;
     private AStaticMeshActor? labDiscShell;
     private readonly AStaticMeshActor[] labDiscTrail = new AStaticMeshActor[3];
     internal bool LabInFlight { get; private set; }
@@ -76,26 +80,20 @@ public partial class ARegionLoopDirector
         return true;
     }
 
-    private bool TraceLabArc(FVector start, FVector end, out FVector point, out FVector normal, out AActor? surface, out FName bone)
+    private bool TraceLabArc(FVector start, FVector end, out FVector point, out FVector normal, out AActor? surface, out bool core)
     {
         bool found = SystemLibrary.LineTraceByChannel(start,end,ETraceTypeQuery.TraceTypeQuery1,false,
-            labDiscIgnore,EDrawDebugTrace.None,out var hit,true);
+            labBounceIgnore ?? labDiscIgnore,EDrawDebugTrace.None,out var hit,true);
         double limit = found ? hit.Time : 1;
         surface = found ? hit.Actor : null;
-        bone = found ? hit.BoneName : default;
-        // The detachable parts use query boxes. Pin the blade to their driving bone on a kill.
-        if (found && surface==labSentry)
-        {
-            if (hit.Component.Object==labCoreHit) bone = "spine_04";
-            else if (hit.Component.Object==labSensor) bone = "neck_02";
-        }
+        core = found && surface!=null && surface==labSentry && HitsLabCore(hit,end-start);
         normal = found ? (FVector)hit.ImpactNormal : default;
         var delta = end-start;
         foreach (var panel in labPanels)
         {
             if (!ClipPanel(panel,start,delta,ref limit,ref normal)) continue;
             surface = panel.Actor;
-            bone = default;
+            core = false;
             found = true;
         }
         point = start + delta*limit;
@@ -106,7 +104,7 @@ public partial class ARegionLoopDirector
     {
         if (!LabInFlight) return;
         double next = Math.Min(BladeLifetime,labFlightTime+delta);
-        var start = LabDisc.ActorLocation;
+        var start = labFlight.Point(labFlightTime);
         while (labFlightTime < next)
         {
             labFlightTime = Math.Min(next,labFlightTime+BladeStep);
@@ -114,15 +112,23 @@ public partial class ARegionLoopDirector
             if (PinIfBlocked(start,point,point-start)) return;
             start = point;
         }
-        var tangent = labFlight.Tangent(next);
-        LabDisc.SetActorLocationAndRotation(start,MathLibrary.MakeRotFromX(tangent),false,out _,true);
-        if (labFlightTime >= BladeLifetime || LabDisc.ActorLocation.Z < -220)
+        if (labFlightTime >= BladeLifetime || start.Z < -220)
         {
             // Lost beyond the stage without a hit. Leave a manual pickup at the release point.
             StopLabDisc();
             LabDisc.SetActorLocation(labFlight.Start,false,out _,true);
             return;
         }
+        if (labBounceIgnore is not null)
+        {
+            var spin = labBounceRotation;
+            spin.Pitch += next*940;
+            spin.Roll += next*415;
+            var tip = start+MathLibrary.GetForwardVector(spin)*BladeHalfLength;
+            LabDisc.SetActorLocationAndRotation(tip,spin,false,out _,true);
+            return;
+        }
+        LabDisc.SetActorLocationAndRotation(start,MathLibrary.MakeRotFromX(labFlight.Tangent(next)),false,out _,true);
         // A short world-space ribbon, tapered towards the previous arc samples.
         for (int i=0; i<labDiscTrail.Length; i++)
         {
@@ -148,6 +154,7 @@ public partial class ARegionLoopDirector
     private void StopLabDisc()
     {
         LabInFlight = false;
+        labBounceIgnore = null;
         labFlightTime = 0;
         foreach (var streak in labDiscTrail) streak.ActorHiddenInGame = true;
     }
@@ -166,9 +173,76 @@ public partial class ARegionLoopDirector
         PinIfBlocked(eye,labFlight.Start,MathLibrary.GetForwardVector(view));
     }
 
+    private void DeflectLabDisc(FVector point,FVector normal,FVector incoming)
+    {
+        // Shed most of the speed on armour. Bias the reflection out and across the
+        // chassis so even a head-on impact gives a visible tumble clear of the feet.
+        var reflected = incoming-normal*(2*FVector.Dot(incoming,normal));
+        // Work in the thrower's view plane so the blade clears the silhouette.
+        var outward = new FVector(-incoming.X,-incoming.Y,0);
+        if (outward.Length()<.01) outward = MathLibrary.GetRightVector(labSentry!.ActorRotation);
+        outward = FVector.Normalize(outward);
+        var side = FVector.Cross(new FVector(0,0,1),outward);
+        double skew = FVector.Dot(reflected,side);
+        var velocity = outward*136+side*(Math.CopySign(139,skew)+skew*40);
+        velocity.Z = 162+reflected.Z*40;
+        labBounceIgnore = new(labDiscIgnore) { labSentry! };
+        labBounceRotation = MathLibrary.MakeRotFromX(incoming);
+        labFlight = new(point-incoming*BladeHalfLength,velocity);
+        labFlightTime = 0;
+        LabDisc.SetActorLocationAndRotation(point,labBounceRotation,false,out _,true);
+        foreach (var streak in labDiscTrail) streak.ActorHiddenInGame = true;
+        StartLabSparks(point,incoming);
+        if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.42f,1.65f);
+        LabMessage("Deflected   /   Recover blade");
+    }
+
     private bool PinIfBlocked(FVector start, FVector end, FVector tangent)
     {
-        if (!TraceLabArc(start,end,out var point,out var normal,out var surface,out var bone)) return false;
+        if (!TraceLabArc(start,end,out var point,out var normal,out var surface,out var core)) return false;
+        if (labBounceIgnore is not null)
+        {
+            // A glancing wall or ceiling hit takes out the remaining lateral speed.
+            // Trace the fall as well, without ever bouncing back into a damage path.
+            var velocity = labFlight.Velocity;
+            if (normal.Z<.55 && (velocity.X!=0 || velocity.Y!=0))
+            {
+                var drop = new FVector(0,0,Math.Min(-60,labFlight.Tangent(labFlightTime).Z));
+                labBounceRotation = LabDisc.ActorRotation;
+                labFlight = new(point+normal*(BladeHalfLength+1),drop);
+                labFlightTime = 0;
+                return true;
+            }
+            // A spent blade can no longer score a hit. Rest it broadside on the mat.
+            var flat = MathLibrary.MakeRotFromX(velocity);
+            flat.Pitch = 0;
+            flat.Yaw += 72;
+            var tip = point+normal*2+MathLibrary.GetForwardVector(flat)*BladeHalfLength;
+            StopLabDisc();
+            LabDisc.SetActorLocationAndRotation(tip,flat,false,out _,true);
+            if (CardDropSound is not null) UGameplayStatics.PlaySound2D(CardDropSound,.28f,1.28f);
+            return true;
+        }
+        const EAttachmentRule keep = EAttachmentRule.KeepWorld;
+        if (surface is not null && surface==labSentry && !labSentryDown)
+        {
+            var incoming = FVector.Normalize(tangent);
+            if (!core)
+            {
+                DeflectLabDisc(point,normal,incoming);
+                return true;
+            }
+            StopLabDisc();
+            // Embed the tip inside the actual panel before the spine goes to physics.
+            var entry = FVector.Normalize(incoming-normal*.45+FVector.Cross(normal,new FVector(0,0,1))*.32);
+            LabDisc.SetActorLocationAndRotation(point+entry*5,MathLibrary.MakeRotFromX(entry),false,out _,true);
+            LabDisc.RootComponent.AttachToComponent(labPlate!,default,keep,keep,keep,false);
+            LabPulse = .2f;
+            StartLabSparks(point,incoming);
+            DropLabSentry(incoming);
+            LabMessage("Core pierced   /   Sentry offline");
+            return true;
+        }
         StopLabDisc();
         // Cant the silhouette along the surface so it stays readable from the release viewpoint.
         var lateral = FVector.Cross(normal,new FVector(0,0,1));
@@ -177,13 +251,6 @@ public partial class ARegionLoopDirector
         LabDisc.SetActorLocationAndRotation(point,MathLibrary.MakeRotFromX(axis),false,out _,true);
         if (surface is not null && Alive(surface))
         {
-            const EAttachmentRule keep = EAttachmentRule.KeepWorld;
-            if (surface == labSentry && !labSentryDown)
-            {
-                LabDisc.RootComponent.AttachToComponent(labManny!,bone,keep,keep,keep,false);
-                LabTag(surface);
-                return true;
-            }
             LabDisc.AttachToActor(surface,default,keep,keep,keep,false);
             if (surface is AStaticMeshActor bot && LabDrones.Contains(bot))
             {

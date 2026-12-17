@@ -10,11 +10,13 @@ public partial class ARegionLoopDirector
     private const double StunSeconds = 3.2, PinSeconds = 2.52, PinImpact = .34;
     private double labStun;
     private FVector labStunOrigin;
-    private bool labPinQueued, labPinning;
+    private bool labPinQueued, labPinning, labStunLift;
     internal float LabPinFraction { get; private set; }
 
-    private void StunLabSentry()
+    private void StunLabSentry(bool uppercut)
     {
+        labStunLift = uppercut;
+        labAssisting = false;
         labStunOrigin = labSentry!.ActorLocation;
         labStun = StunSeconds;
         labPunchSide = 0;
@@ -61,13 +63,14 @@ public partial class ARegionLoopDirector
         var guard = labSentry!;
         double age = StunSeconds-labStun;
         // Preserve the uppercut's lift without releasing the rig into ragdoll.
-        if (age<.5)
+        if (labStunLift && age<.5)
         {
             double sample = age+delta;
             double rise = RampLab(sample,0,.14)-RampLab(sample,.14,.45);
             guard.SetActorLocation(labStunOrigin+new FVector(0,0,34*rise),false,out _,true);
         }
-        double slump = RampLab(age,.12,.46)*(1-RampLab(age,StunSeconds-.18,StunSeconds));
+        double slump = (labStunLift ? RampLab(age,.12,.46) : RampLab(age,0,.20))
+            *(1-RampLab(age,StunSeconds-.18,StunSeconds));
         labManny!.SetPosition((float)(.17*slump),false);
         labStun = Math.Max(0,labStun-delta);
         if (labStun<=0)

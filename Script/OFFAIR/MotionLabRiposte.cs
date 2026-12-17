@@ -192,6 +192,49 @@ public partial class ARegionLoopDirector
             FVector.Dot(ray,MathLibrary.GetUpVector(view))*scale);
     }
 
+    // The view mesh normally renders in front of the world. Put only the gripping
+    // arm at the depth of the shell so the shoulder can occlude the curled fingers.
+    // The next pose copy restores the chain, including on interruption.
+    private void SeatLabGrip(double weight)
+    {
+        if (weight<=0) return;
+        const EBoneSpaces space = EBoneSpaces.WorldSpace;
+        var arms = movingArms!;
+        var lens = bodyEye!;
+        var eye = lens.GetSocketLocation(default);
+        var view = controller!.ControlRotation;
+        var ahead = MathLibrary.GetForwardVector(view);
+        var right = MathLibrary.GetRightVector(view);
+        var up = MathLibrary.GetUpVector(view);
+        double scale = lens.EnableFirstPersonScale ? lens.FirstPersonScale : 1;
+        if (scale<.01) return;
+        FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
+        var cap = labManny!.GetSocketLocation("upperarm_l");
+        double across = CrossBodyReach(labTakeTime);
+        // Lead with the open fingers. Settle the heel of the palm on the cap
+        // before the shoulder is pulled, then brace against its nearer slope.
+        double land = RampLab(labTakeTime,GripAt-.045,.39);
+        double seat = RampLab(labTakeTime,ShoveAt-.1,TurnEnd);
+        var point = cap+up*(9.7+3.2*(1-land)-.45*seat)
+            -ahead*(5.6+1.7*seat)+right*(1.2*across-.65*seat);
+        double depth = FVector.Dot(point-eye,ahead)/scale;
+        var grip = eye+view.ToQuaternion.RotateVector(LabRipostePoint(point,depth));
+        var pivot = Joint("middle_01_l");
+        // The left forearm runs down local X. Extend toward the shoulder while
+        // keeping the elbow away from the lens and the hand at character scale.
+        var upper = arms.GetBoneScaleByName("upperarm_l",space);
+        var lower = arms.GetBoneScaleByName("lowerarm_l",space);
+        var hand = arms.GetBoneScaleByName("hand_l",space);
+        double thickness = 1.09/scale;
+        double length = Math.Max(thickness,depth/Math.Max(20,FVector.Dot(pivot-eye,ahead)));
+        arms.SetBoneScaleByName("upperarm_l",upper*(1+(thickness-1)*weight),space);
+        var stretch = new FVector(lower.X*length,lower.Y*thickness,lower.Z*thickness);
+        arms.SetBoneScaleByName("lowerarm_l",lower+(stretch-lower)*weight,space);
+        arms.SetBoneScaleByName("hand_l",hand*(1+(1.05/scale-1)*weight),space);
+        var target = pivot+(grip-pivot)*weight;
+        arms.SetBoneLocationByName("upperarm_l",Joint("upperarm_l")+(target-Joint("middle_01_l")),space);
+    }
+
     // Only the owner's skinned leg moves. The world capsule stays behind the
     // sentry. The next pose copy removes the offset, including on interruption.
     private void PoseLabStomp()
@@ -259,10 +302,9 @@ public partial class ARegionLoopDirector
             var hand = new FVector(depth-8+2*across,Math.Clamp(4+2*yank+across-target.Y,-12,28),
                 Math.Clamp(target.Z+1.5*across,-18,36));
             var wrist = pose.Wrist+(new FVector(18,11,-5)-pose.Wrist)*(1-RampLab(t,0,GrabAt));
-            double press = RampLab(t,ShoveAt,TurnEnd);
-            double grip = squeeze*reach*(.48+.16*yank-.20*across-.23*press+.06*Math.Abs(BladeTorque(t)));
+            double grip = squeeze*reach*(.05+.035*yank+.035*Math.Abs(BladeTorque(t)));
             return pose with { Wrist=wrist+(hand-wrist)*reach, Gesture=reach-grip, Brace=reach,
-                Open=pose.Open*(1-reach)+reach*(1-squeeze+.24*across+.20*press), Fist=grip };
+                Open=pose.Open*(1-reach)+reach*(1-squeeze+.12*across), Fist=grip };
         }
 
         // Keep the knife low until the left hand has pinned the shoulder.

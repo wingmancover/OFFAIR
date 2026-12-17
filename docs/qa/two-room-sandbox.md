@@ -1,5 +1,13 @@
 # 双房间改图副本
 
+## 2026-12-17 · 持刀反击的左手扣肩
+
+沙盒 `Lvl_3C_Test` 中，旧版的掌心投影能对准左肩，但第一人称网格的深度缩放为 0.4，指节仍在肩甲前。现在按第一人称渲染深度校正[抓肩姿势](../../Script/OFFAIR/MotionLabRiposte.cs)，在[左臂解算](../../Script/OFFAIR/RegionBodyMotion.cs)中分开控制拇指、其余四指和肘部。保留左肩受力、踩膝、站姿、右手刺入和拔刀时序。未改地图或共享资产。
+
+- Windows 离屏 PIE 用已有受控站位和引擎输入，按本机水平灵敏度换算测试转向。[格斗测试](../../Tools/unreal/validate_lab_fight.py)通过 377 项，[手臂测试](../../Tools/unreal/validate_lab_arms.py)通过 83 项。除投影外，检查回拉、推转、转身结束、跪稳、刺入和两次拧刀时的指节深度。回拉时拇指末节骨点比中指末节骨点靠近镜头约 8.5 cm，跪稳时约 9.3 cm。核对完成、重试、目标失效和中途死亡后左手回到普通距离。
+- 30 fps 录制通过 6 项检查，抽看接触和松手关键帧。无声预览 `Saved/LabGripContact/OFFAIR-Left-Grip.webp` 共 195 帧、6.5 秒，仅留本机。指节深度与投影均为近似检查，未测试所有站位的穿插、人工键鼠手感、打包版、macOS 和本体流程。
+- 托管编译通过。仍有原有 `RegionLoopDirector.cs:804` CS8604 和编辑器启动时的两条 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-17 · 持刀反击抓左肩，站立刺入核心
 
 仅限沙盒 `Lvl_3C_Test`。按[第一人称说明](../engineering/first-person-motion.md)正面完美格挡后持刀反击。迎面时左手伸向画面右侧的机器人左肩，握紧后往回拉，先带动上身，再推转到背面。踩膝后继续压住同一左肩，站姿蓄力、刺入、拧两下，拔出后松手。上版大幅推镜和变焦容易让人觉得主角跟着下蹲，这次在踩膝前完成向前迈步，之后以俯视跟随，去掉下沉和变焦。新增[左肩受力动画](../../Content/OFFAIR/MotionLab/AS_LabLeftShoulderTurn.uasset)，用[作者脚本](../../Tools/unreal/build_lab_knee_buckle.py)传 `-LabShoulderOnly` 生成。未改原跪姿、共享骨架、地图和命中规则。

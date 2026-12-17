@@ -254,6 +254,18 @@ def run():
                 wrist_uv=left_hand('hand')
                 palm=[a+.75*(b-a) for a,b in zip(wrist_uv,left_hand('middle_01'))]
                 return math.dist(palm,projected(cap,lens.field_of_view))
+            # A projected match alone can put the entire hand in front of the shell.
+            # First-person FOV changes the transverse axes only. Compare actual view
+            # depth after UE's first-person scale with the left upper-arm socket.
+            fp_scale=lens.get_editor_property('first_person_scale') if lens.get_editor_property('enable_first_person_scale') else 1
+            def left_depth(bone):
+                return joint(bone+'_l')[0]*fp_scale
+            def check_grip(label):
+                depth=(mesh.get_socket_location('upperarm_l')-lens.get_world_location()).dot(pc.get_control_rotation().get_forward_vector())
+                thumb,knuckle,tip=[round(left_depth(b)-depth,2) for b in ('thumb_03','middle_01','middle_03')]
+                check(label+' thumb opposes fingers at the left shoulder',
+                      -15<thumb<-5 and -11<knuckle<-2 and -5<tip<5 and tip-thumb>6 and on_shoulder()<.115,
+                      [thumb,knuckle,tip,on_shoulder()])
             def core_clearance():
                 face=projected(panel.get_world_location()-panel.get_right_vector()*5.85,lens.field_of_view)
                 return min(math.dist(face,left_hand(bone)) for bone in
@@ -273,11 +285,12 @@ def run():
             yield from at(.22)
             yield from capture('grip')
             check('Catch left shoulder facing player',on_shoulder()<.115,on_shoulder())
-            latched=wrist('l')[0]
+            latched=left_depth('hand')
             shoulder=mesh.get_socket_location('upperarm_l').x-sentry().get_actor_location().x
             yield from at(.50)
             yield from capture('pull')
-            pulled=wrist('l')[0]
+            check_grip('Pull')
+            pulled=left_depth('hand')
             near=sentry().get_actor_location().x-base.x
             check('Grip pulls shoulder and left wrist toward player first',
                   near>21 and pulled<latched-10 and sentry().get_actor_right_vector().x>.99,
@@ -287,11 +300,12 @@ def run():
             yield from at(.815)
             yield from capture('push')
             away=sentry().get_actor_location().x-base.x
-            check('Left arm drives opponent away through turn',near-away>28 and wrist('l')[0]>pulled+10,
-                  [near,away,pulled,wrist('l')[0]])
+            check('Left arm drives opponent away through turn',near-away>28 and left_depth('hand')>pulled+10,
+                  [near,away,pulled,left_depth('hand')])
+            check_grip('Push')
             yield from at(1.116)
             yield from capture('back')
-            check('Still on left shoulder after turn',on_shoulder()<.115,on_shoulder())
+            check_grip('Turn')
             check('Turn before kicking',sentry().get_actor_right_vector().x<-.98
                   and height('pelvis')>85 and height('calf_r')>40 and forward_grip()>.75,report())
             yield from at(1.445)
@@ -316,7 +330,7 @@ def run():
             standing_fov=lens.field_of_view
             def high_view():
                 return abs(eye_z()-standing)<.5 and abs(lens.field_of_view-standing_fov)<.5 and standing_fov>88
-            check('Hold left shoulder through the knee drop',on_shoulder()<.115,on_shoulder())
+            check_grip('Kneel')
             yield from at(2.224)
             yield from capture('draw')
             wound=wrist('r')
@@ -327,6 +341,7 @@ def run():
             yield from at(2.53)
             yield from capture('hold')
             error=entry_error(insertion())
+            check_grip('Thrust')
             clearances=[core_clearance()]
             check('Forward grip enters panel, no collapse during thrust',error<.032 and insertion()>7.5 and held_blade()
                   and forward_grip()>.75 and not falling() and not free() and powered()==3 and height('head')>98,
@@ -347,6 +362,7 @@ def run():
                 edge=in_view(blade.get_up_vector())
                 angle=math.degrees(math.atan2(rest.cross(edge).dot(axis),rest.dot(edge)))
                 error=entry_error(insertion())
+                check_grip(label)
                 clearances.append(core_clearance())
                 check(label+' rotates around blade at standing height',
                       direction*angle>21 and axis.dot(in_view(blade.get_forward_vector()))>.985
@@ -365,6 +381,7 @@ def run():
             yield from capture('collapse')
             yield from stage.until(free,1)
             yield from play_time(.38)
+            check('Left chain restored after grip',abs(joint('hand_l')[0])<55 and abs(joint('middle_01_l')[0])<68,wrist('l'))
             check('Powerless sentry on floor without E',held_blade() and falling() and not stunned()
                   and blade.get_material(0)==blade.static_mesh.get_material(0)
                   and height('head')<54 and panel.is_visible() and powered()==0 and blade.get_forward_vector().z>.55
@@ -400,6 +417,7 @@ def run():
         else:
             sentry().destroy_actor()
         yield from play_time(.65)
+        check(interrupted+' clears left reach',abs(joint('hand_l')[0])<55 and abs(joint('middle_01_l')[0])<68,wrist('l'))
         check(interrupted+' releases view, inputs and stance',free() and held_blade() and rate()==1
               and blade.get_forward_vector().z>.55 and abs(roll())<.05
               and blade.get_material(0)==blade.static_mesh.get_material(0)

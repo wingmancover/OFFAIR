@@ -207,8 +207,8 @@ public partial class ARegionLoopDirector
             double acrossBody = hook ? CrossBodyReach(labTakeTime) : 0;
             if (hook)
             {
-                forearmAxis = FVector.Normalize(ahead-outside*(.50+.31*ShoulderPull(labTakeTime)+.88*acrossBody)
-                    +up*(.27-.61*acrossBody));
+                forearmAxis = FVector.Normalize(ahead-outside*(.48+.08*ShoulderPull(labTakeTime)+.08*acrossBody)
+                    +up*(.12+.29*acrossBody));
             }
             var elbowGuide = wrist - forearmAxis*forearm;
             if (MotionLab)
@@ -258,7 +258,7 @@ public partial class ARegionLoopDirector
                     + reachHand*(frame-pose.Token);
             }
             if (hook)
-                fingers += (FVector.Normalize(forearmAxis+up*(.24*acrossBody-.13))-fingers)*guideWeight;
+                fingers += (FVector.Normalize(forearmAxis-up*.045)-fingers)*guideWeight;
             AimJoint(hand, knuckle, Joint(hand) + fingers);
             var palm = FVector.Normalize(Joint(knuckle) - Joint(hand));
             var edge = side < 0 ? Joint("index_01_l") - Joint("pinky_01_l")
@@ -270,7 +270,7 @@ public partial class ARegionLoopDirector
             if (hook)
             {
                 // Keep the palm against the shoulder as the wrist moves back to the left.
-                var press = -outside*(.89-.32*acrossBody)-up*(.49+.33*acrossBody);
+                var press = -outside-up*(.28-.14*acrossBody);
                 thumbUp += (press-thumbUp)*guideWeight;
             }
             edge -= palm * FVector.Dot(palm, edge);
@@ -332,6 +332,16 @@ public partial class ARegionLoopDirector
                     movingArms.SetBoneRotationByName(thumb,new FRotator(delta*tip),space);
                 }
             }
+            double wrap = hook ? guideWeight*RampLab(labTakeTime,GripAt,.39) : 0;
+            double tensionPull = hook ? ShoulderPull(labTakeTime) : 0;
+            if (hook)
+            {
+                // The thumb stays on the near face while the fingers fold over
+                // the opposite edge. Do not pinch the thumb into the index finger.
+                double pinch = guideWeight*RampLab(labTakeTime,GripAt-.06,.39);
+                AimJoint("thumb_01_l","thumb_02_l",Joint("thumb_01_l")+ahead*.17+right*.73-up*.29,pinch);
+                AimJoint("thumb_02_l",thumb,Joint("thumb_02_l")+ahead*.79-right*.06-up*.46,pinch);
+            }
             var digits = side < 0 ? leftDigits : rightDigits;
             for (int digit = 0; digit < digits.Count; digit++)
             {
@@ -350,11 +360,15 @@ public partial class ARegionLoopDirector
                 };
                 double gripCurl = pistol ? 1.50 - digit*.032 : bladeCurl.Base;
                 double curl = BlendGrip(relaxed,1.61 + digit*.035,gripCurl,1.38 - digit*.12);
+                if (hook)
+                    curl += (.50+.055*digit+.12*tensionPull-curl)*wrap;
                 var gather = FVector.Normalize(across) * ((digit - 1.5) *
                     (MotionLab ? BlendGrip(.044-.095*pose.Open-.07*pose.Gesture,.15,pistol ? .075 : .060,.036) : .095));
                 var proximal = forward * Math.Cos(curl) + inward * Math.Sin(curl) + gather;
                 double bendAngle = BlendGrip(relaxed + (.72 + digit*.05)*(1-.61*pose.Open) + tension,
                     3.52 + digit*.043,pistol ? 3.15 - digit*.07 : bladeCurl.Middle,1.7 - digit*.08);
+                if (hook)
+                    bendAngle += (1.47+.06*digit+.23*tensionPull-bendAngle)*wrap;
                 var distal = forward * Math.Cos(bendAngle) + inward * Math.Sin(bendAngle) + gather;
                 // The HUSH index has a separate silhouette above the three curled fingers.
                 if (pistol && digit==0)
@@ -370,6 +384,8 @@ public partial class ARegionLoopDirector
             }
         }
         Reach("upperarm_l", "lowerarm_l", "hand_l", "middle_01_l", -1);
+        if (labStabbing)
+            SeatLabGrip(RampLab(labTakeTime,.075,GripAt)-RampLab(labTakeTime,KnifeOutAt+.025,CollapseAt+.115));
         Reach("upperarm_r", "lowerarm_r", "hand_r", "middle_01_r", 1);
         if (posingArms) return;
         viewModel.SetVisibility(false, false);

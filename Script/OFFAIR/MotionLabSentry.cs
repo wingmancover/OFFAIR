@@ -7,7 +7,8 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    // One sentry in the stealth lane. The skeletal mesh owns collision and every helper.
+    // Keep movement collision separate from the animated weapon hit boxes.
+    private UCapsuleComponent? labSentryBody;
     private ASkeletalMeshActor? labSentry;
     private FVector labSentryPost;
     private (UMaterialInterface Dark, UMaterialInterface Trim, UMaterialInterface Metal) labFuseMaterials;
@@ -17,7 +18,7 @@ public partial class ARegionLoopDirector
     private readonly List<UStaticMeshComponent> labFuseBars = new();
     private readonly List<UStaticMeshComponent> labSparks = new();
     private bool labSentryDown;
-    private double labCounterTime;
+    private double labPunchTime;
     internal bool ExecutingSentry => labTakeTarget is not null && labTakeTarget == labSentry;
     private const double ExecuteSeconds = 1.55, StrikeAt = .435, ReleaseAt = .555;
     internal float LabCutWeight => (float)(RampLab(LabTakePhase,0,.17)-RampLab(LabTakePhase,.83,1));
@@ -30,8 +31,9 @@ public partial class ARegionLoopDirector
     private void ResetLabSentry()
     {
         if (Alive(labSentry)) labSentry!.DestroyActor();
+        labPunchSide = 0;
         labSentryDown = false;
-        labCounterTime = 0;
+        labPunchTime = 0;
         labSparks.Clear();
         labFuseBars.Clear();
         var guard = SpawnActor<ASkeletalMeshActor>(new TSubclassOf<ASkeletalMeshActor>(),
@@ -44,6 +46,18 @@ public partial class ARegionLoopDirector
         mesh.SetSkinnedAssetAndUpdate(StaticLoadObject<USkeletalMesh>(
             "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"),true);
         mesh.SetCollisionProfileName("BlockAllDynamic",true);
+        // A swinging wrist must not move the pawn before the timed impact.
+        mesh.SetCollisionResponseToChannel(ECollisionChannel.ECC_Pawn,ECollisionResponse.ECR_Ignore);
+        labSentryBody = guard.AddComponentByClass<UCapsuleComponent>(true,FTransform.Identity,c =>
+        {
+            c.SetCapsuleSize(36,88,false);
+            c.CollisionEnabled = ECollisionEnabled.QueryOnly;
+            c.CollisionResponseToAllChannels = ECollisionResponse.ECR_Ignore;
+            c.SetCollisionResponseToChannel(ECollisionChannel.ECC_Pawn,ECollisionResponse.ECR_Block);
+        });
+        const EAttachmentRule snap = EAttachmentRule.SnapToTarget;
+        labSentryBody.AttachToComponent(mesh,default,snap,snap,snap,false);
+        labSentryBody.SetRelativeLocation(new FVector(0,0,88),false,out _,true);
         IdleLabSentry();
         BuildLabFuse(guard);
     }
@@ -51,50 +65,69 @@ public partial class ARegionLoopDirector
     private void IdleLabSentry() => labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
         "/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"),true);
 
-    // Guard the front of the station. A sidestep during the wind-up evades the counter.
-    private void TickLabSentry(double delta)
+    // Keep the right hook's follow-through into the left uppercut only if the player
+    // stayed in reach. The clips reach the centre line at different animation times.
+    private void StartLabPunch(int side)
     {
-        if (!Alive(labSentry) || labSentryDown || ExecutingSentry) return;
-        var guard = labSentry!;
-        var front = MathLibrary.GetRightVector(guard.ActorRotation);
-        var toBody = player!.ActorLocation-guard.ActorLocation;
-        double height = toBody.Z;
-        toBody.Z = 0;
-        double distance = toBody.Length();
-        bool exposed = distance>1 && distance<125 && height>35 && height<145
-            && FVector.Dot(front,toBody)>.72*distance && !RemoteActive && labTakeTarget is null
-            && !labClimbing && !LabSliding;
-        if (exposed)
+        labPunchSide = side;
+        labParryArmed = false;
+        labPunchTime = 0;
+        AttachLabPlate();
+        var clip = side>0 ? "MM_Attack_01" : "MM_Attack_02";
+        labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
+            $"/Game/Characters/Mannequins/Anims/Unarmed/Attack/{clip}.{clip}"),false);
+        labManny.Stop();
+    }
+
+    private void TickLabSentry(double delta,bool exposed,bool facing,bool guardPressed,FVector toBody)
+    {
+        if (labPunchSide==0)
         {
-            var eye = guard.ActorLocation+new FVector(0,0,146);
-            exposed = !SystemLibrary.LineTraceByChannel(eye,player.ActorLocation,
-                ETraceTypeQuery.TraceTypeQuery1,false,new List<AActor>{guard,player},EDrawDebugTrace.None,out _,true);
+            labPunchTime = Math.Min(0,labPunchTime+delta);
+            if (!exposed || labPunchTime<0) return;
+            StartLabPunch(1);
+            if (!facing) LabMessage("Sentry   /   Dodge",.54f);
         }
-        if (labCounterTime<=0)
-        {
-            labCounterTime = Math.Min(0,labCounterTime+delta);
-            if (!exposed || labCounterTime<0) return;
-            AttachLabPlate();
-            labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
-                "/Game/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_01.MM_Attack_01"),false);
-            labManny.Stop();
-            LabMessage("Sentry   /   Dodge",.54f);
-        }
-        double previous = labCounterTime;
-        labCounterTime += delta;
-        double t = labCounterTime;
-        // Use the first strike and recover in place, before the clip's travelling combo.
-        double sample = .26*RampLab(t,0,.45)+.145*RampLab(t,.45,.58)-.405*RampLab(t,.61,.96);
+
+        double previous = labPunchTime;
+        labPunchTime += delta;
+        double t = labPunchTime;
+        bool right = labPunchSide>0;
+        double pull = RampLab(t,0,PunchContact-ParryLead);
+        double swing = RampLab(t,PunchContact-ParryLead,PunchContact);
+        double recovery = RampLab(t,PunchContact,right ? .90 : 1.04);
+        double sample = right ? .26*pull+.145*swing+.095*recovery : .30*pull+.20*swing+.42*recovery;
         labManny!.SetPosition((float)sample,false);
-        if (previous<.58 && t>=.58 && exposed)
+        if (previous<PunchContact)
         {
-            player.LaunchCharacter(toBody*(470/distance),true,false);
-            bodyMotion?.Impulse(.88);
-            if (MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[4],.52f,.91f);
+            if (guardPressed && facing && exposed && t>=PunchContact-ParryLead) labParryArmed = true;
+            if (t>=PunchContact)
+            {
+                if (exposed)
+                {
+                    bool block = facing && (labGuardHeld || labParryArmed);
+                    if (block)
+                    {
+                        labBlockBeat = .22;
+                        if (labParryArmed) ParryLabPunch();
+                    }
+                    else player!.LaunchCharacter(FVector.Normalize(toBody)*470,true,false);
+                    bodyMotion?.Impulse(block ? .42 : .88);
+                    if (MovementCues.Count==6)
+                        UGameplayStatics.PlaySound2D(MovementCues[4],block ? .64f : .52f,block ? 1.16f : .91f);
+                }
+                labParryArmed = false;
+            }
         }
-        if (t<.96) return;
+        if (t<(right ? .90 : 1.04)) return;
+        if (right && exposed)
+        {
+            StartLabPunch(-1);
+            return;
+        }
         IdleLabSentry();
-        labCounterTime = -.55;
+        labPunchSide = 0;
+        labPunchTime = -.55;
     }
 
     private void BuildLabFuse(ASkeletalMeshActor guard)
@@ -178,8 +211,9 @@ public partial class ARegionLoopDirector
         PromptText = !behind ? "Sentry   /   Get behind" : !ready ? "[CTRL]  Sneak behind sentry" : "[F]  Execute sentry";
         if (!behind || !ready || !LabPress("F")) return false;
 
-        if (labCounterTime>0) IdleLabSentry();
-        labCounterTime = 0;
+        if (labPunchTime>0) IdleLabSentry();
+        labPunchSide = 0;
+        labPunchTime = 0;
         labCutOrigin = guard.ActorLocation;
         labCutForward = dir;
         labCutRight = FVector.Cross(new FVector(0,0,1),dir);
@@ -205,6 +239,7 @@ public partial class ARegionLoopDirector
     {
         if (labSentryDown || !Alive(labSentry)) return;
         labSentryDown = true;
+        labSentryBody!.CollisionEnabled = ECollisionEnabled.NoCollision;
         if (!ExecutingSentry) BreakLabFuse();
         var mesh = labManny!;
         mesh.SetCollisionProfileName("Ragdoll",true);

@@ -68,6 +68,8 @@ public partial class ARegionLoopDirector
 
     private void ResetLab(bool died)
     {
+        ClearLabFight();
+        labGuardHeld = controller!.IsInputKeyDown(new FKey("RightMouseButton"));
         if (RemoteActive) ExitRemote(false);
         ClearShotFeedback();
         labHushStreak = null;
@@ -119,6 +121,7 @@ public partial class ARegionLoopDirector
         if (!Initialized) StartLab();
         if (!Initialized || !Alive(controller) || !Alive(player))
         {
+            ClearLabFight();
             CloseLabWheel();
             CancelLabReload();
             ResetLabSwitch();
@@ -133,6 +136,7 @@ public partial class ARegionLoopDirector
         bool link = FreshPress("Q", ref labTerminal);
         // Consume the edge even while the tool is unavailable or the camera owns input.
         bool usePressed = FreshPress("LeftMouseButton", ref labUseHeld);
+        bool guardPressed = FreshPress("RightMouseButton", ref labGuardHeld);
         bool toggle = FreshPress("I", ref labInfiniteHeld);
         bool reload = FreshPress("R", ref labReloadHeld);
         int slot = ReadLabSlot();
@@ -142,10 +146,10 @@ public partial class ARegionLoopDirector
             ResetLab(!restart);
             return;
         }
-        bool selecting = TickLabWheel(delta);
+        // Tab still opens in 0.2 real seconds while the sentry is slowed.
+        bool selecting = TickLabWheel(LabPerfect ? delta/labSlowRate : delta);
         TickShotFeedback(delta);
         TickLabEquipment(delta);
-        TickLabSentry(delta);
         labToastTime -= delta;
         labAction = Math.Max(0,labAction - delta);
         labRecharge = Math.Max(0,labRecharge - delta);
@@ -169,15 +173,16 @@ public partial class ARegionLoopDirector
                 LabInteract(slot, interact, usePressed && (LabTool != 3 || (!toggle && !reload)));
             }
         }
+        TickLabFight(delta,guardPressed,usePressed,selecting);
         TickLabReload(delta,reload,selecting);
         PoseLabProps(delta);
         PoseLabCells();
         TickBodyMotion(delta);
         AlignLabHushLight();
-        LabStance = RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
+        LabStance = LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
             : labClimbing ? (labVault ? "VAULT" : "CLIMB")
             : LabSliding ? "SLIDE" : labLow ? "SNEAK" : player.CharacterMovement.IsFalling() ? "AIR"
-            : bodyMotion?.Run > .35 ? "SPRINT" : LabSpeed > 8 ? "WALK" : "STAND";
+            : bodyMotion?.Run > .35 ? "SPRINT" : LabSpeed > 8 ? "WALK" : "STAND");
     }
 
     private static double SmoothLab(double value) => value * value * (3 - 2 * value);
@@ -225,6 +230,7 @@ public partial class ARegionLoopDirector
             offset.Z += arc - (player!.ActorLocation.Z - labFrom.Z);
             offset.Y += Math.Sign(labTo.X - labFrom.X) * (labVault ? -5 : 2) * Math.Sin(Math.Tau*t);
         }
+        if (labGuard>0) ApplyLabFightView(ref offset);
         if (ExecutingSentry) { ApplyLabExecutionView(ref offset); return; }
         if (labTakeTarget is not null)
         {

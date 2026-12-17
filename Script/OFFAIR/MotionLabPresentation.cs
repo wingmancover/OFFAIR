@@ -258,6 +258,7 @@ public partial class ARegionLoopDirector
     private LabHand LabArmPose(FirstPersonMotion motion, int side)
     {
         var pose = LabBaseArmPose(motion,side);
+        if (labGuard>0) return PoseLabFight(pose,side);
         return side > 0 ? PoseLabSwitch(pose) : pose;
     }
 

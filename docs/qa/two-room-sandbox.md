@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-16 · 空手格挡和同侧勾拳
+
+[格斗](../../Script/OFFAIR/MotionLabFight.cs) 仅接入沙盒的 `Lvl_3C_Test`。使用[守卫](../../Script/OFFAIR/MotionLabSentry.cs)的右拳、左拳动画和现有击退。身体胶囊负责阻挡玩家，骨骼保留武器命中检测。试调值与操作见[第一人称说明](../engineering/first-person-motion.md)。未重写二进制关卡、蓝图或共享资产。
+
+- Windows UE 5.8.3 托管编译成功。[格斗 PIE](../../Tools/unreal/validate_lab_fight.py) 64/64 项通过，保存 8 张截图。检查两侧前伸手骨、完美格挡、同侧出拳和倒地。提前按住能连续挡住两拳，提前松开会受击，预先按住左键不会自动反击。守卫出拳前后持续向前格挡，身体间距稳定在约 70 cm。
+- 近身偏离 15° 时，0.27 秒内水平跟随约 5.5°。Mouse2D 大幅转动约 66° 后停止，没有回拉。验证转身、移远、遮挡、换武器、轮盘、目标失效、死亡、重试和移除导演。实测慢动作超时约 0.8 秒，Tab 约 0.23 秒可打断。预设世界倍率 0.6 时，完美格挡降到 0.12，重置回到 0.6。
+- [守卫专项](../../Tools/unreal/validate_lab_sentry.py) 36/36 项通过，包括处决、飞刀和 HUSH。[完整 3C](../../Tools/unreal/validate_motion_lab.py) 258/258 项通过，飞刀远、近两次水平投掷的下坠量仍为 20.15 cm、4.75 cm。
+- 使用受控站位与引擎输入，报告分别保存在 `Saved/LabFightPIE`、`Saved/LabSentryPIE`、`Saved/LabPIE`。未测真人键鼠手感、打包及 macOS。仍有原来的 CS8604 和每次引擎启动时两条 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-16 · 取消飞刀瞄准预判
 
 仅修改沙盒 3C 测试场。移除[飞刀](../../Script/OFFAIR/MotionLabFlight.cs)的参考线、预测落点和瞄准预判射线，[HUD](../../Script/OFFAIR/MotionLabTools.cs) 沿用中心准星。右键准备姿势、视野变化、离手后的飞行、碰撞、拖尾和回收流程保持不变。未改地图、蓝图或共享资产。

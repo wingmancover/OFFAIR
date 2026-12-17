@@ -315,17 +315,25 @@ public partial class ARegionHUD
             if (stage.LabPulse > 0 || stage.LabPanelInSight)
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
-        if (!stage.LabSignalLocked && !string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,viewH*.63f,27,white);
+        float counter = stage.LabCounterFraction;
+        float promptY = viewH*(counter>0 ? .745f : .63f);
+        if (!stage.LabSignalLocked && !string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,promptY,27,white);
+        if (counter>0)
+        {
+            Box(cx-105,promptY+25,210,4,shadow);
+            Box(cx-105,promptY+25,210*counter,4,mint);
+        }
         if (stage.LabToast.Length>0 && !stage.LabReloading) Center(stage.LabToast,viewH-123,24,mint);
         if (stage.LabControls)
         {
-            Box(cx-365,cy-223,730,446,shadow);
+            Box(cx-365,cy-246,730,492,shadow);
             string[] lines = {"TAP TAB   /   CLOSE      HOLD TAB   /   GEAR","WASD    Move       SHIFT    Hold to sprint",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Pick up / operate     F    Sneak behind drone","Q    Hack camera    /    return to body",
                 "1  Hands    2  Blade    3  HUSH    LMB  Use    RMB  Aim",
+                "Hands    RMB  Block  /  Timed parry    LMB  Counter",
                 "R    Reload    /    I    Toggle infinite reserve","BACKSPACE    Reset stage"};
-            for (int row=0;row<lines.Length;row++) Center(lines[row],cy-184+46*row,25,row==0 ? mint : white);
+            for (int row=0;row<lines.Length;row++) Center(lines[row],cy-207+46*row,25,row==0 ? mint : white);
         }
     }
 }

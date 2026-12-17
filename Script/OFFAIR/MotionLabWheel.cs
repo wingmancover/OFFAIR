@@ -137,7 +137,7 @@ public partial class ARegionHUD
         Layer(0,new FLinearColor(1,1,1,1));
         Layer(slot,accent);
         string name=slot==1 ? "HANDS" : slot==2 ? "BLADE" : "HUSH";
-        string availability=slot==3 ? (stage.HasGun ? $"{stage.Ammo:00}  ROUNDS" : "AT THE RANGE")
+        string availability=slot==3 ? (stage.HasGun ? stage.LabAmmoReadout : "AT THE RANGE")
             : slot==2 ? (stage.LabDiscReady ? "01  /  01" : stage.LabInFlight ? "IN FLIGHT" : "RECOVER")
             : "UNARMED";
         Center(!ready ? "UNAVAILABLE" : slot==stage.LabTool ? "EQUIPPED" : "SELECT",cy-53,20,accent);
@@ -153,7 +153,7 @@ public partial class ARegionHUD
             var light=i==slot ? accent : unlocked ? mint : amber;
             LabWheelIcon(i,x,i==1 ? y-13 : y-7,ink,light);
             var label=i==1 ? "1   HANDS" : i==2 ? (unlocked ? "2   BLADE   1" : "2   RECOVER")
-                : unlocked ? $"3   HUSH   {stage.Ammo:00}" : "3   LOCKED";
+                : unlocked ? $"3   HUSH   {stage.LabAmmoReadout}" : "3   LOCKED";
             Label(label,x,y+41,22,unlocked ? white : amber,true);
             if (i==stage.LabTool) Box(x-13,y+65,26,4,mint);
         }

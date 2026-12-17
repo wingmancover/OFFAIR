@@ -138,6 +138,32 @@ public partial class ARegionLoopDirector
         Detail(LabReceiver,new(-6,-16,27),new(5,6,6),mint,true);
         Detail(LabUnlock,new(-23,0,0),new(6,69,25),ivory);
         Detail(LabUnlock,new(-26,0,0),new(4,38,12),amber);
+        // Reuse two owner-only OFFAIR cells. No map actors, physics bodies or collectible drops.
+        USceneComponent CellModel(UMaterialInterface band)
+        {
+            var cell = player!.AddComponentByClass<USceneComponent>(true,FTransform.Identity);
+            cell.AttachToComponent(lens,default,EAttachmentRule.SnapToTarget,EAttachmentRule.SnapToTarget,
+                EAttachmentRule.SnapToTarget,false);
+            void Panel(FVector pos, FVector size, UMaterialInterface ink) =>
+                Detail(player!,pos,size,ink,anchor:cell);
+            Panel(default,new(2.8,2.18,8.4),dark);
+            Panel(new(0,0,-3.87),new(4.25,3.03,.91),ivory);
+            Panel(new(0,0,-4.28),new(4.3,3.08,.24),band);
+            Panel(new(0,0,3.81),new(2.84,2.23,.44),ivory);
+            Panel(new(-1.42,0,.24),new(.14,1.64,5.42),ivory);
+            Panel(new(-1.52,0,.24),new(.12,1.23,4.91),dark);
+            for (int i=0;i<3;i++)
+                Panel(new(-1.59,0,1.72-1.4*i),new(.08,.88,.77),band);
+            foreach (int side in new[]{-1,1})
+            {
+                Panel(new(.21,1.10*side,0),new(2.05,.12,5.91),ivory);
+                Panel(new(.92,1.18*side,0),new(.4,.08,5.91),band);
+            }
+            cell.SetVisibility(false,true);
+            return cell;
+        }
+        labFallingCell = CellModel(amber);
+        labFreshCell = CellModel(mint);
         labReaderView = HandAnchor("hand_l");
         Receiver(player!,labReaderView,.85);
         labRangeView = HandAnchor("hand_r");
@@ -303,6 +329,7 @@ public partial class ARegionLoopDirector
             brace = (side < 0 ? .18 : .68)*reach;
         }
         var pose = new LabHand(wrist,pitch,open,brace,fist,reader,token);
+        if (side < 0 && LabReloading) return PoseLabReloadLeft(pose);
         bool casting = LabTool == 2 && labRaise <= .01 && !labClimbing && !LabSliding && labTakeTarget is null;
         return casting && (LabThrowing || (LabDiscReady && labFocus > 0)) ? PoseLabThrow(pose,side) : pose;
     }

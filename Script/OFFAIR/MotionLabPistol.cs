@@ -81,7 +81,9 @@ public partial class ARegionLoopDirector
             + new FVector(-1.35*pulse,0,.87*pulse-.18*settle+breath*(.7-.62*focus));
         var facing = new FRotator(2.65*(1-focus)-1.35*carry+4.6*pulse-.75*settle+.42*rise*gait,
             -6.4*(1-focus)-2*carry+1.15*gait*swing,-1.5*(1-focus)-6*carry+.8*rise*gait);
-        var palm = facing.ToQuaternion*LabPistolPalm;
+        var rotation = facing.ToQuaternion;
+        if (LabReloading) BlendLabSwap(ref origin,ref rotation);
+        var palm = rotation*LabPistolPalm;
         var wrist = origin-palm.RotateVector(LabHushSeat);
         return new(free+(wrist-free)*equip,pitch,open*(1-equip),0,RampLab(run,.08,.78)*(1-equip),
             0,equip,PistolPalm:palm);

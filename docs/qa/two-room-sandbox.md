@@ -1,5 +1,15 @@
 # 双房间改图副本
 
+## 2026-12-16 · 测试场无限备弹与换弹动画
+
+仅在独立沙盒的 3C 测试场接入 [换弹模块](../../Script/OFFAIR/MotionLabReload.cs)、双手动作、弹匣显示、HUD 与物品轮盘。按键和状态规则见 [3C 说明](../engineering/first-person-motion.md)。未改地图、蓝图、二进制资产、配置和依赖。
+
+- Windows UE 5.8.3 托管编译成功。[3C 渲染离屏 PIE](../../Tools/unreal/validate_motion_lab.py) 213/213 项通过，保存 40 张截图。覆盖默认有限、两份地面补给、提前换弹、备弹不足、无限模式切换与还原、打空自动换弹、持续按键、换弹中输入屏蔽、切换道具与死亡中断、监控按键隔离。引擎按键与固定站位测试，未代替真人手感验证。
+- 首轮预览发现相机组件继承 0.3 倍缩放，第一人称弹匣被裁切。已将弹匣按手部网格尺度放置，并检查旧匣旋转下落、新匣与左手同屏、回位后两者隐藏。截图见 `Saved/LabPIE/reload-drop.png` 和 `Saved/LabPIE/reload-in.png`。旧匣离开画面即隐藏，无场景落地碰撞。
+- 在 `Saved/LabReloadControl` 临时扩展 [双房间角色表现验证](../../Tools/unreal/validate_player_presentation.py)，原有 14 项和 2 项隔离检查均通过。在双房间副本的初始状态按 I、R 后，弹量、持有状态、工具槽和尝试编号保持不变，相机下无测试弹匣组件。
+- 本机 `Saved/LabReloadPreview/OFFAIR-Hush-Reload.webp` 由 61 帧实机画面按 0.72 倍速封装，首尾停顿，展示剩余 2 发时按 R。临时脚本和预览不纳入 Git。
+- 仍见已有 CS8604 和初始化前两条 `LogAutomationTest: Error: Condition failed`。未验证真人键鼠、音效听感、完整双房间通关、打包及 macOS。
+
 ## 2026-12-16 · HUSH 右手姿态和第一人称光迹
 
 仅在独立沙盒调整测试场 HUSH 的画面位置、手臂和手指姿态、光迹起点。未改地图、蓝图、模型、配置、扩散或命中判定。

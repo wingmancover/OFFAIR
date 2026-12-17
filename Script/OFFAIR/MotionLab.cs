@@ -26,6 +26,8 @@ public partial class ARegionLoopDirector
         : !CameraLearned ? "Link to the overhead camera" : !SecurityDisabled ? "Use the camera to trigger the relay"
         : !HasGun ? "Collect the HUSH pistol at the range"
         : LabOffline == LabDrones.Count ? "All drones offline   /   Backspace to replay"
+        : LabReloading ? "HUSH   /   reloading"
+        : Ammo == 0 && LabSupply ? "Select HUSH to reload"
         : Ammo == 0 && LabCells.All(cell => cell.ActorHiddenInGame) ? "No ammo   /   recover the blade or restart"
         : Ammo == 0 ? "Collect pistol ammo from the floor"
         : "Practice range   /   disable the drones";
@@ -79,7 +81,7 @@ public partial class ARegionLoopDirector
         HasGun = SecurityDisabled = CameraLearned = LabSliding = labLow = LabControls = false;
         labAction = labRecharge = LabPulse = slideTime = 0;
         labBlend = labSlideTime = 0;
-        Ammo = 0;
+        ResetLabSupply();
         LabTool = 1;
         LabDiscReady = true;
         LabStance = "STAND";
@@ -114,6 +116,7 @@ public partial class ARegionLoopDirector
         if (!Initialized || !Alive(controller) || !Alive(player))
         {
             CloseLabWheel();
+            CancelLabReload();
             EndLabTakedown();
             StopBodyMotion();
             return;
@@ -124,6 +127,8 @@ public partial class ARegionLoopDirector
         bool link = FreshPress("Q", ref labTerminal);
         // Consume the edge even while the tool is unavailable or the camera owns input.
         bool usePressed = FreshPress("LeftMouseButton", ref labUseHeld);
+        bool toggle = FreshPress("I", ref labInfiniteHeld);
+        bool reload = FreshPress("R", ref labReloadHeld);
         bool restart = LabPress("BackSpace");
         if (restart || player!.ActorLocation.Z < -220)
         {
@@ -149,9 +154,15 @@ public partial class ARegionLoopDirector
         else if (!selecting)
         {
             UpdateLabTraversal(delta, ctrl || otherCtrl);
-            if (!labClimbing && !LabSliding) LabInteract(interact, link, usePressed);
+            if (!labClimbing && !LabSliding)
+            {
+                if (toggle) ToggleLabSupply();
+                LabInteract(interact, link, usePressed && (LabTool != 3 || (!toggle && !reload)));
+            }
         }
+        TickLabReload(delta,reload,selecting);
         PoseLabProps(delta);
+        PoseLabCells();
         TickBodyMotion(delta);
         AlignLabHushLight();
         LabStance = RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"

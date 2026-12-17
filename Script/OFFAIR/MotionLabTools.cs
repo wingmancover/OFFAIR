@@ -97,8 +97,8 @@ public partial class ARegionLoopDirector
         }
         foreach (var cell in LabCells)
         {
-            if (!SecurityDisabled || !LabPickup(cell,"Collect pistol ammo   /   +3",interact)) continue;
-            Ammo += 3;
+            if (labInfinite || !SecurityDisabled || !LabPickup(cell,"Collect pistol ammo   /   +3",interact)) continue;
+            labSpare += LabCellCapacity;
             LabMessage("+3   /   pistol ammo");
             return;
         }
@@ -130,7 +130,7 @@ public partial class ARegionLoopDirector
             break;
         }
 
-        if (LabTool == 1 || labRecharge > 0 || !usePressed) return;
+        if (LabTool == 1 || LabReloading || labRecharge > 0 || !usePressed) return;
         bool disc = LabTool == 2;
         if (disc && !LabDiscReady) { LabMessage("Recover the marked blade first"); return; }
         if (!disc && (!HasGun || Ammo == 0)) { LabMessage("Empty   /   collect a floor pickup"); return; }
@@ -232,7 +232,7 @@ public partial class ARegionLoopDirector
 
     private void TickLabEquipment(float delta)
     {
-        bool focus = !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
+        bool focus = !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
             && (LabTool == 3 || (LabTool == 2 && LabDiscReady))
             && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
         labFocus = Math.Clamp(labFocus + (focus ? 1 : -1)*delta*6,0,1);
@@ -276,7 +276,12 @@ public partial class ARegionHUD
         else
         {
             string disc = stage.LabDiscReady ? "1" : stage.LabInFlight ? "IN FLIGHT" : "RECOVER";
-            string rounds = stage.HasGun ? stage.Ammo.ToString("00") : "LOCKED";
+            string rounds = stage.HasGun ? stage.LabAmmoReadout : "LOCKED";
+            if (hush || stage.LabInfinite)
+            {
+                string supply = (hush ? "[R]  Reload      " : "") + (stage.LabInfinite ? "[I]  Infinite ON" : "[I]  Infinite OFF");
+                Label(supply,viewW-48-WidthOf(supply,22),95,22,stage.LabInfinite ? amber : mint);
+            }
             float x = Key("1","Hands",46,viewH-56,28,stage.LabTool==1);
             x = Key("2","Blade  " + disc,x,viewH-56,28,stage.LabTool==2);
             x = Key("3","HUSH  " + rounds,x,viewH-56,28,stage.LabTool==3);
@@ -285,7 +290,12 @@ public partial class ARegionHUD
             Label(tally,viewW-48-WidthOf(tally,23),viewH-55,23,mint);
         }
         float cx = viewW/2, cy = viewH/2;
-        if (hush)
+        if (hush && stage.LabReloading)
+        {
+            Box(66,122,246,6,shadow);
+            Box(66,122,246*(float)stage.LabSwapPhase,6,mint);
+        }
+        else if (hush)
             DrawLabHushReticle(stage,cx,cy);
         else
         {
@@ -295,15 +305,16 @@ public partial class ARegionHUD
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
         if (!string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,viewH*.63f,27,white);
-        if (stage.LabToast.Length>0) Center(stage.LabToast,viewH-123,24,mint);
+        if (stage.LabToast.Length>0 && !stage.LabReloading) Center(stage.LabToast,viewH-123,24,mint);
         if (stage.LabControls)
         {
-            Box(cx-365,cy-200,730,400,shadow);
+            Box(cx-365,cy-223,730,446,shadow);
             string[] lines = {"TAP TAB   /   CLOSE      HOLD TAB   /   GEAR","WASD    Move       SHIFT    Hold to sprint",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Pick up / operate     F    Sneak behind drone","Q    Link camera    /    return to body",
-                "1  Hands    2  Blade    3  HUSH    LMB  Use    RMB  Aim","BACKSPACE    Reset stage"};
-            for (int row=0;row<lines.Length;row++) Center(lines[row],cy-161+46*row,25,row==0 ? mint : white);
+                "1  Hands    2  Blade    3  HUSH    LMB  Use    RMB  Aim",
+                "R    Reload    /    I    Toggle infinite reserve","BACKSPACE    Reset stage"};
+            for (int row=0;row<lines.Length;row++) Center(lines[row],cy-184+46*row,25,row==0 ? mint : white);
         }
     }
 }

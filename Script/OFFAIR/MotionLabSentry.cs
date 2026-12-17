@@ -18,7 +18,9 @@ public partial class ARegionLoopDirector
     private readonly List<UStaticMeshComponent> labFuseBars = new();
     private readonly List<UStaticMeshComponent> labSparks = new();
     private bool labSentryDown;
-    private double labPunchTime;
+    private double labPunchTime, labFlinch;
+    private bool labFollowUp;
+    private int labSwingHits;
     internal bool ExecutingSentry => labTakeTarget is not null && labTakeTarget == labSentry;
     private const double ExecuteSeconds = 1.55, StrikeAt = .435, ReleaseAt = .555;
     internal float LabCutWeight => (float)(RampLab(LabTakePhase,0,.17)-RampLab(LabTakePhase,.83,1));
@@ -32,7 +34,10 @@ public partial class ARegionLoopDirector
     {
         if (Alive(labSentry)) labSentry!.DestroyActor();
         labPunchSide = 0;
-        labSentryDown = false;
+        labSentryDown = labFollowUp = false;
+        labNextSwing = 1;
+        labSwingHits = 0;
+        labFlinch = 0;
         labPunchTime = 0;
         labSparks.Clear();
         labFuseBars.Clear();
@@ -65,8 +70,30 @@ public partial class ARegionLoopDirector
     private void IdleLabSentry() => labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
         "/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"),true);
 
-    // Keep the right hook's follow-through into the left uppercut only if the player
-    // stayed in reach. The clips reach the centre line at different animation times.
+    // Use only the initial lateral recoil. The rifle hit reactions are additive and
+    // cannot be played directly on this single-animation unarmed mesh.
+    private void HitLabSentry(FVector forward,FVector across)
+    {
+        if (++labSwingHits>=3)
+        {
+            DropLabSentry(forward+across*.38);
+            LabMessage("Sentry offline");
+            return;
+        }
+        labFuseBars[labSwingHits-1].SetVisibility(false);
+        AttachLabPlate();
+        labPunchSide = 0;
+        labPunchTime = -.15;
+        labFlinch = .31;
+        labFollowUp = false;
+        bool right = FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0;
+        var clip = right ? "MM_Death_Left_01" : "MM_Death_Right_01";
+        labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
+            $"/Game/Characters/Mannequins/Anims/Death/{clip}.{clip}"),false);
+        labManny.Stop();
+        if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.31f,.91f);
+    }
+
     private void StartLabPunch(int side)
     {
         labPunchSide = side;
@@ -81,11 +108,20 @@ public partial class ARegionLoopDirector
 
     private void TickLabSentry(double delta,bool exposed,bool facing,bool guardPressed,FVector toBody)
     {
+        if (labFlinch>0)
+        {
+            labFlinch = Math.Max(0,labFlinch-delta);
+            double elapsed = .31-labFlinch;
+            labManny!.SetPosition((float)(.115*(RampLab(elapsed,0,.105)-RampLab(elapsed,.105,.31))),false);
+            if (labFlinch<=0) IdleLabSentry();
+            return;
+        }
         if (labPunchSide==0)
         {
             labPunchTime = Math.Min(0,labPunchTime+delta);
             if (!exposed || labPunchTime<0) return;
-            StartLabPunch(1);
+            labFollowUp = false;
+            StartLabPunch(Random.Shared.Next(2)==0 ? 1 : -1);
             if (!facing) LabMessage("Sentry   /   Dodge",.54f);
         }
 
@@ -96,7 +132,10 @@ public partial class ARegionLoopDirector
         double pull = RampLab(t,0,PunchContact-ParryLead);
         double swing = RampLab(t,PunchContact-ParryLead,PunchContact);
         double recovery = RampLab(t,PunchContact,right ? .90 : 1.04);
-        double sample = right ? .26*pull+.145*swing+.095*recovery : .30*pull+.20*swing+.42*recovery;
+        // Skip the previous right-hand follow-through when a left punch opens the pair.
+        double start = !right && !labFollowUp ? .16 : 0;
+        double sample = right ? .26*pull+.145*swing+.095*recovery
+            : start+(.30-start)*pull+.20*swing+.42*recovery;
         labManny!.SetPosition((float)sample,false);
         if (previous<PunchContact)
         {
@@ -105,7 +144,7 @@ public partial class ARegionLoopDirector
             {
                 if (exposed)
                 {
-                    bool block = facing && (labGuardHeld || labParryArmed);
+                    bool block = facing && (labBlockButton.Held || labParryArmed);
                     if (block)
                     {
                         labBlockBeat = .22;
@@ -120,14 +159,15 @@ public partial class ARegionLoopDirector
             }
         }
         if (t<(right ? .90 : 1.04)) return;
-        if (right && exposed)
+        if (!labFollowUp && exposed)
         {
-            StartLabPunch(-1);
+            labFollowUp = true;
+            StartLabPunch(-labPunchSide);
             return;
         }
         IdleLabSentry();
         labPunchSide = 0;
-        labPunchTime = -.55;
+        labPunchTime = -(.43+.32*Random.Shared.NextDouble());
     }
 
     private void BuildLabFuse(ASkeletalMeshActor guard)
@@ -211,7 +251,8 @@ public partial class ARegionLoopDirector
         PromptText = !behind ? "Sentry   /   Get behind" : !ready ? "[CTRL]  Sneak behind sentry" : "[F]  Execute sentry";
         if (!behind || !ready || !LabPress("F")) return false;
 
-        if (labPunchTime>0) IdleLabSentry();
+        if (labPunchTime>0 || labFlinch>0) IdleLabSentry();
+        labFlinch = 0;
         labPunchSide = 0;
         labPunchTime = 0;
         labCutOrigin = guard.ActorLocation;
@@ -235,7 +276,7 @@ public partial class ARegionLoopDirector
         AttachLabPlate();
     }
 
-    private void DropLabSentry(FVector forward)
+    private void DropLabSentry(FVector forward,bool uppercut = false)
     {
         if (labSentryDown || !Alive(labSentry)) return;
         labSentryDown = true;
@@ -246,8 +287,10 @@ public partial class ARegionLoopDirector
         mesh.SimulatePhysics = true;
         mesh.WakeAllRigidBodies();
         mesh.SetAllPhysicsAngularVelocityInDegrees(new FVector(),false);
-        mesh.SetAllPhysicsLinearVelocity(forward*78 + new FVector(0,0,-95),false);
-        mesh.AddImpulse(forward*160 + new FVector(0,0,-60),"spine_05",true);
+        mesh.SetAllPhysicsLinearVelocity(uppercut ? forward*164+new FVector(0,0,206)
+            : forward*78+new FVector(0,0,-95),false);
+        mesh.AddImpulse(uppercut ? forward*232+new FVector(0,0,285)
+            : forward*160+new FVector(0,0,-60),"spine_05",true);
         if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.38f,.78f);
     }
 

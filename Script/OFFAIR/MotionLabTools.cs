@@ -245,6 +245,20 @@ public partial class ARegionLoopDirector
 
 public partial class ARegionHUD
 {
+    private void DrawLabCounter(ARegionLoopDirector stage,float fraction)
+    {
+        // An exposure kick decays into a warm, quiet frame. Only the response cue remains.
+        float flash = MathF.Pow(fraction,13);
+        Box(0,0,viewW,viewH,new FLinearColor(.93f,.39f,.095f,.075f+.24f*flash));
+        float x = viewW*.5f, y = viewH*.753f;
+        float width = 160*fraction;
+        var copper = new FLinearColor(1,.71f,.35f,1);
+        Center("PERFECT BLOCK",y-39,22,copper);
+        Center(stage.PromptText,y,32,white);
+        Box(x-160,y+28,320,5,shadow);
+        Box(x-width,y+28,2*width,5,copper);
+    }
+
     private void DrawMotionLab(ARegionLoopDirector stage)
     {
         if (!stage.Initialized)
@@ -263,6 +277,12 @@ public partial class ARegionHUD
         float shade = Math.Max(stage.LabShade,stage.LabScanning ? .34f : hush ? .24f*stage.LabAim : 0);
         if (shade>0 && stage.LabEdge is { } edge)
             DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,shade));
+        float counter = stage.LabCounterFraction;
+        if (counter>0)
+        {
+            DrawLabCounter(stage,counter);
+            return;
+        }
         ShadeEdge(false);
         ShadeEdge(true);
         if (stage.ExecutingSentry)
@@ -315,14 +335,7 @@ public partial class ARegionHUD
             if (stage.LabPulse > 0 || stage.LabPanelInSight)
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
-        float counter = stage.LabCounterFraction;
-        float promptY = viewH*(counter>0 ? .745f : .63f);
-        if (!stage.LabSignalLocked && !string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,promptY,27,white);
-        if (counter>0)
-        {
-            Box(cx-105,promptY+25,210,4,shadow);
-            Box(cx-105,promptY+25,210*counter,4,mint);
-        }
+        if (!stage.LabSignalLocked && !string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,viewH*.63f,27,white);
         if (stage.LabToast.Length>0 && !stage.LabReloading) Center(stage.LabToast,viewH-123,24,mint);
         if (stage.LabControls)
         {
@@ -331,7 +344,7 @@ public partial class ARegionHUD
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Pick up / operate     F    Sneak behind drone","Q    Hack camera    /    return to body",
                 "1  Hands    2  Blade    3  HUSH    LMB  Use    RMB  Aim",
-                "Hands    RMB  Block  /  Timed parry    LMB  Counter",
+                "Hands    LMB  Swing / uppercut    RMB  Guard / parry",
                 "R    Reload    /    I    Toggle infinite reserve","BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-207+46*row,25,row==0 ? mint : white);
         }

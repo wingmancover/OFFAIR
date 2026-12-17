@@ -33,49 +33,132 @@ def run():
     def report():
         return [stance(),prompt(),round(rate(),3),round(gap(),1),round(lens.field_of_view,2)]
 
-    def wrist(side):
-        point=arms.get_bone_location_by_name('hand_'+side,u.BoneSpaces.WORLD_SPACE)-lens.get_world_location()
+    def joint(name):
+        point=arms.get_bone_location_by_name(name,u.BoneSpaces.WORLD_SPACE)-lens.get_world_location()
         view=pc.get_control_rotation()
         return [round(point.dot(v),2) for v in (view.get_forward_vector(),view.get_right_vector(),view.get_up_vector())]
+
+    def wrist(side):
+        return joint('hand_'+side)
+
+    def forearm(side):
+        arm=[a-b for a,b in zip(wrist(side),joint('lowerarm_'+side))]
+        return round(arm[2]/sum(v*v for v in arm)**.5,3)
+
+    def grade():
+        return lens.get_editor_property('post_process_settings').get_editor_property('vignette_intensity')
 
     def reset():
         down(LMB,False)
         down(RMB,False)
         yield from tap('BackSpace',.34)
         check('Clean retry',free() and not falling() and abs(rate()-1)<.001 and stance()=='STAND'
-              and abs(lens.field_of_view-95)<.2,report())
+              and abs(lens.field_of_view-95)<.2 and abs(grade()-original)<.001,report())
+
+    original=grade()
+    openings=[]
 
     def approach(distance=112):
         stage.pos(base.x+distance,base.y)
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
-        yield from stage.until(lambda:'Right punch' in prompt(),1)
+        yield from stage.until(lambda:' punch' in prompt(),1)
+        opening=prompt().split()[0]
+        openings.append(opening)
+        return opening
 
-    def timed(side='Right'):
-        yield from approach()
-        if side=='Left':
+    def timed(side=None):
+        first=yield from approach()
+        if side is None:
+            side=first
+        if first!=side:
             down(RMB,True)
             yield from play_time(.65)
             check('Early guard blocks first punch',stance()=='BLOCK' and rate()==1 and abs(gap()-112)<2,report())
             down(RMB,False)
-            yield from stage.until(lambda:'Left punch' in prompt(),1)
+            yield from stage.until(lambda:side+' punch' in prompt(),1)
         yield from play_time(.445)
         down(RMB,True)
         yield from play_time(.05)
         down(RMB,False)
         yield from stage.until(lambda:stance()=='PERFECT' or gap()>122,.30)
-        check(side+' tap opens counter',stance()=='PERFECT' and .19<rate()<.21 and abs(gap()-112)<2
-              and side+' hook' in prompt() and free(),report())
+        check(side+' tap opens uppercut',stance()=='PERFECT' and .19<rate()<.21 and abs(gap()-112)<2
+              and side+' uppercut' in prompt() and free() and abs(grade()-.78)<.01,report())
 
-    # No sentry in reach. Right mouse still raises both hands and changes no world time.
+    # No target required to raise the guard or swing.
     down(RMB,True)
     yield from play_time(.3)
-    check('Unarmed guard raises both fists',stance()=='GUARD' and rate()==1
-          and min(wrist(s)[2] for s in 'lr')>-14,
-          [wrist('l'),wrist('r')])
+    poses=[[wrist(s),joint('lowerarm_'+s),forearm(s)] for s in 'lr']
     yield from shot('guard')
+    check('Vertical forearms protect both temples',stance()=='GUARD' and rate()==1
+          and all(-5<wrist(s)[2]<0 and forearm(s)>.90 for s in 'lr'),poses)
+    # Drain the screenshot frame before measuring recovery in game time.
+    yield 0
+    yield 0
     down(RMB,False)
     yield from play_time(.3)
     check('Release lowers both hands',stance()=='STAND' and max(wrist(s)[2] for s in 'lr')<-19,report())
+
+    # Unarmed clicks alternate sides. Holding the input must not repeat or strike at range.
+    for hand,other in (('r','l'),('l','r')):
+        down(LMB,True)
+        try:
+            yield from play_time(.07)
+            set_rate(.12)
+            try:
+                yield from play_time(.092)
+                yield from shot('swing-'+hand)
+                check('Free swing '+hand,stance()==hand.upper()+' SWING' and wrist(hand)[0]>wrist(other)[0]+6,
+                      [wrist(hand),wrist(other)])
+            finally:
+                set_rate(1)
+            yield from play_time(.62)
+            check('Held swing returns to rest',stance()=='STAND' and not falling(),report())
+        finally:
+            down(LMB,False)
+        yield from play_time(.1)
+    yield from reset()
+
+    yield from approach()
+    for hit,hand in enumerate(('R','L','R'),1):
+        down(LMB,True)
+        yield from play_time(.078)
+        down(LMB,False)
+        check('Alternating punch '+str(hit),stance()==hand+' SWING' and rate()==1,report())
+        yield from play_time(.205)
+        check('Sentry takes hit '+str(hit),falling()==(hit==3) and abs(gap()-112)<2,report())
+        if hit==1:
+            yield from shot('swing-hit')
+        yield from play_time(.24)
+    yield from reset()
+
+    # Start three strikes but cancel each before impact. No accumulated strikes on the next hit.
+    for cancel in ('turn','distance','cover'):
+        yield from approach()
+        down(LMB,True)
+        yield from play_time(.06)
+        down(LMB,False)
+        shutter=prop('TutorialGate')
+        saved=shutter.get_actor_transform()
+        if cancel=='turn':
+            pc.set_control_rotation(u.Rotator(yaw=60))
+        elif cancel=='distance':
+            stage.pos(base.x+190,base.y)
+        else:
+            shutter.set_actor_location(base+u.Vector(60,0,195),False,True)
+        yield from play_time(.21)
+        stage.pos(base.x+220,base.y)
+        shutter.set_actor_transform(saved,False,True)
+        yield from play_time(1.66)
+        check('Miss by '+cancel,not falling() and free(),report())
+    yield from approach()
+    yield from tap(LMB,.27)
+    check('Missed strikes add no hits',not falling() and free(),report())
+    yield from reset()
+    yield from approach()
+    yield from tap(LMB,.0)
+    yield from tap('Two',.25)
+    check('Equipping blade cancels swing',not falling() and prop('LabTool')==2 and stance()!='R SWING',report())
+    yield from reset()
 
     for side in ('Right','Left'):
         yield from timed(side)
@@ -84,31 +167,42 @@ def run():
         def reach(s):
             return sentry().skeletal_mesh_component.get_socket_location('hand_'+s).x-base.x
         check(side+' fist actually leads',reach(hand)>reach(other)+30,[reach(hand),reach(other)])
+        yield from play_time(.036)
         yield from shot('parry-'+name)
+        check('Focus tightens during block',lens.field_of_view<86,report())
         down(LMB,True)
         yield from play_time(.05)
         down(LMB,False)
-        check(side+' input restores speed and starts hook',stance()==side[0]+' HOOK' and rate()==1
-              and not falling() and free(),report())
+        check(side+' uppercut restores time and camera grade',stance()==side[0]+' UPPER' and rate()==1
+              and abs(grade()-original)<.001 and not falling() and free(),report())
         set_rate(.12)
         try:
-            yield from play_time(.095)
-            check(side+' hook moves around guard',wrist(hand)[0]>wrist(other)[0]+3,
-                  [wrist(hand),wrist(other)])
-            yield from shot('hook-'+name)
-            yield from stage.until(falling,.14)
-            check(side+' contact reaches centre',abs(wrist(hand)[1])<14 and wrist(hand)[2]>-6,[wrist(hand),wrist(other)])
+            yield from play_time(.075)
+            low=wrist(hand)
+            yield from shot('load-'+name)
+            check(side+' fist loads below guard',low[2]<-15 and low[2]<wrist(other)[2]-9,
+                  [low,wrist(other)])
+            yield from stage.until(falling,.2)
+            high=wrist(hand)
             yield from shot('impact-'+name)
+            check(side+' uppercut drives up through centre',abs(high[1])<14 and high[2]-low[2]>11,[low,high,forearm(hand)])
+            pelvis=sentry().skeletal_mesh_component.get_socket_location('pelvis')
+            yield from play_time(.085)
+            rise=sentry().skeletal_mesh_component.get_socket_location('pelvis').z-pelvis.z
+            yield from shot('finish-'+name)
+            check('Uppercut lifts sentry and follows through',rise>2 and wrist(hand)[2]>high[2]+4,
+                  [rise,wrist(hand),high])
         finally:
             set_rate(1)
-        yield from play_time(.72)
-        check(side+' counter drops guard and recovers',falling() and free() and stance()=='STAND'
+        yield from play_time(.84)
+        check(side+' uppercut drops guard and recovers',falling() and free() and stance()=='STAND'
               and abs(lens.field_of_view-95)<.2,report())
         yield from reset()
 
     down(RMB,True)
-    yield from approach()
-    yield from play_time(1.56)
+    first=yield from approach()
+    yield from stage.until(lambda:' punch' in prompt() and not prompt().startswith(first),1.35)
+    yield from play_time(.65)
     check('Hold blocks both without free parry',stance()=='BLOCK' and abs(gap()-112)<2
           and rate()==1 and not falling(),report())
     yield from reset()
@@ -117,6 +211,7 @@ def run():
     check('An early tap released before contact misses',gap()>124 and rate()==1,report())
     yield from reset()
     down(LMB,True)
+    yield from play_time(.61)
     yield from timed()
     start=real()
     yield from stage.until(lambda:rate()>.99,1)
@@ -209,7 +304,7 @@ def run():
     try:
         shutter.set_actor_location(base+u.Vector(60,0,195),False,True)
         yield from play_time(.35)
-        check('Cover cancels hook before contact',free() and not falling() and rate()==1,report())
+        check('Cover cancels uppercut before contact',free() and not falling() and rate()==1,report())
     finally:
         shutter.set_actor_transform(saved,False,True)
     yield from reset()
@@ -263,6 +358,7 @@ def run():
     finally:
         down(RMB,False)
         set_rate(1)
+    check('Both opening hands observed',set(openings)=={'Left','Right'},openings)
     yield from timed()
     stage.d.destroy_actor()
     yield from play_time(.13)

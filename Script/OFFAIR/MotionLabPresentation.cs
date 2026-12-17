@@ -184,7 +184,11 @@ public partial class ARegionLoopDirector
         world.SetStaticMesh(signal);
         world.SetMaterial(0,signal.GetMaterial(0));
         world.CastShadow = false;
-        Detail(player!,new(16.5,.50,.07),FVector.One*100,signal.GetMaterial(0),anchor:labTokenView,shape:signal);
+        labHeldBlade = Detail(player!,new(16.5,.50,.07),FVector.One*100,signal.GetMaterial(0),anchor:labTokenView,shape:signal);
+        // Only the source material can outlive the pawn. The dynamic instance
+        // belongs to its mesh and is released on every exit from the finisher.
+        labInsertionFinish = new TStrongObjectPtr<UMaterialInterface>(
+            StaticLoadObject<UMaterialInterface>("/Game/OFFAIR/MotionLab/M_LabEmbeddedBlade.M_LabEmbeddedBlade"));
         PrepareLabFlight();
         HideLabProps();
     }
@@ -247,6 +251,7 @@ public partial class ARegionLoopDirector
         else
         {
             var palm = MathLibrary.MakeRotFromXZ(Local(forward),Local(across)).ToQuaternion;
+            labBladeAxisInPalm = FQuat.Inverse(palm).RotateVector(angle.ToQuaternion.RotateVector(new FVector(1,0,0)));
             labBladeTipInPalm = FQuat.Inverse(palm).RotateVector(
                 Local(origin)+angle.ToQuaternion.RotateVector(new FVector(16.5*1.14,.50,.07)));
             var mount = palm * FQuat.Inverse(LabPistolPalm);

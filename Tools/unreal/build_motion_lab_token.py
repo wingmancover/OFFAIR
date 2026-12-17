@@ -6,15 +6,16 @@ ASSET = '/Game/OFFAIR/MotionLab/SM_LabBayonet'
 SLOTS = ('metal', 'seam', 'ivory', 'cyan', 'amber')
 
 
-def bayonet_finish():
+def bayonet_finish(embedded=False):
     """One Lab-only surface. Integer V bands select finishes on the same mesh."""
     assets = u.get_editor_subsystem(u.EditorAssetSubsystem)
-    path = '/Game/OFFAIR/MotionLab/M_LabBayonet'
+    name = 'M_LabEmbeddedBlade' if embedded else 'M_LabBayonet'
+    path = '/Game/OFFAIR/MotionLab/'+name
     if assets.does_asset_exist(path):
         material = u.load_asset(path)
     else:
         material = u.AssetToolsHelpers.get_asset_tools().create_asset(
-            'M_LabBayonet', '/Game/OFFAIR/MotionLab', u.Material, u.MaterialFactoryNew())
+            name, '/Game/OFFAIR/MotionLab', u.Material, u.MaterialFactoryNew())
     lib = u.MaterialEditingLibrary
     lib.delete_all_material_expressions(material)
     uv = lib.create_material_expression(material, u.MaterialExpressionTextureCoordinate, -780, 0)
@@ -47,6 +48,25 @@ def bayonet_finish():
         node.set_editor_property('code', 'float k=floor(st.y);\n'+code)
         assert lib.connect_material_expressions(uv, '', node, 'st')
         assert lib.connect_material_property(node, '', target)
+    if embedded:
+        # UV0.x is local distance from the point divided by 24. A first-person
+        # primitive bypasses the world's depth at the core, so clip only the
+        # steel beyond the entry plane. Leave the thrown blade opaque.
+        material.set_editor_property('blend_mode', u.BlendMode.BLEND_MASKED)
+        depth = lib.create_material_expression(material, u.MaterialExpressionScalarParameter, -780, 540)
+        depth.set_editor_property('parameter_name', 'InsertionCm')
+        mask = lib.create_material_expression(material, u.MaterialExpressionCustom, -360, 560)
+        pins = []
+        for key in ('st', 'inset'):
+            pin = u.CustomInput()
+            pin.set_editor_property('input_name', key)
+            pins.append(pin)
+        mask.set_editor_property('inputs', pins)
+        mask.set_editor_property('output_type', u.CustomMaterialOutputType.CMOT_FLOAT1)
+        mask.set_editor_property('code', 'return step(inset, -24.0 * st.x + .001);')
+        assert lib.connect_material_expressions(uv, '', mask, 'st')
+        assert lib.connect_material_expressions(depth, '', mask, 'inset')
+        assert lib.connect_material_property(mask, '', prop.MP_OPACITY_MASK)
     lib.recompile_material(material)
     assert assets.save_loaded_asset(material, False)
     return material
@@ -224,4 +244,7 @@ def save_lab_mesh(asset,faces,finish=None):
 
 
 if __name__ == '__main__':
-    build()
+    # -LabEmbeddedOnly updates the execution material without rebuilding the mesh.
+    if '-LabEmbeddedOnly' not in u.SystemLibrary.get_command_line():
+        build()
+    bayonet_finish(embedded=True)

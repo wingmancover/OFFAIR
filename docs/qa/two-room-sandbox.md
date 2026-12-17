@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-17 · 站立反击、拉肩转身与两次拧刀
+
+仅改独立沙盒的 [3C 反击](../../Script/OFFAIR/MotionLabRiposte.cs)、第一人称持刀和相关测试。左手抓肩后先拉再推，机器人跪下后主角保持站立，俯视刺入、两次反向拧刀、拔出，随后机器人断电瘫倒。[作者脚本](../../Tools/unreal/build_motion_lab_token.py) 以 `-LabEmbeddedOnly` 单独生成 [M_LabEmbeddedBlade](../../Content/OFFAIR/MotionLab/M_LabEmbeddedBlade.uasset)。遮掉穿入部分，破口附在本轮守卫上。按[第一人称说明](../engineering/first-person-motion.md)复现。未改地图、原网格、共享骨架和投掷碰撞。
+
+- Windows 离屏 PIE 以受控站位和引擎注入键鼠运行[格斗测试](../../Tools/unreal/validate_lab_fight.py)，按本机灵敏度调整测试用的大幅转身输入。最终 359 项通过，31 张截图。守卫被拉近约 22 cm，再向前推约 28 cm。跪稳及两次拧刀时眼高约 167 cm。相对刺入姿态的刀轴转角分别约 +32.6°、−32.3°。两次局部深度均为 8.8 cm，交点停在破口，拔刀时清零。覆盖拧刀期间死亡、目标丢失、重试、正常放权及原材质恢复。
+- 30 fps 录制 6 项通过。逐帧核对抓肩、前臂、刺入和抽离的关键帧。本机无声预览 `Saved/LabTwistCapture/OFFAIR-Twist-Riposte.webp` 共 180 帧、6 秒，未提交录制文件。
+- 初次录制遇到加载停顿。中间版强引用了以角色组件为外部对象的动态材质，引起离屏和交互编辑器在结束 PIE 时崩溃。现仅预加载基础材质，动态实例随组件释放。修复后两次离屏进程均正常退出，返回 0。交互编辑器重启时自动编译遇到 AutomationTool 占用，日志随后确认已加载编译产物并正常结束 PIE。
+- 托管编译通过，仍有原有 `RegionLoopDirector.cs:804` CS8604，离屏进程启动时仍各有两条既有 `LogAutomationTest: Error: Condition failed`。未人工验证实际键鼠手感、声音、所有站位的手指接触、打包版、macOS 及原双房间流程。
+
 ## 2026-12-17 · 近战单槽、出拳取消格挡和持刀踩膝反击
 
 改动只在独立沙盒 `Lvl_3C_Test`。1、2 同选近战，3 选 HUSH。轮盘仅有近战、手枪两区。开局、死亡和完整重试恢复持刀。刀实际离手后近战改为拳击，按 E 回收后恢复持刀，持枪回收保留手枪。出拳或挥刀会结束格挡，F 和拳击右键需全部松开再按。拳击反击仍用上勾拳打出硬直，再按 E 拆芯。操作见[第一人称说明](../engineering/first-person-motion.md)。

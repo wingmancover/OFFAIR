@@ -196,8 +196,9 @@ public partial class ARegionLoopDirector
             var forearmAxis = pistol ? FVector.Normalize(palmAxis - outside*.20) : palmAxis;
             if (guided && labStabbing)
             {
-                double thrust = RampLab(labTakeTime,1.89,CoreAt)-RampLab(labTakeTime,2.335,2.5);
-                forearmAxis = FVector.Normalize(palmAxis+(up*.27-outside*.13)*thrust);
+                double thrust = BladeDrive(labTakeTime);
+                // Leave clearance for the forearm as the edge turns toward the lens.
+                forearmAxis = FVector.Normalize(palmAxis+(up*.42-outside*.23)*thrust);
             }
             var elbowGuide = guided ? wrist - forearmAxis*forearm : default;
             if (MotionLab)

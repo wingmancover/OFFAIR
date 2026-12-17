@@ -226,9 +226,12 @@ def run():
                 ray=point-camera.get_camera_location()
                 scale=ray.dot(view.get_forward_vector())*math.tan(math.radians(fov*.5))
                 return [ray.dot(axis)/scale for axis in (view.get_right_vector(),view.get_up_vector())]
-            def tip_error():
-                face=panel.get_world_location()-panel.get_right_vector()*5.4
-                return math.dist(projected(face,lens.field_of_view),projected(blade.get_world_location(),
+            def insertion():
+                return blade.get_material(0).get_scalar_parameter_value('InsertionCm')
+            def entry_error(depth):
+                face=panel.get_world_location()-panel.get_right_vector()*5.85
+                entry=blade.get_world_location()-blade.get_forward_vector()*(1.14*depth)
+                return math.dist(projected(face,lens.field_of_view),projected(entry,
                                  lens.get_editor_property('first_person_field_of_view')))
             def capture(label):
                 set_rate(.12)
@@ -253,40 +256,74 @@ def run():
                 clearance.extend((mesh.get_socket_location(hand)-eye).length() for hand in ('hand_l','hand_r'))
                 yield 0
             check('Caught fist clears the advancing camera',min(clearance)>15,min(clearance))
-            yield from at(.295)
-            yield from capture('turn')
-            yield from at(.656)
+            # Time zero here follows the 80 ms input tap.
+            latched=wrist('l')[0]
+            yield from at(.32)
+            yield from capture('pull')
+            pulled=wrist('l')[0]
+            near=sentry().get_actor_location().x-base.x
+            check('Grip pulls shoulder and left wrist toward player first',
+                  near>17 and pulled<latched-4 and sentry().get_actor_right_vector().x>.65,
+                  [latched,pulled,near])
+            yield from at(.545)
+            yield from capture('push')
+            away=sentry().get_actor_location().x-base.x
+            check('Left arm drives opponent away through turn',near-away>21 and wrist('l')[0]>pulled+7,
+                  [near,away,pulled,wrist('l')[0]])
+            yield from at(.876)
             yield from capture('back')
             check('Turn before kicking',sentry().get_actor_right_vector().x<-.98
                   and height('pelvis')>85 and height('calf_r')>40 and forward_grip()>.75,report())
-            yield from at(.985)
+            yield from at(1.205)
             yield from capture('knee')
             foot=arms.get_bone_location_by_name('ball_r',u.BoneSpaces.WORLD_SPACE)
             boot=projected(foot,lens.get_editor_property('first_person_field_of_view'))
             knee=projected(mesh.get_socket_location('calf_r'),lens.field_of_view)
             check('Player boot meets back of right knee',math.dist(boot,knee)<.19,[boot,knee])
-            yield from at(1.216)
+            yield from at(1.436)
             check('Struck knee buckles first',height('calf_r')<height('calf_l')-3,
                   [height('calf_r'),height('calf_l')])
-            yield from at(1.47)
+            yield from at(1.69)
             yield from capture('kneel')
             heights=[height(b) for b in ('calf_r','calf_l','pelvis','head')]
             check('Kneeling on both knees, torso upright',all(3<h<16 for h in heights[:2])
                   and 42<heights[2]<56 and heights[3]>98 and powered()==3 and not falling(),heights)
-            yield from at(1.775)
+            def eye_z():
+                return camera.get_camera_location().z-base.z
+            check('Follow knees by looking down at standing height',
+                  163<eye_z()<171 and camera.get_camera_rotation().get_forward_vector().z<-.5,eye_z())
+            yield from at(1.995)
             yield from capture('draw')
-            yield from at(2.023)
+            yield from at(2.243)
             yield from capture('strike')
-            yield from at(2.135)
+            yield from at(2.263)
             yield from capture('hold')
-            error=tip_error()
-            check('Forward grip and tip on core, no collapse during thrust',error<.032 and held_blade()
+            error=entry_error(insertion())
+            check('Forward grip enters panel, no collapse during thrust',error<.032 and insertion()>7.5 and held_blade()
                   and forward_grip()>.75 and not falling() and not free() and powered()==3 and height('head')>98,
                   [error,forward_grip(),height('head'),report()])
+            # Compare blade roll in the view frame so a camera tilt alone cannot pass.
+            def in_view(vector):
+                view=camera.get_camera_rotation()
+                return u.Vector(*[vector.dot(axis) for axis in
+                               (view.get_forward_vector(),view.get_right_vector(),view.get_up_vector())])
+            axis=in_view(blade.get_forward_vector())
+            rest=in_view(blade.get_up_vector())
+            for moment,label,direction in ((2.47,'twist-one',1),(2.80,'twist-two',-1)):
+                yield from at(moment)
+                yield from capture(label)
+                edge=in_view(blade.get_up_vector())
+                angle=math.degrees(math.atan2(rest.cross(edge).dot(axis),rest.dot(edge)))
+                error=entry_error(insertion())
+                check(label+' rotates around blade at standing height',
+                      direction*angle>21 and axis.dot(in_view(blade.get_forward_vector()))>.985
+                      and insertion()>8.5 and entry_error(0)>.05 and error<.035 and forward_grip()>.75 and 163<eye_z()<171
+                      and held_blade() and powered()==3 and not falling() and not free(),
+                      [angle,error,eye_z(),wrist('r'),insertion(),entry_error(0)])
             yield from stage.until(lambda:powered()==0,.46)
             yield from capture('withdraw')
             check('Power cuts on withdrawal, not before',not falling() and held_blade()
-                  and forward_grip()>.75 and tip_error()>.09,report())
+                  and forward_grip()>.75 and insertion()<.001,report())
             yield from stage.until(falling,.38)
             check('Ragdoll starts from knees with player still holding blade',not free() and held_blade()
                   and height('pelvis')<60 and height('head')>65,report())
@@ -295,6 +332,7 @@ def run():
             yield from stage.until(free,1)
             yield from play_time(.38)
             check('Powerless sentry on floor without E',held_blade() and falling() and not stunned()
+                  and blade.get_material(0)==blade.static_mesh.get_material(0)
                   and height('head')<54 and panel.is_visible() and powered()==0 and blade.get_forward_vector().z>.55
                   and abs(roll())<.05 and abs(lens.field_of_view-95)<.2,[height('head'),report()])
         yield from reset()
@@ -315,12 +353,12 @@ def run():
         shutter.set_actor_transform(saved,False,True)
     yield from reset()
 
-    for interrupted in ('retry','loss','withdrawal'):
+    for interrupted,delay in (('retry',1.81),('loss',1.81),('twist',2.51),('withdrawal',3.11)):
         yield from approach()
         yield from play_time(.445)
         yield from tap('F',0)
         yield from stage.until(lambda:stance()=='PERFECT',.32)
-        yield from tap(LMB,2.34 if interrupted=='withdrawal' else 1.6)
+        yield from tap(LMB,delay)
         check(interrupted+' during kneeling execution',not free() and held_blade() and not falling(),report())
         attempt=prop('AttemptId')
         if interrupted!='loss':
@@ -330,6 +368,7 @@ def run():
         yield from play_time(.65)
         check(interrupted+' releases view, inputs and stance',free() and held_blade() and rate()==1
               and blade.get_forward_vector().z>.55 and abs(roll())<.05
+              and blade.get_material(0)==blade.static_mesh.get_material(0)
               and (interrupted=='loss' or (prop('AttemptId')==attempt+1 and not falling())),report())
         yield from reset()
 

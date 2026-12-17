@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-16 · 举起信号钥匙时保持右手持握
+
+仅调整独立测试场的[手部表现](../../Script/OFFAIR/MotionLabPresentation.cs)。左手举起时，右手继续握持已装备的飞刀或 HUSH。原有接入按键和动作占用规则不变。未改地图、蓝图、共享资产、配置或依赖。
+
+- Windows UE 5.8.3 托管编译成功。[3C 离屏 PIE](../../Tools/unreal/validate_motion_lab.py) 236/236 项通过，保存 44 张截图。[双房间副本角色测试](../../Tools/unreal/validate_player_presentation.py) 14/14 项通过，保存 6 张截图。
+- 静止时从直视前方转向摄像头，连续 0.5 秒逐帧检查右手挂点、模型可见性和相对镜头的腕部高度。飞刀组最大下移 0.044 厘米，HUSH 组未低于起始高度，两组掌心挂点均保持对齐。画面见 `Saved/LabPIE/reader-blade.png` 和 `Saved/LabPIE/reader-hush.png`。
+- 持刀时核对超距、蹲姿、移开视线、Q 接入与返回。扫描时按左键未投掷、未消耗弹药，摄像头内死亡和目标失效后均恢复本体控制。
+- 仍见既有 CS8604、引擎初始化前的 `LogAutomationTest: Error: Condition failed` 和 VSM 队列警告。本次使用引擎输入和受控站位，未测真人键鼠、完整双房间通关、打包或 macOS。
+
 ## 2026-12-16 · 自动举起信号钥匙，单按 Q 接入
 
 独立沙盒的 [摄像头交互](../../Script/OFFAIR/MotionLabSignal.cs) 和 [3C 操作说明](../engineering/first-person-motion.md) 已同步。仅改测试场逻辑、表现和验证，未改地图、蓝图、二进制资产、配置和依赖。

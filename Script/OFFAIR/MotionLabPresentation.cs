@@ -203,7 +203,8 @@ public partial class ARegionLoopDirector
         if (LabThrowing && (busy || LabTool != 2)) CancelLabThrow();
         bool showReader = LabLinked && (labInspect > 0 || LabScanning) && !busy && !LabThrowing;
         labRaise = Math.Clamp(labRaise + (showReader ? 1 : -1)*delta*5,0,1);
-        bool showTool = labRaise <= .01 && !busy &&
+        // The signal key only occupies the left hand.
+        bool showTool = !busy &&
             ((LabTool == 2 && LabDiscReady) || (LabTool == 3 && HasGun));
         labEquip = Math.Clamp(labEquip + (showTool ? 1 : -1)*delta*6,0,1);
         if (LabTool != 3 || !showTool) labPistolFeedback = 0;

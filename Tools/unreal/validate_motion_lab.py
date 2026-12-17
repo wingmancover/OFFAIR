@@ -604,11 +604,30 @@ def run():
     pc.set_control_rotation(u.Rotator())
     yield from play_time(.45)
     check('Look away lowers reader',not anchors['l'].is_visible() and 'Hack camera' not in prop('PromptText'),state())
+    def raise_reader_with(name,mesh,anchor):
+        # Measure the wrist in camera space so looking up is not mistaken for a dip.
+        def wrist_height():
+            return joint('hand_r').dot(lens.get_world_rotation().get_up_vector())
+        start = wrist_height()
+        stage.look(target)
+        drops = []
+        end = u.GameplayStatics.get_time_seconds(stage.w)+.5
+        while u.GameplayStatics.get_time_seconds(stage.w)<end:
+            yield 0
+            drops.append(start-wrist_height())
+            if not mesh.is_visible() or not anchor.is_visible():
+                break
+        check(name+' stays up throughout reader lift',anchors['l'].is_visible()
+              and mesh.is_visible() and anchor.is_visible() and max(drops)<1.5,round(max(drops),3))
+        held('r',name+' stays seated in right palm beside reader',anchor)
+        yield from shot('reader-'+name.lower())
+        yield from play_time(.2)
+
     yield from tap('Two',.34)
-    yield from face(target)
-    yield from play_time(.4)
+    yield from raise_reader_with('Blade',blade,anchors['r'])
+    check_blade_pose('Reader leaves blade at low ready')
     yield from tap('LeftMouseButton')
-    check('Left click cannot link or use a stowed tool',not prop('RemoteActive') and not prop('CameraLearned')
+    check('Left click cannot link or throw while targeting camera',not prop('RemoteActive') and not prop('CameraLearned')
           and prop('LabDiscReady') and anchors['l'].is_visible(),state())
     # Move only the PIE copy of the gate, then restore the exact transform.
     shutter=prop('TutorialGate')
@@ -625,13 +644,12 @@ def run():
     check('Clear sight restores lock','Hack camera' in prop('PromptText'),state())
     pc.set_control_rotation(u.Rotator())
     yield from play_time(.55)
-    check('Prior tool returns after looking away',not anchors['l'].is_visible()
-          and anchors['r'].is_visible() and prop('LabDiscReady'),state())
-    yield from tap('One')
+    check('Looking away lowers only the reader',not anchors['l'].is_visible()
+          and blade.is_visible() and prop('LabDiscReady'),state())
     yield from position(220,0)
     yield from face(target)
     yield from play_time(.35)
-    check('Beyond 29 m reader is raised without a link',anchors['l'].is_visible()
+    check('Beyond 29 m reader and blade stay up without a link',anchors['l'].is_visible() and blade.is_visible()
           and 'Out of range' in prop('PromptText'),state())
     yield from shot('camera-far')
     yield from play_time(.2)
@@ -649,7 +667,7 @@ def run():
         down('Q',False)
     stage.pos(220,0)
     yield from face(target)
-    check('Leaving range breaks the line but retains reader',anchors['l'].is_visible()
+    check('Leaving range breaks the line but retains both props',anchors['l'].is_visible() and blade.is_visible()
           and 'Out of range' in prop('PromptText') and not prop('RemoteActive'),state())
     yield from position(2070,0)
     yield from tap('LeftControl',.4)
@@ -658,6 +676,7 @@ def run():
     check('Crouched reader view',pawn.is_crouched and prop('LabStance')=='SNEAK'
           and 'Hack camera' in prop('PromptText'),state())
     reader_thumb('Crouching keeps left thumb curved down the panel')
+    check_blade_pose('Crouched scan keeps the blade in position')
     yield from shot('camera-low')
     yield from play_time(.22)
     yield from link_camera()
@@ -682,6 +701,7 @@ def run():
     check('Q returns and gate clears',pc.get_view_target()==pawn and not pc.is_move_input_ignored()
           and prop('TutorialGate').get_actor_location().z>580,state())
     check('Leaving camera returns to sneak',pawn.is_crouched and prop('LabStance')=='SNEAK',state())
+    check('Q restores both props on return',anchors['l'].is_visible() and blade.is_visible(),state())
     yield from shot('camera-return-low')
     yield from tap('LeftControl',.4)
     check('Stand after camera',not pawn.is_crouched,state())
@@ -962,8 +982,11 @@ def run():
     yield from tap('R',1.42)
     check('No finite refill without supply',prop('Ammo')==2 and not visible_cells())
     yield from position(2560,0)
-    yield from face(target)
     before_link=prop('Ammo')
+    yield from raise_reader_with('HUSH',hush,pistol)
+    yield from tap('LeftMouseButton')
+    check('Left click during scan leaves HUSH up and unused',hush.is_visible() and anchors['l'].is_visible()
+          and not prop('RemoteActive') and prop('Ammo')==before_link,state())
     yield from link_camera()
     check('Reconnect with no HUSH use',prop('RemoteActive') and not pistol.is_visible()
           and prop('Ammo')==before_link,state())

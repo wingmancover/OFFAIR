@@ -58,7 +58,7 @@ public partial class ARegionLoopDirector
         if (!LabWheelOpen)
         {
             LabControls = false;
-            labAtCamera = false;
+            CancelLabSignal();
             LabWheelOpen = true;
             controller.IgnoreLookInput = true;
         }

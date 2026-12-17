@@ -20,6 +20,7 @@ public partial class ARegionLoopDirector
     private void ResetLabEquipment()
     {
         HideLabProps();
+        labReturnUp = 0;
         LabPanelInSight = false;
         labFocus = 0;
         ReleaseLabDisc();
@@ -27,7 +28,7 @@ public partial class ARegionLoopDirector
 
     private void LabRemote(bool interact, bool exit)
     {
-        if (exit || !Alive(remoteTarget) || !Alive(TutorialCameraTarget))
+        if (exit || !Alive(remoteTarget) || !LabCameraAvailable)
         {
             LabPanelInSight = false;
             ExitRemote(false);
@@ -48,7 +49,7 @@ public partial class ARegionLoopDirector
         PromptText = SecurityDisabled ? "[Q]  Return to body" : LabPanelInSight ? "[E]  Lift gate" : "Find the amber relay";
     }
 
-    private void LabInteract(bool interact, bool link, bool usePressed)
+    private void LabInteract(bool interact, bool usePressed)
     {
         if (LabPress("One")) LabTool = 1;
         if (LabPress("Two")) LabTool = 2;
@@ -58,26 +59,11 @@ public partial class ARegionLoopDirector
             else LabMessage("HUSH pistol at the far end of the stage");
         }
 
-        bool camera = Alive(TutorialCamera) && Alive(TutorialCameraTarget) && AimAt(TutorialCameraTarget,2900,.988);
-        labAtCamera = camera;
-        if (camera && LabLinked) PromptText = "[Q]  Link camera";
-        if (link)
-        {
-            if (camera && LabLinked)
-            {
-                CameraLearned = true;
-                labFocus = 0;
-                EnterTutorialRemote(TutorialCamera,false);
-                return;
-            }
-            LabMessage(!LabLinked ? "Collect the earpiece + signal key" : "Aim at the overhead camera");
-        }
-
         if (!LabLinked && LabPickup(LabReceiver,"Take earpiece + signal key",interact))
         {
             LabLinked = true;
             labInspect = 1.25f;
-            LabMessage("SIGNAL KEY   /   Q to link");
+            LabMessage("SIGNAL KEY   /   Look at the camera");
             return;
         }
         if (!LabDiscReady && !LabInFlight && LabPickup(LabDisc,"Recover training blade",interact))
@@ -118,7 +104,6 @@ public partial class ARegionLoopDirector
                 labTakeTarget = bot;
                 labTakePose = bot.ActorTransform;
                 labTakeTime = labAction = labInspect = 0;
-                labAtCamera = false;
                 player.CharacterMovement.StopMovementImmediately();
                 player.StopJumping();
                 controller!.IgnoreMoveInput = true;
@@ -232,7 +217,7 @@ public partial class ARegionLoopDirector
 
     private void TickLabEquipment(float delta)
     {
-        bool focus = !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
+        bool focus = !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
             && (LabTool == 3 || (LabTool == 2 && LabDiscReady))
             && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
         labFocus = Math.Clamp(labFocus + (focus ? 1 : -1)*delta*6,0,1);
@@ -257,15 +242,15 @@ public partial class ARegionHUD
         }
         bool remote = stage.RemoteActive;
         var tint = remote ? amber : mint;
-        bool hush = !remote && stage.LabTool==3 && stage.HasGun;
-        float shade = Math.Max(stage.LabShade,hush ? .24f*stage.LabAim : 0);
+        bool hush = !remote && !stage.LabScanning && stage.LabTool==3 && stage.HasGun;
+        float shade = Math.Max(stage.LabShade,stage.LabScanning ? .34f : hush ? .24f*stage.LabAim : 0);
         if (shade>0 && stage.LabEdge is { } edge)
             DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,shade));
         ShadeEdge(false);
         ShadeEdge(true);
         Stroke(46,36,46,110,tint,3);
-        Label(remote ? "CAM  01    /    LIVE" : "STAGE  03    /    MOVEMENT",66,50,22,tint);
-        Label(remote ? "Mouse to pan    /    Q to disconnect" : stage.LabObjective,66,90,29,white);
+        Label(remote ? "CAM  01    /    LIVE" : stage.LabScanning ? "SIGNAL KEY    /    SCAN" : "STAGE  03    /    MOVEMENT",66,50,22,tint);
+        Label(remote ? "Mouse to pan    /    Q to disconnect" : stage.LabScanning ? "Overhead camera" : stage.LabObjective,66,90,29,white);
         string state = remote ? "LINKED" : $"{stage.LabStance}    {stage.LabSpeed / 100:0.0} m/s";
         Label(state,viewW-48-WidthOf(state,25),52,25,tint);
         if (remote)
@@ -290,7 +275,8 @@ public partial class ARegionHUD
             Label(tally,viewW-48-WidthOf(tally,23),viewH-55,23,mint);
         }
         float cx = viewW/2, cy = viewH/2;
-        if (hush && stage.LabReloading)
+        if (stage.LabSignalLocked) DrawLabSignal(stage);
+        else if (hush && stage.LabReloading)
         {
             Box(66,122,246,6,shadow);
             Box(66,122,246*(float)stage.LabSwapPhase,6,mint);
@@ -304,14 +290,14 @@ public partial class ARegionHUD
             if (stage.LabPulse > 0 || stage.LabPanelInSight || stage.LabFocus)
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
-        if (!string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,viewH*.63f,27,white);
+        if (!stage.LabSignalLocked && !string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,viewH*.63f,27,white);
         if (stage.LabToast.Length>0 && !stage.LabReloading) Center(stage.LabToast,viewH-123,24,mint);
         if (stage.LabControls)
         {
             Box(cx-365,cy-223,730,446,shadow);
             string[] lines = {"TAP TAB   /   CLOSE      HOLD TAB   /   GEAR","WASD    Move       SHIFT    Hold to sprint",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
-                "E    Pick up / operate     F    Sneak behind drone","Q    Link camera    /    return to body",
+                "E    Pick up / operate     F    Sneak behind drone","Q    Hack camera    /    return to body",
                 "1  Hands    2  Blade    3  HUSH    LMB  Use    RMB  Aim",
                 "R    Reload    /    I    Toggle infinite reserve","BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-184+46*row,25,row==0 ? mint : white);

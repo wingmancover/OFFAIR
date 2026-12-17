@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-16 · 自动举起信号钥匙，单按 Q 接入
+
+独立沙盒的 [摄像头交互](../../Script/OFFAIR/MotionLabSignal.cs) 和 [3C 操作说明](../engineering/first-person-motion.md) 已同步。仅改测试场逻辑、表现和验证，未改地图、蓝图、二进制资产、配置和依赖。
+
+- Windows UE 5.8.3 托管编译成功。[渲染离屏 PIE](../../Tools/unreal/validate_motion_lab.py) 228/228 项通过，保存 42 张截图。已验证未拾取、自动举起、视线移开与道具恢复、遮挡和恢复、左键无效、蹲下单按 Q 接入、鼠标转向、面板开闸、Q 返回、重连、死亡与目标失效。遮挡只在 PIE 副本临时移动闸门，随后恢复。
+- 站在世界 X 220、Y 0 处看向镜头，超过 29 米时设备可见，显示超距提示且 Q 不接入。保持 Q 并将测试角色移至 X 350、Y 0，恢复连线但不自动接入，退回原位连线消失，仍举着设备。实机对照见 `Saved/LabPIE/camera-far.png`、`camera-near.png`、`camera.png` 及 `camera-low.png`。
+- 临时运行 [双房间角色验证](../../Tools/unreal/validate_player_presentation.py) 的 14 项检查和 2 项隔离检查。双房间副本开场单按 Q 后，监控状态、学习记录、信号钥匙、尝试编号和测试模式不变。临时脚本与预览不纳入 Git。
+- 开发期间一次并行录制时冲刺左腕高度极值相差 1.21 厘米，超过原 1 厘米阈值。停止录制后沿用原标准复测，最终版冲刺两组腕部高度极值差分别为 0.01 和 0.04 厘米。仍见已有 CS8604、初始化前两条 `LogAutomationTest: Error: Condition failed` 和开发期间的 VSM 队列警告。使用引擎输入与固定站位，未测真人键鼠、完整双房间通关、打包或 macOS。
+
 ## 2026-12-16 · 测试场无限备弹与换弹动画
 
 仅在独立沙盒的 3C 测试场接入 [换弹模块](../../Script/OFFAIR/MotionLabReload.cs)、双手动作、弹匣显示、HUD 与物品轮盘。按键和状态规则见 [3C 说明](../engineering/first-person-motion.md)。未改地图、蓝图、二进制资产、配置和依赖。

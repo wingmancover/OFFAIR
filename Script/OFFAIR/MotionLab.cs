@@ -23,7 +23,7 @@ public partial class ARegionLoopDirector
     internal double LabSpeed => Alive(player) ? player!.CharacterMovement.Velocity.Length() : 0;
     internal float LabPulse { get; private set; }
     internal string LabObjective => !LabLinked ? "Collect the earpiece + signal key"
-        : !CameraLearned ? "Link to the overhead camera" : !SecurityDisabled ? "Use the camera to trigger the relay"
+        : !CameraLearned ? "Look at the overhead camera" : !SecurityDisabled ? "Use the camera to trigger the relay"
         : !HasGun ? "Collect the HUSH pistol at the range"
         : LabOffline == LabDrones.Count ? "All drones offline   /   Backspace to replay"
         : LabReloading ? "HUSH   /   reloading"
@@ -117,6 +117,7 @@ public partial class ARegionLoopDirector
         {
             CloseLabWheel();
             CancelLabReload();
+            CancelLabSignal();
             EndLabTakedown();
             StopBodyMotion();
             return;
@@ -149,15 +150,16 @@ public partial class ARegionLoopDirector
             slideTime = Math.Min(1,slideTime + delta / .85f);
             TutorialGate.SetActorLocation(closedGateLocation + new FVector(0,0,440 * SmoothLab(slideTime)),false,out _,true);
         }
-        if (RemoteActive) LabRemote(interact, link);
+        if (RemoteActive) LabRemote(interact, LabReturnPressed(delta,link));
         else if (labTakeTarget is not null) AdvanceLabTakedown(delta);
         else if (!selecting)
         {
             UpdateLabTraversal(delta, ctrl || otherCtrl);
-            if (!labClimbing && !LabSliding)
+            if (labClimbing || LabSliding) CancelLabSignal();
+            else if (!TickLabSignal(link))
             {
                 if (toggle) ToggleLabSupply();
-                LabInteract(interact, link, usePressed && (LabTool != 3 || (!toggle && !reload)));
+                LabInteract(interact, usePressed && (LabTool != 3 || (!toggle && !reload)));
             }
         }
         TickLabReload(delta,reload,selecting);

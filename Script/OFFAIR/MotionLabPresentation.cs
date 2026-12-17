@@ -9,7 +9,6 @@ public partial class ARegionLoopDirector
 {
     private USceneComponent? labReaderView, labRangeView, labTokenView;
     private float labInspect, labRaise, labEquip, labTime;
-    private bool labAtCamera;
     private readonly Dictionary<AActor,UStaticMeshComponent> labBackLights = new();
 
     private TStrongObjectPtr<UTexture2D>? labEdge;
@@ -38,6 +37,7 @@ public partial class ARegionLoopDirector
     private void BuildLabProps(UCameraComponent lens)
     {
         labEdge = new TStrongObjectPtr<UTexture2D>(MakeLabEdge());
+        labSignalBand = new TStrongObjectPtr<UTexture2D>(MakeSignalBand());
         labWheelSheet = new TStrongObjectPtr<UTexture2D>(MakeLabWheel());
         var ball = ((AStaticMeshActor)LabDrones[0]).StaticMeshComponent.StaticMesh;
         var dark = ((AStaticMeshActor)LabReceiver).StaticMeshComponent.GetMaterial(0);
@@ -126,7 +126,7 @@ public partial class ARegionLoopDirector
             for (int i=0;i<4;i++)
                 Part(new(-2.27,-2.2,-1.8-i*.66),new(.36,2.6,.28),ivory);
             Part(new(0,-3.4,8.05),new(1.2,1.2,2.2),dark);
-            Part(new(0,-3.4,9.25),new(1.1,1.1,.6),amber);
+            labSignalTip = Detail(owner,new FVector(0,-3.4,9.25)*scale,new FVector(1.1,1.1,.6)*scale,amber,anchor:anchor);
         }
         Detail(LabReceiver,new(-12,0,0),new(4,60,36),ivory);
         Detail(LabReceiver,new(-14,0,0),new(3,54,32),dark);
@@ -188,7 +188,7 @@ public partial class ARegionLoopDirector
     {
         CancelLabThrow();
         labPistolFeedback = labInspect = labRaise = labEquip = 0;
-        labAtCamera = false;
+        CancelLabSignal();
         labReaderView?.SetVisibility(false,true);
         labRangeView?.SetVisibility(false,true);
         labTokenView?.SetVisibility(false,true);
@@ -201,7 +201,7 @@ public partial class ARegionLoopDirector
         labInspect = Math.Max(0,labInspect - delta);
         bool busy = labClimbing || labTakeTarget is not null || LabSliding;
         if (LabThrowing && (busy || LabTool != 2)) CancelLabThrow();
-        bool showReader = LabLinked && (labInspect > 0 || labAtCamera) && !busy && !LabThrowing;
+        bool showReader = LabLinked && (labInspect > 0 || LabScanning) && !busy && !LabThrowing;
         labRaise = Math.Clamp(labRaise + (showReader ? 1 : -1)*delta*5,0,1);
         bool showTool = labRaise <= .01 && !busy &&
             ((LabTool == 2 && LabDiscReady) || (LabTool == 3 && HasGun));

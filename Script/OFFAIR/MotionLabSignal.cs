@@ -1,0 +1,161 @@
+using UnrealSharp;
+using UnrealSharp.Core;
+using UnrealSharp.CoreUObject;
+using UnrealSharp.Engine;
+
+namespace Offair.Managed;
+
+public partial class ARegionLoopDirector
+{
+    private const float LabSignalRange = 2900;
+    private UStaticMeshComponent? labSignalTip;
+    private float labReturnUp;
+    private TStrongObjectPtr<UTexture2D>? labSignalBand;
+    internal UTexture2D? LabSignalBand => labSignalBand?.Value;
+
+    // A narrow alpha profile keeps the arc translucent even on opaque HUD line renderers.
+    private static UTexture2D MakeSignalBand()
+    {
+        const int n=32;
+        var pixels=new byte[18+n*n*4];
+        pixels[2]=2; pixels[12]=pixels[14]=n; pixels[16]=32; pixels[17]=40;
+        for(int row=0;row<n;row++)
+        {
+            double v=(row+.5)/n*2-1;
+            var alpha=(byte)(255*(.78*Math.Exp(-92*v*v)+.22*Math.Exp(-4*v*v)));
+            for(int col=0;col<n;col++)
+            {
+                int index=18+4*(row*n+col);
+                pixels[index]=pixels[index+1]=pixels[index+2]=255;
+                pixels[index+3]=alpha;
+            }
+        }
+        return RenderingLibrary.ImportBufferAsTexture2D(pixels);
+    }
+
+    // Re-arm after the entry key is up. A transient key-state change at the view switch
+    // must not turn the original hold into a disconnect.
+    private bool LabReturnPressed(float delta, bool pressed)
+    {
+        bool exit = pressed && labReturnUp >= .05f;
+        labReturnUp = labTerminal ? 0 : labReturnUp+delta;
+        return exit;
+    }
+
+    internal bool LabScanning { get; private set; }
+    internal bool LabSignalLocked { get; private set; }
+    internal float LabSignalPhase => labTime * 1.24f % 1;
+    private bool LabCameraAvailable => Alive(TutorialCamera) && Alive(TutorialCameraTarget)
+        && !TutorialCameraTarget.ActorHiddenInGame;
+
+    private void CancelLabSignal()
+    {
+        LabScanning = LabSignalLocked = false;
+    }
+
+    // Sight alone raises the reader. Range gates the link and the Q edge, never the pose.
+    private bool TickLabSignal(bool pressed)
+    {
+        if (!LabLinked || LabThrowing || !LabCameraAvailable
+            || !AimAt(TutorialCameraTarget,float.MaxValue,.988))
+        {
+            CancelLabSignal();
+            if (pressed) LabMessage(!LabLinked ? "Collect the earpiece + signal key"
+                : !LabCameraAvailable ? "Camera offline" : "Look at the overhead camera");
+            return false;
+        }
+
+        if (!LabScanning)
+        {
+            labInspect = labToastTime = 0;
+            LabToast = "";
+        }
+        LabScanning = true;
+        controller!.GetPlayerViewPoint(out var eye,out _);
+        TutorialCameraTarget.GetActorBounds(false,out var lens,out _,false);
+        LabSignalLocked = (lens-eye).Length() <= LabSignalRange;
+        if (LabSignalLocked && pressed)
+        {
+            CancelLabSignal();
+            labFocus = labReturnUp = 0;
+            EnterTutorialRemote(TutorialCamera,false);
+            if (RemoteActive) CameraLearned = true;
+        }
+        else PromptText = LabSignalLocked ? "[Q]  Hack camera" : "Out of range   /   Move closer";
+        return true;
+    }
+
+    // The tip is rendered with a dedicated FOV. The lens belongs to the normal scene.
+    internal bool LabSignalEndpoints(out FVector tip, out FVector lens, out FVector rim)
+    {
+        tip = lens = rim = default;
+        if (!LabSignalLocked || labRaise < .55f || !LabCameraAvailable || bodyEye is null || labSignalTip is null
+            || !SystemLibrary.IsValid(labSignalTip)) return false;
+        bodyEye.GetCameraView(0,out var camera);
+        tip = UGameplayStatics.TransformWorldToFirstPerson(camera,labSignalTip.GetSocketLocation(default),false);
+        TutorialCameraTarget.GetActorBounds(false,out lens,out var half,false);
+        rim = lens + MathLibrary.GetUpVector(controller!.ControlRotation)*half.Z;
+        return true;
+    }
+}
+
+public partial class ARegionHUD
+{
+    private void DrawLabSignal(ARegionLoopDirector stage)
+    {
+        if (stage.LabSignalBand is not { } band || !stage.LabSignalEndpoints(out var tip,out var lens,out var rim)) return;
+        var a = Project(tip,true);
+        var b = Project(lens,true);
+        var edge = Project(rim,true);
+        float ax=(float)a.X/unit, ay=(float)a.Y/unit, x=(float)b.X/unit, y=(float)b.Y/unit;
+        float radius=Math.Clamp((float)Math.Abs(b.Y-edge.Y)/unit*2.06f+10,49,115);
+        float phase=stage.LabSignalPhase;
+        float pulse=.5f-.5f*MathF.Cos(phase*MathF.Tau);
+        var signal=new FLinearColor(.12f,1,.88f,1);
+        var core=new FLinearColor(.76f,1,.96f,1);
+
+        // Screen-space arc from the antenna to the actual lens. Keep its bow under the header.
+        float lift=Math.Clamp((x-ax)*.235f,48,Math.Max(48,Math.Min(165,Math.Min(y,ay)-126)));
+        (float x,float y) Arc(float t) =>
+            (ax+(x-ax)*t,ay+(y-ay)*t-4*lift*t*(1-t));
+        const int steps=48;
+        var last=Arc(0);
+        for(int i=1;i<=steps;i++)
+        {
+            float t=i/(float)steps;
+            var next=Arc(t);
+            float flash=Math.Clamp(1-Math.Abs(t-phase)*10,0,1);
+            var ink=new FLinearColor(.26f+.54f*flash,1,.95f,.69f+.31f*flash);
+            float dx=next.x-last.x,dy=next.y-last.y;
+            float length=MathF.Sqrt(dx*dx+dy*dy)*unit+.35f, height=(22+flash*9)*unit;
+            DrawTexture(band,(last.x+next.x)*.5f*unit-length*.5f,(last.y+next.y)*.5f*unit-height*.5f,
+                length,height,.25f,0,.5f,1,ink,EBlendMode.BLEND_Translucent,1,false,
+                MathF.Atan2(dy,dx)*180/MathF.PI,new FVector2D(.5,.5));
+            last=next;
+        }
+        var spark=Arc(phase);
+        Dot(spark.x,spark.y,4.5f,core);
+        Dot(ax,ay,9,new FLinearColor(.13f,1,.87f,.28f));
+        Dot(ax,ay,4.5f,core);
+
+        // A translucent target wash with four broken brackets, sized to the projected device.
+        Dot(x,y,radius,new FLinearColor(.02f,.98f,.8f,.09f+.04f*pulse));
+        for(int i=0;i<64;i++)
+        {
+            float start=i*MathF.Tau/64, end=(i+1)*MathF.Tau/64;
+            float r=radius+2*pulse;
+            bool accent=i%16 is >=4 and <12;
+            Stroke(x+r*MathF.Cos(start),y+r*MathF.Sin(start),x+r*MathF.Cos(end),y+r*MathF.Sin(end),
+                accent ? signal : new FLinearColor(.22f,1,.88f,.25f),accent ? 4 : 1.5f);
+        }
+        Dot(x,y,5,shadow);
+        Dot(x,y,3,core);
+        float bx=x+radius+39, by=y-38;
+        Stroke(x+radius,y,bx,y-28,signal,2);
+        float width=WidthOf(stage.PromptText,24)+48;
+        Box(bx,by-26,width,74,new FLinearColor(.003f,.025f,.031f,.88f));
+        Box(bx,by-26,4,74,signal);
+        Label("CAM  01",bx+17,by-6,18,signal);
+        Label(stage.PromptText,bx+17,by+24,24,white);
+    }
+}

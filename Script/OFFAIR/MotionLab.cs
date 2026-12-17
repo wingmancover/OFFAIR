@@ -178,6 +178,7 @@ public partial class ARegionLoopDirector
         PoseLabProps(delta);
         PoseLabCells();
         TickBodyMotion(delta);
+        FinishLabBoxingPose();
         AlignLabHushLight();
         LabStance = LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
             : labClimbing ? (labVault ? "VAULT" : "CLIMB")

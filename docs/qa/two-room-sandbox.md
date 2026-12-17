@@ -1,5 +1,13 @@
 # 双房间改图副本
 
+## 2026-12-17 · 按实拍调整刺拳与上勾拳
+
+仅修改独立沙盒 3C 测试场的格斗动作和判定时点。操作与参数见[第一人称说明](../engineering/first-person-motion.md#空手格挡与反击)。未修改原工程、共享手臂求解、骨架资产、地图或蓝图。
+
+- Windows UE 5.8.3 托管编译成功。[格斗专项](../../Tools/unreal/validate_lab_fight.py) 本轮 115/115 项通过，13 张截图。左右刺拳伸展时，非出拳手保持在下颌旁。故意打高后进入 `READY`，未按右键时仍受击退。三次命中可击倒守卫。
+- 两侧上勾拳从镜头下方起拳。按镜头局部坐标测量，从接触到约 0.15 秒后，手腕继续升高约 17 cm，水平侧移均不足 1 cm，肘部在镜头前约 17 cm。守卫骨盆上升约 69 至 71 cm，玩家抬升约 34 cm 并正常落回。左右两侧均可在反击窗口后段触发同侧上勾拳。超时、切换和重试后检查时间倍率与心跳状态。
+- [守卫专项](../../Tools/unreal/validate_lab_sentry.py) 36/36 项通过，3 张截图，覆盖背后处决、飞刀、HUSH 和重建。离屏 PIE 报告位于 `Saved/LabFightPIE`、`Saved/LabSentryPIE`。测试使用受控站位和引擎按键，未测真人手感、打包或 macOS，未重跑完整 3C 套件。仍有原有的 CS8604 和每次启动时两条 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-17 · 刺拳、心跳与上升反击
 
 仅调整独立沙盒的 3C 测试场。新增[独立心跳音效](../../Content/OFFAIR/MotionLab/S_LabHeartbeat.uasset)和[作者脚本](../../Tools/unreal/build_lab_heartbeat.py)。未改原工程、已有共享资产、地图、蓝图或打包配置。试调值和操作见[第一人称说明](../engineering/first-person-motion.md#空手格挡与反击)。

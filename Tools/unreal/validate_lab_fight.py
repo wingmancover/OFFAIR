@@ -112,10 +112,10 @@ def run():
             yield from play_time(.07)
             set_rate(.12)
             try:
-                yield from play_time(.092)
+                yield from play_time(.145)
                 yield from shot('jab-'+hand)
-                check('Free jab '+hand,stance()==hand.upper()+' JAB' and wrist(hand)[0]>wrist(other)[0]+9
-                      and abs(wrist(hand)[1])<9 and -5<wrist(hand)[2]<3,
+                check('Free jab '+hand,stance()==hand.upper()+' JAB' and wrist(hand)[0]>wrist(other)[0]+6
+                      and abs(wrist(hand)[1])<9 and -2<wrist(hand)[2]<8 and -14<wrist(other)[2]<-9,
                       [wrist(hand),wrist(other)])
             finally:
                 set_rate(1)
@@ -124,6 +124,18 @@ def run():
         finally:
             down(LMB,False)
         yield from play_time(.1)
+    yield from reset()
+
+    # A visible pair of ready fists is not an automatic block. Aim too high to connect.
+    yield from approach()
+    pc.set_control_rotation(u.Rotator(yaw=180,pitch=55))
+    yield from tap(LMB,.20)
+    pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
+    yield from play_time(.21)
+    check('Both fists settle beside chin',stance()=='READY' and
+          all(-14<wrist(s)[2]<-9 and 11<abs(wrist(s)[1])<17 for s in 'lr'),[report(),wrist('r'),wrist('l')])
+    yield from play_time(.24)
+    check('Ready stance alone does not block',gap()>124 and rate()==1,report())
     yield from reset()
 
     yield from approach()
@@ -198,21 +210,24 @@ def run():
             yield from shot('load-'+name)
             check(side+' fist loads below guard',low[2]<-15 and low[2]<wrist(other)[2]-8,
                   [low,wrist(other)])
-            yield from stage.until(falling,.2)
+            yield from stage.until(falling,.28)
             high=wrist(hand)
             yield from shot('impact-'+name)
-            check(side+' uppercut drives up through centre',abs(high[1])<14 and high[2]-low[2]>11,[low,high,forearm(hand)])
+            check(side+' uppercut drives up through centre',abs(high[1])<9 and high[2]-low[2]>13,[low,high,forearm(hand)])
             pelvis=sentry().skeletal_mesh_component.get_socket_location('pelvis')
-            yield from play_time(.113)
+            yield from play_time(.15)
             rise=sentry().skeletal_mesh_component.get_socket_location('pelvis').z-pelvis.z
             yield from shot('finish-'+name)
             hop=pawn.get_actor_location().z-ground
             check('Rising counter carries player and launches guard higher',
-                  4<hop<60 and rise>hop and wrist(hand)[2]>high[2]+6,[rise,hop,wrist(hand),high])
+                  4<hop<60 and rise>hop and wrist(hand)[2]>high[2]+12 and abs(wrist(hand)[1]-high[1])<4,[rise,hop,wrist(hand),high])
+            elbow=joint('lowerarm_'+hand)
+            check('Elbow stays below rising fist and forward of lens',elbow[0]>9 and elbow[2]<-7
+                  and wrist(hand)[2]>9,[elbow,wrist(hand)])
             check('Counter stops heartbeat',not heartbeat())
         finally:
             set_rate(1)
-        yield from play_time(.84)
+        yield from play_time(1.03)
         check(side+' uppercut drops guard and recovers',falling() and free() and stance()=='STAND'
               and abs(lens.field_of_view-95)<.2 and abs(pawn.get_actor_location().z-ground)<2,report())
         yield from reset()

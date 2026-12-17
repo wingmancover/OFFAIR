@@ -7,8 +7,8 @@ public partial class ARegionLoopDirector
 {
     private const double CutContact = .175, CutLength = .425, RiposteContact = .235, RiposteLength = .59;
     private int labNextCut = 1;
-    private static readonly FVector BladeRestWrist = new(32,21,-11.5);
-    private static readonly FQuat BladeRestPalm = new FRotator(8,4,-32).ToQuaternion;
+    private static readonly FVector BladeRestWrist = new(35,21.5,-14.5);
+    private static readonly FQuat BladeRestPalm = new FRotator(6,-13,-20).ToQuaternion;
 
     // Both directions use the same right-hand grip. The wrist drives the blade
     // socket, and the existing palm-guided arm solve carries the twist to the elbow.

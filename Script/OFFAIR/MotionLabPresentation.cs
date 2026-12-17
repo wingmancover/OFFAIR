@@ -179,12 +179,12 @@ public partial class ARegionLoopDirector
         Detail(LabUnlock,new(-5,-17,28),FVector.One*170,hush.GetMaterial(0),shape:hush,yaw:90);
         Detail(player!,default,FVector.One*100,hush.GetMaterial(0),anchor:labRangeView,shape:hush);
         // Both views use the same tip-pivot asset. The authored cube supplies only the stage reference.
-        var signal = StaticLoadObject<UStaticMesh>("/Game/OFFAIR/MotionLab/SM_LabSignalBlade.SM_LabSignalBlade");
+        var signal = StaticLoadObject<UStaticMesh>("/Game/OFFAIR/MotionLab/SM_LabBayonet.SM_LabBayonet");
         var world = ((AStaticMeshActor)LabDisc).StaticMeshComponent;
         world.SetStaticMesh(signal);
         world.SetMaterial(0,signal.GetMaterial(0));
         world.CastShadow = false;
-        Detail(player!,new(14,0,1.22),FVector.One*100,signal.GetMaterial(0),anchor:labTokenView,shape:signal);
+        Detail(player!,new(16.5,.50,.07),FVector.One*100,signal.GetMaterial(0),anchor:labTokenView,shape:signal);
         PrepareLabFlight();
         HideLabProps();
     }
@@ -237,9 +237,10 @@ public partial class ARegionLoopDirector
         FVector Local(FVector direction) => inverse.RotateVector(direction);
         var origin = left ? forward*6.5 + inward*4.9 + across*2.1
             : forward*8.1 + inward*3.3 + across*3.1;
+        // Bayonet local +X points to the tip. Point the sharpened +Y edge
+        // along the knuckles and the toothed spine back toward the wrist.
         var angle = left ? MathLibrary.MakeRotFromXZ(Local(forward),Local(across))
-            // Let the blade lean forward from the grip instead of bending the wrist to aim it.
-            : MathLibrary.MakeRotFromXZ(Local(across+forward*.31),Local(-forward));
+            : MathLibrary.MakeRotFromXZ(Local(across+forward*.34),Local(-inward+forward*.28));
         anchor.SetRelativeTransform(new FTransform(angle,Local(origin),left ? FVector.One : new FVector(1.14,1,1)),
             false,out _,true);
         if (left) labLeftBound = true;

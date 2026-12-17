@@ -155,8 +155,9 @@ def check_flight(anchor):
     world = disc.static_mesh_component
     held = [mesh for mesh in stage.p.get_components_by_class(u.StaticMeshComponent)
             if mesh.get_attach_parent()==anchor]
-    check('One shared signal prop mesh',len(held)==1 and held[0].static_mesh==world.static_mesh
-          and world.static_mesh.get_name()=='SM_LabSignalBlade' and world.get_num_materials()==5)
+    check('Both views share the bayonet mesh and finish',len(held)==1 and held[0].static_mesh==world.static_mesh
+          and world.static_mesh.get_name()=='SM_LabBayonet' and world.get_num_materials()==1
+          and held[0].get_material(0)==world.get_material(0) and world.get_material(0).get_name()=='M_LabBayonet')
 
     clock = lambda: u.GameplayStatics.get_time_seconds(stage.w)
     def launch(at,target):
@@ -412,16 +413,32 @@ def run():
         view = pc.get_control_rotation()
         depth = offset.dot(view.get_forward_vector())
         lateral = offset.dot(view.get_right_vector())
-        check(label,anchors['r'].is_visible() and angle<13 and .59<x<.70 and .29<y<.46
-              and depth>1 and lateral<-3,[angle,x,y,round(depth,2),round(lateral,2)])
+        # The mesh's +Y side is the sharpened edge. Looking only at the
+        # tip would also accept a knife rolled 180 degrees in the hand.
+        edge = blade.get_world_rotation().get_right_vector().dot(view.get_forward_vector())
+        check(label,anchors['r'].is_visible() and angle<1 and .59<x<.70 and .29<y<.46
+              and depth>1 and lateral<-3 and edge>.82,
+              [angle,x,y,round(depth,2),round(lateral,2),round(edge,3)])
         return x
+    def check_bayonet_fingers(label):
+        # Measure the wrap in handle space so it also works when the view turns.
+        rotation = blade.get_world_rotation()
+        right, normal = rotation.get_right_vector(), rotation.get_up_vector()
+        tip = blade.get_world_location()-lens.get_world_location()
+        def plane(bone):
+            delta = joint(bone+'_r')-tip
+            return round(delta.dot(right),2),round(delta.dot(normal),2)
+        grip = [(plane(f+'_02'),plane(f+'_03')) for f in ('index','middle','ring','pinky')]
+        thumb = plane('thumb_03')
+        check(label,all(1.6<mid[0]<2.9 and abs(end[0])<1 and -2.6<end[1]<-1.45
+                        for mid,end in grip) and -2<thumb[0]<-.7 and -3.5<thumb[1]<-2.5,[grip,thumb])
     def check_draw(label):
         angle,x,_ = blade_pose()
         view = pc.get_control_rotation()
         guide = joint('hand_l')
         distance = guide.dot(view.get_forward_vector())
         height = guide.dot(view.get_up_vector())
-        check(label,angle<13 and x>1.05 and distance>29 and -13<height<-6,
+        check(label,angle<1 and x>1.05 and distance>29 and -13<height<-6,
               [angle,x,round(distance,2),round(height,2)])
     yield from shot('entry')
     yield from play_time(.2)
@@ -521,6 +538,7 @@ def run():
         yield from play_time(.61)
         held('r','Right prop follows wrist while running')
         check_blade_pose('Running grip follows forearm and stays right')
+        check_bayonet_fingers('Sprinting keeps all five digits around the grip')
         fingers = curls()
         check('Only the free hand forms a sprint fist',prop('LabStance')=='SPRINT' and max(fingers[:4])<-1
               and max(abs(a-b) for a,b in zip(fingers[4:],standing_grip))<.25,fingers)
@@ -769,6 +787,7 @@ def run():
     yield .28
     held('r','Training prop follows right palm')
     idle_x = check_blade_pose('Low ready keeps a neutral wrist')
+    check_bayonet_fingers('Low ready seats the thumb and four fingers')
     yield from shot('blade')
     yield from play_time(.1)
     down('RightMouseButton',True)
@@ -782,7 +801,7 @@ def run():
         check_draw('Draw pulls right hand offscreen and extends the left')
         check('Zoom eases outward without sweeping across the reticle',
               abs(lens.field_of_view-82)<.2
-              and min(x for _,x,_ in samples)>idle_x-.01 and max(a for a,_,_ in samples)<13,samples)
+              and min(x for _,x,_ in samples)>idle_x-.01 and max(a for a,_,_ in samples)<1,samples)
         yield from action_frame('blade-focus')
         for pitch in (-55,55):
             pc.set_control_rotation(u.Rotator(pitch=pitch))

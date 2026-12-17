@@ -117,7 +117,7 @@ def run():
     # The same melee state drives both weapons. Strike direction is independent
     # of which hand actually owns the blade.
     blade,=[c for c in pawn.get_components_by_class(u.StaticMeshComponent)
-            if c.static_mesh and c.static_mesh.get_name()=='SM_LabSignalBlade']
+            if c.static_mesh and c.static_mesh.get_name()=='SM_LabBayonet']
     disc=prop('LabDisc')
     held_blade=lambda:prop('LabTool')==2 and prop('LabDiscReady') and blade.is_visible() and disc.get_editor_property('hidden')
     def cut_pose():
@@ -151,6 +151,33 @@ def run():
     yield from tap('One',.42)
     check('Stowing cancels a slash',prop('LabTool')==1 and prop('LabDiscReady') and not blade.is_visible()
           and not stance().endswith('CUT'),report())
+    yield from reset()
+
+    # A held guard must not coexist with a cut or come back on recovery.
+    yield from tap('Two',.43)
+    down('F',True)
+    try:
+        yield from play_time(.26)
+        check('F raises blade guard',stance()=='GUARD' and wrist('l')[2]>-10,report())
+        yield from shot('bayonet-guard')
+        yield from tap(LMB,.05)
+        check('Slash lowers off hand with F held',stance()=='R CUT' and wrist('l')[2]<-15
+              and held_blade(),[report(),wrist('l')])
+        yield from play_time(.76)
+        check('Consumed F stays down after cut',stance()=='STAND' and held_blade(),report())
+        yield from approach()
+        yield from play_time(.7)
+        check('Held F after slash takes an actual punch',gap()>122 and rate()==1 and
+              stance() not in ('BLOCK','GUARD','PERFECT'),report())
+    finally:
+        down('F',False)
+    yield from play_time(.12)
+    down('F',True)
+    try:
+        yield from play_time(.23)
+        check('Fresh F restores blade guard',stance()=='GUARD' and held_blade(),report())
+    finally:
+        down('F',False)
     yield from reset()
 
     for armed in (False,True):

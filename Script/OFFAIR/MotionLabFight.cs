@@ -23,13 +23,15 @@ public partial class ARegionLoopDirector
     private struct FightButton
     {
         private int remaining;
-        public bool Held => remaining>0;
+        private bool consumed;
+        public bool Held => remaining>0 && !consumed;
+        public void ConsumeHold() => consumed = remaining>0;
 
         public bool Sample(bool down,bool pressed)
         {
-            bool fresh = !Held && pressed;
+            bool fresh = remaining==0 && pressed;
             if (down || fresh) remaining = 2;
-            else if (Held) remaining--;
+            else if (remaining>0 && --remaining==0) consumed = false;
             return fresh;
         }
     }
@@ -239,6 +241,11 @@ public partial class ARegionLoopDirector
             StopLabCounter();
             labParryArmed = false;
             labStrikeAge = 0;
+            if (LabBladeEquipped)
+            {
+                labBlockBeat = 0;
+                if (labImpact is LabImpact.Block or LabImpact.Parry) ClearLabImpact();
+            }
             if (labCounterStrike && !LabBladeEquipped)
             {
                 // Set the lane on commitment. The fist keeps rising through the stagger.
@@ -257,10 +264,14 @@ public partial class ARegionLoopDirector
         }
 
         bool striking = labStrikeSide!=0;
+        // A cut consumes F until release. Neither a held key nor a press
+        // during the windup can re-raise the guard on the recovery frame.
+        bool cutting = LabBladeEquipped && striking;
+        if (cutting) labBlockButton.ConsumeHold();
         bool high = melee && (labBlockButton.Held || labParryArmed || LabPerfect || labBlockBeat>0);
         // Keep both fists up briefly between clicks. Only a real block defends against damage.
         labReadyTime = !melee || high ? 0 : striking ? .22 : Math.Max(0,labReadyTime-dt);
-        labHighGuard = Math.Clamp(labHighGuard+(high ? 10 : -9)*dt,0,1);
+        labHighGuard = Math.Clamp(labHighGuard+(high ? 10 : cutting ? -18 : -9)*dt,0,1);
         double raiseSpeed = striking && !labCounterStrike ? 19 : 11;
         labGuard = Math.Clamp(labGuard+(high || striking || labReadyTime>0 ? raiseSpeed : -8)*dt,0,1);
         if (striking) PromptText = "";

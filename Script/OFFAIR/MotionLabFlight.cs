@@ -7,9 +7,7 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    // Fixed launch in camera space, acceleration in world space. Traces only shorten the arc.
-    private const double BladeGravity = 4600, BladeLifetime = 2.25, BladeStep = 1.0/80;
-    internal const int LabPreviewCapacity = 1 + (int)(BladeLifetime / BladeStep);
+    private const double BladeGravity = 980, BladeLifetime = 2.25, BladeStep = 1.0/80;
     private readonly record struct LabArc(FVector Start, FVector Velocity)
     {
         internal FVector Point(double t) => Start + Velocity*t - new FVector(0,0,.5*BladeGravity*t*t);
@@ -29,23 +27,58 @@ public partial class ARegionLoopDirector
     private TStrongObjectPtr<UTexture2D>? labArcSheet;
     internal UTexture2D? LabArcSheet => labArcSheet?.Value;
 
-    // Two grayscale alpha masks: soft-edged contact ring and a continuous strip with a faded start.
+    // A fixed sight calibrated to a level throw at the prepared 82-degree horizontal FOV.
+    // Draw the line once at 2x resolution. Only the smaller impact dot tracks world geometry.
     private static UTexture2D MakeLabArcSheet()
     {
-        const int n=96;
-        var pixels=new byte[18+2*n*n*4];
-        pixels[2]=2; pixels[12]=2*n; pixels[14]=n; pixels[16]=32; pixels[17]=40;
-        for (int row=0; row<n; row++)
-        for (int col=0; col<2*n; col++)
+        const int width=640, height=160, lineWidth=576;
+        var pixels=new byte[18+width*height*4];
+        pixels[2]=2; pixels[12]=width&255; pixels[13]=width>>8; pixels[14]=height;
+        pixels[16]=32; pixels[17]=40;
+        void Ink(int x,int y,double distance,double radius,double opacity)
         {
-            double x=col+.5-n*.5, y=row+.5-n*.5;
-            bool ring=col<n;
-            double edge=ring ? Math.Abs(Math.Sqrt(x*x+y*y)-29) : Math.Abs(y)*.13;
-            double core=1-RampLab(edge,2,3.4);
-            double fade=ring ? 1 : RampLab(col-n,1,24);
-            int i=18+4*(row*2*n+col);
-            pixels[i]=pixels[i+1]=pixels[i+2]=(byte)(48+165*core);
-            pixels[i+3]=(byte)((ring ? 188 : 160)*fade*(.52+.48*core)*(1-RampLab(edge,3.7,5.8)));
+            int i=18+4*(y*width+x);
+            double core=1-RampLab(distance,radius-.9,radius+1);
+            double shade=1-RampLab(distance,radius,radius+4);
+            byte alpha=(byte)(opacity*(.28*shade+.72*core));
+            if (alpha<=pixels[i+3]) return;
+            pixels[i]=pixels[i+1]=pixels[i+2]=(byte)(30+188*core);
+            pixels[i+3]=alpha;
+        }
+
+        var arc=AimLabArc(default,default);
+        double focal=1600/Math.Tan(41*Math.PI/180);
+        (double x,double y) Screen(double time)
+        {
+            var p=arc.Point(time);
+            return (32+focal*p.Y/p.X,24-focal*p.Z/p.X);
+        }
+
+        var from=Screen(0);
+        for (int i=1;i<=56;i++)
+        {
+            double t=i*BladeStep;
+            var to=Screen(t);
+            double dx=to.x-from.x, dy=to.y-from.y;
+            int samples=(int)Math.Ceiling(Math.Sqrt(dx*dx+dy*dy)*2);
+            for (int j=0;j<samples;j++)
+            {
+                double u=(double)j/samples, x=from.x+dx*u, y=from.y+dy*u;
+                double fade=(1-RampLab(x,270,522))*(1-RampLab(y,65,159));
+                for (int row=Math.Max(0,(int)y-7);row<=Math.Min(height-1,(int)y+7);row++)
+                for (int col=Math.Max(0,(int)x-7);col<=Math.Min(lineWidth-1,(int)x+7);col++)
+                {
+                    double a=col+.5-x, b=row+.5-y;
+                    Ink(col,row,Math.Sqrt(a*a+b*b),2.3,169*fade);
+                }
+            }
+            from=to;
+        }
+        for (int row=0;row<64;row++)
+        for (int col=0;col<64;col++)
+        {
+            double x=col-31.5,y=row-31.5;
+            Ink(lineWidth+col,row,Math.Sqrt(x*x+y*y),7.5,235);
         }
         return RenderingLibrary.ImportBufferAsTexture2D(pixels);
     }
@@ -164,39 +197,30 @@ public partial class ARegionLoopDirector
     {
         var forward = MathLibrary.GetForwardVector(view);
         var right = MathLibrary.GetRightVector(view);
-        var up = MathLibrary.GetUpVector(view);
-        return new(eye + forward*30 + right*8 - up*5, forward*4600 - right*39 + up*490);
+        return new(eye + forward*30 + right*8, forward*4600 - right*39);
     }
 
-    // Preview only. Never attach, hit a target or change the flight already in progress.
-    internal int PreviewLabArc(Span<FVector> points, out bool contact, out float opacity)
+    internal float BladeGuideAlpha => LabTool == 2 && labFocus > 0 && !LabThrowing && !LabControls
+        && Alive(controller) && LabWantsFocus ? labFocus : 0;
+
+    // Read-only collision prediction. A nearer surface moves the dot, never the sight itself.
+    internal bool PredictLabContact(out FVector point)
     {
-        contact = false;
-        opacity = labFocus;
-        if (LabTool != 2 || labFocus <= 0 || LabThrowing || LabControls || !Alive(controller) || !LabWantsFocus)
-            return 0;
         controller!.GetPlayerViewPoint(out var eye,out var view);
         var arc = AimLabArc(eye,view);
-        if (TraceLabArc(eye,arc.Start,out var blocked,out _,out _,out _))
-        {
-            points[0] = blocked;
-            contact = true;
-            return 1;
-        }
-
-        points[0] = arc.Start;
+        if (TraceLabArc(eye,arc.Start,out point,out _,out _,out _)) return true;
         var forward = MathLibrary.GetForwardVector(view);
-        int count = 1;
-        for (int i=1; i<LabPreviewCapacity; i++)
+        var start = arc.Start;
+        for (int i=1; i*BladeStep<=BladeLifetime; i++)
         {
             var next = arc.Point(i*BladeStep);
-            contact = TraceLabArc(points[count-1],next,out var end,out _,out _,out _);
-            // A steep throw can fall back behind the eye. Never project that segment onto the HUD.
-            if (FVector.Dot(end-eye,forward)<10) { contact = false; break; }
-            points[count++] = end;
-            if (contact || end.Z < -220) break;
+            bool hit = TraceLabArc(start,next,out point,out _,out _,out _);
+            if (FVector.Dot(point-eye,forward)<10) return false;
+            if (hit) return true;
+            if (next.Z < -220) break;
+            start = next;
         }
-        return count;
+        return false;
     }
 
     private void StopLabDisc()
@@ -266,28 +290,17 @@ public partial class ARegionHUD
 {
     private bool DrawLabTrajectory(ARegionLoopDirector stage)
     {
-        if (stage.LabTool != 2 || stage.LabArcSheet is not { } sheet) return false;
-        Span<FVector> points = stackalloc FVector[ARegionLoopDirector.LabPreviewCapacity];
-        int count = stage.PreviewLabArc(points,out var hit,out var alpha);
-        if (count == 0) return false;
-
-        var ink = new FLinearColor(1,1,1,alpha);
-        var last = Project(points[0],true);
-        for (int i=1; i<count; i++)
+        float alpha=stage.BladeGuideAlpha;
+        if (alpha<=0 || stage.LabArcSheet is not { } sheet) return false;
+        var ink=new FLinearColor(1,1,1,alpha);
+        float scale=CanvasWidth/3200f;
+        DrawTexture(sheet,CanvasWidth*.5f-32*scale,CanvasHeight*.5f-24*scale,576*scale,160*scale,
+            0,0,.9f,1,ink);
+        if (stage.PredictLabContact(out var contact))
         {
-            var p = Project(points[i],true);
-            float dx=(float)(p.X-last.X), dy=(float)(p.Y-last.Y);
-            float length=MathF.Sqrt(dx*dx+dy*dy);
-            if (length<unit && i<count-1) continue;
-            if (p.X<0 || p.Y<0 || p.X>CanvasWidth || p.Y>CanvasHeight) return true;
-            float height=unit*13;
-            DrawTexture(sheet,(float)(p.X+last.X)*.5f-length*.5f,(float)(p.Y+last.Y)*.5f-height*.5f,
-                length+.25f,height,i==1 ? .505f : .65f,0,i==1 ? .4f : .25f,1,
-                ink,EBlendMode.BLEND_Translucent,1,false,MathF.Atan2(dy,dx)*180/MathF.PI,new FVector2D(.5,.5));
-            last=p;
+            var p=Project(contact,true);
+            DrawTexture(sheet,(float)p.X-16*unit,(float)p.Y-16*unit,32*unit,32*unit,.9f,0,.1f,.4f,ink);
         }
-        if (hit)
-            DrawTexture(sheet,(float)last.X-24*unit,(float)last.Y-24*unit,48*unit,48*unit,0,0,.5f,1,ink);
         return true;
     }
 }

@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-16 · 飞刀平射和固定参考线
+
+[飞刀](../../Script/OFFAIR/MotionLabFlight.cs) 移除相对视线的上抛速度与初始下偏，保留 46 m/s 的前向速度。按住右键时，屏幕上的半透明灰线保持不动，单独的小点预测首个接触面。具体参数和视角限制见[第一人称说明](../engineering/first-person-motion.md)。只改沙盒 3C 测试场，未改地图、蓝图、模型、共享材质、配置或依赖。
+
+- Windows UE 5.8.3 托管编译成功。[3C 离屏 PIE](../../Tools/unreal/validate_motion_lab.py) 258/258 项通过，保存 46 张截图。[守卫专项](../../Tools/unreal/validate_lab_sentry.py) 36/36 项通过。
+- 从同一站位水平投掷，闸门距离出手点约 4.58 m 和 9.38 m 时分别下落 4.75 cm、20.15 cm。实际命中与计算值的偏差均小于 0.02 cm。另一次轻微向下投掷的高度采样依次为 169.35、162.85 和 145.96 cm，已检查中途遮挡、侧墙、地面、插刀、回收、切换和死亡重置。
+- 对照 `Saved/LabPIE/blade-guide-far.png` 和 `blade-guide-near.png`，抽查横向 6 列、下坠段 4 行的线条亮度峰值，像素位置均一致。近墙不会拉短参考线。临时离屏脚本另做 14 项检查，覆盖瞄准、切换、投出和重置。
+- 采用受控站位和引擎输入。未测真人键鼠、打包或 macOS。仍见既有 CS8604 和初始化期间的两条 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-16 · 飞刀固定弹道与瞄准预览
 
 仅在沙盒 3C 测试场改动[飞刀飞行与 HUD](../../Script/OFFAIR/MotionLabFlight.cs) 和[瞄准条件](../../Script/OFFAIR/MotionLabTools.cs)。[操作和参数](../engineering/first-person-motion.md)已同步。地图、蓝图、共享资产、配置、依赖和摄像头弧线均未改动。

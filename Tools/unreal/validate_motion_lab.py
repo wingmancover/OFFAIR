@@ -168,13 +168,14 @@ def check_flight(anchor):
     start = disc.get_actor_location()
     yield from stage.until(lambda: disc.get_actor_location().x>=3060,2)
     middle = disc.get_actor_location()
-    check('Fast shallow arc above the gate sightline',not anchor.is_visible() and not disc.get_attach_parent_actor()
-          and start.x<3000 and 174<middle.z<202 and middle.x<3400,[start.x,middle.x,middle.z])
+    check('Fast release without upward lob',not anchor.is_visible() and not disc.get_attach_parent_actor()
+          and start.x<3000 and 3400>middle.x>=3060 and 153<middle.z<start.z<171,
+          [start.x,start.z,middle.x,middle.z])
     yield from stage.until(lambda: disc.get_attach_parent_actor() is not None,2)
     end = disc.get_actor_location()
     elapsed = clock()-released
     check('Short flight descends and pins to gate face',disc.get_attach_parent_actor()==gate and
-          abs(end.x-3617.5)<1 and abs(end.z-166)<3 and middle.z>end.z+10 and .12<elapsed<.31,
+          abs(end.x-3617.5)<1 and abs(end.z-145.9)<2 and middle.z>end.z+6 and .12<elapsed<.31,
           [end.x,end.z,middle.z,elapsed])
     shift = u.Vector(0,0,65)
     gate.set_actor_location(gate.get_actor_location()+shift,False,True)
@@ -206,7 +207,10 @@ def check_flight(anchor):
             yield from tap('LeftMouseButton',.47)
             hit = disc.get_actor_location()
             seconds = (3617.5-offset-eye.x-30)/4600
-            expected = u.Vector(3617.5-offset,eye.y+8-39*seconds,eye.z-5+490*seconds-2300*seconds**2)
+            expected = u.Vector(3617.5-offset,eye.y+8-39*seconds,eye.z-490*seconds**2)
+            drop = eye.z-hit.z
+            check('Level throw drops without rising, gate offset '+str(offset),
+                  4<drop<6 if offset else 19<drop<22,drop)
             check('Fixed release and gravity, gate offset '+str(offset),disc.get_attach_parent_actor()==gate
                   and (hit-expected).length()<1,[hit.x,hit.y,hit.z,(hit-expected).length()])
         finally:
@@ -219,7 +223,7 @@ def check_flight(anchor):
     target.set_actor_location(u.Vector(3190,4,188),False,True)
     yield from play_time(.62)
     check('Arc hits late blocker before gate',disc.get_attach_parent_actor()==target
-          and target.get_editor_property('hidden') and 165<disc.get_actor_location().z<205)
+          and target.get_editor_property('hidden') and 159<disc.get_actor_location().z<165)
     yield from reset()
     check('Hit drone restored',not target.get_editor_property('hidden'))
 
@@ -236,8 +240,8 @@ def check_flight(anchor):
     yield from launch((4950,850),u.Vector(4950,1610,170))
     yield from play_time(.68)
     wall = disc.get_actor_location()
-    # At 7.3 m the blade still sits 16 cm above the sightline. No target-dependent convergence.
-    check('Pin on visible side panel, not behind it',abs(wall.y-1580)<1 and abs(wall.z-186.3)<2,
+    # At 7.3 m the blade has dropped about 11.3 cm from the sightline.
+    check('Pin on visible side panel, not behind it',abs(wall.y-1580)<1 and abs(wall.z-158.7)<2,
           [wall.x,wall.y,wall.z])
     yield from position(4850,1440)
     yield from face(disc)
@@ -248,7 +252,8 @@ def check_flight(anchor):
     yield from launch((4700,1200),u.Vector(5300,1200,0))
     yield from play_time(.6)
     floor = disc.get_actor_location()
-    check('Fixed arc reaches floor beyond the sightline',abs(floor.z)<.2 and abs(floor.x-5374)<2,[floor.x,floor.z])
+    check('Gravity brings the blade down short of the sightline',abs(floor.z)<.2 and abs(floor.x-5273.7)<2,
+          [floor.x,floor.z])
     yield from reset()
     yield from tap('Two',.3)
     yield from tap('LeftMouseButton',0)

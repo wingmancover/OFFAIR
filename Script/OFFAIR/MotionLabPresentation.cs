@@ -155,7 +155,7 @@ public partial class ARegionLoopDirector
         world.SetStaticMesh(signal);
         world.SetMaterial(0,signal.GetMaterial(0));
         world.CastShadow = false;
-        Detail(player!,new(12.4,0,1),FVector.One*100,signal.GetMaterial(0),anchor:labTokenView,shape:signal);
+        Detail(player!,new(14,0,1.22),FVector.One*100,signal.GetMaterial(0),anchor:labTokenView,shape:signal);
         PrepareLabFlight();
         HideLabProps();
     }
@@ -246,13 +246,15 @@ public partial class ARegionLoopDirector
         double action = Math.Sin(labAction/.28*Math.PI);
         if (hold > 0)
         {
-            double shift = side > 0 ? labFocus * 9 : 0;
+            // Keep the blade below and to the right of the reticle throughout the focus blend.
+            double focus = token > 0 ? SmoothLab(labFocus) : 0;
+            double shift = side > 0 && LabTool == 3 ? labFocus * 9 : 0;
             var target = reader > 0 ? new FVector(31,20.5,-9.5)
-                : token > 0 ? new FVector(31,19-shift*.72,-10.3+shift*.1)
+                : token > 0 ? Blend(new(32.25,23.85,-15.25),new(33.5,25.75,-14.7),focus)
                 : new FVector(31,18-shift,-15+shift*.15);
             if (reader + token > 0)
             {
-                target += new FVector(.55*swing*walk,-.6*swing*walk,breath+.65*rise*walk);
+                target += new FVector(.55*swing*walk,-.6*swing*walk,breath+.65*rise*walk)*(1-.76*focus);
                 pitch += (.06-pitch)*(reader+token);
             }
             wrist = Blend(wrist,target,SmoothLab(hold));

@@ -170,31 +170,40 @@ public partial class ARegionLoopDirector
             var pose = MotionLab ? LabArmPose(motion,side) : default;
             if (MotionLab)
                 wrist = eye + ahead * pose.Wrist.X + outside * pose.Wrist.Y + up * pose.Wrist.Z;
+            if (pose.Token > 0)
+            {
+                // Carry the view-model shoulder with the camera at its level rest offset.
+                // Otherwise looking down folds the forearm back underneath the hand.
+                var rest = eye - ahead*17.5 + outside*19 - up*23.5;
+                shoulder += (rest-shoulder)*pose.Token;
+                movingArms.SetBoneLocationByName(upper,shoulder,space);
+            }
             var reach = wrist - shoulder;
             double distance = Math.Clamp(reach.Length(), Math.Abs(humerus - forearm) + .1, humerus + forearm - .1);
             var axis = FVector.Normalize(reach);
-            var pole = outside * (.5 + pose.Brace * .36) - up;
+            var pole = outside * (.5 + pose.Brace * .36 + pose.Token * .75) - up;
             var bend = FVector.Normalize(pole - axis * FVector.Dot(pole, axis));
             double along = (humerus * humerus - forearm * forearm + distance * distance) / (2 * distance);
             var elbow = shoulder + axis * along + bend * Math.Sqrt(Math.Max(0, humerus * humerus - along * along));
             AimJoint(upper, lower, elbow);
             AimJoint(lower, hand, shoulder + axis * distance);
             double pump = pose.Fist;
-            var fingers = MotionLab ? ahead - outside * (.28-.13*pose.Brace+.39*pose.Token) + up*pose.Pitch
+            var fingers = MotionLab ? ahead - outside * (.28-.13*pose.Brace) + up*pose.Pitch
                 : ahead * 8 - outside * 3 + up;
-            if (pump > 0)
+            if (pump + pose.Token > 0)
             {
-                // Carry the closed fist along the solved forearm through both halves of the stride.
+                // Both the sprint fist and the held prop follow the solved forearm.
                 var fore = FVector.Normalize(Joint(hand) - Joint(lower));
                 var neutral = FVector.Normalize(fore - up*.085 - outside*.06);
-                fingers = FVector.Normalize(fingers)*(1-pump) + neutral*pump;
+                var grip = FVector.Normalize(fore - up*.14 - outside*.10);
+                fingers = FVector.Normalize(fingers)*(1-pump-pose.Token) + neutral*pump + grip*pose.Token;
             }
             AimJoint(hand, knuckle, Joint(hand) + fingers);
             var palm = FVector.Normalize(Joint(knuckle) - Joint(hand));
             var edge = side < 0 ? Joint("index_01_l") - Joint("pinky_01_l")
                                 : Joint("index_01_r") - Joint("pinky_01_r");
             var thumbUp = up * (1 - .95 * pose.Brace)
-                - outside * (.55 + pose.Brace * .45 - .17*pump - .48*pose.Reader - .25*pose.Token);
+                - outside * (.55 + pose.Brace * .45 - .17*pump - .48*pose.Reader);
             edge -= palm * FVector.Dot(palm, edge);
             thumbUp -= palm * FVector.Dot(palm, thumbUp);
             double roll = Math.Atan2(FVector.Dot(palm, FVector.Cross(edge, thumbUp)), FVector.Dot(edge, thumbUp));
@@ -226,15 +235,13 @@ public partial class ARegionLoopDirector
                     var local = (fist*pose.Fist + token*pose.Token + reader*pose.Reader)/closed;
                     return forward*local.X + inward*local.Y + axisUp*local.Z;
                 }
-                AimJoint(root,middle,Joint(root) + Direction(new(.72,.56,.2),new(.48,.78,.21),new(-.38,.87,.30)),closed);
-                AimJoint(middle,thumb,Joint(middle) + Direction(new(.48,.7,-.55),new(.64,.52,-.52),new(.39,.88,-.24)),closed);
+                AimJoint(root,middle,Joint(root) + Direction(new(.72,.56,.2),new(.43,.82,.33),new(-.38,.87,.30)),closed);
+                AimJoint(middle,thumb,Joint(middle) + Direction(new(.48,.7,-.55),new(.86,.38,.18),new(.39,.88,-.24)),closed);
                 // The terminal bone is offset from the incoming segment. Use its actual axis
-                // (+X left, -X right) for the reader and fists, retaining the calibrated token grip.
+                // (+X left, -X right) for every grip.
                 var tip = new FQuat(movingArms.GetBoneRotationByName(thumb,space));
-                var distal = tip.RotateVector(new FVector(-side,0,0));
-                var incoming = FVector.Normalize(Joint(thumb)-Joint(middle));
-                var from = FVector.Normalize(distal*(pose.Fist+pose.Reader) + incoming*pose.Token);
-                var to = FVector.Normalize(Direction(new(.16,-.27,-.95),new(.66,-.02,-.70),new(.71,.12,-.69)));
+                var from = tip.RotateVector(new FVector(-side,0,0));
+                var to = FVector.Normalize(Direction(new(.16,-.27,-.95),new(.80,-.49,-.35),new(.71,.12,-.69)));
                 var turn = new FQuat(FVector.Cross(from,to),1+FVector.Dot(from,to));
                 if (turn.Length() > .0001)
                 {

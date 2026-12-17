@@ -221,6 +221,24 @@ def run():
     anchors = {str(part.get_attach_socket_name())[-1]:part for part in pawn.get_components_by_class(u.SceneComponent)
                if part.get_attach_parent()==arms and str(part.get_attach_socket_name()) in ('hand_l','hand_r')}
     check('Two hand sockets start empty',set(anchors)=={'l','r'} and not any(a.is_visible() for a in anchors.values()))
+    # The view mesh uses its own horizontal FOV even as the world camera zooms.
+    blade = next(part for part in pawn.get_components_by_class(u.StaticMeshComponent)
+                 if part.get_attach_parent()==anchors['r'])
+    def blade_pose():
+        wrist,forward,_,_ = palm('r')
+        fore = wrist-joint('lowerarm_r')
+        angle = math.degrees(math.acos(max(-1,min(1,forward.dot(fore)/fore.length()))))
+        view = pc.get_control_rotation()
+        tip = blade.get_world_location()-lens.get_world_location()
+        focal = .5/math.tan(math.radians(lens.get_editor_property('first_person_field_of_view'))/2)
+        scale = focal/tip.dot(view.get_forward_vector())
+        x = .5 + scale*tip.dot(view.get_right_vector())
+        y = .5 - scale*tip.dot(view.get_up_vector())*16/9
+        return round(angle,2),round(x,3),round(y,3)
+    def check_blade_pose(label):
+        angle,x,y = blade_pose()
+        check(label,anchors['r'].is_visible() and angle<13 and .69<x<.87 and .34<y<.58,[angle,x,y])
+        return x
     yield from shot('entry')
     yield from play_time(.2)
     yield from tap('Tab')
@@ -294,6 +312,7 @@ def run():
     try:
         yield from play_time(.61)
         held('r','Right prop follows wrist while running')
+        check_blade_pose('Running grip follows forearm and stays right')
         fingers = curls()
         check('Only the free hand forms a sprint fist',prop('LabStance')=='SPRINT' and max(fingers[:4])<-1
               and max(abs(a-b) for a,b in zip(fingers[4:],standing_grip))<.25,fingers)
@@ -457,16 +476,37 @@ def run():
     yield from tap('Two')
     yield .28
     held('r','Training prop follows right palm')
+    idle_x = check_blade_pose('Low ready keeps a neutral wrist')
     yield from shot('blade')
+    yield from play_time(.1)
     down('RightMouseButton',True)
     try:
-        yield from play_time(.35)
+        samples = []
+        end = u.GameplayStatics.get_time_seconds(stage.w)+.35
+        while u.GameplayStatics.get_time_seconds(stage.w)<end:
+            samples.append(blade_pose())
+            yield 0
         held('r','Right grip stays aligned during focus')
+        focus_x = check_blade_pose('Focused grip stays out of the center')
+        check('Zoom eases outward without sweeping across the reticle',
+              abs(lens.field_of_view-82)<.2 and focus_x>idle_x
+              and min(x for _,x,_ in samples)>idle_x-.01 and max(a for a,_,_ in samples)<13,samples)
         yield from action_frame('blade-focus')
+        for pitch in (-55,55):
+            pc.set_control_rotation(u.Rotator(pitch=pitch))
+            yield from play_time(.24)
+            check_blade_pose(f'Focused grip follows camera pitch {pitch}')
+        pc.set_control_rotation(u.Rotator())
+        yield from play_time(.24)
     finally:
         down('RightMouseButton',False)
+    yield from play_time(.35)
+    released_x = check_blade_pose('Released grip returns to low ready')
+    check('Release restores blade framing and world FOV',
+          abs(released_x-idle_x)<.01 and abs(lens.field_of_view-95)<.2,state())
     yield from tap('LeftControl',.32)
     held('r','Right grip stays aligned while crouching')
+    check_blade_pose('Crouched grip remains low and right')
     yield from tap('LeftControl',.32)
     bot = prop('LabDrones')[1]
     yield from face(bot)

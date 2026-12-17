@@ -308,7 +308,7 @@ public partial class ARegionHUD
         }
         else if (hush)
             DrawLabHushReticle(stage,cx,cy);
-        else if (!DrawLabTrajectory(stage))
+        else
         {
             Dot(cx,cy,4,shadow);
             Dot(cx,cy,2.5f,white);

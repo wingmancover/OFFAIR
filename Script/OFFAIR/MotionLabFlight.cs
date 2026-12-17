@@ -1,4 +1,3 @@
-using UnrealSharp;
 using UnrealSharp.Core;
 using UnrealSharp.CoreUObject;
 using UnrealSharp.Engine;
@@ -24,68 +23,8 @@ public partial class ARegionLoopDirector
     private readonly record struct LabPanel(AActor Actor, FVector Center, FVector Half);
     private readonly List<LabPanel> labPanels = new();
 
-    private TStrongObjectPtr<UTexture2D>? labArcSheet;
-    internal UTexture2D? LabArcSheet => labArcSheet?.Value;
-
-    // A fixed sight calibrated to a level throw at the prepared 82-degree horizontal FOV.
-    // Draw the line once at 2x resolution. Only the smaller impact dot tracks world geometry.
-    private static UTexture2D MakeLabArcSheet()
-    {
-        const int width=640, height=160, lineWidth=576;
-        var pixels=new byte[18+width*height*4];
-        pixels[2]=2; pixels[12]=width&255; pixels[13]=width>>8; pixels[14]=height;
-        pixels[16]=32; pixels[17]=40;
-        void Ink(int x,int y,double distance,double radius,double opacity)
-        {
-            int i=18+4*(y*width+x);
-            double core=1-RampLab(distance,radius-.9,radius+1);
-            double shade=1-RampLab(distance,radius,radius+4);
-            byte alpha=(byte)(opacity*(.28*shade+.72*core));
-            if (alpha<=pixels[i+3]) return;
-            pixels[i]=pixels[i+1]=pixels[i+2]=(byte)(30+188*core);
-            pixels[i+3]=alpha;
-        }
-
-        var arc=AimLabArc(default,default);
-        double focal=1600/Math.Tan(41*Math.PI/180);
-        (double x,double y) Screen(double time)
-        {
-            var p=arc.Point(time);
-            return (32+focal*p.Y/p.X,24-focal*p.Z/p.X);
-        }
-
-        var from=Screen(0);
-        for (int i=1;i<=56;i++)
-        {
-            double t=i*BladeStep;
-            var to=Screen(t);
-            double dx=to.x-from.x, dy=to.y-from.y;
-            int samples=(int)Math.Ceiling(Math.Sqrt(dx*dx+dy*dy)*2);
-            for (int j=0;j<samples;j++)
-            {
-                double u=(double)j/samples, x=from.x+dx*u, y=from.y+dy*u;
-                double fade=(1-RampLab(x,270,522))*(1-RampLab(y,65,159));
-                for (int row=Math.Max(0,(int)y-7);row<=Math.Min(height-1,(int)y+7);row++)
-                for (int col=Math.Max(0,(int)x-7);col<=Math.Min(lineWidth-1,(int)x+7);col++)
-                {
-                    double a=col+.5-x, b=row+.5-y;
-                    Ink(col,row,Math.Sqrt(a*a+b*b),2.3,169*fade);
-                }
-            }
-            from=to;
-        }
-        for (int row=0;row<64;row++)
-        for (int col=0;col<64;col++)
-        {
-            double x=col-31.5,y=row-31.5;
-            Ink(lineWidth+col,row,Math.Sqrt(x*x+y*y),7.5,235);
-        }
-        return RenderingLibrary.ImportBufferAsTexture2D(pixels);
-    }
-
     private void PrepareLabFlight()
     {
-        labArcSheet = new TStrongObjectPtr<UTexture2D>(MakeLabArcSheet());
         for (int i=0; i<labDiscTrail.Length; i++)
         {
             labDiscTrail[i] = CreateEffect(LabDisc.ActorLocation,PlayerTracerMaterial);
@@ -200,29 +139,6 @@ public partial class ARegionLoopDirector
         return new(eye + forward*30 + right*8, forward*4600 - right*39);
     }
 
-    internal float BladeGuideAlpha => LabTool == 2 && labFocus > 0 && !LabThrowing && !LabControls
-        && Alive(controller) && LabWantsFocus ? labFocus : 0;
-
-    // Read-only collision prediction. A nearer surface moves the dot, never the sight itself.
-    internal bool PredictLabContact(out FVector point)
-    {
-        controller!.GetPlayerViewPoint(out var eye,out var view);
-        var arc = AimLabArc(eye,view);
-        if (TraceLabArc(eye,arc.Start,out point,out _,out _,out _)) return true;
-        var forward = MathLibrary.GetForwardVector(view);
-        var start = arc.Start;
-        for (int i=1; i*BladeStep<=BladeLifetime; i++)
-        {
-            var next = arc.Point(i*BladeStep);
-            bool hit = TraceLabArc(start,next,out point,out _,out _,out _);
-            if (FVector.Dot(point-eye,forward)<10) return false;
-            if (hit) return true;
-            if (next.Z < -220) break;
-            start = next;
-        }
-        return false;
-    }
-
     private void StopLabDisc()
     {
         LabInFlight = false;
@@ -283,24 +199,5 @@ public partial class ARegionLoopDirector
         if (Alive(labDiscShell)) labDiscShell!.DestroyActor();
         labDiscShell = null;
         StopLabDisc();
-    }
-}
-
-public partial class ARegionHUD
-{
-    private bool DrawLabTrajectory(ARegionLoopDirector stage)
-    {
-        float alpha=stage.BladeGuideAlpha;
-        if (alpha<=0 || stage.LabArcSheet is not { } sheet) return false;
-        var ink=new FLinearColor(1,1,1,alpha);
-        float scale=CanvasWidth/3200f;
-        DrawTexture(sheet,CanvasWidth*.5f-32*scale,CanvasHeight*.5f-24*scale,576*scale,160*scale,
-            0,0,.9f,1,ink);
-        if (stage.PredictLabContact(out var contact))
-        {
-            var p=Project(contact,true);
-            DrawTexture(sheet,(float)p.X-16*unit,(float)p.Y-16*unit,32*unit,32*unit,.9f,0,.1f,.4f,ink);
-        }
-        return true;
     }
 }

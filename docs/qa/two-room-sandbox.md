@@ -1,5 +1,13 @@
 # 双房间改图副本
 
+## 2026-12-16 · 取消飞刀瞄准预判
+
+仅修改沙盒 3C 测试场。移除[飞刀](../../Script/OFFAIR/MotionLabFlight.cs)的参考线、预测落点和瞄准预判射线，[HUD](../../Script/OFFAIR/MotionLabTools.cs) 沿用中心准星。右键准备姿势、视野变化、离手后的飞行、碰撞、拖尾和回收流程保持不变。未改地图、蓝图或共享资产。
+
+- Windows UE 5.8.3 托管编译成功。临时离屏 PIE 脚本调用[飞刀专项](../../Tools/unreal/validate_motion_lab.py)的 `check_flight`，另测持刀瞄准守卫及松开右键，合计 30/30 项通过。查看 `Saved/LabBladeAim/` 下的 `blade-aim-far.png`、`blade-aim-near.png` 和 `blade-aim-sentry.png`，瞄准时只显示中心小点。
+- 保留竖直加速度 −980 cm/s²。水平投掷约 4.58 m 与 9.38 m 实测下落 4.75 cm 与 20.15 cm，与调整前一致。另测中途遮挡、侧墙、地面、插刀、回收、切换与死亡重置。
+- 使用引擎输入和受控站位。本次未重跑完整 3C 回归，未测真人键鼠、打包及 macOS。仍见既有 CS8604 和引擎初始化的两条 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-16 · 飞刀平射和固定参考线
 
 [飞刀](../../Script/OFFAIR/MotionLabFlight.cs) 移除相对视线的上抛速度与初始下偏，保留 46 m/s 的前向速度。按住右键时，屏幕上的半透明灰线保持不动，单独的小点预测首个接触面。具体参数和视角限制见[第一人称说明](../engineering/first-person-motion.md)。只改沙盒 3C 测试场，未改地图、蓝图、模型、共享材质、配置或依赖。

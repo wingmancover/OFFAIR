@@ -199,9 +199,9 @@ def check_flight(anchor):
             if offset:
                 gate.set_actor_location(gate.get_actor_location()-u.Vector(offset,0,0),False,True)
                 yield from play_time(.25)
-            yield from shot('blade-guide-near' if offset else 'blade-guide-far')
+            yield from shot('blade-aim-near' if offset else 'blade-aim-far')
             yield from play_time(.14)
-            check('Aiming only previews the blade',prop('LabDiscReady') and disc.get_editor_property('hidden')
+            check('Aiming zooms without releasing the blade',prop('LabDiscReady') and disc.get_editor_property('hidden')
                   and not disc.get_attach_parent_actor() and abs(lens.field_of_view-82)<.2)
             eye = lens.get_world_location()
             yield from tap('LeftMouseButton',.47)

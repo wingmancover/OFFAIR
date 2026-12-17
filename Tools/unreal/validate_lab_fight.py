@@ -167,7 +167,10 @@ def run():
         def reach(s):
             return sentry().skeletal_mesh_component.get_socket_location('hand_'+s).x-base.x
         check(side+' fist actually leads',reach(hand)>reach(other)+30,[reach(hand),reach(other)])
-        yield from play_time(.036)
+        # Sample the leading hand at the peak of the block recoil, before the guard settles.
+        yield from play_time(.018)
+        check(side+' impact guard stays ahead of camera',wrist(other)[0]>=18 and forearm(other)>.88,
+              [wrist(other),forearm(other)])
         yield from shot('parry-'+name)
         check('Focus tightens during block',lens.field_of_view<86,report())
         down(LMB,True)

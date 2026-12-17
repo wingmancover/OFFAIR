@@ -310,7 +310,8 @@ public partial class ARegionLoopDirector
         var wrist = new FVector(18,10.6,-4.08+.22*Math.Sin(labTime*3+side*.35));
         double brace = -1.68;
         if (labPunchSide==-side)
-            wrist += new FVector(-2,-1,-1.6)*beat;
+            // The camera already kicks back. Absorb inward and down, clear of the near plane.
+            wrist += new FVector(.6,-1.3,-2.1)*beat;
         if (labHookSide==side)
         {
             double t = labHookAge;

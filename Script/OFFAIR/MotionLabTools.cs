@@ -8,24 +8,21 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    private float labDiscTime, labDiscDuration, labFocus;
-    private FVector labDiscStart, labDiscEnd;
-    private AActor? labContact;
+    private float labFocus;
     private AActor? labTakeTarget;
     private FTransform labTakePose;
     private const double LabTakeDuration = .84;
     private double labTakeTime;
     private double LabTakePhase => labTakeTime / LabTakeDuration;
     internal bool LabFocus => labFocus > .3;
-    internal bool LabInFlight => labDiscTime > 0;
     internal bool LabPanelInSight { get; private set; }
 
     private void ResetLabEquipment()
     {
         HideLabProps();
         LabPanelInSight = false;
-        labDiscTime = labFocus = 0;
-        labContact = null;
+        labFocus = 0;
+        ReleaseLabDisc();
     }
 
     private void LabRemote(bool interact, bool exit)
@@ -85,6 +82,7 @@ public partial class ARegionLoopDirector
         }
         if (!LabDiscReady && !LabInFlight && LabPickup(LabDisc,"Recover training blade",interact))
         {
+            ReleaseLabDisc();
             LabDiscReady = true;
             LabMessage("Training blade recovered");
             return;
@@ -137,27 +135,20 @@ public partial class ARegionLoopDirector
         if (!disc && (!HasGun || Ammo == 0)) { LabMessage("Empty   /   collect a floor pickup"); return; }
         controller!.GetPlayerViewPoint(out var eye, out var view);
         var forward = MathLibrary.GetForwardVector(view);
-        var end = eye + forward * (disc ? 1350 : 4200);
-        bool contact = SystemLibrary.LineTraceByChannel(eye,end,ETraceTypeQuery.TraceTypeQuery1,false,
-            new List<AActor>{player!,LabDisc},EDrawDebugTrace.None,out var hit,true);
-        AActor? target = contact ? hit.Actor : null;
-        if (contact) end = (FVector)hit.ImpactPoint - forward * 5;
         labRecharge = disc ? .45f : .22f;
         labAction = .28f;
         bodyMotion?.Impulse(disc ? .25 : .47);
         if (disc)
         {
-            LabDiscReady = false;
-            labDiscStart = eye + forward * 24 + new FVector(0,0,-10);
-            labDiscEnd = end;
-            labContact = target;
-            labDiscTime = labDiscDuration = (float)Math.Clamp((end-eye).Length()/1950,.09,.72);
-            LabDisc.SetActorLocation(labDiscStart,false,out _,true);
-            LabDisc.ActorHiddenInGame = false;
-            if (MovementCues.Count == 6) UGameplayStatics.PlaySound2D(MovementCues[5],.4f,1.3f);
+            LaunchLabDisc(eye,view);
         }
         else
         {
+            var end = eye + forward * 4200;
+            bool contact = SystemLibrary.LineTraceByChannel(eye,end,ETraceTypeQuery.TraceTypeQuery1,false,
+                labDiscIgnore,EDrawDebugTrace.None,out var hit,true);
+            AActor? target = contact ? hit.Actor : null;
+            if (contact) end = (FVector)hit.ImpactPoint - forward * 5;
             Ammo--;
             if (RelayCue is not null) UGameplayStatics.PlaySound2D(RelayCue,.6f,1.65f);
             if (FeedbackShape is not null && PlayerTracerMaterial is not null)
@@ -245,22 +236,7 @@ public partial class ARegionLoopDirector
         bool focus = !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding && LabTool != 1
             && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
         labFocus = Math.Clamp(labFocus + (focus ? 1 : -1)*delta*6,0,1);
-        if (!LabInFlight) return;
-        labDiscTime = Math.Max(0,labDiscTime-delta);
-        double progress = 1 - labDiscTime/labDiscDuration;
-        var position = labDiscStart + (labDiscEnd - labDiscStart)*progress;
-        if (labDiscTime == 0)
-        {
-            LabTag(labContact);
-            labContact = null;
-            position.Z = Math.Max(22,position.Z);
-            if (SystemLibrary.LineTraceByChannel(position,position-new FVector(0,0,4000),ETraceTypeQuery.TraceTypeQuery1,
-                false,new List<AActor>{player!,LabDisc},EDrawDebugTrace.None,out var hit,true))
-                position = (FVector)hit.ImpactPoint + new FVector(0,0,13);
-            if (position.Z < 0 || position.Z > 210)
-                position = new FVector(labDiscStart.X,labDiscStart.Y,18);
-        }
-        LabDisc.SetActorLocationAndRotation(position,new FRotator(0,progress*720,0),false,out _,true);
+        AdvanceLabDisc(delta);
     }
 }
 

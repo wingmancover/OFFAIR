@@ -55,7 +55,7 @@ public partial class ARegionLoopDirector
             return anchor;
         }
         UStaticMeshComponent Detail(AActor owner, FVector center, FVector size, UMaterialInterface material,
-            bool round = false, USceneComponent? anchor = null, double pitch = 0)
+            bool round = false, USceneComponent? anchor = null, double pitch = 0, UStaticMesh? shape = null)
         {
             bool firstPerson = anchor is not null;
             var mesh = owner.AddComponentByClass<UStaticMeshComponent>(true,FTransform.Identity, part =>
@@ -64,7 +64,7 @@ public partial class ARegionLoopDirector
                 part.CollisionEnabled = ECollisionEnabled.NoCollision;
                 part.CastShadow = false;
                 part.DisallowNanite = true;
-                part.SetStaticMesh(round ? ball : FeedbackShape);
+                part.SetStaticMesh(shape ?? (round ? ball : FeedbackShape));
                 part.SetMaterial(0,material);
                 if (!firstPerson) return;
                 part.OnlyOwnerSee = true;
@@ -137,8 +137,6 @@ public partial class ARegionLoopDirector
         Detail(LabReceiver,new(-6,-16,27),new(5,6,6),mint,true);
         Detail(LabUnlock,new(-23,0,0),new(6,69,25),ivory);
         Detail(LabUnlock,new(-26,0,0),new(4,38,12),amber);
-        Detail(LabDisc,new(0,0,4),new(28,10,3),dark);
-        Detail(LabDisc,new(0,0,6),new(15,6,2),mint);
         labReaderView = HandAnchor("hand_l");
         Receiver(player!,labReaderView,.85);
         labRangeView = HandAnchor();
@@ -151,9 +149,14 @@ public partial class ARegionLoopDirector
         View(labRangeView,new(-4.1,0,1),new(.5,5.6,2.4),amber);
         View(labRangeView,new(4,0,4.1),new(13,3,.5),dark);
         View(labRangeView,new(4,0,4.5),new(8,.6,.42),mint);
-        View(labTokenView,new(1,0,1),new(17,2,4),dark);
-        View(labTokenView,new(2,0,3),new(15,2.2,.55),mint);
-        View(labTokenView,new(1.65,0,1),new(1.1,2.6,5),amber);
+        // Both views use the same tip-pivot asset. The authored cube supplies only the stage reference.
+        var signal = StaticLoadObject<UStaticMesh>("/Game/OFFAIR/MotionLab/SM_LabSignalBlade.SM_LabSignalBlade");
+        var world = ((AStaticMeshActor)LabDisc).StaticMeshComponent;
+        world.SetStaticMesh(signal);
+        world.SetMaterial(0,signal.GetMaterial(0));
+        world.CastShadow = false;
+        Detail(player!,new(12.4,0,1),FVector.One*100,signal.GetMaterial(0),anchor:labTokenView,shape:signal);
+        PrepareLabFlight();
         HideLabProps();
     }
 

@@ -60,6 +60,83 @@ def action_frame(name):
         u.GameplayStatics.set_global_time_dilation(stage.w,1)
 
 
+def check_flight(anchor):
+    disc,gate = prop('LabDisc'),prop('TutorialGate')
+    world = disc.static_mesh_component
+    held = [mesh for mesh in stage.p.get_components_by_class(u.StaticMeshComponent)
+            if mesh.get_attach_parent()==anchor]
+    check('One shared signal prop mesh',len(held)==1 and held[0].static_mesh==world.static_mesh
+          and world.static_mesh.get_name()=='SM_LabSignalBlade' and world.get_num_materials()==5)
+
+    def launch(at,target):
+        yield from position(*at)
+        yield from tap('Two',.3)
+        yield from face(target)
+        yield from tap('LeftMouseButton',0)
+
+    def reset():
+        yield from tap('BackSpace',.35)
+        check('Release and reset blade',prop('LabDiscReady') and not disc.get_attach_parent_actor()
+              and disc.get_editor_property('hidden') and not anchor.is_visible())
+
+    aim = u.Vector(3650,0,166)
+    yield from launch((2650,0),aim)
+    start = disc.get_actor_location()
+    yield from play_time(.17)
+    middle = disc.get_actor_location()
+    check('Visible rising arc before contact',not prop('LabDiscReady') and not anchor.is_visible()
+          and not disc.get_attach_parent_actor() and middle.z>start.z+20,[start.z,middle.z])
+    yield from action_frame('blade-arc')
+    yield from play_time(.62)
+    end = disc.get_actor_location()
+    check('Descends and pins to gate face',disc.get_attach_parent_actor()==gate and
+          abs(end.x-3617.5)<1 and abs(end.z-166)<3 and middle.z>end.z+60,[end.x,end.z,middle.z])
+    shift = u.Vector(0,0,65)
+    gate.set_actor_location(gate.get_actor_location()+shift,False,True)
+    yield from play_time(.25)
+    check('Pinned blade follows moving gate',(disc.get_actor_location()-end-shift).length()<.1)
+    yield from position(3480,110)
+    yield from face(disc)
+    yield from shot('blade-gate')
+    yield from tap('E',.32)
+    check('Recovery detaches from gate',prop('LabDiscReady') and not disc.get_attach_parent_actor())
+    yield from reset()
+
+    # Introduce a blocker after release, outside the original straight sightline.
+    target = prop('LabDrones')[1]
+    yield from launch((2650,0),aim)
+    target.set_actor_location(u.Vector(3190,6,280),False,True)
+    yield from play_time(.62)
+    check('Arc hits late blocker before gate',disc.get_attach_parent_actor()==target
+          and target.get_editor_property('hidden') and disc.get_actor_location().z>240)
+    yield from reset()
+    check('Hit drone restored',not target.get_editor_property('hidden'))
+
+    yield from launch((4950,850),u.Vector(4950,1610,170))
+    yield from play_time(.68)
+    wall = disc.get_actor_location()
+    check('Pin on visible side panel, not behind it',abs(wall.y-1580)<1 and abs(wall.z-170)<3,
+          [wall.x,wall.y,wall.z])
+    yield from position(4850,1440)
+    yield from face(disc)
+    yield from shot('blade-panel')
+    yield from tap('E',.32)
+    check('Recover from cladding',prop('LabDiscReady'))
+
+    yield from launch((4700,1200),u.Vector(5300,1200,0))
+    yield from play_time(.6)
+    floor = disc.get_actor_location()
+    check('Pins to floor at contact',abs(floor.z)<.2 and abs(floor.x-5300)<2,[floor.x,floor.z])
+    yield from reset()
+    yield from launch((2650,0),aim)
+    check('In flight before death',not prop('LabDiscReady') and not disc.get_attach_parent_actor())
+    stage.call('RequestRegionDeath',prop('AttemptId'))
+    yield from play_time(.8)
+    check('Death cancels flight without delayed pin',prop('LabDiscReady') and not disc.get_attach_parent_actor()
+          and disc.get_editor_property('hidden'))
+    yield from reset()
+
+
 def run():
     assert stage.L.load_level('/Game/OFFAIR/Levels/Lvl_3C_Test')
     stage.L.editor_request_begin_play()
@@ -151,6 +228,7 @@ def run():
     yield from play_time(.2)
     yield from tap('Tab')
     yield from tap('BackSpace',.35)
+    yield from check_flight(anchors['r'])
     yield from position(255,820)
     down('W',True)
     try:
@@ -397,6 +475,9 @@ def run():
     check('Single recoverable item',hidden(bot) and not prop('LabDiscReady') and not hidden(disc),
           [state(),str(disc.get_actor_location())])
     check('Released prop clears hand',not anchors['r'].is_visible())
+    distance = (disc.get_actor_location()-bot.get_actor_location()).length()
+    check('Blade remains on drone surface',disc.get_attach_parent_actor()==bot and 41<distance<45,distance)
+    yield from shot('blade-drone')
     initial = disc.get_actor_location()
     yield from tap('LeftMouseButton',.38)
     check('No duplicate',not prop('LabDiscReady') and (disc.get_actor_location()-initial).length()<1)

@@ -147,6 +147,9 @@ public partial class ARegionLoopDirector
             var root = player!.Mesh.GetSocketLocation(default);
             double shoulderZ = .5 * (Joint("upperarm_l").Z + Joint("upperarm_r").Z);
             double localZ = shoulderZ - movingArms.GetSocketLocation(default).Z;
+            // During a pin the eye travels past the capsule. Keep the view-only
+            // mesh bounds with the hands while the world body stays in place.
+            if (labPinning) { root.X = eye.X; root.Y = eye.Y; }
             root.Z = eye.Z - 23.5 - localZ;
             movingArms.SetWorldLocation(root,false,out _,true);
         }

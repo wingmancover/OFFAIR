@@ -29,6 +29,7 @@ def run():
     stance=lambda:prop('LabStance')
     prompt=lambda:prop('PromptText')
     falling=lambda:sentry().skeletal_mesh_component.is_simulating_physics('pelvis')
+    stunned=lambda:'[E]  Execute' in prompt()
     gap=lambda:pawn.get_actor_location().x-base.x
     free=lambda:pc.get_view_target()==pawn and not pc.is_look_input_ignored() and not pc.is_move_input_ignored()
 
@@ -296,7 +297,7 @@ def run():
             yield from shot('load-'+name)
             check(side+' fist loads below guard',low[2]<-15 and low[2]<wrist(other)[2]-8,
                   [low,wrist(other)])
-            yield from stage.until(falling,.28)
+            yield from stage.until(stunned,.28)
             high=wrist(hand)
             yield from play_time(.023)
             check(side+' uppercut catches at contact',abs(wrist(hand)[2]-high[2])<1.8 and lean(side,.75)
@@ -308,8 +309,9 @@ def run():
             rise=sentry().skeletal_mesh_component.get_socket_location('pelvis').z-pelvis.z
             yield from shot('finish-'+name)
             hop=pawn.get_actor_location().z-ground
-            check('Rising counter carries player and launches guard higher',
-                  4<hop<60 and rise>hop and wrist(hand)[2]>high[2]+12 and abs(wrist(hand)[1]-high[1])<4,[rise,hop,wrist(hand),high])
+            check('Counter lifts both without a knockout',
+                  4<hop<60 and rise>18 and not falling() and wrist(hand)[2]>high[2]+12
+                  and abs(wrist(hand)[1]-high[1])<4,[rise,hop,wrist(hand),high])
             elbow=joint('lowerarm_'+hand)
             check('Elbow stays below rising fist and forward of lens',elbow[0]>9 and elbow[2]<-7
                   and wrist(hand)[2]>9,[elbow,wrist(hand)])
@@ -317,8 +319,34 @@ def run():
         finally:
             set_rate(1)
         yield from play_time(1.03)
-        check(side+' uppercut drops guard and recovers',falling() and free() and stance()=='STAND'
+        check(side+' uppercut leaves a live stunned guard',stunned() and not falling() and free() and stance()=='STAND'
               and abs(lens.field_of_view-95)<.2 and abs(pawn.get_actor_location().z-ground)<2,report())
+        guard=sentry()
+        core,=guard.get_components_by_class(u.BoxComponent)
+        socket=core.get_attach_parent().get_attach_parent()
+        yield from shot('stun-'+name)
+        before=pc.get_control_rotation()
+        yield from tap('E',.88)
+        head=guard.skeletal_mesh_component.get_socket_location('head')
+        back=core.get_world_location()
+        check(side+' standing E pins face down before extraction',stance()=='TAKEDOWN' and not free()
+              and not pawn.is_crouched and not falling() and head.z<37 and head.x<back.x-10
+              and head.z+7<back.z<55 and (back-socket.get_world_location()).length()<4,
+              report()+[str(head),str(back)])
+        yield from shot('pin-'+name)
+        yield from tap('E',.22)
+        check('Core lifted while shoulder stays pinned',not free() and core.get_world_location().z>back.z+12
+              and socket.get_world_location().z<52,report())
+        yield from stage.until(falling,.7)
+        yield from stage.until(free,1.6)
+        check('Single extraction returns control and view',falling() and not core.get_attach_parent().is_visible()
+              and max(map(abs,delta(before,pc.get_control_rotation())))<.2
+              and abs(lens.field_of_view-95)<.3 and not stunned() and rate()==1,
+              report()+[delta(before,pc.get_control_rotation()),falling(),core.get_attach_parent().is_visible()])
+        if side=='Right':
+            yield from stage.until(lambda:sentry()!=guard,5.5)
+            check('Pin respawns one live guard',not falling() and free() and not stunned()
+                  and (sentry().get_actor_location()-base).length()<1,report())
         yield from reset()
 
     # Both directions in the same combo. Check the rendered POV separately from mouse aim.
@@ -382,9 +410,61 @@ def run():
         down(LMB,False)
         check(side+' late counter uses original side',stance()==side[0]+' UPPER' and rate()==1,report())
         yield from play_time(.27)
-        check('Late counter connects',falling() and free(),report())
+        check('Late counter stuns',stunned() and not falling() and free(),report())
+        if side=='Left':
+            yield from tap('E',.09)
+            check('Tap during ascent waits for landing',free() and not falling(),report())
+            yield from stage.until(lambda:stance()=='TAKEDOWN',1)
+            check('Buffered pin starts on landing',not free() and not pawn.character_movement.is_falling(),report())
+            attempt=prop('AttemptId')
+            yield from play_time(.96)
+            stage.call('RequestRegionDeath',attempt)
+            yield from play_time(.4)
+            check('Death cancels pin and pending core removal',free() and prop('AttemptId')==attempt+1
+                  and not stunned() and not falling() and abs(lens.field_of_view-95)<.2,report())
+        else:
+            yield from tap('E',.015)
+            pc.set_control_rotation(u.Rotator(yaw=45))
+            yield from play_time(.8)
+            check('Turning away drops buffered pin',not stunned() and free() and not falling(),report())
         yield from reset()
         check('Retry cancels ascent',abs(pawn.get_actor_location().z-98)<4 and not heartbeat(),report())
+
+    # E must be pressed after contact. A held key, distance and occlusion cannot pull a target in.
+    yield from timed()
+    down('E',True)
+    try:
+        yield from tap(LMB,1.04)
+        check('Pre-held E never executes',free() and stunned() and not falling(),report())
+    finally:
+        down('E',False)
+    yield from tap('F',.06)
+    check('F cannot take over a frontal stun',stunned() and free(),report())
+    stage.pos(base.x+210,base.y)
+    yield from tap('E',.07)
+    check('No distant pin',free() and not stunned(),report())
+    stage.pos(base.x+112,base.y)
+    gate=prop('TutorialGate')
+    saved=gate.get_actor_transform()
+    try:
+        gate.set_actor_location(base+u.Vector(55,0,195),False,True)
+        yield from tap('E',.08)
+        check('Cover blocks pin',free() and not stunned(),report())
+    finally:
+        gate.set_actor_transform(saved,False,True)
+    yield from stage.until(stunned,.5)
+    yield from stage.until(lambda:' punch' in prompt(),3.4)
+    check('Expired stun resumes attack without respawning',free() and not falling() and not stunned(),report())
+    yield from reset()
+    yield from timed()
+    yield from tap(LMB,1.03)
+    yield from tap('E',.37)
+    check('Pin starts before target loss',not free() and not falling(),report())
+    sentry().destroy_actor()
+    yield from play_time(.35)
+    check('Lost pin target restores input',free() and rate()==1 and not stunned()
+          and abs(lens.field_of_view-95)<.2,report())
+    yield from reset()
 
     # Acquire gently in front of the sentry. Keep the body at the edge of the attack radius.
     stage.pos(base.x+136,base.y)

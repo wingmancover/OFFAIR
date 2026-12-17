@@ -183,6 +183,7 @@ public partial class ARegionLoopDirector
         }
         TickLabDamage(delta);
         TickLabFight(delta,guardPressed,usePressed,selecting);
+        TickLabStun(delta,interact,!selecting);
         TickLabReload(delta,reload,selecting);
         PoseLabProps(delta);
         PoseLabCells();

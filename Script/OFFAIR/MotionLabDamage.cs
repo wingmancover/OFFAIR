@@ -119,7 +119,7 @@ public partial class ARegionLoopDirector
             }
             labShell!.SetWorldLocationAndRotation(p,new FRotator(t*540,t*230,t*345),false,out _,true);
         }
-        if (!labSentryDown && labFlinch<=0 && labPunchSide==0 && !ExecutingSentry)
+        if (!labSentryDown && labStun<=0 && labFlinch<=0 && labPunchSide==0 && !ExecutingSentry)
             CloseLabDistance(guard,delta);
     }
 

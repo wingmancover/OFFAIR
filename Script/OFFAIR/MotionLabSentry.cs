@@ -67,6 +67,8 @@ public partial class ARegionLoopDirector
         if (Alive(labSentry)) labSentry!.DestroyActor();
         labPunchSide = 0;
         labSentryDown = labFollowUp = false;
+        labPinning = labPinQueued = false;
+        labStun = LabPinFraction = 0;
         labReturnTime = 0;
         if (!respawning) labNextJab = 1;
         labSentryHits = 0;
@@ -119,6 +121,7 @@ public partial class ARegionLoopDirector
             return;
         }
         labFuseBars[labSentryHits-1].SetVisibility(false);
+        if (labStun>0) return;
         AttachLabPlate();
         labPunchSide = 0;
         labPunchTime = -.15;
@@ -283,7 +286,7 @@ public partial class ARegionLoopDirector
 
     private bool TryLabExecution()
     {
-        if (labSentryDown || !Alive(labSentry) || LabThrowing || LabInFlight || labClimbing || LabSliding) return false;
+        if (labStun>0 || labSentryDown || !Alive(labSentry) || LabThrowing || LabInFlight || labClimbing || LabSliding) return false;
         var guard = labSentry!;
         var dir = MathLibrary.GetRightVector(guard.ActorRotation);
         var local = player!.ActorLocation-guard.ActorLocation;
@@ -302,6 +305,12 @@ public partial class ARegionLoopDirector
         PromptText = !behind ? "Sentry   /   Get behind" : !ready ? "[CTRL]  Sneak behind sentry" : "[F]  Execute sentry   /   Tear out core";
         if (!behind || !ready || !LabPress("F")) return false;
 
+        BeginLabExecution(guard,dir);
+        return true;
+    }
+
+    private void BeginLabExecution(ASkeletalMeshActor guard,FVector dir)
+    {
         if (labPunchTime>0 || labFlinch>0 || labClosing) IdleLabSentry();
         labClosing = false;
         labFlinch = 0;
@@ -311,10 +320,9 @@ public partial class ARegionLoopDirector
         labCutOrigin = guard.ActorLocation;
         labCutForward = dir;
         labCutRight = FVector.Cross(new FVector(0,0,1),dir);
-        labCutView = controller.ControlRotation;
+        labCutView = controller!.ControlRotation;
         labCutEye = bodyEye!.GetSocketLocation(default);
         BeginLabTakedown(guard);
-        return true;
     }
 
     private void AttachLabPlate()
@@ -330,10 +338,12 @@ public partial class ARegionLoopDirector
         AttachLabPlate();
     }
 
-    private void DropLabSentry(FVector forward,bool uppercut = false)
+    private void DropLabSentry(FVector forward)
     {
         if (labSentryDown || !Alive(labSentry)) return;
         labSentryDown = true;
+        labStun = LabPinFraction = 0;
+        labPinQueued = false;
         labReturnTime = SentryDelay;
         labSentryBody!.CollisionEnabled = ECollisionEnabled.NoCollision;
         labCoreHit!.CollisionEnabled = ECollisionEnabled.NoCollision;
@@ -344,16 +354,18 @@ public partial class ARegionLoopDirector
         mesh.SimulatePhysics = true;
         mesh.WakeAllRigidBodies();
         mesh.SetAllPhysicsAngularVelocityInDegrees(new FVector(),false);
-        mesh.SetAllPhysicsLinearVelocity(uppercut ? forward*127+new FVector(0,0,495)
+        // A pinned chassis is already on the mat. Let it settle without a second launch.
+        mesh.SetAllPhysicsLinearVelocity(labPinning ? new FVector(0,0,-16)
             : forward*78+new FVector(0,0,-95),false);
-        mesh.AddImpulse(uppercut ? forward*135+new FVector(0,0,305)
-            : forward*160+new FVector(0,0,-60),"spine_05",true);
+        if (!labPinning) mesh.AddImpulse(forward*160+new FVector(0,0,-60),"spine_05",true);
         if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.38f,.78f);
     }
 
     private void AdvanceLabExecution(double previous,double t)
     {
-        if (previous<.29 && t>=.29 && CardDropSound is not null)
+        if (labPinning && previous<StrikeAt) PosePinnedSentry(previous,t);
+        double gripAt = labPinning ? .405 : .29;
+        if (previous<gripAt && t>=gripAt && CardDropSound is not null)
             UGameplayStatics.PlaySound2D(CardDropSound,.4f,.76f);
         if (previous < StrikeAt && t >= StrikeAt)
         {
@@ -361,10 +373,13 @@ public partial class ARegionLoopDirector
             labCoreHit!.CollisionEnabled = ECollisionEnabled.NoCollision;
             // Keep the actual module under hand control when the spine goes to physics.
             labPlate.SetAbsolute(true,true,true);
-            StartLabSparks(labCutFlash,labCutForward);
-            labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
-                "/Game/Characters/Mannequins/Anims/Death/MM_Death_Back_01.MM_Death_Back_01"),false);
-            labManny.Stop();
+            StartLabSparks(labCutFlash,labPinning ? new FVector(0,0,-1) : labCutForward);
+            if (!labPinning)
+            {
+                labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
+                    "/Game/Characters/Mannequins/Anims/Death/MM_Death_Back_01.MM_Death_Back_01"),false);
+                labManny.Stop();
+            }
             bodyMotion?.Impulse(.95);
             if (MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[4],.68f,.84f);
             if (CardDropSound is not null) UGameplayStatics.PlaySound2D(CardDropSound,.62f,1.42f);
@@ -373,7 +388,7 @@ public partial class ARegionLoopDirector
         {
             // The brace drives the chassis forward as the module comes away.
             double fall = RampLab(t,StrikeAt+.025,ReleaseAt);
-            labManny!.SetPosition((float)(.21*fall),false);
+            if (!labPinning) labManny!.SetPosition((float)(.21*fall),false);
             if (t >= ReleaseAt) DropLabSentry(labCutForward+labCutRight*.29);
         }
         for (int i=0;i<labFuseBars.Count;i++)
@@ -395,6 +410,7 @@ public partial class ARegionLoopDirector
         labSparkOrigin = origin;
         labSparkForward = forward;
         labSparkRight = FVector.Cross(new FVector(0,0,1),forward);
+        if (labSparkRight.Length()<.1) labSparkRight = labCutRight;
         labSparkAge = 0;
         labFlash!.SetWorldLocation(origin-forward*10,false,out _,true);
     }
@@ -410,7 +426,9 @@ public partial class ARegionLoopDirector
             if (age>=life) continue;
             double a = i*2.4;
             double speed = .43 + .19*(i%5);
-            var v = labSparkRight*(Math.Sin(a)*188) + new FVector(0,0,80+Math.Cos(a)*162) - labSparkForward*45;
+            var up = FVector.Cross(labSparkForward,labSparkRight);
+            var v = labSparkRight*(Math.Sin(a)*188)+up*(Math.Cos(a)*162)
+                +new FVector(0,0,80)-labSparkForward*45;
             var tip = labSparkOrigin + v*(age*speed) - new FVector(0,0,430*age*age);
             var rotation = MathLibrary.MakeRotFromX(v-new FVector(0,0,860*age));
             spark.SetWorldTransform(new FTransform(rotation,tip,new FVector((.03+.017*(i%4))*(1-age/life),.0019,.0019)),false,out _,true);
@@ -436,10 +454,13 @@ public partial class ARegionLoopDirector
         double fall = RampLab(t,.56,.91);
 
         var close = InCut(-77-5*strain-15*yank,-7+4*strain-6*tilt,145-3*strain+4*yank-18*fall);
-        var eye = labCutEye+(close-labCutEye)*weight;
         var point = InCut(40*fall,5*fall,137-57*fall);
+        double slamRoll = 0;
+        if (labPinning)
+            PinLabView(t,yank,ref weight,ref close,ref point,out slamRoll);
+        var eye = labCutEye+(close-labCutEye)*weight;
         var aim = MathLibrary.FindLookAtRotation(close,point);
-        aim.Roll = -2+5*strain-7*tilt+3*fall;
+        aim.Roll = -2+5*strain-7*tilt+3*fall+slamRoll;
         aim.Pitch += 3.7*tilt-2.5*yank;
         controller!.ControlRotation = new FRotator(FQuat.Slerp(labCutView.ToQuaternion,aim.ToQuaternion,weight));
         var parent = bodyEye!.AttachParent;
@@ -461,7 +482,14 @@ public partial class ARegionLoopDirector
         var core = labCutFlash+(held-labCutFlash)*rip;
         var turn = new FRotator(17*rip-10*settle-95*fling,
             MathLibrary.MakeRotFromX(labCutForward).Yaw-90+12*rip+27*fling,8*rip-16*settle-69*fling);
-        labPlate!.SetWorldTransform(new FTransform(turn,core),false,out _,true);
+        var rotation = turn.ToQuaternion;
+        if (labPinning)
+        {
+            var local = new FRotator(turn.Pitch,-90+12*rip+27*fling,turn.Roll);
+            rotation = FQuat.Slerp(labCoreMount!.GetSocketTransform(default).Rotation,
+                view.ToQuaternion*local.ToQuaternion,rip);
+        }
+        labPlate!.SetWorldTransform(new FTransform(rotation,core),false,out _,true);
 
         // Three leads stretch from the exposed socket and snap in quick succession.
         for (int i=0;i<labLeads.Count;i++)
@@ -493,6 +521,8 @@ public partial class ARegionLoopDirector
         var look = controller!.ControlRotation;
         var contact = left ? InCut(-3,-19,148)
             : MathLibrary.TransformLocation(labPlate!.GetSocketTransform(default),new FVector(-6.6,-7,0));
+        if (labPinning)
+            PinLabHands(t,side,ref reach,ref close,ref blend,ref contact);
         var to = contact-bodyEye!.GetSocketLocation(default);
         double depth = Math.Max(20,FVector.Dot(to,MathLibrary.GetForwardVector(look)));
         double reachDepth = left ? 39 : 40-9*pull;

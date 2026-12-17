@@ -13,7 +13,7 @@ public partial class ARegionLoopDirector
     private FTransform labTakePose;
     private const double LabTakeDuration = .84;
     private double labTakeTime;
-    private double LabTakeLength => ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
+    private double LabTakeLength => labPinning ? PinSeconds : ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
     private double LabTakePhase => labTakeTime / LabTakeLength;
     private bool LabWantsFocus => !LabSettingsOpen && !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
         && (LabTool == 3 || (LabTool == 2 && LabDiscReady))
@@ -56,6 +56,9 @@ public partial class ARegionLoopDirector
     {
         if (slot == 3 && !HasGun) LabMessage("HUSH pistol at the far end of the stage");
         else if (slot != 0) LabTool = slot;
+
+        // An E tap on the staggered robot takes priority over a pickup at its feet.
+        if (interact && labStun>0 && CanPinLabSentry()) return;
 
         if (!LabLinked && LabPickup(LabReceiver,"Take earpiece + signal key",interact))
         {
@@ -154,7 +157,8 @@ public partial class ARegionLoopDirector
     private void AdvanceLabTakedown(float delta)
     {
         var target = labTakeTarget!;
-        if (!Alive(target) || target.ActorHiddenInGame || !player!.IsCrouched || player.CharacterMovement.IsFalling())
+        if (!Alive(target) || target.ActorHiddenInGame || (!labPinning && !player!.IsCrouched)
+            || player!.CharacterMovement.IsFalling())
         {
             EndLabTakedown();
             return;
@@ -189,8 +193,12 @@ public partial class ARegionLoopDirector
         if (ExecutingSentry)
         {
             if (Alive(controller)) controller!.ControlRotation = labCutView;
-            if (!resetting && Alive(labSentry) && labTakeTime >= StrikeAt*ExecuteSeconds)
-                FinishLabExtraction();
+            if (!resetting && Alive(labSentry))
+            {
+                if (LabTakePhase>=StrikeAt) FinishLabExtraction();
+                else if (labPinning) CancelLabPin();
+            }
+            labPinning = false;
         }
         else if (Alive(labTakeTarget))
         {
@@ -346,6 +354,11 @@ public partial class ARegionHUD
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
         if (!stage.LabSignalLocked && !string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,viewH*.63f,27,white);
+        if (stage.LabPinFraction>0)
+        {
+            Box(cx-104,viewH*.63f+35,208,4,shadow);
+            Box(cx-104,viewH*.63f+35,208*stage.LabPinFraction,4,amber);
+        }
         if (stage.LabToast.Length>0 && !stage.LabReloading) Center(stage.LabToast,viewH-123,24,mint);
         if (stage.LabControls)
         {
@@ -354,7 +367,7 @@ public partial class ARegionHUD
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Pick up / operate     F    Sneak behind drone","Q    Hack camera    /    return to body",
                 "1  Hands    2  Blade    3  HUSH    LMB  Use    RMB  Aim",
-                "Hands    LMB  Jab / uppercut    RMB  Guard / parry",
+                "LMB  Jab / uppercut    RMB  Parry    E  Finish stunned sentry",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-207+46*row,25,row==0 ? mint : white);
         }

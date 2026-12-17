@@ -63,6 +63,7 @@ public partial class ARegionLoopDirector
         {
             CloseLabSettings(false);
             RestoreLabLook();
+            if (labPinning) EndLabTakedown(resetting:true);
             ClearLabFight();
         }
         base.EndPlay(endPlayReason);
@@ -202,7 +203,7 @@ public partial class ARegionLoopDirector
             front = reachable && FVector.Dot(MathLibrary.GetRightVector(guard.ActorRotation),toBody)>.72*distance;
         }
         bool exposed = front && distance<125;
-        bool facing = hands && front && FaceLabSentry(chest,dt);
+        bool facing = hands && front && labStun<=0 && FaceLabSentry(chest,dt);
         if (!hands || !front) labAssisting = false;
         if (!facing || !exposed) labParryArmed = false;
         bool lostCounter = LabPerfect && (!facing || LabCounterFraction<=0);
@@ -229,7 +230,7 @@ public partial class ARegionLoopDirector
             labStrikeAge = 0;
             if (labUppercut)
             {
-                // Set the lane on commitment. The fist keeps rising as the target flies away.
+                // Set the lane on commitment. The fist keeps rising through the stagger.
                 var view = controller!.ControlRotation;
                 var jaw = labManny!.GetSocketLocation("head")-bodyEye!.GetSocketLocation(default);
                 double depth = Math.Max(28,FVector.Dot(jaw,MathLibrary.GetForwardVector(view)));
@@ -250,7 +251,7 @@ public partial class ARegionLoopDirector
         double raiseSpeed = striking && !labUppercut ? 19 : 11;
         labGuard = Math.Clamp(labGuard+(high || striking || labReadyTime>0 ? raiseSpeed : -8)*dt,0,1);
         if (striking) PromptText = "";
-        if (!present || labSentryDown || (striking && labUppercut)) return;
+        if (!present || labSentryDown || labStun>0 || (striking && labUppercut)) return;
         TickLabSentry(delta,exposed,facing && !striking,guardPressed,toBody);
         if (striking) return;
         if (LabPerfect)
@@ -281,13 +282,11 @@ public partial class ARegionLoopDirector
                 {
                     if (labUppercut)
                     {
-                        var plane = MathLibrary.GetForwardVector(new FRotator(0,view.Yaw,0));
-                        DropLabSentry(plane+across*.10,true);
+                        StunLabSentry();
                         // Let character movement handle the ascent, ceiling collision and landing.
                         if (!player!.CharacterMovement.IsFalling() && !player.IsCrouched)
                             player.LaunchCharacter(new FVector(0,0,295),false,true);
                         labAssisting = false;
-                        LabMessage("Sentry offline");
                     }
                     else HitLabSentry(forward,across);
                     StartLabImpact(labUppercut ? LabImpact.Upper : LabImpact.Jab,labStrikeSide);

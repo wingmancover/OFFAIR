@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-17 · 上勾拳硬直与 E 压倒处决
+
+独立沙盒 `Lvl_3C_Test` 的[上勾拳](../../Script/OFFAIR/MotionLabFight.cs)命中后，守卫进入 3.2 秒硬直。新按 E 可接[抓肩、翻身压倒和拔芯](../../Script/OFFAIR/MotionLabPin.cs)。抽离核心复用[潜行处决](../../Script/OFFAIR/MotionLabSentry.cs)的部件、线缆、火花和倒地复活流程。硬直期间停用格斗镜头跟随。仅在该动作中让[第一人称手臂](../../Script/OFFAIR/RegionBodyMotion.cs)的位置跟随镜头，避免俯身时双手被裁掉。原工程、地图、共享模型、蓝图和配置未改。
+
+- Windows UE 5.8.3 托管构建成功。固定 40 帧时间步下，[格斗专项](../../Tools/unreal/validate_lab_fight.py) 179/179 项通过。左右反击均可正面站立按 E，先验证守卫头部低于背板且尚未停机，再检查核心离座、控制归还和复活。两侧处决结束时控制器水平与俯仰角相对按键前偏差均为 0°。覆盖提前按住、落地接续、转身取消、距离、挡板、超时恢复出拳、目标丢失与处决中死亡。
+- 同一时间步下，[守卫专项](../../Tools/unreal/validate_lab_sentry.py) 64/64 项通过，覆盖原 F 潜行处决、断头追击、背部弱点、三枪与飞刀回收。报告在 `Saved/LabFightPIE` 和 `Saved/LabSentryPIE`。
+- 可变帧率首轮有一次普通左刺拳收招采样为 0.358 秒，超出 0.34 秒上限。未改普通刺拳或放宽断言，复跑格斗专项 180/180 项通过，左右收招分别 0.293 秒和 0.307 秒。因随机起手不同，复跑多检查了一次提前挡住首拳，报告在 `Saved/LabPinRealtime`。
+- 实机预览在 `Saved/LabPinCapture/Counter-Pin.webp`，30 fps、129 帧、4.3 秒。复查压倒、抓握及拔芯帧。测试采用受控站位和引擎输入，格斗测试按本机 50% 水平灵敏度折算大幅转向的鼠标输入，未改玩家设置。未做真人键鼠手感、最终混音、全套 3C、打包或 macOS 验证。原有 CS8604 与引擎启动时两条 `LogAutomationTest: Error: Condition failed` 仍在。
+
 ## 2026-12-17 · 机器人头部、背部核心与撕取处决
 
 仅在独立 3C 测试场修改[分区受击和追击](../../Script/OFFAIR/MotionLabDamage.cs)、[处决与复活](../../Script/OFFAIR/MotionLabSentry.cs)，并更新手枪入口、飞刀附着和训练场表现。原工程、地图、共享模型和配置未动。规则和操作见[第一人称说明](../engineering/first-person-motion.md)。

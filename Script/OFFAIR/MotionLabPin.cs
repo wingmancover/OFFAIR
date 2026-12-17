@@ -15,15 +15,17 @@ public partial class ARegionLoopDirector
 
     private void StunLabSentry(bool uppercut)
     {
-        labStunLift = uppercut;
         labAssisting = false;
         labStunOrigin = labSentry!.ActorLocation;
-        labStun = StunSeconds;
+        labStunLift = uppercut && HasLabFallSpace(labStunOrigin,GroundForward,
+            new List<AActor>{player!,labSentry},GroundTravel);
+        labStun = StunSeconds+(labStunLift ? GroundRecovery : 0);
         labPunchSide = 0;
         labPunchTime = labFlinch = 0;
         labPinQueued = labClosing = labFollowUp = labParryArmed = false;
         labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
-            "/Game/Characters/Mannequins/Anims/Death/MM_Death_Front_01.MM_Death_Front_01"),false);
+            labStunLift ? "/Game/OFFAIR/MotionLab/AS_LabUppercutRoll.AS_LabUppercutRoll"
+            : "/Game/Characters/Mannequins/Anims/Death/MM_Death_Front_01.MM_Death_Front_01"),false);
         labManny.Stop();
     }
 
@@ -32,25 +34,29 @@ public partial class ARegionLoopDirector
         if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || labTakeTarget is not null
             || RemoteActive || LabScanning || LabSwitching || LabReloading || LabThrowing || LabInFlight
             || labClimbing || LabSliding || labInspect>0 || labAction>0) return false;
-        var to = labStunOrigin-player!.ActorLocation;
+        var to = labSentry.ActorLocation-player!.ActorLocation;
         if (to.Z is < -165 or > -30) return false;
         to.Z = 0;
         if (to.Length() is < 1 or > 165) return false;
         var eye = bodyEye!.GetSocketLocation(default);
         var aim = MathLibrary.GetForwardVector(controller!.ControlRotation);
-        var chest = labStunOrigin+new FVector(0,0,132);
-        if (FVector.Dot(FVector.Normalize(chest-eye),aim)<.76) return false;
+        var chest = labSentry.ActorLocation+new FVector(0,0,132);
+        // Accept the original counter sight line or the torso as it falls to the floor.
+        var body = labStunLift ? labManny!.GetSocketLocation("spine_04") : chest;
+        if (Math.Max(FVector.Dot(FVector.Normalize(chest-eye),aim),
+            FVector.Dot(FVector.Normalize(body-eye),aim))<.76) return false;
         var ignore = new List<AActor>{player,labSentry};
-        if (SystemLibrary.LineTraceByChannel(eye,chest,ETraceTypeQuery.TraceTypeQuery1,
+        if (SystemLibrary.LineTraceByChannel(eye,body,ETraceTypeQuery.TraceTypeQuery1,
             false,ignore,EDrawDebugTrace.None,out _,true)) return false;
-        return HasLabFallSpace(labStunOrigin,FVector.Normalize(to),ignore);
+        return labStunLift ? HasLabFallSpace(labStunOrigin,GroundForward,ignore,GroundTravel)
+            : HasLabFallSpace(labStunOrigin,FVector.Normalize(to),ignore);
     }
 
-    private bool HasLabFallSpace(FVector origin,FVector direction,List<AActor> ignore)
+    private bool HasLabFallSpace(FVector origin,FVector direction,List<AActor> ignore,double travel=0)
     {
         // Leave space for the shoulders and head to go down on the far side.
         var start = origin+new FVector(0,0,36);
-        return !SystemLibrary.SphereTraceByChannel(start,start+direction*108,30,
+        return !SystemLibrary.SphereTraceByChannel(start,start+direction*(108+travel),30,
             ETraceTypeQuery.TraceTypeQuery1,false,ignore,EDrawDebugTrace.None,out _,true);
     }
 
@@ -66,36 +72,71 @@ public partial class ARegionLoopDirector
         }
         if (LabSettingsOpen) { labPinQueued = false; return; }
         var guard = labSentry!;
-        double age = StunSeconds-labStun;
-        // Preserve the uppercut's lift without releasing the rig into ragdoll.
-        if (labStunLift && age<.5)
+        double recovery = labStunLift ? GroundRecovery : 0;
+        double age = StunSeconds+recovery-labStun;
+        if (labStunLift)
         {
-            double sample = age+delta;
-            double rise = RampLab(sample,0,.14)-RampLab(sample,.14,.45);
-            guard.SetActorLocation(labStunOrigin+new FVector(0,0,34*rise),false,out _,true);
+            // The clip supplies the vertical arc. Move the blocking capsule back
+            // with the pelvis, then step back into reach during an unclaimed rise.
+            if (age<.60)
+            {
+                double f = Math.Min(1,(age+delta)/.60);
+                guard.SetActorLocation(labStunOrigin+GroundForward*(GroundTravel*f*(2-f)),false,out _,true);
+            }
+            double rise = Math.Max(0,age+delta-StunSeconds);
+            if (rise>0)
+            {
+                var step = labStunOrigin+GroundForward*(GroundTravel*(1-RampLab(rise,.28,GroundRecovery)));
+                var gap = player!.ActorLocation-step;
+                gap.Z = 0;
+                if (gap.Length()>player.CapsuleComponent.ScaledCapsuleRadius+labSentryBody!.ScaledCapsuleRadius+2)
+                    guard.SetActorLocation(step,false,out _,true);
+            }
+            double sample = rise>0 ? 4.10+rise : Math.Min(GroundRest,age+delta);
+            if (age<.60 && age+delta>=.60) GroundImpact(.60,.78f);
+            labManny!.SetPosition((float)sample,false);
         }
-        double slump = (labStunLift ? RampLab(age,.12,.46) : RampLab(age,0,.20))
-            *(1-RampLab(age,StunSeconds-.18,StunSeconds));
-        labManny!.SetPosition((float)(.17*slump),false);
+        else
+        {
+            double slump = RampLab(age,0,.20)*(1-RampLab(age,StunSeconds-.18,StunSeconds));
+            labManny!.SetPosition((float)(.17*slump),false);
+        }
         labStun = Math.Max(0,labStun-delta);
         if (labStun<=0)
         {
             labPinQueued = false;
             IdleLabSentry();
-            labPunchTime = -.3;
+            labPunchTime = labStunLift ? -.14 : -.3;
+            labStunLift = false;
             return;
         }
 
-        if (!available || !CanPinLabSentry())
+        if (labStun<=recovery || !available || !CanPinLabSentry())
         {
             labPinQueued = false;
             return;
         }
-        LabPinFraction = (float)(labStun/StunSeconds);
-        PromptText = "[E]  Execute   /   Pin and tear out core";
+        // Ease down only while the counter target remains in front. Leave yaw,
+        // wide turns and a player's own steeper downward look alone.
+        if (labStunLift && age<GroundRest && LabFistsEquipped)
+        {
+            var view = controller!.ControlRotation;
+            var pitch = Math.IEEERemainder(view.Pitch,360);
+            double follow = RampLab(age+delta,.29,.77)-RampLab(age,.29,.77);
+            if (follow>0 && pitch is > -28 and < 3 &&
+                FVector.Dot(MathLibrary.GetForwardVector(view),GroundForward)>.82)
+            {
+                view.Pitch = Math.Max(-28,pitch-18*follow);
+                controller.ControlRotation = view;
+            }
+        }
+        LabPinFraction = (float)((labStun-recovery)/StunSeconds);
+        PromptText = labStunLift ? "[E]  Execute   /   Roll over and tear out core"
+            : "[E]  Execute   /   Pin and tear out core";
         // Accept a fresh tap during hit recovery, rechecking the target until landing.
         labPinQueued |= pressed;
         if (!labPinQueued || labStrikeSide!=0 || player!.CharacterMovement.IsFalling()) return;
+        if (labStunLift && age<GroundRest) return;
         var direction = labStunOrigin-player.ActorLocation;
         direction.Z = 0;
         ClearLabFight();
@@ -103,11 +144,12 @@ public partial class ARegionLoopDirector
         labPinQueued = false;
         labPinning = true;
         labSentryBody!.CollisionEnabled = ECollisionEnabled.NoCollision;
-        BeginLabExecution(guard,FVector.Normalize(direction));
+        BeginLabExecution(guard,labStunLift ? GroundForward : FVector.Normalize(direction));
     }
 
     private void CancelLabPin()
     {
+        if (GroundExtraction) labPlate!.SetRelativeLocation(default,false,out _,true);
         labSentry!.SetActorTransform(labTakePose,false,out _,true);
         labSentryBody!.CollisionEnabled = ECollisionEnabled.QueryOnly;
         IdleLabSentry();

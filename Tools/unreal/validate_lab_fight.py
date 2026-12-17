@@ -703,7 +703,10 @@ def run():
             check(side+' uppercut drives up through centre',abs(high[1])<9 and high[2]-low[2]>13,[low,high,forearm(hand)])
             pelvis=sentry().skeletal_mesh_component.get_socket_location('pelvis')
             yield from play_time(.15)
-            rise=sentry().skeletal_mesh_component.get_socket_location('pelvis').z-pelvis.z
+            airborne=sentry().skeletal_mesh_component.get_socket_location('pelvis')
+            rise=airborne.z-pelvis.z
+            check(side+' knockback starts while the torso rises',5<pelvis.x-airborne.x<29,
+                  [str(pelvis),str(airborne)])
             yield from shot('finish-'+name)
             hop=pawn.get_actor_location().z-ground
             check('Counter lifts both without a knockout',
@@ -721,21 +724,78 @@ def run():
         guard=sentry()
         core,=guard.get_components_by_class(u.BoxComponent)
         socket=core.get_attach_parent().get_attach_parent()
+        mesh=guard.skeletal_mesh_component
+        panel=core.get_attach_parent()
+        def height(name):
+            return mesh.get_socket_location(name).z-base.z
+        def drawn(bone):
+            # Reconstruct the rendered joint using the first-person depth and FOV.
+            view=pc.get_control_rotation()
+            fp=lens.get_editor_property('first_person_field_of_view')
+            scale=lens.get_editor_property('first_person_scale') if lens.get_editor_property('enable_first_person_scale') else 1
+            ratio=math.tan(math.radians(lens.field_of_view/2))/math.tan(math.radians(fp/2))
+            x,y,z=joint(bone)
+            return lens.get_world_location()+(view.get_forward_vector()*x+view.get_right_vector()*(y*ratio)
+                                             +view.get_up_vector()*(z*ratio))*scale
+        def grips():
+            return [(drawn('middle_01_'+hand)-panel.get_world_location()).length() for hand in ('l','r')]
+        def travel():
+            return (panel.get_world_location()-socket.get_world_location()).length()
+        distance=base.x-guard.get_actor_location().x
+        check(side+' short knockback lands face up with core underneath',
+              24<distance<32 and 8<height('pelvis')<28 and height('head')<35
+              and core.get_world_location().z<mesh.get_socket_location('spine_04').z-10,
+              [distance,height('head'),height('pelvis'),str(core.get_world_location())])
+        if side=='Right':
+            check('Fall stays in view before E',-30<(pc.get_control_rotation().pitch+180)%360-180<-18,report())
+        if side=='Left':
+            pc.set_control_rotation(u.Rotator(yaw=180,pitch=-39))
+            yield from play_time(.12)
+            check('E also targets the grounded torso',stunned(),report())
         yield from shot('stun-'+name)
         before=pc.get_control_rotation()
-        yield from tap('E',.88)
-        head=guard.skeletal_mesh_component.get_socket_location('head')
-        back=core.get_world_location()
-        check(side+' standing E pins face down before extraction',stance()=='TAKEDOWN' and not free()
-              and not pawn.is_crouched and not falling() and head.z<37 and head.x<back.x-10
-              and head.z+7<back.z<55 and (back-socket.get_world_location()).length()<4,
-              report()+[str(head),str(back)])
+        clock=lambda:u.GameplayStatics.get_time_seconds(stage.w)
+        start=clock()
+        def until_pin(t):
+            yield from stage.until(lambda:clock()-start>=t,1.6)
+        yield from tap('E',.20)
+        yield from until_pin(.52)
+        check(side+' bends over living target with two reaching hands',stance()=='TAKEDOWN' and not free()
+              and not pawn.is_crouched and not falling() and camera.get_camera_location().z-base.z<114
+              and (drawn('middle_01_l')-mesh.get_socket_location('upperarm_l')).length()<14
+              and (drawn('middle_01_r')-mesh.get_socket_location('thigh_l')).length()<24,report())
+        yield from until_pin(.89)
+        yield from shot('turn-'+name)
+        yield from until_pin(1.87)
+        back=core.get_world_location().z
+        foot=drawn('ball_r')
+        check(side+' face down, both grips on panel and boot on lower back',
+              height('head')<22 and back>mesh.get_socket_location('spine_04').z+12 and travel()<1
+              and all(7<d<16 for d in grips()) and (foot-mesh.get_socket_location('pelvis')).length()<40
+              and foot.z>mesh.get_socket_location('pelvis').z+5 and not falling(),[back,grips(),str(foot)])
         yield from shot('pin-'+name)
-        yield from tap('E',.22)
-        check('Core lifted while shoulder stays pinned',not free() and core.get_world_location().z>back.z+12
-              and socket.get_world_location().z<52,report())
-        yield from stage.until(falling,.7)
-        yield from stage.until(free,1.6)
+        for attempt,peak in enumerate((2.13,2.59),1):
+            yield from until_pin(peak)
+            tug=travel()
+            check('Pull %d loads the mount without a kill'%attempt,
+                  1.65<tug<3.7 and not falling() and not free() and all(7<d<16 for d in grips())
+                  and (foot-drawn('ball_r')).length()<5,[tug,grips(),str(drawn('ball_r'))])
+            yield from until_pin(peak+.17)
+            check('Pull %d springs back'%attempt,travel()<.3 and not falling(),travel())
+        yield from tap('E',.08)
+        yield from until_pin(3.30)
+        check('Only the third pull separates the core',travel()>15 and not free() and not falling()
+              and all(7<d<16 for d in grips()),[travel(),grips()])
+        yield from stage.until(falling,.45)
+        yield from until_pin(4.02)
+        check('Inspect detached face before the throw',not free() and panel.is_visible() and travel()>76
+              and panel.get_right_vector().dot(pc.get_control_rotation().get_forward_vector())>.8
+              and all(7<d<16 for d in grips()),[travel(),grips(),str(panel.get_right_vector())])
+        yield from shot('inspect-'+name)
+        held=panel.get_world_location()
+        yield from until_pin(4.80)
+        check('Throw releases the same module',(panel.get_world_location()-held).length()>88 and not free(),report())
+        yield from stage.until(free,1)
         check('Single extraction returns control and view',falling() and not core.get_attach_parent().is_visible()
               and max(map(abs,delta(before,pc.get_control_rotation())))<.2
               and abs(lens.field_of_view-95)<.3 and not stunned() and rate()==1,
@@ -814,7 +874,7 @@ def run():
             yield from stage.until(lambda:stance()=='TAKEDOWN',1)
             check('Buffered pin starts on landing',not free() and not pawn.character_movement.is_falling(),report())
             attempt=prop('AttemptId')
-            yield from play_time(.96)
+            yield from play_time(2.59)
             stage.call('RequestRegionDeath',attempt)
             yield from play_time(.4)
             check('Death cancels pin and pending core removal',free() and prop('AttemptId')==attempt+1
@@ -851,7 +911,18 @@ def run():
         gate.set_actor_transform(saved,False,True)
     yield from stage.until(stunned,.5)
     yield from stage.until(lambda:' punch' in prompt(),3.4)
-    check('Expired stun resumes attack without respawning',free() and not falling() and not stunned(),report())
+    check('Expired stun resumes attack without respawning',free() and not falling() and not stunned()
+          and (sentry().get_actor_location()-base).length()<2,report())
+    yield from reset_fists()
+    yield from timed()
+    yield from tap(LMB,1.25)
+    stage.pos(base.x+65,base.y)
+    yield from play_time(3.26)
+    clearance=sum(a.get_component_by_class(u.CapsuleComponent).get_scaled_capsule_radius()
+                  for a in (pawn,sentry()))
+    separation=pawn.get_actor_location().x-sentry().get_actor_location().x
+    check('Standing up never pushes the approaching player',abs(gap()-65)<2 and free() and not falling()
+          and clearance<separation<clearance+5 and not stunned(),report()+[separation,clearance])
     yield from reset_fists()
     yield from timed()
     yield from tap(LMB,1.03)

@@ -217,7 +217,9 @@ public partial class ARegionLoopDirector
         double seat = RearExtraction ? 1 : RampLab(labTakeTime,ShoveAt-.1,TurnEnd);
         var point = cap+up*(9.7+3.2*(1-land)-.45*seat)
             -ahead*(5.6+1.7*seat)+right*(1.2*across-.65*seat);
-        if (handle)
+        if (GroundExtraction)
+            point = GroundContact(handle ? 1 : -1);
+        else if (handle)
         {
             // Follow the rotating handle, keeping the heel of the hand outside the housing.
             point = RearHandle()+labPlate!.GetSocketTransform(default).Rotation.RotateVector(new FVector(-4.35,.4,1.5));
@@ -252,8 +254,9 @@ public partial class ARegionLoopDirector
     {
         var mesh = movingArms;
         double t = labTakeTime;
-        bool rear = RearExtraction;
-        if (mesh is null || !posingArms || (rear ? t<=.53 || t>=1.97 : t<=TurnEnd || t>=KneelAt+.07)) return;
+        bool brace = RearExtraction || GroundExtraction;
+        if (mesh is null || !posingArms || (GroundExtraction ? GroundBoot<=0 :
+            RearExtraction ? t<=.53 || t>=1.97 : t<=TurnEnd || t>=KneelAt+.07)) return;
         const EBoneSpaces space = EBoneSpaces.WorldSpace;
         FVector Joint(FName bone) => mesh.GetBoneLocationByName(bone,space);
         void Aim(FName bone,FName end,FVector direction)
@@ -268,7 +271,12 @@ public partial class ARegionLoopDirector
 
         double raise = RampLab(t,TurnEnd,BootAt-.13)-RampLab(t,BootAt+.12,KneelAt+.07);
         double extend = RampLab(t,BootAt-.15,BootAt);
-        if (rear)
+        if (GroundExtraction)
+        {
+            raise = GroundBoot;
+            extend = GroundBoot;
+        }
+        else if (RearExtraction)
         {
             raise = RampLab(t,.53,.86)-RampLab(t,1.61,1.97);
             extend = RampLab(t,.74,BraceAt)-RampLab(t,TearAt+.085,1.82);
@@ -283,10 +291,10 @@ public partial class ARegionLoopDirector
         var original = new FQuat(mesh.GetBoneRotationByName("foot_r",space));
         var load = hip+labCutRight*22+labCutForward*39+new FVector(0,0,10);
         FVector planted, boot;
-        if (rear)
+        if (brace)
         {
             load += new FVector(0,0,19);
-            var targets = RearBootTargets();
+            var targets = GroundExtraction ? GroundBootTargets() : RearBootTargets();
             planted = targets.Ankle;
             var shoe = targets.Ball-planted;
             boot = FVector.Normalize(shoe);
@@ -310,21 +318,22 @@ public partial class ARegionLoopDirector
         var reach = foot+(ankle-foot)*raise-hip;
         var axis = FVector.Normalize(reach);
         double length = Math.Clamp(reach.Length(),Math.Abs(upper-lower)+.1,upper+lower-.2);
-        if (rear && reach.Length()>length)
+        if (brace && reach.Length()>length)
             mesh.SetBoneLocationByName("thigh_r",hip+axis*(reach.Length()-length),space);
         double along = (upper*upper-lower*lower+length*length)/(2*length);
-        var pole = rear ? labCutRight+new FVector(0,0,.35)
+        var pole = GroundExtraction ? labCutRight*.86-labCutForward*.90+new FVector(0,0,.10)
+            : brace ? labCutRight+new FVector(0,0,.35)
             : labCutForward+labCutRight*(.49-.2*extend)+new FVector(0,0,1);
         var bend = FVector.Normalize(pole-axis*FVector.Dot(pole,axis));
         var thigh = axis*along+bend*Math.Sqrt(Math.Max(0,upper*upper-along*along));
         Aim("thigh_r","calf_r",thigh);
         Aim("calf_r","foot_r",axis*length-thigh);
-        if (rear)
+        if (brace)
         {
             // Lock roll as well as the toe direction. The sole faces into the
             // chassis even when the crouched player's initial heading is oblique.
             var rest = MathLibrary.MakeRotFromXZ(toe,new FVector(0,0,1)).ToQuaternion;
-            var press = MathLibrary.MakeRotFromXZ(boot,-labCutForward).ToQuaternion;
+            var press = MathLibrary.MakeRotFromXZ(boot,GroundExtraction ? new FVector(0,0,1) : -labCutForward).ToQuaternion;
             var rotation = FQuat.Slerp(original,press*FQuat.Inverse(rest)*original,raise);
             mesh.SetBoneRotationByName("foot_r",new FRotator(rotation),space);
         }

@@ -13,7 +13,7 @@ public partial class ARegionLoopDirector
     private FTransform labTakePose;
     private const double LabTakeDuration = .84;
     private double labTakeTime;
-    private double LabTakeLength => labStabbing ? StabSeconds : labPinning ? PinSeconds : ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
+    private double LabTakeLength => labStabbing ? StabSeconds : GroundExtraction ? GroundSeconds : labPinning ? PinSeconds : ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
     private double LabTakePhase => labTakeTime / LabTakeLength;
     private bool LabWantsFocus => !LabSettingsOpen && !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
         && (LabTool == 3 || (LabBladeEquipped && !labWaitForAimUp && !labFGuardHeld && !LabPerfect && labStrikeSide==0
@@ -163,11 +163,12 @@ public partial class ARegionLoopDirector
             EndLabTakedown();
             return;
         }
-        double previous = labStabbing || RearExtraction ? labTakeTime : LabTakePhase;
+        double previous = labStabbing || RearExtraction || GroundExtraction ? labTakeTime : LabTakePhase;
         labTakeTime = Math.Min(LabTakeLength, labTakeTime + delta);
         double t = LabTakePhase;
         if (labStabbing) { AdvanceLabRiposte(previous,labTakeTime); return; }
         if (RearExtraction) { AdvanceRearExtraction(previous,labTakeTime); return; }
+        if (GroundExtraction) { AdvanceGroundExtraction(previous,labTakeTime); return; }
         if (labPinning) { AdvanceLabExecution(previous,t); return; }
         double press = RampLab(t,.34,.61);
         double settle = RampLab(t,.61,.84);
@@ -198,11 +199,12 @@ public partial class ARegionLoopDirector
             if (labStabbing) EndLabRiposte(resetting);
             else if (!resetting && Alive(labSentry))
             {
-                if (labPinning ? LabTakePhase>=StrikeAt : labTakeTime>=TearAt) FinishLabExtraction();
+                bool torn = GroundExtraction ? labTakeTime>=GroundTear : labPinning ? LabTakePhase>=StrikeAt : labTakeTime>=TearAt;
+                if (torn) FinishLabExtraction();
                 else if (labPinning) CancelLabPin();
                 else labSentry!.SetActorTransform(labTakePose,false,out _,true);
             }
-            labPinning = false;
+            labPinning = labStunLift = false;
         }
         else if (Alive(labTakeTarget))
         {

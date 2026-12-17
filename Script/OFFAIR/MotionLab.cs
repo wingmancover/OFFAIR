@@ -205,7 +205,12 @@ public partial class ARegionLoopDirector
         PoseLabProps(delta);
         PoseLabCells();
         TickBodyMotion(delta);
-        if (labStabbing || RearExtraction) PoseLabStomp();
+        if (GroundExtraction && posingArms)
+        {
+            SeatLabGrip(GroundGrip(-1));
+            SeatLabGrip(GroundGrip(1),true);
+        }
+        if (labStabbing || RearExtraction || GroundExtraction) PoseLabStomp();
         FinishLabBoxingPose();
         AlignLabHushLight();
         PoseLabWorldBody();

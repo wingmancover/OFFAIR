@@ -1,5 +1,12 @@
 # 双房间改图副本
 
+## 2026-12-17 · 上勾拳短弧线击倒与三次拔芯
+
+- 仅改独立沙盒 `Lvl_3C_Test` 的运行时代码与[机器人动作](../../Content/OFFAIR/MotionLab/AS_LabUppercutRoll.uasset)。[作者脚本](../../Tools/unreal/build_lab_ground_roll.py)由 UE 单独烘焙动画。无地图、共用骨架或原工程修改。
+- Windows UE 5.8.3 托管编译通过。固定 40 fps 离屏 PIE，受控站位和引擎输入。按本机已有的水平灵敏度折算大幅转身鼠标量，未改玩家配置。[格斗](../../Tools/unreal/validate_lab_fight.py) 400/400，含左右上勾拳、击飞、仰面等待、俯身翻转、踩背、两次受阻、第三次拔芯、查看与丢弃、超时起身、近身避让、提前点按、转开取消、目标失效、死亡与复活。普通近战压倒与持刀反击仍走各自动作。
+- 抽查左右上勾拳的根节点均后移 28 cm。右侧反击中，前两次面板中心离开底座约 2.28 和 2.98 cm，回弹后误差小于 0.1 cm，第三次拔出后采样距离约 24.63 cm。起身避让时双方中心距 73.39 cm，碰撞半径和 70.00 cm。画面见本机 `Saved/LabFightPIE/` 下的 `stun-right.png`、`turn-right.png`、`pin-right.png` 和 `inspect-right.png`。
+- [机器人](../../Tools/unreal/validate_lab_sentry.py) 92/92，[影子和监控](../../Tools/unreal/validate_lab_world.py) 32/32。骨点采样和第一人称截图未覆盖每帧蒙皮接触或外部视角的整套处决。未做真人键鼠、主观听感、打包、macOS 或原型双房间回归。保留既有 `RegionLoopDirector.cs:804` CS8604 与两条启动期 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-17 · 矮栏直接跨过，高台保留双手支撑
 
 - 仅改沙盒 `Lvl_3C_Test`。正中 98 cm 矮栏按 Space 直接跨过，手中装备保持，取消扶栏、镜头下探和撑手声。153 cm 高台仍按原动作攀上。复用胶囊扫描、起跳条件、落点和时长。

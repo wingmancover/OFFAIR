@@ -446,6 +446,7 @@ public partial class ARegionLoopDirector
     {
         double t = LabTakePhase;
         if (labStabbing) { ApplyLabRiposteView(labTakeTime,ref offset); return; }
+        if (GroundExtraction) { ApplyGroundView(ref offset); return; }
         if (RearExtraction) { ApplyRearView(ref offset); return; }
         double weight = RampLab(t,0,.25)-RampLab(t,.74,1);
         double strain = RampLab(t,.285,.415)-RampLab(t,.415,StrikeAt);
@@ -514,6 +515,7 @@ public partial class ARegionLoopDirector
 
     private LabHand PoseLabExecution(LabHand pose,int side)
     {
+        if (GroundExtraction) return PoseGroundHands(pose,side);
         if (RearExtraction) return PoseRearHands(pose,side);
         double t = LabTakePhase;
         bool left = side<0;

@@ -243,12 +243,13 @@ public partial class ARegionLoopDirector
             double maxRoll = MotionLab ? Math.PI : 1.4;
             var correction = FQuat.CreateFromAxisAngle(palm, Math.Clamp(roll, -maxRoll, maxRoll) * weight);
             var rotation = new FQuat(movingArms.GetBoneRotationByName(hand, space));
-            if (pistol)
+            double gripRoll = pistol ? pose.Token : MotionLab && side < 0 ? LabReloadSupport : 0;
+            if (gripRoll > 0)
             {
-                // Carry most of the grip roll on the forearm. Its axis passes through the
-                // wrist, so restoring the solved hand in world space keeps the gun seated.
+                // Rotate about the elbow-wrist line, then restore the solved hand orientation
+                // so both the gun grip and the support hand stay on their authored paths.
                 var axisToWrist = FVector.Normalize(Joint(hand) - Joint(lower));
-                var forearmRoll = FQuat.CreateFromAxisAngle(axisToWrist, roll * .85 * pose.Token);
+                var forearmRoll = FQuat.CreateFromAxisAngle(axisToWrist, roll * .85 * gripRoll);
                 var forearmRotation = new FQuat(movingArms.GetBoneRotationByName(lower,space));
                 movingArms.SetBoneRotationByName(lower,new FRotator(forearmRoll * forearmRotation),space);
             }

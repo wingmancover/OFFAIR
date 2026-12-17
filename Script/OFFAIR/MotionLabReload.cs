@@ -86,11 +86,11 @@ public partial class ARegionLoopDirector
     // All three animation tracks use the same camera-local frame, including during locomotion.
     private static (FVector center, FQuat rotation) LabSwapFrame(double t)
     {
-        double lift = RampLab(t,.19,.25)-RampLab(t,.25,.35);
-        double bump = RampLab(t,.67,LabSeatAt)-RampLab(t,LabSeatAt,.82);
+        double lift = RampLab(t,.15,LabDropAt)-RampLab(t,LabDropAt,.39);
+        double bump = RampLab(t,.65,LabSeatAt)-RampLab(t,LabSeatAt,.81);
         double sway = RampLab(t,.27,.49)-RampLab(t,.49,.72);
-        var center = new FVector(37.5-.8*lift,8.5-.6*bump+.82*sway,-1.85+.7*lift+.65*bump-.55*sway);
-        var rotation = new FRotator(6+4*lift+2*bump-2*sway,-29-3*lift+4*sway,51+6*lift-3*bump-2*sway);
+        var center = new FVector(38.3-.55*lift,8.1-.4*bump+.55*sway,-.9+.4*lift+.5*bump-.4*sway);
+        var rotation = new FRotator(4+2*lift+1.5*bump-sway,-22-1.5*lift+2*sway,32+2*lift-2*bump-sway);
         return (center,rotation.ToQuaternion);
     }
 
@@ -98,9 +98,11 @@ public partial class ARegionLoopDirector
     {
         double t = LabSwapPhase;
         var pose = LabSwapFrame(t);
-        double mix = RampLab(t,0,.22)-RampLab(t,.79,1);
-        origin += (pose.center-origin)*mix;
-        facing = FQuat.Slerp(facing,pose.rotation,mix);
+        // Raise before turning, then straighten the grip before settling back into the stride.
+        double lift = RampLab(t,0,.235)-RampLab(t,.77,1);
+        double turn = RampLab(t,.015,LabDropAt)-RampLab(t,.74,.99);
+        origin += (pose.center-origin)*lift;
+        facing = FQuat.Slerp(facing,pose.rotation,turn);
     }
 
     private static double LabFeed(double t) => 1-RampLab(t,.57,LabSeatAt);
@@ -124,20 +126,27 @@ public partial class ARegionLoopDirector
         return (center+approach+new FVector(-3*arc,-10*arc,-8*arc+1.35*RampLab(feed,.76,1)),swing.ToQuaternion*pose.rotation);
     }
 
+    private double LabReloadSupport => LabReloading
+        ? RampLab(LabSwapPhase,0,.245)-RampLab(LabSwapPhase,.77,1) : 0;
+
     private LabHand PoseLabReloadLeft(LabHand pose)
     {
         double t = LabSwapPhase;
-        double reach = RampLab(t,.27,.46)-RampLab(t,.76,.97);
+        // Move through a low ready position so a frozen airborne stride or a landing
+        // cannot swing the support hand across the approaching magazine.
+        double support = LabReloadSupport;
+        var ready = pose.Wrist+(new FVector(24,22,-23.5)-pose.Wrist)*support;
+        double reach = RampLab(t,.17,.44)-RampLab(t,.74,.97);
         var cell = LabCellFrame(t,false);
         double release = RampLab(t,.675,.79);
         var target = cell.center + new FVector(-7.1,-9.65-5*release,-5.7-5.2*release);
         var wrist = new FVector(target.X,-target.Y,target.Z);
         return pose with {
-            Wrist = pose.Wrist+(wrist-pose.Wrist)*reach,
+            Wrist = ready+(wrist-ready)*reach,
             Pitch = pose.Pitch+(.39-pose.Pitch)*reach,
             Brace = .04*reach, Gesture = .22*reach,
             Open = pose.Open+(.93*release-pose.Open)*reach,
-            Fist = pose.Fist*(1-reach)+.61*reach*(1-release), Reader = reach*(1-release)*.36
+            Fist = pose.Fist*(1-support)+.61*reach*(1-release), Reader = reach*(1-release)*.36
         };
     }
 

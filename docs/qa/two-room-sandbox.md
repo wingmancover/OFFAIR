@@ -1,5 +1,13 @@
 # 双房间改图副本
 
+## 2026-12-17 · 移动和跳跃换弹的双手衔接
+
+仅调整独立沙盒的 [HUSH 换弹动作](../../Script/OFFAIR/MotionLabReload.cs) 和 [送匣时的左前臂](../../Script/OFFAIR/RegionBodyMotion.cs)。退匣时枪身最大侧倾由约 57° 减至 34°，抬枪与转腕错开，左手从摆臂过渡到送匣再回位。换弹时长、退匣和装入时点、弹药结算及移动规则未改。原工程、地图、骨架资产和玩家设置未改。
+
+- Windows UE 5.8.3 托管构建成功。相同测试输入覆盖站立、前行、横移、持续冲刺、起跳、落地和换弹收尾起跳。对比本机 `Saved/LabFlowBefore` 和 `Saved/LabFlowFinal`。持续冲刺换弹时，右腕相对前臂的最大偏转由 18.12° 降至 11.43°。按下 R 后 0.65 至 0.96 秒内，左腕最大偏转由 52.28° 降至 10.84°。右手相对视角的转角变化峰值由每 25 ms 约 8.19° 降至 5.10°。
+- [手臂专项](../../Tools/unreal/validate_lab_arms.py) 81/81 项通过，新增送匣阶段左腕角度和持续冲刺收尾起跳检查。[完整 3C 回归](../../Tools/unreal/validate_motion_lab.py) 258/258 项通过。离屏 PIE 另录制 68 帧 30 fps 的冲刺跳换弹画面，已核对空中退匣和落地送匣，预览在本机 `Saved/LabFlowCapture/HUSH-Sprint-Jump.webp`。
+- 使用受控站位和引擎按键，未用实体键鼠试玩，未验证打包或 macOS。仍有原有 CS8604 和引擎启动时的两条 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-17 · HUSH 换弹时的右腕扭转
 
 独立沙盒只调整 [HUSH 握持姿态](../../Script/OFFAIR/RegionBodyMotion.cs) 和相应验证。前臂承担大部分沿肘腕轴的旋转。枪械、左手、弹匣轨迹及换弹时间沿用原有逻辑。原工程、地图、共享骨架和玩家设置未改。

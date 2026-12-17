@@ -102,6 +102,10 @@ def run():
 
     motion=pawn.get_component_by_class(u.CharacterMovementComponent)
 
+    def wrist_angle(side):
+        delta=arms.get_delta_transform_from_ref_pose('hand_'+side,'lowerarm_'+side).rotation
+        return math.degrees(2*math.acos(min(1,abs(delta.w))))
+
     def reload_case(name,pitch,*,initial=False,turn=False,jump_at=None,reload_at=0,
                     forward=False,sprint=False):
         look(pitch)
@@ -114,14 +118,15 @@ def run():
         if jump_at is not None:
             events.append(('SpaceBar',jump_at,.10))
         if sprint:
-            events.extend([('W',0,1.37),('LeftShift',0,1.37)])
+            # Keep the stride active through the return to low ready.
+            events.extend([('W',0,reload_at+1.48),('LeftShift',0,reload_at+1.48)])
         elif forward:
             events.append(('W',0,.82))
         origin=pawn.get_actor_location()
         held=set()
         airborne=False
         air_speed=0
-        max_wrist=0
+        max_wrist=max_support=0
         peaks={bone:0 for bone in BONES}
         t0=previous=clock()
         last=sample()[1]
@@ -145,8 +150,9 @@ def run():
                     airborne=True
                     air_speed=max(air_speed,pawn.get_velocity().x)
                 # A wrist can twist slowly into a bad pose without a single large frame step.
-                delta=arms.get_delta_transform_from_ref_pose('hand_r','lowerarm_r').rotation
-                max_wrist=max(max_wrist,math.degrees(2*math.acos(min(1,abs(delta.w)))))
+                max_wrist=max(max_wrist,wrist_angle('r'))
+                if .65<now-t0-reload_at<.96:
+                    max_support=max(max_support,wrist_angle('l'))
                 current=sample()[1]
                 for bone in BONES:
                     # Compare against the same 25 ms interval at different frame rates.
@@ -163,7 +169,8 @@ def run():
         if forward:
             check(name+' moves forward',pawn.get_actor_location().x>origin.x+100)
         check(name+' reload no arm flip',max(peaks.values())<17,{k:round(v,2) for k,v in peaks.items()})
-        check(name+' wrist stays aligned to forearm',0<max_wrist<25,round(max_wrist,2))
+        check(name+' wrist stays aligned to forearm',0<max_wrist<15,round(max_wrist,2))
+        check(name+' support wrist during magazine feed',0<max_support<22,round(max_support,2))
         check(name+' reload finished',prop('Ammo')==3)
 
     yield from reload_case('Up',80,initial=True)
@@ -177,6 +184,8 @@ def run():
     yield from reload_case('Forward jump',0,jump_at=.43,forward=True)
     yield from position(3860,-520)
     yield from reload_case('Sprint jump',0,jump_at=.32,reload_at=.50,sprint=True)
+    yield from position(3860,-520)
+    yield from reload_case('Jump during sprint recovery',0,jump_at=1.39,reload_at=.50,sprint=True)
     yield from position(4030,-340)
 
     # A slow inherited twist can stay below the per-frame limit. Compare against the

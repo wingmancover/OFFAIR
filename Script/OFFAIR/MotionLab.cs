@@ -209,7 +209,7 @@ public partial class ARegionLoopDirector
         FinishLabBoxingPose();
         AlignLabHushLight();
         PoseLabWorldBody();
-        PlantLabPalms();
+        if (labClimbing && !labStepOver) PlantLabPalms();
         LabStance = LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
             : labClimbing ? (labVault ? "VAULT" : "CLIMB")
             : LabSliding ? "SLIDE" : labLow ? "SNEAK" : player.CharacterMovement.IsFalling() ? "AIR"
@@ -322,6 +322,8 @@ public partial class ARegionLoopDirector
         if (!LabPress("SpaceBar")) return true;
         labClimbing = true;
         labVault = vault;
+        // Only low obstacles with a landing on the far side can be hurdled.
+        labStepOver = vault && height <= 110;
         labFrom = origin;
         BeginLabRim(center,half,direction);
         labTo = new FVector(center.X + direction * (vault ? half.X + 85 : 0), origin.Y, origin.Z + (vault ? 0 : height));
@@ -341,7 +343,7 @@ public partial class ARegionLoopDirector
         double previous = LabCrossPhase;
         labClimbTime = Math.Min(labClimbLength,labClimbTime + delta);
         double t = labClimbTime / labClimbLength;
-        if (previous < .27 && t >= .27 && MovementCues.Count == 6)
+        if (!labStepOver && previous < .27 && t >= .27 && MovementCues.Count == 6)
             UGameplayStatics.PlaySound2D(MovementCues[4],.23f,1.24f);
         double cross = SmoothLab(Math.Clamp((t - .34) / .42,0,1));
         var next = labFrom + (labTo - labFrom) * cross;
@@ -358,7 +360,7 @@ public partial class ARegionLoopDirector
 
     private void EndClimb()
     {
-        labClimbing = false;
+        labClimbing = labStepOver = false;
         labRim = labRimForward = default;
         controller!.IgnoreMoveInput = false;
         player!.CharacterMovement.SetMovementMode(EMovementMode.MOVE_Walking);

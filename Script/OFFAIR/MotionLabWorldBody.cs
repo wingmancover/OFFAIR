@@ -198,7 +198,7 @@ public partial class ARegionLoopDirector
         var rightShoe = Rotation("foot_r");
         double slide = LabSliding ? Math.Sin(Math.PI*labSlideTime/.58) : 0;
         double vault = labClimbing ? Math.Sin(Math.PI*LabCrossPhase) : 0;
-        if (crouch>0 || slide>0 || vault>0)
+        if (crouch>0 || slide>0 || (vault>0 && !labStepOver))
         {
             // Sink the pelvis, leave the animated footfalls on the floor and bend the knees.
             mesh.SetBoneLocationByName("pelvis",Joint("pelvis")-forward*(13*crouch+5*slide)
@@ -209,7 +209,7 @@ public partial class ARegionLoopDirector
                 forward+right*.36,rightShoe);
         }
         double pitch = Math.Clamp(Math.IEEERemainder(look.Pitch,360),-82,82);
-        double lean = 32*crouch-45*slide+17*vault;
+        double lean = 32*crouch-45*slide+(labStepOver ? 10 : 17)*vault;
         void Tilt(FName bone,double degrees) =>
             Rotate(bone,FQuat.CreateFromAxisAngle(right,degrees*Math.PI/180)*Rotation(bone));
         Tilt("spine_01",lean-.27*pitch);
@@ -224,6 +224,24 @@ public partial class ARegionLoopDirector
             var change = (eye-labRimForward*6-up*8-Joint("head"))*follow;
             mesh.SetWorldLocation(root+change,false,out _,true);
             double ground = labFrom.Z-pawn.CapsuleComponent.ScaledCapsuleHalfHeight+8;
+            if (labStepOver)
+            {
+                // Lead with the left knee. Fold the trailing leg until it clears the rail.
+                double t = LabCrossPhase;
+                void Step(FName hip,FName knee,FName ankle,int side,FQuat shoe)
+                {
+                    bool lead = side<0;
+                    double tuck = lead ? RampLab(t,.02,.28)-RampLab(t,.62,.91)
+                        : RampLab(t,.14,.39)-RampLab(t,.76,.99);
+                    var sideways = FVector.Cross(up,labRimForward)*side;
+                    var foot = Joint(ankle);
+                    var target = Joint(hip) + labRimForward*(lead ? 32 : -25) + sideways*5;
+                    target.Z = labRim.Z+(lead ? 26 : 19);
+                    Limb(hip,knee,ankle,foot+(target-foot)*tuck,labRimForward+sideways*.32,shoe);
+                }
+                Step("thigh_l","calf_l","foot_l",-1,leftShoe);
+                Step("thigh_r","calf_r","foot_r",1,rightShoe);
+            }
             FVector AboveGround(FVector foot) => new(foot.X,foot.Y,Math.Max(foot.Z,ground));
             if (Joint("foot_l").Z<ground)
                 Limb("thigh_l","calf_l","foot_l",AboveGround(Joint("foot_l")),forward-right*.36,leftShoe);

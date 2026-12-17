@@ -9,6 +9,7 @@ public partial class ARegionLoopDirector
 {
     // Static course blocks. Cache their near edge once, independent of subsequent mouse movement.
     private FVector labRim, labRimForward;
+    private bool labStepOver;
 
     private void BeginLabRim(FVector center,FVector half,double direction)
     {
@@ -27,6 +28,15 @@ public partial class ARegionLoopDirector
         double t = LabCrossPhase;
         var start = baseEye+(labFrom-player!.ActorLocation);
         var end = start+(labTo-labFrom);
+        if (labStepOver)
+        {
+            // One forward arc. The capsule's early rise and late drop are for clearance only.
+            double arc = Math.Sin(Math.PI*t);
+            var stride = start+(end-start)*SmoothLab(t);
+            stride.Z += 56*arc*arc;
+            offset += stride-baseEye;
+            return;
+        }
         double approach = RampLab(t,0,.26);
         double push = RampLab(t,.27,.64);
         double over = RampLab(t,.44,.86);

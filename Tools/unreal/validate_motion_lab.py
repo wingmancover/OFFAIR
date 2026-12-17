@@ -638,11 +638,12 @@ def run():
     check('Vault starts',prop('LabStance')=='VAULT',state())
     vault,climb = sorted(prop('LabObstacles'),key=lambda o:o.get_actor_bounds(True)[1].x)
     hands = ledge_contacts(arms,lens,vault,1)
-    check('Vault braces both hands on the lip',arms.is_visible() and planted(hands),hands)
+    check('Vault keeps the blade and both hands off the rail',arms.is_visible() and blade.is_visible()
+          and min(p[2] for hand in hands for p in hand)>12,hands)
     yield from action_frame('vault')
     yield .19
-    check('Vault pushes down',joint('hand_l').z<-10,joint('hand_l').z)
-    yield from action_frame('vault-push')
+    check('Vault carries the blade over the rail without bracing',blade.is_visible() and height()>188,state())
+    yield from action_frame('vault-cross')
     yield .78
     check('Vault crosses',pawn.get_actor_location().x>1130 and not pc.is_move_input_ignored(),state())
     yield from position(1415,0)

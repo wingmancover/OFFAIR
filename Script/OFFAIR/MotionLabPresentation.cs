@@ -224,7 +224,7 @@ public partial class ARegionLoopDirector
             ResetLabSwitch();
         }
         else TickLabSwitch(delta);
-        bool showTool = (!busy || labStabbing) && LabHandHasProp;
+        bool showTool = (!busy || labStepOver || labStabbing) && LabHandHasProp;
         labEquip = Math.Clamp(labEquip + (showTool ? 1 : -1)*delta*6,0,1);
         if (LabTool != 3 || !showTool) labPistolFeedback = 0;
         labReaderView.SetVisibility(labRaise > .12 && movingArms is not null,true);
@@ -283,6 +283,15 @@ public partial class ARegionLoopDirector
     private LabHand LabArmPose(FirstPersonMotion motion, int side)
     {
         var pose = LabBaseArmPose(motion,side);
+        if (labStepOver)
+        {
+            // Counter the leading left knee with a short right-arm drive, keeping the grip.
+            double t = LabCrossPhase;
+            double reach = Math.Sin(Math.Tau*t)*side;
+            double lift = Math.Sin(Math.PI*t);
+            double carry = side>0 && LabHandHasProp ? .5 : 1;
+            pose = pose with { Wrist=pose.Wrist+new FVector(7*reach,3*lift,5*reach-2*lift)*carry };
+        }
         if (labGuard>0) return PoseLabFight(pose,side);
         return side > 0 ? PoseLabSwitch(pose) : pose;
     }
@@ -311,7 +320,7 @@ public partial class ARegionLoopDirector
             wrist = Blend(wrist,side < 0 ? new(33,16,-9) : new(20,27,-20),slide);
             brace = .75*slide;
         }
-        if (side > 0 && labHandTool == 3 && HasGun && labEquip > 0 && !LabSliding && !labClimbing && labTakeTarget is null)
+        if (side > 0 && labHandTool == 3 && HasGun && labEquip > 0 && !LabSliding && (!labClimbing || labStepOver) && labTakeTarget is null)
             return PoseLabPistol(wrist,pitch,open,run,low,walk,swing,rise,breath);
         double hold = side < 0 ? labRaise : labEquip;
         double reader = side < 0 ? SmoothLab(labRaise) : 0;
@@ -333,7 +342,7 @@ public partial class ARegionLoopDirector
         }
         if (side < 0) wrist = Blend(wrist,new(41,8,-7),action*(1-reader));
         double fist = RampLab(run,.08,.78)*(1-SmoothLab(hold))*(1-action);
-        if (labClimbing)
+        if (labClimbing && !labStepOver)
         {
             // Lead hand reaches first. Arms carry the weight, sweep past the rim and recover.
             double t = LabCrossPhase;
@@ -372,7 +381,7 @@ public partial class ARegionLoopDirector
             brace = (side < 0 ? .18 : .68)*reach;
         }
         var pose = new LabHand(wrist,pitch,open,brace,fist,reader,token);
-        if (token>0 && !labClimbing && !LabSliding && labTakeTarget is null)
+        if (token>0 && (!labClimbing || labStepOver) && !LabSliding && labTakeTarget is null)
         {
             // Keep the blade tipped forward at rest and tuck it to the outside as aim rises.
             var drawn = new FRotator(14,4,-12).ToQuaternion;

@@ -28,7 +28,7 @@ public partial class ARegionLoopDirector
     private UBoxComponent? labCoreHit;
     internal bool ExecutingSentry => labTakeTarget is not null && labTakeTarget == labSentry;
     private readonly List<UStaticMeshComponent> labLeads = new();
-    private const double ExecuteSeconds = 1.8, StrikeAt = .45, ReleaseAt = .57;
+    private const double StrikeAt = .45, ReleaseAt = .57;
     internal float LabCutWeight => (float)(RampLab(LabTakePhase,0,.17)-RampLab(LabTakePhase,.83,1));
 
     private FVector labCutEye, labCutOrigin, labCutForward, labCutRight, labCutFlash;
@@ -369,36 +369,26 @@ public partial class ARegionLoopDirector
         if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.38f,.78f);
     }
 
+    private void DetachLabCore()
+    {
+        labCutFlash = labPlate!.GetSocketLocation(default);
+        labCoreHit!.CollisionEnabled = ECollisionEnabled.NoCollision;
+        // Keep the actual module under hand control when the spine goes to physics.
+        labPlate.SetAbsolute(true,true,true);
+        StartLabSparks(labCutFlash,labPinning ? new FVector(0,0,-1) : labCutForward);
+        bodyMotion?.Impulse(.95);
+        if (MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[4],.68f,.84f);
+        if (CardDropSound is not null) UGameplayStatics.PlaySound2D(CardDropSound,.62f,1.42f);
+    }
+
     private void AdvanceLabExecution(double previous,double t)
     {
-        if (labPinning && previous<StrikeAt) PosePinnedSentry(previous,t);
-        double gripAt = labPinning ? .405 : .29;
+        if (previous<StrikeAt) PosePinnedSentry(previous,t);
+        const double gripAt = .405;
         if (previous<gripAt && t>=gripAt && CardDropSound is not null)
             UGameplayStatics.PlaySound2D(CardDropSound,.4f,.76f);
-        if (previous < StrikeAt && t >= StrikeAt)
-        {
-            labCutFlash = labPlate!.GetSocketLocation(default);
-            labCoreHit!.CollisionEnabled = ECollisionEnabled.NoCollision;
-            // Keep the actual module under hand control when the spine goes to physics.
-            labPlate.SetAbsolute(true,true,true);
-            StartLabSparks(labCutFlash,labPinning ? new FVector(0,0,-1) : labCutForward);
-            if (!labPinning)
-            {
-                labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
-                    "/Game/Characters/Mannequins/Anims/Death/MM_Death_Back_01.MM_Death_Back_01"),false);
-                labManny.Stop();
-            }
-            bodyMotion?.Impulse(.95);
-            if (MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[4],.68f,.84f);
-            if (CardDropSound is not null) UGameplayStatics.PlaySound2D(CardDropSound,.62f,1.42f);
-        }
-        if (t >= StrikeAt && !labSentryDown)
-        {
-            // The brace drives the chassis forward as the module comes away.
-            double fall = RampLab(t,StrikeAt+.025,ReleaseAt);
-            if (!labPinning) labManny!.SetPosition((float)(.21*fall),false);
-            if (t >= ReleaseAt) DropLabSentry(labCutForward+labCutRight*.29);
-        }
+        if (previous<StrikeAt && t>=StrikeAt) DetachLabCore();
+        if (previous<ReleaseAt && t>=ReleaseAt) DropLabSentry(labCutForward+labCutRight*.29);
         for (int i=0;i<labFuseBars.Count;i++)
         {
             double off = StrikeAt+.07+i*.047;
@@ -456,6 +446,7 @@ public partial class ARegionLoopDirector
     {
         double t = LabTakePhase;
         if (labStabbing) { ApplyLabRiposteView(labTakeTime,ref offset); return; }
+        if (RearExtraction) { ApplyRearView(ref offset); return; }
         double weight = RampLab(t,0,.25)-RampLab(t,.74,1);
         double strain = RampLab(t,.285,.415)-RampLab(t,.415,StrikeAt);
         double yank = RampLab(t,StrikeAt,.54)-RampLab(t,.54,.71);
@@ -500,16 +491,21 @@ public partial class ARegionLoopDirector
         }
         labPlate!.SetWorldTransform(new FTransform(rotation,core),false,out _,true);
 
+        PoseLabLeads(t-StrikeAt);
+    }
+
+    private void PoseLabLeads(double age)
+    {
         // Three leads stretch from the exposed socket and snap in quick succession.
         for (int i=0;i<labLeads.Count;i++)
         {
             var lead = labLeads[i];
-            double end = StrikeAt+.082+i*.019;
-            lead.SetVisibility(t<end);
-            if (t>=end) continue;
+            double end = .082+i*.019;
+            lead.SetVisibility(age<end);
+            if (age>=end) continue;
             var pin = new FVector((i-1)*3.5,2,4-i*5);
             var start = MathLibrary.TransformLocation(labCoreMount!.GetSocketTransform(default),pin);
-            var tip = MathLibrary.TransformLocation(labPlate.GetSocketTransform(default),pin);
+            var tip = MathLibrary.TransformLocation(labPlate!.GetSocketTransform(default),pin);
             var cable = tip-start;
             lead.SetWorldTransform(new FTransform(MathLibrary.MakeRotFromX(cable),(start+tip)*.5,
                 new FVector(cable.Length()*.01,.009,.009)),false,out _,true);
@@ -518,6 +514,7 @@ public partial class ARegionLoopDirector
 
     private LabHand PoseLabExecution(LabHand pose,int side)
     {
+        if (RearExtraction) return PoseRearHands(pose,side);
         double t = LabTakePhase;
         bool left = side<0;
         double reach = left ? RampLab(t,.045,.25) : RampLab(t,.115,.30);

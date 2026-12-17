@@ -147,9 +147,9 @@ public partial class ARegionLoopDirector
             var root = player!.Mesh.GetSocketLocation(default);
             double shoulderZ = .5 * (Joint("upperarm_l").Z + Joint("upperarm_r").Z);
             double localZ = shoulderZ - movingArms.GetSocketLocation(default).Z;
-            // During either ground finisher the eye passes the capsule. Keep the view-only
+            // During a sentry finisher the eye passes the capsule. Keep the view-only
             // mesh bounds with the hands while the world body stays in place.
-            if (labPinning || labStabbing) { root.X = eye.X; root.Y = eye.Y; }
+            if (ExecutingSentry) { root.X = eye.X; root.Y = eye.Y; }
             root.Z = eye.Z - 23.5 - localZ;
             movingArms.SetWorldLocation(root,false,out _,true);
         }
@@ -202,20 +202,20 @@ public partial class ARegionLoopDirector
             }
             // Reach through the elbow on the pulling hand as well. Otherwise the
             // arm folds under the lens and the wrist has to take all the bend.
-            bool hook = labStabbing && side<0;
+            bool hook = (labStabbing || RearExtraction) && side<0;
             double guideWeight = hook ? pose.Brace : guided ? pose.Token : 0;
-            double acrossBody = hook ? CrossBodyReach(labTakeTime) : 0;
+            double acrossBody = hook && labStabbing ? CrossBodyReach(labTakeTime) : 0;
             if (hook)
             {
-                forearmAxis = FVector.Normalize(ahead-outside*(.48+.08*ShoulderPull(labTakeTime)+.08*acrossBody)
-                    +up*(.12+.29*acrossBody));
+                forearmAxis = FVector.Normalize(ahead-outside*(RearExtraction ? .23 : .48+.08*ShoulderPull(labTakeTime)+.08*acrossBody)
+                    +up*(RearExtraction ? .39 : .12+.29*acrossBody));
             }
             var elbowGuide = wrist - forearmAxis*forearm;
             if (MotionLab)
             {
                 var rest = eye - ahead*17.5 + outside*19 - up*23.5;
                 // Give the elbow room when reaching across the opponent's chest.
-                if (hook)
+                if (hook && labStabbing)
                     rest += (outside*23+up*11)*RampLab(labTakeTime,0,GrabAt)*(1-RampLab(labTakeTime,ShoveAt,TurnEnd));
                 if (guideWeight>0)
                 {
@@ -332,13 +332,13 @@ public partial class ARegionLoopDirector
                     movingArms.SetBoneRotationByName(thumb,new FRotator(delta*tip),space);
                 }
             }
-            double wrap = hook ? guideWeight*RampLab(labTakeTime,GripAt,.39) : 0;
-            double tensionPull = hook ? ShoulderPull(labTakeTime) : 0;
+            double wrap = hook ? guideWeight*(RearExtraction ? RearClamp : RampLab(labTakeTime,GripAt,.39)) : 0;
+            double tensionPull = hook ? (RearExtraction ? RearLoad : ShoulderPull(labTakeTime)) : 0;
             if (hook)
             {
                 // The thumb stays on the near face while the fingers fold over
                 // the opposite edge. Do not pinch the thumb into the index finger.
-                double pinch = guideWeight*RampLab(labTakeTime,GripAt-.06,.39);
+                double pinch = RearExtraction ? wrap : guideWeight*RampLab(labTakeTime,GripAt-.06,.39);
                 AimJoint("thumb_01_l","thumb_02_l",Joint("thumb_01_l")+ahead*.17+right*.73-up*.29,pinch);
                 AimJoint("thumb_02_l",thumb,Joint("thumb_02_l")+ahead*.79-right*.06-up*.46,pinch);
             }
@@ -386,7 +386,10 @@ public partial class ARegionLoopDirector
         Reach("upperarm_l", "lowerarm_l", "hand_l", "middle_01_l", -1);
         if (labStabbing)
             SeatLabGrip(RampLab(labTakeTime,.075,GripAt)-RampLab(labTakeTime,KnifeOutAt+.025,CollapseAt+.115));
+        else if (RearExtraction) SeatLabGrip(RearClamp);
         Reach("upperarm_r", "lowerarm_r", "hand_r", "middle_01_r", 1);
+        if (RearExtraction)
+            SeatLabGrip(RampLab(labTakeTime,.32,.56)-RampLab(labTakeTime,3.62,ThrowAt),true);
         if (posingArms) return;
         viewModel.SetVisibility(false, false);
         movingArms.SetVisibility(true);

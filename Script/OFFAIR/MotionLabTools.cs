@@ -162,11 +162,12 @@ public partial class ARegionLoopDirector
             EndLabTakedown();
             return;
         }
-        double previous = labStabbing ? labTakeTime : LabTakePhase;
+        double previous = labStabbing || RearExtraction ? labTakeTime : LabTakePhase;
         labTakeTime = Math.Min(LabTakeLength, labTakeTime + delta);
         double t = LabTakePhase;
         if (labStabbing) { AdvanceLabRiposte(previous,labTakeTime); return; }
-        if (ExecutingSentry) { AdvanceLabExecution(previous,t); return; }
+        if (RearExtraction) { AdvanceRearExtraction(previous,labTakeTime); return; }
+        if (labPinning) { AdvanceLabExecution(previous,t); return; }
         double press = RampLab(t,.34,.61);
         double settle = RampLab(t,.61,.84);
         var pose = labTakePose;
@@ -196,8 +197,9 @@ public partial class ARegionLoopDirector
             if (labStabbing) EndLabRiposte(resetting);
             else if (!resetting && Alive(labSentry))
             {
-                if (LabTakePhase>=StrikeAt) FinishLabExtraction();
+                if (labPinning ? LabTakePhase>=StrikeAt : labTakeTime>=TearAt) FinishLabExtraction();
                 else if (labPinning) CancelLabPin();
+                else labSentry!.SetActorTransform(labTakePose,false,out _,true);
             }
             labPinning = false;
         }

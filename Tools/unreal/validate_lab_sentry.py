@@ -83,7 +83,7 @@ def run():
     yield from behind()
     original_core=core()
     socket=original_core.get_attach_parent().get_attach_parent()
-    yield from tap('F',.81)
+    yield from tap('F',1.47)
     attempt=prop('AttemptId')
     check('Extraction before death',not free() and not falling() and
           (original_core.get_world_location()-socket.get_world_location()).length()>4)
@@ -105,12 +105,19 @@ def run():
     yield from tap('LeftControl',.36)
     yield from face(center)
     check('Rotated rear accepted','Execute sentry' in prop('PromptText'))
+    yield from tap('F',1.60)
+    check('Rotated kick follows sentry facing',not free() and
+          mesh().get_socket_location('pelvis').y>post.y+15 and
+          core().get_world_location().y<post.y-25)
     yield from reset()
     yield from behind()
     yield from tap('Two',.36)
     view=pc.get_control_rotation()
     yield from shot('before')
     yield from play_time(.12)
+    start=u.GameplayStatics.get_time_seconds(stage.w)
+    def landmark(seconds):
+        yield from stage.until(lambda:u.GameplayStatics.get_time_seconds(stage.w)>=start+seconds,seconds+1)
     yield from tap('F',.35)
     check('Execution locks only during action',pc.is_move_input_ignored() and pc.is_look_input_ignored()
           and prop('LabStance')=='TAKEDOWN' and lens.get_world_location().z>132 and not falling())
@@ -120,12 +127,31 @@ def run():
     yield from tap('F',0)
     down('LeftMouseButton',True)
     try:
-        yield from stage.until(lambda:falling(),1)
+        yield from landmark(1.19)
+        check('Boot braces before detachment',not falling() and not free() and
+              (core().get_world_location()-mount.get_world_location()).length()<3)
+        yield from action_frame('brace')
+        yield from landmark(1.79)
+        right=mesh().get_socket_location('foot_r')-post
+        left=mesh().get_socket_location('foot_l')-post
+        check('First catch on right foot',not falling() and right.x>48 and left.x<36 and right.z<16,str((right,left)))
+        yield from landmark(2.13)
+        left=mesh().get_socket_location('foot_l')-post
+        check('Second catch on left foot',not falling() and left.x>96 and left.z<16,str(left))
+        yield from stage.until(falling,.65)
         check('Body enters physics before return',not free() and prop('LabDiscReady'))
         yield from action_frame('extracted')
         gap = (core().get_world_location()-mount.get_world_location()).length()
         check('Same module torn off, socket stays with body',gap>24 and core().get_attach_parent().is_visible(),gap)
-        yield from stage.until(free,1.4)
+        yield from landmark(3.24)
+        held=core().get_world_location()-lens.get_world_location()
+        check('Look down at extracted module',not free() and 34<held.length()<80 and held.z<-18
+              and held.dot(pc.get_control_rotation().get_forward_vector())>.94*held.length(),str(held))
+        yield from action_frame('inspect')
+        yield from landmark(4.19)
+        thrown=core().get_world_location()-pawn.get_actor_location()
+        check('Core travels behind the player',thrown.x<-35 and not free(),str(thrown))
+        yield from stage.until(free,.85)
         yield from play_time(1.15)
         check('Guard settles on floor',-5<mesh().get_socket_location('pelvis').z<42,
               mesh().get_socket_location('pelvis').z)

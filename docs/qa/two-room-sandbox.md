@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-17 · 蹲伏背后蹬开拆芯
+
+仅沙盒 `Lvl_3C_Test`。Ctrl 蹲伏绕背，对准守卫按 F。检查[背后拆芯](../../Script/OFFAIR/MotionLabRearExtraction.cs)的左手压左肩、右手扣把手、脚抵背、蹬开和断线，守卫先右后左踉跄倒地，再低头查看旧核心并向右后丢弃。时间与重置见[第一人称说明](../engineering/first-person-motion.md)。新增 [AS_LabStagger](../../Content/OFFAIR/MotionLab/AS_LabStagger.uasset)，未改地图、共享骨架或本体工程。
+
+- Windows UE 5.8.3 托管编译和单独生成踉跄动画通过。[守卫专项](../../Tools/unreal/validate_lab_sentry.py) 86/86，通过固定站位、引擎输入与中途死亡检查两次落脚、旋转 90° 后的推出方向、底座留在背部、视线指向拆下的核心、后抛、输入与装备恢复、重建和复活。
+- [格斗专项](../../Tools/unreal/validate_lab_fight.py) 376/376，含持刀完美格挡和正面硬直拆芯。仅测试输入按本机 50% 水平灵敏度换算大幅转向。两组启动脚本先到等待上限，随后 UE 正常退出，以上计数取自当次最终报告。[手臂专项](../../Tools/unreal/validate_lab_arms.py) 83/83。
+- 另录制 30 fps 离屏 PIE，6/6。抽看关键帧，并核对 135 帧处决中两脚先后落在起点前约 61、111 cm，查看时镜头俯角约 35°，丢出后核心越过玩家身后。无声预览 `Saved/LabBackFinal/OFFAIR-Back-Removal.webp` 共 195 帧、6.5 秒，仅留本机。
+- 手指、靴底与外壳接触是视觉近似。未测所有角度和靠墙穿插、人工键鼠、声音听感、打包、macOS 或本体流程。仍有原有的 `RegionLoopDirector.cs:804` CS8604 和编辑器启动时的两条 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-17 · 持刀反击的左手扣肩
 
 沙盒 `Lvl_3C_Test` 中，旧版的掌心投影能对准左肩，但第一人称网格的深度缩放为 0.4，指节仍在肩甲前。现在按第一人称渲染深度校正[抓肩姿势](../../Script/OFFAIR/MotionLabRiposte.cs)，在[左臂解算](../../Script/OFFAIR/RegionBodyMotion.cs)中分开控制拇指、其余四指和肘部。保留左肩受力、踩膝、站姿、右手刺入和拔刀时序。未改地图或共享资产。

@@ -195,7 +195,7 @@ public partial class ARegionLoopDirector
     // The view mesh normally renders in front of the world. Put only the gripping
     // arm at the depth of the shell so the shoulder can occlude the curled fingers.
     // The next pose copy restores the chain, including on interruption.
-    private void SeatLabGrip(double weight)
+    private void SeatLabGrip(double weight,bool handle=false)
     {
         if (weight<=0) return;
         const EBoneSpaces space = EBoneSpaces.WorldSpace;
@@ -210,29 +210,40 @@ public partial class ARegionLoopDirector
         if (scale<.01) return;
         FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
         var cap = labManny!.GetSocketLocation("upperarm_l");
-        double across = CrossBodyReach(labTakeTime);
+        double across = RearExtraction ? 0 : CrossBodyReach(labTakeTime);
         // Lead with the open fingers. Settle the heel of the palm on the cap
         // before the shoulder is pulled, then brace against its nearer slope.
-        double land = RampLab(labTakeTime,GripAt-.045,.39);
-        double seat = RampLab(labTakeTime,ShoveAt-.1,TurnEnd);
+        double land = RearExtraction ? RearClamp : RampLab(labTakeTime,GripAt-.045,.39);
+        double seat = RearExtraction ? 1 : RampLab(labTakeTime,ShoveAt-.1,TurnEnd);
         var point = cap+up*(9.7+3.2*(1-land)-.45*seat)
             -ahead*(5.6+1.7*seat)+right*(1.2*across-.65*seat);
+        if (handle)
+        {
+            // Follow the rotating handle, keeping the heel of the hand outside the housing.
+            point = RearHandle()+labPlate!.GetSocketTransform(default).Rotation.RotateVector(new FVector(-4.35,.4,1.5));
+        }
+        else if (RearExtraction)
+            point += labCutForward*3.5+labCutRight*1.1+up*.8;
+        FName upperBone = handle ? "upperarm_r" : "upperarm_l";
+        FName lowerBone = handle ? "lowerarm_r" : "lowerarm_l";
+        FName handBone = handle ? "hand_r" : "hand_l";
+        FName knuckle = handle ? "middle_01_r" : "middle_01_l";
         double depth = FVector.Dot(point-eye,ahead)/scale;
         var grip = eye+view.ToQuaternion.RotateVector(LabRipostePoint(point,depth));
-        var pivot = Joint("middle_01_l");
-        // The left forearm runs down local X. Extend toward the shoulder while
+        var pivot = Joint(knuckle);
+        // Extend the forearm along local X toward the contact while
         // keeping the elbow away from the lens and the hand at character scale.
-        var upper = arms.GetBoneScaleByName("upperarm_l",space);
-        var lower = arms.GetBoneScaleByName("lowerarm_l",space);
-        var hand = arms.GetBoneScaleByName("hand_l",space);
+        var upper = arms.GetBoneScaleByName(upperBone,space);
+        var lower = arms.GetBoneScaleByName(lowerBone,space);
+        var hand = arms.GetBoneScaleByName(handBone,space);
         double thickness = 1.09/scale;
         double length = Math.Max(thickness,depth/Math.Max(20,FVector.Dot(pivot-eye,ahead)));
-        arms.SetBoneScaleByName("upperarm_l",upper*(1+(thickness-1)*weight),space);
+        arms.SetBoneScaleByName(upperBone,upper*(1+(thickness-1)*weight),space);
         var stretch = new FVector(lower.X*length,lower.Y*thickness,lower.Z*thickness);
-        arms.SetBoneScaleByName("lowerarm_l",lower+(stretch-lower)*weight,space);
-        arms.SetBoneScaleByName("hand_l",hand*(1+(1.05/scale-1)*weight),space);
+        arms.SetBoneScaleByName(lowerBone,lower+(stretch-lower)*weight,space);
+        arms.SetBoneScaleByName(handBone,hand*(1+(1.05/scale-1)*weight),space);
         var target = pivot+(grip-pivot)*weight;
-        arms.SetBoneLocationByName("upperarm_l",Joint("upperarm_l")+(target-Joint("middle_01_l")),space);
+        arms.SetBoneLocationByName(upperBone,Joint(upperBone)+(target-Joint(knuckle)),space);
     }
 
     // Only the owner's skinned leg moves. The world capsule stays behind the
@@ -241,7 +252,8 @@ public partial class ARegionLoopDirector
     {
         var mesh = movingArms;
         double t = labTakeTime;
-        if (mesh is null || !posingArms || t<=TurnEnd || t>=KneelAt+.07) return;
+        bool rear = RearExtraction;
+        if (mesh is null || !posingArms || (rear ? t<=.53 || t>=1.97 : t<=TurnEnd || t>=KneelAt+.07)) return;
         const EBoneSpaces space = EBoneSpaces.WorldSpace;
         FVector Joint(FName bone) => mesh.GetBoneLocationByName(bone,space);
         void Aim(FName bone,FName end,FVector direction)
@@ -256,19 +268,35 @@ public partial class ARegionLoopDirector
 
         double raise = RampLab(t,TurnEnd,BootAt-.13)-RampLab(t,BootAt+.12,KneelAt+.07);
         double extend = RampLab(t,BootAt-.15,BootAt);
+        if (rear)
+        {
+            raise = RampLab(t,.53,.86)-RampLab(t,1.61,1.97);
+            extend = RampLab(t,.77,BraceAt);
+        }
         var hip = Joint("thigh_r");
         var foot = Joint("foot_r");
         var knee = Joint("calf_r");
         double upper = (hip-knee).Length(), lower = (knee-foot).Length();
         if (upper<1 || lower<1) return;
         var view = controller!.ControlRotation;
-        // calf_r is the actual knee joint. Aim just behind it and drive the sole
-        // down with the first part of the buckle rather than sweeping across both legs.
-        var joint = labManny!.GetSocketLocation("calf_r")-labCutForward*5;
-        var target = LabRipostePoint(joint,110);
-        var boot = FVector.Normalize(labCutForward-labCutRight*.21+new FVector(0,0,.12));
+        FVector target, boot;
+        if (rear)
+        {
+            // Brace the sole below the socket, toes up, then straighten through the kick.
+            double drive = RampLab(t,1.24,1.59);
+            target = LabRipostePoint(InCut(-13+23*drive,2,94+2*drive),54+23*drive);
+            boot = FVector.Normalize(labCutForward*.26-labCutRight*.14+new FVector(0,0,1));
+        }
+        else
+        {
+            // Aim behind the actual knee and drive the sole down with the buckle.
+            var joint = labManny!.GetSocketLocation("calf_r")-labCutForward*5;
+            target = LabRipostePoint(joint,110);
+            boot = FVector.Normalize(labCutForward-labCutRight*.21+new FVector(0,0,.12));
+        }
         var planted = bodyEye!.GetSocketLocation(default)+view.ToQuaternion.RotateVector(target)-boot*10;
         var load = hip+labCutRight*22+labCutForward*39+new FVector(0,0,10);
+        if (rear) load += new FVector(0,0,19);
         var ankle = load+(planted-load)*extend;
         var reach = foot+(ankle-foot)*raise-hip;
         var axis = FVector.Normalize(reach);

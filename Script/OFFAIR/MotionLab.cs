@@ -202,7 +202,7 @@ public partial class ARegionLoopDirector
         PoseLabProps(delta);
         PoseLabCells();
         TickBodyMotion(delta);
-        if (labStabbing) PoseLabStomp();
+        if (labStabbing || RearExtraction) PoseLabStomp();
         FinishLabBoxingPose();
         AlignLabHushLight();
         LabStance = LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"

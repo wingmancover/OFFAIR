@@ -1,4 +1,4 @@
-"""UE Python. Bake the Motion Lab sentry buckle or pass -LabShoulderOnly for the preceding turn.
+"""UE Python. Bake the Motion Lab sentry buckle or pass -LabShoulderOnly / -LabStaggerOnly for a single clip.
 The template skeleton and idle source are read only. Manny faces local +Y.
 """
 import math
@@ -31,7 +31,7 @@ def aim(a, b):
     return Q(v.x,v.y,v.z,1+a.dot(b)).normalized()
 
 
-def bake(idle):
+def bake(idle, stumble=False):
     pose = idle.get_anim_pose_at_time(0.,u.AnimPoseEvaluationOptions())
     names = ['pelvis','spine_01','spine_03','neck_01']
     for part in ('thigh','calf','foot','upperarm','lowerarm'):
@@ -50,6 +50,16 @@ def bake(idle):
         limp = ramp(t,1.34,1.55)
         shift = V(-3*stagger,6*sink+3*stagger, -44*sink-1.6*catch)
         lean = -.22*sink-.22*catch-.19*hit+.08*pull-.55*limp
+        if stumble:
+            # Two separate catches. Advance the pelvis over each planted foot.
+            first = ramp(t,.01,.32)
+            second = ramp(t,.32,.68)
+            drop = ramp(t,.64,.96)
+            pitch = ramp(t,0,.17)-ramp(t,.17,.42)
+            sway = first-1.9*second+.9*drop
+            shift = V(-6*sway,47*first+44*second+18*drop,
+                      -10*first-4*second-22*drop+6*math.sin(math.pi*second))
+            lean = -.25*first-.34*pitch-.19*second-.63*drop
         turns = {}
 
         def twist(name, delta):
@@ -60,6 +70,10 @@ def bake(idle):
         twist('spine_01',axis(1,0,0,lean*.62)*axis(0,1,0,-.19*stagger+.12*limp))
         twist('spine_03',axis(1,0,0,lean*.38)*axis(0,0,1,.11*hit-.08*stagger))
         twist('neck_01',axis(1,0,0,-.18*sink-.25*catch+.19*hit-.48*limp))
+        if stumble:
+            twist('spine_01',axis(1,0,0,lean*.58)*axis(0,1,0,-.15*sway))
+            twist('spine_03',axis(1,0,0,lean*.42)*axis(0,0,1,.26*sway))
+            twist('neck_01',axis(1,0,0,.30*pitch-.21*first-.28*drop))
         for side,sign in (('r',-1),('l',1)):
             def bone(part):
                 return part+'_'+side
@@ -70,6 +84,15 @@ def bake(idle):
             fold = ramp(t,0,.29) if side=='r' else ramp(t,.14,.46)
             goal = V(hip.x+sign*4,hip.y-17,10.8)
             move = ankle+(goal-ankle)*fold+V(0,0,(2 if side=='r' else 7)*4*fold*(1-fold))
+            if stumble:
+                step = first if side=='r' else second
+                stride = 62 if side=='r' else 111
+                goal = V(hip.x+sign*6,stride,ankle.z)
+                move = ankle+(goal-ankle)*step+V(0,0,15*math.sin(math.pi*step))
+                # Let the trailing toe drag once the second boot has landed.
+                if side=='r':
+                    move += V(0,16*drop,9*drop)
+                fold = .45*drop if side=='r' else .22*drop
             origin = hip+shift
             a,b = (knee-hip).length(),(ankle-knee).length()
             ray = move-origin
@@ -90,6 +113,10 @@ def bake(idle):
             flail = ramp(t,0,.2)-ramp(t,.2,.54)
             twist(bone('upperarm'),axis(0,1,0,-sign*(.47*flail+.10*hit))*axis(1,0,0,.32*flail-.16*limp))
             twist(bone('lowerarm'),axis(1,0,0,.38*flail+.16*sink-.36*limp))
+            if stumble:
+                reach = .75*first+.26*second-.38*drop
+                twist(bone('upperarm'),axis(0,1,0,-sign*reach)*axis(1,0,0,.84*sign*sway+.51*drop))
+                twist(bone('lowerarm'),axis(1,0,0,.56*pitch+.32*second-.55*drop))
 
         for name,(pos,rot,scale) in keys.items():
             base = local[name]
@@ -139,8 +166,10 @@ def shoulder_turn(idle):
 def build():
     idle = u.load_asset('/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle')
     turn = '-LabShoulderOnly' in u.SystemLibrary.get_command_line()
-    name = 'AS_LabLeftShoulderTurn' if turn else NAME
-    keys = shoulder_turn(idle) if turn else bake(idle)
+    stumble = '-LabStaggerOnly' in u.SystemLibrary.get_command_line()
+    assert not (stumble and turn)
+    name = 'AS_LabLeftShoulderTurn' if turn else 'AS_LabStagger' if stumble else NAME
+    keys = shoulder_turn(idle) if turn else bake(idle,stumble)
     lib = u.EditorAssetLibrary
     path = FOLDER+'/'+name
     if lib.does_asset_exist(path):
@@ -162,6 +191,18 @@ def build():
     finally:
         c.close_bracket(False)
     assert abs(anim.get_play_length()-1.5)<.005
+    if stumble:
+        for t in (0.,.16,.32,.5,.68,.93):
+            sample = anim.get_anim_pose_at_time(t,u.AnimPoseEvaluationOptions())
+            def point(name):
+                return sample.get_bone_pose(name,u.AnimPoseSpaces.WORLD).translation
+            u.log('LabStagger '+str((t,point('pelvis'),point('foot_r'),point('foot_l'))))
+            if t==.32:
+                assert point('foot_r').y>55 and point('foot_l').y<30
+            if t==.68:
+                assert point('foot_l').y>100 and point('foot_r').y<72
+        assert lib.save_loaded_asset(anim,False)
+        return
     if turn:
         for t in (0.,.57,.85,1.5):
             pose = anim.get_anim_pose_at_time(t,u.AnimPoseEvaluationOptions())

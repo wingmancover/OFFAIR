@@ -15,7 +15,7 @@ public partial class ARegionLoopDirector
     private double labTakeTime;
     private double LabTakeLength => ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
     private double LabTakePhase => labTakeTime / LabTakeLength;
-    private bool LabWantsFocus => !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
+    private bool LabWantsFocus => !LabSettingsOpen && !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
         && (LabTool == 3 || (LabTool == 2 && LabDiscReady))
         && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
     internal bool LabPanelInSight { get; private set; }
@@ -37,8 +37,8 @@ public partial class ARegionLoopDirector
             ExitRemote(false);
             return;
         }
-        PanTutorialCamera((float)controller!.GetInputVectorKeyState(new FKey("MouseX")).X,
-            (float)controller.GetInputVectorKeyState(new FKey("MouseY")).X);
+        PanTutorialCamera((float)controller!.GetInputVectorKeyState(new FKey("MouseX")).X*LabMonitorSpeed,
+            (float)controller.GetInputVectorKeyState(new FKey("MouseY")).X*LabMonitorSpeed);
         var origin = remoteTarget!.ActorLocation;
         var aim = MathLibrary.GetForwardVector(remoteTarget.ActorRotation);
         LabPanelInSight = Alive(LabRelay) && SystemLibrary.LineTraceByChannel(origin,origin+aim*3000,
@@ -266,6 +266,11 @@ public partial class ARegionHUD
             if (!string.IsNullOrEmpty(stage.FailureText)) Center(stage.FailureText,viewH/2,32,coral);
             return;
         }
+        if (stage.LabSettingsOpen)
+        {
+            DrawLabSettings(stage);
+            return;
+        }
         if (stage.LabWheelOpen && stage.LabWheelSheet is { } sheet)
         {
             DrawLabWheel(stage,sheet);
@@ -315,7 +320,14 @@ public partial class ARegionHUD
             float x = Key("1","Hands",46,viewH-56,28,stage.LabTool==1);
             x = Key("2","Blade  " + disc,x,viewH-56,28,stage.LabTool==2);
             x = Key("3","HUSH  " + rounds,x,viewH-56,28,stage.LabTool==3);
-            Key("TAB","Hold for gear",x,viewH-56);
+            x = Key("TAB","Hold for gear",x,viewH-56);
+            Key("O","Settings",x,viewH-56);
+            int seconds = stage.LabSentryCountdown;
+            if (seconds>=0)
+            {
+                string timer = seconds==0 ? "SENTRY   /   Clear spawn" : $"SENTRY   /   {seconds}s";
+                Label(timer,viewW-48-WidthOf(timer,22),viewH-97,22,amber);
+            }
             string tally = $"DRONES   {stage.LabOffline} / {stage.LabDrones.Count}";
             Label(tally,viewW-48-WidthOf(tally,23),viewH-55,23,mint);
         }
@@ -345,7 +357,7 @@ public partial class ARegionHUD
                 "E    Pick up / operate     F    Sneak behind drone","Q    Hack camera    /    return to body",
                 "1  Hands    2  Blade    3  HUSH    LMB  Use    RMB  Aim",
                 "Hands    LMB  Jab / uppercut    RMB  Guard / parry",
-                "R    Reload    /    I    Toggle infinite reserve","BACKSPACE    Reset stage"};
+                "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-207+46*row,25,row==0 ? mint : white);
         }
     }

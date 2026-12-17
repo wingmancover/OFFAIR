@@ -18,6 +18,9 @@ public partial class ARegionLoopDirector
     private readonly List<UStaticMeshComponent> labFuseBars = new();
     private readonly List<UStaticMeshComponent> labSparks = new();
     private bool labSentryDown;
+    private const double SentryDelay = 5;
+    private double labReturnTime;
+    internal int LabSentryCountdown => labSentryDown ? (int)Math.Ceiling(labReturnTime) : -1;
     private double labPunchTime, labFlinch;
     private bool labFollowUp;
     private int labJabHits;
@@ -30,15 +33,40 @@ public partial class ARegionLoopDirector
     private FVector InCut(double x,double y,double z) =>
         labCutOrigin + labCutForward*x + labCutRight*y + new FVector(0,0,z);
 
-    private void ResetLabSentry()
+    private void TickLabRespawn(float delta)
+    {
+        if (!labSentryDown) return;
+        labReturnTime = Math.Max(0,labReturnTime-delta);
+        if (labReturnTime>0 || ExecutingSentry) return;
+        var offset = player!.ActorLocation-labSentryPost;
+        offset.Z = 0;
+        if (offset.Length()<105) return;
+
+        // Leave the player's one blade on the flat training mat, clear of the new capsule.
+        if (!LabDiscReady && Alive(LabDisc) && LabDisc.AttachParentActor==labSentry)
+        {
+            var spot = LabDisc.ActorLocation-labSentryPost;
+            spot.Z = 0;
+            double distance = spot.Length();
+            if (distance<1) spot = new FVector(0,1,0);
+            spot = FVector.Normalize(spot)*Math.Clamp(distance,105,175);
+            ReleaseLabDisc();
+            LabDisc.SetActorLocationAndRotation(labSentryPost+spot+new FVector(0,0,4),
+                new FRotator(-80,0,0),false,out _,true);
+        }
+        ResetLabSentry(respawning:true);
+    }
+
+    private void ResetLabSentry(bool respawning = false)
     {
         if (Alive(labSentry)) labSentry!.DestroyActor();
         labPunchSide = 0;
         labSentryDown = labFollowUp = false;
-        labNextJab = 1;
+        labReturnTime = 0;
+        if (!respawning) labNextJab = 1;
         labJabHits = 0;
         labFlinch = 0;
-        labPunchTime = 0;
+        labPunchTime = respawning ? -.65 : 0;
         labSparks.Clear();
         labFuseBars.Clear();
         var guard = SpawnActor<ASkeletalMeshActor>(new TSubclassOf<ASkeletalMeshActor>(),
@@ -280,6 +308,7 @@ public partial class ARegionLoopDirector
     {
         if (labSentryDown || !Alive(labSentry)) return;
         labSentryDown = true;
+        labReturnTime = SentryDelay;
         labSentryBody!.CollisionEnabled = ECollisionEnabled.NoCollision;
         if (!ExecutingSentry) BreakLabFuse();
         var mesh = labManny!;

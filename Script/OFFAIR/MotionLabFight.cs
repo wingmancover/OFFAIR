@@ -59,7 +59,12 @@ public partial class ARegionLoopDirector
 
     public override void EndPlay(EEndPlayReason endPlayReason)
     {
-        if (MotionLab) ClearLabFight();
+        if (MotionLab)
+        {
+            CloseLabSettings(false);
+            RestoreLabLook();
+            ClearLabFight();
+        }
         base.EndPlay(endPlayReason);
     }
 
@@ -163,7 +168,7 @@ public partial class ARegionLoopDirector
             && !LabSliding && labTakeTarget is null && bodyEye is not null;
         if (!hands) ClearLabFight(keepHurt: !RemoteActive && !selecting && !LabSwitching && !LabScanning
             && labTakeTarget is null && !labClimbing && !LabSliding);
-        if (ExecutingSentry) return;
+        if (ExecutingSentry || LabSettingsOpen) return;
 
         // The counter window uses real time. Do not accept a click made before contact,
         // even if the punch crosses the impact frame in this tick.
@@ -369,6 +374,9 @@ public partial class ARegionLoopDirector
             }
             Turn(thumb,hinge,-.145);
             if (squeeze>0) Turn(thumb,palm,side*.155*squeeze);
+            // The owner-only mesh gets a fresh pose each frame. Preserve its wrist pivot.
+            var scale = arms.GetBoneScaleByName(hand,space);
+            arms.SetBoneScaleByName(hand,scale*(1-.10*close),space);
         }
         Fist(-1,"hand_l","thumb_01_l");
         Fist(1,"hand_r","thumb_01_r");

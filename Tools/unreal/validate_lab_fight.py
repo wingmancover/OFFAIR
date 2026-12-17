@@ -117,6 +117,10 @@ def run():
     down(RMB,True)
     yield from play_time(.3)
     poses=[[wrist(s),joint('lowerarm_'+s),forearm(s)] for s in 'lr']
+    def span(side):
+        return (arms.get_bone_location_by_name('middle_01_'+side,u.BoneSpaces.WORLD_SPACE)
+                -arms.get_bone_location_by_name('hand_'+side,u.BoneSpaces.WORLD_SPACE)).length()
+    guard_span=[span(side) for side in 'lr']
     yield from shot('guard')
     check('Vertical forearms protect both temples',stance()=='GUARD' and rate()==1
           and all(-5<wrist(s)[2]<0 and forearm(s)>.90 for s in 'lr'),poses)
@@ -126,6 +130,9 @@ def run():
     down(RMB,False)
     yield from play_time(.3)
     check('Release lowers both hands',stance()=='STAND' and max(wrist(s)[2] for s in 'lr')<-19,report())
+
+    ratios=[guard_span[i]/span(side) for i,side in enumerate('lr')]
+    check('Fist scale relative to relaxed hand',all(.89<x<.91 for x in ratios),ratios)
 
     # Unarmed clicks alternate sides. Holding the input must not repeat or strike at range.
     for hand,other in (('r','l'),('l','r')):
@@ -208,6 +215,15 @@ def run():
         yield from play_time(.045)
         check('Settled between jabs',abs(roll())<.01,roll())
     check('Quick follow-up reaches slightly farther',.15<contact_depths[2]-contact_depths[0]<1,contact_depths)
+    old=sentry()
+    attempt=prop('AttemptId')
+    yield from stage.until(lambda:sentry()!=old,5.5)
+    elapsed=game_time()-start-now
+    check('Jab KO returns in five seconds',4.92<elapsed<5.12 and not falling()
+          and prop('AttemptId')==attempt and free(),[elapsed,report()])
+    for hit in range(1,4):
+        yield from tap(LMB,.31)
+        check('Next guard takes three hits '+str(hit),falling()==(hit==3),report())
     yield from reset()
 
     # Start three strikes but cancel each before impact. No accumulated strikes on the next hit.

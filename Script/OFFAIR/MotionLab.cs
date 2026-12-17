@@ -62,12 +62,15 @@ public partial class ARegionLoopDirector
         labSentryPost = LabDrones[0].ActorLocation + new FVector(710,0,0);
         labSentryPost.Z = StartA.ActorLocation.Z - 99;
         BuildLabProps(lens);
+        InitializeLabLook();
         Initialized = true;
         ResetLab(false);
     }
 
     private void ResetLab(bool died)
     {
+        CloseLabSettings(false);
+        ApplyLabLook(0);
         ClearLabFight();
         labGuardHeld = controller!.IsInputKeyDown(new FKey("RightMouseButton"));
         if (RemoteActive) ExitRemote(false);
@@ -121,6 +124,8 @@ public partial class ARegionLoopDirector
         if (!Initialized) StartLab();
         if (!Initialized || !Alive(controller) || !Alive(player))
         {
+            CloseLabSettings(false);
+            RestoreLabLook();
             ClearLabFight();
             CloseLabWheel();
             CancelLabReload();
@@ -147,9 +152,12 @@ public partial class ARegionLoopDirector
             return;
         }
         // Tab still opens in 0.2 real seconds while the sentry is slowed.
-        bool selecting = TickLabWheel(LabPerfect ? delta/labSlowRate : delta);
+        bool menu = TickLabSettings(usePressed);
+        bool selecting = menu || TickLabWheel(LabPerfect ? delta/labSlowRate : delta);
+        TickLabRespawn(delta);
         TickShotFeedback(delta);
         TickLabEquipment(delta);
+        ApplyLabLook(LabAim);
         labToastTime -= delta;
         labAction = Math.Max(0,labAction - delta);
         labRecharge = Math.Max(0,labRecharge - delta);

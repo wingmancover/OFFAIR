@@ -119,7 +119,18 @@ def run():
     yield from tap('F')
     check('No execution on downed guard',free() and falling() and 'Execute' not in prop('PromptText'))
     yield from shot('down')
-    yield from play_time(.12)
+    # Occupying the post defers respawn. Leaving it restarts only the NPC.
+    old=sentry()
+    attempt=prop('AttemptId')
+    yield from position(post.x,post.y)
+    yield from play_time(3.5)
+    check('Blocked post waits safely',falling() and old==sentry())
+    yield from position(post.x-180,post.y)
+    check('One new guard after clearing post',not falling() and sentry()!=old and
+          (sentry().get_actor_location()-post).length()<1 and prop('AttemptId')==attempt
+          and prop('LabTool')==2 and pawn.is_crouched)
+    yield from face(center)
+    yield from shot('respawn')
     yield from reset()
     disc = prop('LabDisc')
     for recover in (True,False):
@@ -135,6 +146,20 @@ def run():
             yield from face(disc)
             yield from tap('E',.34)
             check('Recover blade from fallen guard',prop('LabDiscReady') and not disc.get_attach_parent_actor())
+        else:
+            old=sentry()
+            yield from play_time(2.5)
+            check('No early respawn',falling() and sentry()==old)
+            yield from play_time(1.45)
+            blade=disc.get_actor_location()
+            check('Blade remains on mat at respawn',sentry()!=old and not falling() and
+                  not disc.get_attach_parent_actor() and not prop('LabDiscReady') and
+                  abs(blade.z-post.z)<10 and (blade-post).length()>100,[blade.x,blade.y,blade.z])
+            yield from position(blade.x,blade.y+120 if blade.y>=post.y else blade.y-120)
+            yield from face(disc)
+            yield from shot('returned-blade')
+            yield from tap('E',.34)
+            check('Blade can be retrieved after respawn',prop('LabDiscReady'))
         yield from reset()
     check('Blade reset detaches it',prop('LabDiscReady') and not disc.get_attach_parent_actor())
 
@@ -162,6 +187,23 @@ def run():
         check('HUSH hits the standing guard',falling() and prop('Ammo')==2)
     finally:
         down('RightMouseButton',False)
+    old=sentry()
+    attempt=prop('AttemptId')
+    yield from play_time(5.2)
+    check('HUSH kill resets only guard',not falling() and sentry()!=old and prop('Ammo')==2
+          and prop('LabTool')==3 and prop('AttemptId')==attempt and prop('SecurityDisabled'))
+    yield from face(center)
+    down('RightMouseButton',True)
+    try:
+        yield from play_time(.35)
+        yield from tap('LeftMouseButton',.37)
+        check('Respawned guard can be shot again',falling() and prop('Ammo')==1)
+    finally:
+        down('RightMouseButton',False)
+    yield from reset()
+    current=sentry()
+    yield from play_time(5.25)
+    check('Retry cancels old timer',sentry()==current and not falling())
     prop('LabDrones')[0].destroy_actor()
     yield from reset()
 

@@ -78,8 +78,18 @@ public partial class ARegionLoopDirector
         {
             CancelLabSignal();
             labFocus = labReturnUp = 0;
+            // Sample a complete grip even on the first frame the lens is acquired.
+            if (bodyMotion is not null && bodyEye is not null)
+            {
+                labRaise = 1;
+                SwingArms(bodyMotion,MathLibrary.GetRightVector(controller.ControlRotation));
+            }
             EnterTutorialRemote(TutorialCamera,false);
-            if (RemoteActive) CameraLearned = true;
+            if (RemoteActive)
+            {
+                ShowLabHousing(false);
+                CameraLearned = true;
+            }
         }
         else PromptText = LabSignalLocked ? "[Q]  Hack camera" : "Out of range   /   Move closer";
         return true;

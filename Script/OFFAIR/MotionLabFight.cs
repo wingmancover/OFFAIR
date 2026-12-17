@@ -68,6 +68,7 @@ public partial class ARegionLoopDirector
     {
         if (MotionLab)
         {
+            ReleaseLabWorldBody();
             CloseLabSettings(false);
             RestoreLabLook();
             if (labPinning || labStabbing) EndLabTakedown(resetting:true);

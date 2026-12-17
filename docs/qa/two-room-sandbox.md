@@ -1,5 +1,13 @@
 # 双房间改图副本
 
+## 2026-12-17 · 3C 影子与监控回看
+
+仅改独立沙盒 `Lvl_3C_Test` 的运行时表现。测试环境为 Windows UE 5.8.3 离屏 PIE、固定 40 fps、受控站位和引擎键鼠输入。
+
+- [影子与监控](../../Tools/unreal/validate_lab_world.py) 32/32 项通过。冲刺时四肢均有摆动。固定站位下蹲后头部降低 57.18 cm，双脚高度变化均为 0.09 cm。接入并转动监控后，两侧手腕相对接入前的位移均为 0.01 cm。覆盖俯仰、持刀格挡转挥砍、蹲姿接入、转动镜头、继电器、持枪回看、投刀后回看、目标失效、死亡与重开。截图保存在本机 `Saved/LabWorldPIE/`，近景临时改用 30° 视场角，正常玩法视场角保持原值。
+- 托管编译通过。[完整 3C](../../Tools/unreal/validate_motion_lab.py) 273/273，[手臂](../../Tools/unreal/validate_lab_arms.py) 83/83，[守卫](../../Tools/unreal/validate_lab_sentry.py) 92/92，[近战](../../Tools/unreal/validate_lab_fight.py) 376/376。近战大幅转向按本机水平灵敏度换算输入幅度。
+- 影子通过截图抽查和骨点测量确认。未逐帧检查所有动作组合、近墙穿插或处决接触，未做真人键鼠、打包、macOS 或原工程流程回归。沿用原有 `RegionLoopDirector.cs:804` CS8604 和启动时的两条 `LogAutomationTest: Error: Condition failed`，未改依赖、地图或共享资产。
+
 ## 2026-12-17 · 背后暗杀的脚底接触
 
 沙盒 `Lvl_3C_Test`。背后 F 处决中，原来用固定镜头深度摆脚，机器人前倾时脚底没有跟随。[背甲取样](../../Script/OFFAIR/MotionLabRearExtraction.cs)和[右腿解算](../../Script/OFFAIR/MotionLabRiposte.cs)现在对齐脚跟与前脚掌。其余抓肩、扯芯、踉跄、查看和丢弃时序沿用上一版。

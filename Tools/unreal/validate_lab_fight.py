@@ -6,7 +6,7 @@ import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_lab_sentry import sentry
-from validate_motion_lab import (stage, check, prop, down, play_time, tap, position, shot, mouse, delta,
+from validate_motion_lab import (first_person_arms,stage, check, prop, down, play_time, tap, position, shot, mouse, delta,
                                  throw_for_fists, face, link_camera, mouse_aim)
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabFightPIE'
@@ -22,7 +22,7 @@ def run():
     pawn,pc=stage.p,stage.pc
     lens=pawn.get_component_by_class(u.CameraComponent)
     camera=u.GameplayStatics.get_player_camera_manager(stage.w,0)
-    arms=pawn.get_component_by_class(u.PoseableMeshComponent)
+    arms=first_person_arms(pawn)
     base=sentry().get_actor_location()
     rate=lambda:u.GameplayStatics.get_global_time_dilation(stage.w)
     set_rate=lambda value:u.GameplayStatics.set_global_time_dilation(stage.w,value)
@@ -126,7 +126,7 @@ def run():
     # The same melee state drives both weapons. Strike direction is independent
     # of which hand actually owns the blade.
     blade,=[c for c in pawn.get_components_by_class(u.StaticMeshComponent)
-            if c.static_mesh and c.static_mesh.get_name()=='SM_LabBayonet']
+            if c.static_mesh and c.static_mesh.get_name()=='SM_LabBayonet' and c.get_editor_property('only_owner_see')]
     disc=prop('LabDisc')
     held_blade=lambda:prop('LabTool')==2 and prop('LabDiscReady') and blade.is_visible() and disc.get_editor_property('hidden')
     def cut_pose():

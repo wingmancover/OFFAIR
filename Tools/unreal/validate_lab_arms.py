@@ -5,7 +5,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from validate_motion_lab import (stage,prop,check,position,play_time,face,tap,down,shot,
+from validate_motion_lab import (first_person_arms,stage,prop,check,position,play_time,face,tap,down,shot,
                                  link_camera,mouse_aim,throw_for_fists)
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabArmsPIE'
@@ -25,7 +25,7 @@ def run():
     yield 3
     stage.setup()
     pc,pawn=stage.pc,stage.p
-    arms=pawn.get_component_by_class(u.PoseableMeshComponent)
+    arms=first_person_arms(pawn)
     lens=pawn.get_component_by_class(u.CameraComponent)
     clock=lambda:u.GameplayStatics.get_time_seconds(stage.w)
 

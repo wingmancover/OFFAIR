@@ -61,6 +61,7 @@ public partial class ARegionLoopDirector
         // Cache the post once. The training drone can be destroyed during an attempt.
         labSentryPost = LabDrones[0].ActorLocation + new FVector(710,0,0);
         labSentryPost.Z = StartA.ActorLocation.Z - 99;
+        BuildLabWorldBody();
         BuildLabProps(lens);
         InitializeLabLook();
         Initialized = true;
@@ -117,6 +118,7 @@ public partial class ARegionLoopDirector
         LabDisc.ActorHiddenInGame = true;
         LabReceiver.ActorHiddenInGame = LabLinked;
         ResetLabSentry();
+        ResetLabWorldBody();
         LabMessage(died ? "REWIND   /   gear reset" : "STAGE  03   /   motion test");
     }
 
@@ -138,6 +140,7 @@ public partial class ARegionLoopDirector
             CancelLabSignal();
             EndLabTakedown();
             StopBodyMotion();
+            ReleaseLabWorldBody();
             return;
         }
         bool ctrl = FreshPress("LeftControl", ref labControl);
@@ -205,6 +208,7 @@ public partial class ARegionLoopDirector
         if (labStabbing || RearExtraction) PoseLabStomp();
         FinishLabBoxingPose();
         AlignLabHushLight();
+        PoseLabWorldBody();
         LabStance = LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
             : labClimbing ? (labVault ? "VAULT" : "CLIMB")
             : LabSliding ? "SLIDE" : labLow ? "SNEAK" : player.CharacterMovement.IsFalling() ? "AIR"

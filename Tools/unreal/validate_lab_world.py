@@ -1,0 +1,173 @@
+"""Verify the player shadow caster and hacked camera on Lvl_3C_Test in rendered PIE."""
+from pathlib import Path
+import sys
+import unreal as u
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from validate_motion_lab import (stage, check, prop, down, play_time, tap, position, face,
+                                 shot, first_person_arms, link_camera, mouse_aim, throw_for_fists)
+
+stage.OUT = Path(__file__).resolve().parents[2]/'Saved/LabWorldPIE'
+stage.report['input'] = 'Engine key events, controlled positions, Mouse2D pan and inspection zoom'
+
+
+def run():
+    assert stage.L.load_level('/Game/OFFAIR/Levels/Lvl_3C_Test')
+    stage.L.editor_request_begin_play()
+    yield 3
+    stage.setup()
+    pawn,pc = stage.p,stage.pc
+    cam,target = prop('TutorialCamera'),prop('TutorialCameraTarget')
+    lens = target.static_mesh_component
+    arms = first_person_arms(pawn)
+    world = u.FirstPersonPrimitiveType.WORLD_SPACE_REPRESENTATION
+    body, = [c for c in pawn.get_components_by_class(u.PoseableMeshComponent)
+             if c.get_editor_property('first_person_primitive_type')==world]
+    parts = [c for c in pawn.get_components_by_class(u.StaticMeshComponent)
+             if c.static_mesh and c.get_editor_property('first_person_primitive_type')==world]
+    blade, = [c for c in parts if c.static_mesh.get_name()=='SM_LabBayonet']
+    pistol, = [c for c in parts if c.static_mesh.get_name()=='SM_LabHush']
+    reader = [c for c in parts if str(c.get_attach_parent().get_attach_socket_name())=='hand_l']
+    bone = lambda name: body.get_bone_location_by_name(name,u.BoneSpaces.WORLD_SPACE)
+    def gear():
+        return [blade.is_visible(),pistol.is_visible(),all(c.is_visible() for c in reader)]
+    def snapshot():
+        return [bone(k) for k in ('head','hand_l','hand_r','foot_l','foot_r')]
+    def displacement(before):
+        return [round((p-q).length(),2) for p,q in zip(before,snapshot())]
+    def observe(label):
+        yield from mouse_aim(cam,pawn.get_actor_location()+u.Vector(0,0,28))
+        yield from shot(label+'-wide')
+        # Only the close-up uses a test lens. The optical centre and aim stay unchanged.
+        fov = cam.camera_component.field_of_view
+        try:
+            cam.camera_component.set_field_of_view(30)
+            yield from play_time(.22)
+            yield from shot(label)
+        finally:
+            cam.camera_component.set_field_of_view(fov)
+
+    yield from position(255,820)
+    down('LeftShift',True)
+    down('W',True)
+    try:
+        yield from play_time(.35)
+        feet,wrists = [],[]
+        for _ in range(24):
+            feet.append((bone('foot_r')-bone('foot_l')).x)
+            wrists.append((bone('hand_r')-bone('hand_l')).x)
+            yield 0
+        spans = [round(max(s)-min(s),2) for s in (feet,wrists)]
+        check('Sprint animates legs and arms in the shadow',prop('LabStance')=='SPRINT'
+              and spans[0]>30 and spans[1]>10,spans)
+    finally:
+        down('W',False)
+        down('LeftShift',False)
+    yield from position(1890,-410)
+    check('Single visible full body, first person arms cast no shadow',body.is_visible()
+          and not pawn.mesh.is_visible() and arms.is_visible() and not arms.get_editor_property('cast_shadow'))
+    check('Only visual world parts under hand sockets',reader and all(c.get_attach_parent().get_attach_parent()==body
+          for c in parts) and all(c.get_editor_property('cast_shadow')
+          and c.get_collision_enabled()==u.CollisionEnabled.NO_COLLISION for c in [body]+parts),len(parts))
+    check('Start with physical blade only',gear()==[True,False,False],gear())
+    pc.set_control_rotation(u.Rotator(yaw=38,pitch=-41))
+    yield from play_time(.42)
+    yield from shot('shadow')
+    idle = snapshot()
+    down('F',True)
+    try:
+        yield from play_time(.34)
+        raised = displacement(idle)
+        check('Guard reaches world arms',prop('LabStance')=='GUARD' and max(raised[1:3])>8,raised)
+        yield from shot('shadow-guard')
+        start = snapshot()
+        yield from tap('LeftMouseButton',.055)
+        cut = displacement(start)
+        check('Cut changes the right arm and drops guard',cut[2]>10 and prop('LabStance').endswith('CUT'),cut)
+        yield from shot('shadow-cut')
+    finally:
+        down('F',False)
+    yield from play_time(.7)
+    yield from position(2070,0)
+    yield from face(prop('LabReceiver'))
+    yield from tap('E')
+    yield from position(1890,-410)
+    yield from face(target)
+    yield from play_time(1.3)
+    high = bone('head')-bone('neck_01')
+    pc.set_control_rotation(u.Rotator(yaw=pc.get_control_rotation().yaw,pitch=-43))
+    yield from play_time(.35)
+    delta = (bone('head')-bone('neck_01')-high).length()
+    check('Head follows vertical look at the same yaw',delta>2,round(delta,2))
+    yield from face(target)
+    yield from play_time(.48)
+    check('Scanning with both props',gear()==[True,False,True],gear())
+    upright = snapshot()
+    yield from tap('LeftControl',.36)
+    yield from face(target)
+    yield from play_time(.33)
+    low = snapshot()
+    drop = [round(a.z-b.z,2) for a,b in zip(upright,low)]
+    check('Crouch lowers head and wrists while both feet stay planted',
+          all(40<x<80 for x in drop[:3]) and max(map(abs,drop[3:]))<3,drop)
+    yield from link_camera()
+    check('Link hides first person and camera housing only',
+          not arms.is_visible() and not lens.is_visible() and body.is_visible()
+          and gear()==[True,False,True],gear())
+    yield from observe('self')
+    drift = displacement(low)
+    check('Camera pan keeps crouch and entry pose',max(drift)<6,drift)
+    yield from tap('Q',.48)
+    check('Q restores lens and first person',not prop('RemoteActive') and arms.is_visible()
+          and lens.is_visible() and prop('LabStance')=='SNEAK')
+    yield from tap('LeftControl',.35)
+    yield from face(target)
+    yield from link_camera()
+    yield from observe('self-up')
+    check('Standing in feed matches pre-crouch height',abs(bone('head').z-upright[0].z)<4)
+    yield from mouse_aim(cam,prop('LabRelay').get_actor_location())
+    yield from tap('E')
+    check('Relay still works with hidden housing',prop('SecurityDisabled'))
+    yield from tap('Q',.95)
+    yield from position(3915,0)
+    yield from face(prop('LabUnlock'))
+    yield from tap('E',.64)
+    check('HUSH replaces blade',gear()==[False,True,False],gear())
+    yield from position(1890,-410)
+    yield from face(target)
+    yield from play_time(.6)
+    yield from link_camera()
+    yield from observe('self-pistol')
+    check('Camera keeps HUSH and signal key',gear()==[False,True,True],gear())
+    target.set_actor_hidden_in_game(True)
+    yield from play_time(.48)
+    check('Lost camera restores component without undoing actor invalidation',
+          not prop('RemoteActive') and target.get_editor_property('hidden') and lens.is_visible()
+          and arms.is_visible() and gear()==[False,True,False],gear())
+    # Turn away before bringing the camera back online. A scan owns the slot input.
+    yield from position(1890,-410)
+    target.set_actor_hidden_in_game(False)
+    yield from tap('Two',.62)
+    check('Physical blade drawn before throw',gear()==[True,False,False],gear())
+    yield from throw_for_fists()
+    yield from face(target)
+    yield from play_time(.6)
+    yield from link_camera()
+    yield from observe('self-no-blade')
+    check('Thrown knife does not reappear on camera',gear()==[False,False,True],gear())
+    stage.call('RequestRegionDeath',prop('AttemptId'))
+    yield from play_time(.8)
+    check('Death exits remote and clears equipment poses',not prop('RemoteActive') and lens.is_visible()
+          and arms.is_visible() and gear()==[True,False,False],gear())
+    yield from position(1890,-410)
+    yield from face(target)
+    yield from link_camera()
+    yield from tap('BackSpace',.55)
+    check('Restart releases camera, keeps a single shadow body',not prop('RemoteActive')
+          and lens.is_visible() and not prop('LabLinked') and gear()==[True,False,False]
+          and len(pawn.get_components_by_class(u.PoseableMeshComponent))==2,gear())
+
+
+if __name__=='__main__':
+    stage.run=run
+    stage.start()

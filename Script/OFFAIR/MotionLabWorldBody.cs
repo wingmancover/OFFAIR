@@ -1,0 +1,264 @@
+using UnrealSharp;
+using UnrealSharp.Core;
+using UnrealSharp.CoreUObject;
+using UnrealSharp.Engine;
+
+namespace Offair.Managed;
+
+public partial class ARegionLoopDirector
+{
+    private readonly List<UStaticMeshComponent> labHousing = new();
+    private readonly List<UStaticMeshComponent> labHiddenHousing = new();
+
+    private void CacheLabHousing(AActor actor)
+    {
+        if (actor is not AStaticMeshActor piece) return;
+        // The nonblocking shell, bezel and hanging rod share the short segment
+        // between the tagged lens and the optical centre. No actor labels.
+        var start = TutorialCameraTarget.ActorLocation;
+        var axis = TutorialCamera.ActorLocation-start;
+        if (axis.Length()<1) return;
+        var delta = actor.ActorLocation-start;
+        double t = Math.Clamp(FVector.Dot(delta,axis)/FVector.Dot(axis,axis),0,1);
+        var gap = delta-axis*t;
+        actor.GetActorBounds(false,out _,out var half);
+        if (actor==TutorialCameraTarget || (!actor.ActorEnableCollision &&
+            Math.Abs(gap.X)<40 && Math.Abs(gap.Y)<40 && Math.Abs(gap.Z)<half.Z+10))
+            labHousing.Add(piece.StaticMeshComponent);
+    }
+
+    private void ShowLabHousing(bool visible)
+    {
+        if (visible)
+        {
+            foreach (var part in labHiddenHousing)
+                if (SystemLibrary.IsValid(part)) part.SetVisibility(true,false);
+            labHiddenHousing.Clear();
+            return;
+        }
+        foreach (var part in labHousing)
+        {
+            if (!SystemLibrary.IsValid(part) || !part.IsVisible()) continue;
+            labHiddenHousing.Add(part);
+            part.SetVisibility(false,false);
+        }
+    }
+
+    // One normal-scale character for shadows and non-owner views. CharacterMesh0
+    // remains the animation source, including its locomotion graph and sockets.
+    private UPoseableMeshComponent? labWorldBody;
+    private USceneComponent? labWorldReader, labWorldBlade, labWorldHush;
+    private bool labSourceVisible;
+    private FName[] labGripBones = Array.Empty<FName>();
+    private readonly List<USceneComponent> labWorldParts = new();
+
+    private void BuildLabWorldBody()
+    {
+        if (movingArms is null) return;
+        var pawn = player!;
+        var source = pawn.Mesh;
+        var body = pawn.AddComponentByClass<UPoseableMeshComponent>(true,FTransform.Identity,mesh =>
+        {
+            mesh.SetSkinnedAssetAndUpdate(source.SkinnedAsset,true);
+            mesh.SetMaterial(0,source.GetMaterial(0));
+            mesh.CollisionEnabled = ECollisionEnabled.NoCollision;
+            mesh.FirstPersonPrimitiveType = EFirstPersonPrimitiveType.WorldSpaceRepresentation;
+            mesh.CastShadow = true;
+            mesh.BoundsScale = 1.65f;
+        });
+        const EAttachmentRule snap = EAttachmentRule.SnapToTarget;
+        if (!body.AttachToComponent(source,default,snap,snap,snap,false))
+        {
+            body.DestroyComponent(pawn);
+            return;
+        }
+        labWorldBody = body;
+        // World rotations must be applied parent first on both hands.
+        labGripBones = fingerBones.OrderBy(b => b.ToString().Contains("_metacarpal_") ? 0 : 1).ToArray();
+        labSourceVisible = source.IsVisible();
+        body.CopyPoseFromSkeletalComponent(source);
+        source.SetVisibility(false,false);
+        labWorldParts.Add(body);
+        USceneComponent Anchor(FName bone)
+        {
+            var anchor = pawn.AddComponentByClass<USceneComponent>(true,FTransform.Identity);
+            anchor.AttachToComponent(body,bone,snap,snap,snap,false);
+            labWorldParts.Add(anchor);
+            return anchor;
+        }
+        labWorldReader = Anchor("hand_l");
+        labWorldBlade = Anchor("hand_r");
+        labWorldHush = Anchor("hand_r");
+    }
+
+    private void AddLabWorldDetail(USceneComponent? first,UStaticMeshComponent source,FTransform local)
+    {
+        if (labWorldBody is null || first is null) return;
+        var anchor = first==labReaderView ? labWorldReader : first==labTokenView ? labWorldBlade
+            : first==labRangeView ? labWorldHush : null;
+        if (anchor is null) return;
+        var part = player!.AddComponentByClass<UStaticMeshComponent>(true,FTransform.Identity,c =>
+        {
+            c.Mobility = EComponentMobility.Movable;
+            c.CollisionEnabled = ECollisionEnabled.NoCollision;
+            c.DisallowNanite = true;
+            c.SetStaticMesh(source.StaticMesh);
+            c.SetMaterial(0,source.GetMaterial(0));
+            c.FirstPersonPrimitiveType = EFirstPersonPrimitiveType.WorldSpaceRepresentation;
+            c.CastShadow = true;
+        });
+        const EAttachmentRule snap = EAttachmentRule.SnapToTarget;
+        part.AttachToComponent(anchor,default,snap,snap,snap,false);
+        part.SetRelativeTransform(local,false,out _,true);
+        labWorldParts.Add(part);
+    }
+
+    private void ReleaseLabWorldBody()
+    {
+        ShowLabHousing(true);
+        for (int i=labWorldParts.Count-1;i>=0;i--)
+            if (SystemLibrary.IsValid(labWorldParts[i])) labWorldParts[i].DestroyComponent(labWorldParts[i].Owner);
+        labWorldParts.Clear();
+        labHousing.Clear();
+        if (labWorldBody is not null && Alive(player) && SystemLibrary.IsValid(player!.Mesh))
+            player.Mesh.SetVisibility(labSourceVisible,false);
+        labWorldBody = null;
+        labWorldReader = labWorldBlade = labWorldHush = null;
+    }
+
+    private void ResetLabWorldBody()
+    {
+        ShowLabHousing(true);
+        labWorldReader?.SetVisibility(false,true);
+        labWorldHush?.SetVisibility(false,true);
+        labWorldBlade?.SetVisibility(false,true);
+        if (labWorldBody is not null)
+        {
+            labWorldBody.SetRelativeTransform(FTransform.Identity,false,out _,true);
+            labWorldBody.CopyPoseFromSkeletalComponent(player!.Mesh);
+        }
+    }
+
+    private void PoseLabWorldBody()
+    {
+        var mesh = labWorldBody;
+        var arms = movingArms;
+        if (mesh is null || arms is null || !SystemLibrary.IsValid(mesh) || !SystemLibrary.IsValid(arms)) return;
+        var pawn = player!;
+        var source = pawn.Mesh;
+        var look = RemoteActive ? bodyRotation : controller!.ControlRotation;
+        var yaw = new FRotator(0,look.Yaw,0);
+        var forward = MathLibrary.GetForwardVector(yaw);
+        var right = MathLibrary.GetRightVector(yaw);
+        var up = new FVector(0,0,1);
+        var floor = pawn.ActorLocation.Z-pawn.CapsuleComponent.ScaledCapsuleHalfHeight;
+        var eye = bodyEye?.GetSocketLocation(default) ?? pawn.ActorLocation;
+        double crouch = RemoteActive ? (pawn.IsCrouched ? 1 : 0) : SmoothLab(labBlend);
+        var root = source.GetSocketLocation(default);
+        if (ExecutingSentry)
+        {
+            // Only the presentation follows the execution camera. Do not move the pawn.
+            root = new FVector(eye.X,eye.Y,floor)-forward*10;
+            crouch = Math.Clamp((floor+167-eye.Z)/64,0,1);
+        }
+        var basis = yaw.ToQuaternion*source.RelativeRotation.ToQuaternion;
+        mesh.SetWorldTransform(new FTransform(basis,root),false,out _,true);
+        mesh.CopyPoseFromSkeletalComponent(source);
+        const EBoneSpaces space = EBoneSpaces.WorldSpace;
+        FVector Joint(FName bone) => mesh.GetBoneLocationByName(bone,space);
+        FQuat Rotation(FName bone) => new(mesh.GetBoneRotationByName(bone,space));
+        void Rotate(FName bone,FQuat q) => mesh.SetBoneRotationByName(bone,new FRotator(q),space);
+        void Aim(FName bone,FName child,FVector goal)
+        {
+            var from = FVector.Normalize(Joint(child)-Joint(bone));
+            var to = FVector.Normalize(goal-Joint(bone));
+            var turn = new FQuat(FVector.Cross(from,to),1+FVector.Dot(from,to));
+            if (turn.Length()>.0001) Rotate(bone,FQuat.Normalize(turn)*Rotation(bone));
+        }
+        void Limb(FName top,FName mid,FName end,FVector target,FVector pole,FQuat rotation)
+        {
+            var origin = Joint(top);
+            double a = (Joint(mid)-origin).Length(), b = (Joint(end)-Joint(mid)).Length();
+            var ray = target-origin;
+            if (a<1 || b<1 || ray.Length()<.01) return;
+            var axis = FVector.Normalize(ray);
+            double d = Math.Clamp(ray.Length(),Math.Abs(a-b)+.1,a+b-.05);
+            double along = (a*a-b*b+d*d)/(2*d);
+            var outward = pole-axis*FVector.Dot(pole,axis);
+            if (outward.Length()<.01) outward = FVector.Cross(axis,right);
+            var hinge = origin+axis*along+FVector.Normalize(outward)*Math.Sqrt(Math.Max(0,a*a-along*along));
+            Aim(top,mid,hinge);
+            Aim(mid,end,origin+axis*d);
+            Rotate(end,rotation);
+        }
+
+        var leftFoot = Joint("foot_l");
+        var rightFoot = Joint("foot_r");
+        var leftShoe = Rotation("foot_l");
+        var rightShoe = Rotation("foot_r");
+        double slide = LabSliding ? Math.Sin(Math.PI*labSlideTime/.58) : 0;
+        double vault = labClimbing ? Math.Sin(Math.PI*LabCrossPhase) : 0;
+        if (crouch>0 || slide>0 || vault>0)
+        {
+            // Sink the pelvis, leave the animated footfalls on the floor and bend the knees.
+            mesh.SetBoneLocationByName("pelvis",Joint("pelvis")-forward*(13*crouch+5*slide)
+                -up*(49*crouch+7*slide+12*vault),space);
+            Limb("thigh_l","calf_l","foot_l",leftFoot+forward*(22*slide+19*vault)+up*26*vault,
+                forward-right*.36,leftShoe);
+            Limb("thigh_r","calf_r","foot_r",rightFoot+forward*43*slide+up*12*vault,
+                forward+right*.36,rightShoe);
+        }
+        double pitch = Math.Clamp(Math.IEEERemainder(look.Pitch,360),-82,82);
+        double lean = 32*crouch-45*slide+17*vault;
+        void Tilt(FName bone,double degrees) =>
+            Rotate(bone,FQuat.CreateFromAxisAngle(right,degrees*Math.PI/180)*Rotation(bone));
+        Tilt("spine_01",lean-.27*pitch);
+        Tilt("spine_04",-.19*pitch);
+        Tilt("neck_01",-.54*pitch-lean*.88);
+
+        // Transfer the hand targets and rotations, never the near-camera scale
+        // or the displaced first-person shoulder joints.
+        void Arm(int side,FName top,FName mid,FName hand)
+        {
+            FVector wrist = arms.GetBoneLocationByName(hand,space);
+            var orientation = new FQuat(arms.GetBoneRotationByName(hand,space));
+            // In the remote view the hidden arms retain the last device grip.
+            // Only contact poses that actually extend the first-person rig
+            // need to undo the view model's special projection.
+            if (ExecutingSentry && bodyEye is not null)
+            {
+                double seated = side<0 ? (RearExtraction ? RearClamp : labStabbing
+                    ? RampLab(labTakeTime,.075,GripAt)-RampLab(labTakeTime,KnifeOutAt+.025,CollapseAt+.115) : 0)
+                    : RearExtraction ? RampLab(labTakeTime,.32,.56)-RampLab(labTakeTime,3.62,ThrowAt) : 0;
+                if (seated>0)
+                {
+                    bodyEye.GetCameraView(0,out var camera);
+                    wrist += (UGameplayStatics.TransformWorldToFirstPerson(camera,wrist,false)-wrist)*seated;
+                }
+            }
+            Limb(top,mid,hand,wrist,right*(side*.7)-up,orientation);
+        }
+        Arm(-1,"upperarm_l","lowerarm_l","hand_l");
+        Arm(1,"upperarm_r","lowerarm_r","hand_r");
+        foreach (var finger in labGripBones)
+            mesh.SetBoneRotationByName(finger,arms.GetBoneRotationByName(finger,space),space);
+        if ((RearExtraction || labStabbing) && bodyEye is not null)
+        {
+            double t = labTakeTime;
+            double kick = RearExtraction ? RampLab(t,.53,BraceAt)-RampLab(t,TearAt+.08,1.95)
+                : RampLab(t,TurnEnd,BootAt)-RampLab(t,BootAt+.12,KneelAt+.07);
+            if (kick>0)
+            {
+                bodyEye.GetCameraView(0,out var camera);
+                var foot = arms.GetBoneLocationByName("foot_r",space);
+                var planted = UGameplayStatics.TransformWorldToFirstPerson(camera,foot,false);
+                var pose = new FQuat(arms.GetBoneRotationByName("foot_r",space));
+                Limb("thigh_r","calf_r","foot_r",rightFoot+(planted-rightFoot)*kick,
+                    forward+right*.52+up,FQuat.Slerp(rightShoe,pose,kick));
+            }
+        }
+        labWorldReader!.SetVisibility(RemoteActive || labReaderView!.IsVisible(),true);
+        labWorldBlade!.SetVisibility(RemoteActive ? LabBladeEquipped : labTokenView!.IsVisible(),true);
+        labWorldHush!.SetVisibility(RemoteActive ? labHandTool==3 && HasGun : labRangeView!.IsVisible(),true);
+    }
+}

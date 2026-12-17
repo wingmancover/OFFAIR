@@ -13,6 +13,12 @@ stage.report['input'] = 'Engine keys and Mouse2D, controlled body positions and 
 check, prop, down = stage.check, stage.prop, stage.input_down
 
 
+def first_person_arms(pawn):
+    arms, = [part for part in pawn.get_components_by_class(u.PoseableMeshComponent)
+             if part.get_editor_property('only_owner_see')]
+    return arms
+
+
 def play_time(seconds):
     end = u.GameplayStatics.get_time_seconds(stage.w) + seconds
     while u.GameplayStatics.get_time_seconds(stage.w)<end:
@@ -309,7 +315,7 @@ def run():
     pawn,pc = stage.p,stage.pc
     movement = pawn.character_movement
     lens = pawn.get_component_by_class(u.CameraComponent)
-    arms = pawn.get_component_by_class(u.PoseableMeshComponent)
+    arms = first_person_arms(pawn)
     def height():
         return lens.get_world_location().z
     def state():
@@ -385,7 +391,8 @@ def run():
     check('Isolated pawn',pawn.get_class().get_name()=='BP_3C_Pawn_C',pawn.get_class().get_name())
     check('Default profile',movement.max_walk_speed==420 and abs(lens.field_of_view-95)<.1,state())
     hush = next(part for part in pawn.get_components_by_class(u.StaticMeshComponent)
-                if part.static_mesh and part.static_mesh.get_name()=='SM_LabHush')
+                if part.static_mesh and part.static_mesh.get_name()=='SM_LabHush'
+                and part.get_editor_property('only_owner_see'))
     pistol = hush.get_attach_parent()
     check('HUSH has its own right hand socket',pistol.get_attach_parent()==arms
           and str(pistol.get_attach_socket_name())=='hand_r' and not pistol.is_visible())

@@ -5,7 +5,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from validate_motion_lab import (stage, check, prop, down, play_time, tap, position, face,
+from validate_motion_lab import (first_person_arms,stage, check, prop, down, play_time, tap, position, face,
                                  shot, action_frame, link_camera, mouse_aim, delta, quick_throw)
 
 stage.OUT = Path(__file__).resolve().parents[2]/'Saved/LabSentryPIE'
@@ -40,7 +40,7 @@ def run():
     def free():
         return pc.get_view_target()==pawn and not pc.is_look_input_ignored() and not pc.is_move_input_ignored()
 
-    arms=pawn.get_component_by_class(u.PoseableMeshComponent)
+    arms=first_person_arms(pawn)
     def shoe_length():
         ankle=arms.get_bone_location_by_name('foot_r',u.BoneSpaces.WORLD_SPACE)
         return (arms.get_bone_location_by_name('ball_r',u.BoneSpaces.WORLD_SPACE)-ankle).length()

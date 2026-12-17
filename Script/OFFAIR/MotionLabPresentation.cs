@@ -78,7 +78,11 @@ public partial class ARegionLoopDirector
                 EAttachmentRule.SnapToTarget,EAttachmentRule.SnapToTarget,false);
             var rotation = new FRotator(pitch,yaw,0);
             if (firstPerson)
-                mesh.SetRelativeTransform(new FTransform(rotation,center,size * .01),false,out _,true);
+            {
+                var local = new FTransform(rotation,center,size * .01);
+                mesh.SetRelativeTransform(local,false,out _,true);
+                AddLabWorldDetail(anchor,mesh,local);
+            }
             else
             {
                 var basis = owner.ActorTransform.Rotation;
@@ -245,8 +249,9 @@ public partial class ARegionLoopDirector
         // along the knuckles and the toothed spine back toward the wrist.
         var angle = left ? MathLibrary.MakeRotFromXZ(Local(forward),Local(across))
             : MathLibrary.MakeRotFromXZ(Local(across+forward*.34),Local(-inward+forward*.28));
-        anchor.SetRelativeTransform(new FTransform(angle,Local(origin),left ? FVector.One : new FVector(1.14,1,1)),
-            false,out _,true);
+        var grip = new FTransform(angle,Local(origin),left ? FVector.One : new FVector(1.14,1,1));
+        anchor.SetRelativeTransform(grip,false,out _,true);
+        (left ? labWorldReader : labWorldBlade)?.SetRelativeTransform(grip,false,out _,true);
         if (left) labLeftBound = true;
         else
         {
@@ -258,8 +263,9 @@ public partial class ARegionLoopDirector
             var seat = palm.RotateVector(LabHushSeat);
             // Center of the front face of SM_LabHush, in its authored local frame.
             labHushLightLocal = seat + mount.RotateVector(new FVector(25.75,0,6.15));
-            labRangeView!.SetRelativeTransform(new FTransform(mount,seat,FVector.One),
-                false,out _,true);
+            var gripHush = new FTransform(mount,seat,FVector.One);
+            labRangeView!.SetRelativeTransform(gripHush,false,out _,true);
+            labWorldHush?.SetRelativeTransform(gripHush,false,out _,true);
             labRightBound = true;
         }
     }

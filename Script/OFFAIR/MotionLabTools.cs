@@ -35,6 +35,7 @@ public partial class ARegionLoopDirector
         if (exit || !Alive(remoteTarget) || !LabCameraAvailable)
         {
             LabPanelInSight = false;
+            ShowLabHousing(true);
             ExitRemote(false);
             return;
         }

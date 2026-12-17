@@ -42,6 +42,7 @@ public partial class ARegionLoopDirector
         UGameplayStatics.GetAllActorsWithTag("OA_3C_AUTHORED",out var authored);
         foreach (var actor in authored)
         {
+            CacheLabHousing(actor);
             if (actor is not AStaticMeshActor panel || panel.ActorEnableCollision
                 || panel.StaticMeshComponent.StaticMesh != FeedbackShape
                 || panel.StaticMeshComponent.Mobility != EComponentMobility.Static) continue;

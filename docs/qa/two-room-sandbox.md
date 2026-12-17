@@ -1,5 +1,13 @@
 # 双房间改图副本
 
+## 2026-12-17 · 持刀反击抓左肩，站立刺入核心
+
+仅限沙盒 `Lvl_3C_Test`。按[第一人称说明](../engineering/first-person-motion.md)正面完美格挡后持刀反击。迎面时左手伸向画面右侧的机器人左肩，握紧后往回拉，先带动上身，再推转到背面。踩膝后继续压住同一左肩，站姿蓄力、刺入、拧两下，拔出后松手。上版大幅推镜和变焦容易让人觉得主角跟着下蹲，这次在踩膝前完成向前迈步，之后以俯视跟随，去掉下沉和变焦。新增[左肩受力动画](../../Content/OFFAIR/MotionLab/AS_LabLeftShoulderTurn.uasset)，用[作者脚本](../../Tools/unreal/build_lab_knee_buckle.py)传 `-LabShoulderOnly` 生成。未改原跪姿、共享骨架、地图和命中规则。
+
+- Windows 离屏 PIE 用受控站位、引擎注入按键和鼠标输入。按本机水平灵敏度换算测试用的大幅转向，未改玩家设置。[格斗回归](../../Tools/unreal/validate_lab_fight.py)最终 368 项通过，32 张截图。机器人整体拉近 26 cm，左肩相对躯干原点向前约 18.7 cm，左腕前伸距离从 42 cm 收到约 25.6 cm。核对转身前后、跪地及刺入时的左肩投影，以及左手指节与刀尖交点的间距。跪稳、刺入和两次拧刀关键帧眼高约 168.2 cm、视野角 91°。刀轴转角相对刺入姿态约 +36.4° 和 −36.4°，两次局部刺入深度均为 8.8 cm。覆盖拔刀断电、目标丢失、死亡、重试及恢复控制。
+- [手臂专项](../../Tools/unreal/validate_lab_arms.py)最终 83 项通过。另录 30 fps 第一人称演出，6 项检查通过，抽看抓肩、回拉、推转、跪地、刺入、两次拧刀和松手关键帧。无声预览 `Saved/LabShoulderCapture/OFFAIR-Shoulder-Riposte.webp` 共 195 帧、6.5 秒，仅留本机。
+- 托管编译和动画生成通过。仍有既有 `RegionLoopDirector.cs:804` CS8604 和离屏编辑器启动时的 `LogAutomationTest: Error: Condition failed`。手掌接触按屏幕投影检查。未人工验证实际键鼠手感、声音、所有站位、打包版、macOS 或原双房间流程。
+
 ## 2026-12-17 · 站立反击、拉肩转身与两次拧刀
 
 仅改独立沙盒的 [3C 反击](../../Script/OFFAIR/MotionLabRiposte.cs)、第一人称持刀和相关测试。左手抓肩后先拉再推，机器人跪下后主角保持站立，俯视刺入、两次反向拧刀、拔出，随后机器人断电瘫倒。[作者脚本](../../Tools/unreal/build_motion_lab_token.py) 以 `-LabEmbeddedOnly` 单独生成 [M_LabEmbeddedBlade](../../Content/OFFAIR/MotionLab/M_LabEmbeddedBlade.uasset)。遮掉穿入部分，破口附在本轮守卫上。按[第一人称说明](../engineering/first-person-motion.md)复现。未改地图、原网格、共享骨架和投掷碰撞。

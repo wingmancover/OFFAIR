@@ -8,10 +8,10 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     // Times in game seconds. The baked knee sequence starts on boot contact.
-    private const double GrabAt = .135, GripAt = .25, YankAt = .425, ShoveAt = .65, TurnEnd = .90;
+    private const double GrabAt = .135, GripAt = .28, YankAt = .57, ShoveAt = .92, TurnEnd = 1.14;
     private const double BootAt = TurnEnd+.39, KneelAt = BootAt+.38, CoreAt = BootAt+.99;
-    private const double TorqueOne = CoreAt+.285, TorqueTwo = CoreAt+.615;
-    private const double PullAt = CoreAt+.8, KnifeOutAt = PullAt+.1, CollapseAt = KnifeOutAt+.16;
+    private const double TorqueOne = CoreAt+.34, TorqueTwo = CoreAt+.78;
+    private const double PullAt = CoreAt+1.045, KnifeOutAt = PullAt+.09, CollapseAt = KnifeOutAt+.16;
     private const double StabSeconds = CollapseAt+.81;
     private bool labStabbing, labCaughtRight;
     private UStaticMeshComponent? labHeldBlade;
@@ -22,16 +22,17 @@ public partial class ARegionLoopDirector
     private static double Beat(double t,double start,double peak,double end) =>
         RampLab(t,start,peak)-RampLab(t,peak,end);
 
-    private static double ShoulderPull(double t) => Beat(t,GripAt,YankAt,ShoveAt);
-    private static double ShoulderPush(double t) => Beat(t,YankAt,ShoveAt,TurnEnd);
-    private static double BladeDrive(double t) => RampLab(t,CoreAt-.16,CoreAt)-RampLab(t,KnifeOutAt,KnifeOutAt+.14);
+    private static double ShoulderPull(double t) => RampLab(t,.39,YankAt)-RampLab(t,.695,ShoveAt);
+    private static double ShoulderPush(double t) => Beat(t,.69,ShoveAt,TurnEnd);
+    private static double CrossBodyReach(double t) => 1-RampLab(t,.39,ShoveAt+.02);
+    private static double BladeDrive(double t) => RampLab(t,CoreAt-.185,CoreAt)-RampLab(t,KnifeOutAt,KnifeOutAt+.14);
     // Distance in mesh-local cm. Keep the intersection fixed while the actual
     // blade travels through the panel and the hand closes on the guard.
     private static double Insertion(double t) => 8.8*(RampLab(t,CoreAt,CoreAt+.086)-RampLab(t,PullAt,KnifeOutAt));
     // Opposing twists, each with a short stop under load before unwinding.
     private static double BladeTorque(double t) =>
-        RampLab(t,CoreAt+.13,TorqueOne)-RampLab(t,TorqueOne+.055,CoreAt+.465)
-        -RampLab(t,CoreAt+.465,TorqueTwo)+RampLab(t,TorqueTwo+.055,PullAt);
+        RampLab(t,CoreAt+.18,TorqueOne)-RampLab(t,TorqueOne+.10,CoreAt+.575)
+        -RampLab(t,CoreAt+.61,TorqueTwo)+RampLab(t,TorqueTwo+.11,PullAt);
 
     private void BeginLabRiposte(FVector direction)
     {
@@ -79,10 +80,10 @@ public partial class ARegionLoopDirector
             double release = RampLab(t,-.022,GrabAt);
             mesh.SetPosition((float)(labCaughtRight ? .405+.095*release : .5+.42*release),false);
         }
-        if (Crossed(GrabAt))
+        if (Crossed(GrabAt) || Crossed(BootAt))
         {
-            mesh.PlayAnimation(StaticLoadObject<UAnimSequence>(
-                "/Game/OFFAIR/MotionLab/AS_LabKneeBuckle.AS_LabKneeBuckle"),false);
+            var clip = t<BootAt ? "AS_LabLeftShoulderTurn" : "AS_LabKneeBuckle";
+            mesh.PlayAnimation(StaticLoadObject<UAnimSequence>($"/Game/OFFAIR/MotionLab/{clip}.{clip}"),false);
             mesh.Stop();
         }
         if (t>=GrabAt && previous<CollapseAt)
@@ -92,21 +93,22 @@ public partial class ARegionLoopDirector
             if (previous<TurnEnd)
             {
                 double pull = ShoulderPull(t), shove = ShoulderPush(t);
-                double turn = .14*RampLab(t,GripAt,YankAt)+.86*RampLab(t,YankAt,TurnEnd);
+                double turn = .07*RampLab(t,.56,.71)+.93*RampLab(t,.725,TurnEnd);
                 double start = new FRotator(labTakePose.Rotation).Yaw;
                 double sweep = Math.IEEERemainder(MathLibrary.MakeRotFromX(labCutForward).Yaw-90-start,360);
-                if (sweep>0) sweep -= 360;
-                labSentry!.SetActorLocationAndRotation(InCut(-23*pull+7*shove,-10*pull+5*shove,0),
+                if (sweep<0) sweep += 360;
+                labSentry!.SetActorLocationAndRotation(InCut(-26*pull+10*shove,-14*pull+3*shove,0),
                     new FRotator(0,start+sweep*turn,0),false,out _,true);
             }
             // Hold the upright knees through both twists. Re-use the baked
             // shoulder recoil, then play the original slump on extraction.
-            double sample = Math.Clamp(t-BootAt,0,1.16);
+            double sample = t<BootAt ? Math.Min(t,1.5) : Math.Min(t-BootAt,1.16);
             if (t>CoreAt+.17)
                 sample = 1.16-.105*Math.Abs(BladeTorque(t-.04))+.34*RampLab(t,PullAt-.04,CollapseAt);
             mesh.SetPosition((float)sample,false);
         }
         if (Crossed(GripAt) && labBlockCue?.Value is { } grab) UGameplayStatics.SpawnSound2D(grab,.55f,.77f);
+        if (Crossed(YankAt-.06) && MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[5],.44f,.73f);
         if (Crossed(ShoveAt-.08) && labJabAir?.Value is { } shoveAir) UGameplayStatics.SpawnSound2D(shoveAir,.68f,.78f);
         if (Crossed(BootAt-.21) && MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[5],.51f,.84f);
         if (Crossed(BootAt))
@@ -151,30 +153,31 @@ public partial class ARegionLoopDirector
     {
         double weight = RampLab(t,0,.27)-RampLab(t,CollapseAt+.35,StabSeconds);
         double yank = ShoulderPull(t), shove = ShoulderPush(t);
-        double low = RampLab(t,TurnEnd-.06,BootAt-.12)-RampLab(t,BootAt+.14,KneelAt+.12);
+        double kick = RampLab(t,TurnEnd-.09,BootAt-.08)-RampLab(t,BootAt+.05,KneelAt+.06);
         double stomp = Beat(t,BootAt-.125,BootAt,BootAt+.17);
         double kneel = RampLab(t,BootAt,KneelAt);
         double floorHit = Beat(t,KneelAt-.10,KneelAt,KneelAt+.19);
-        double load = Beat(t,CoreAt-.51,CoreAt-.16,CoreAt);
-        double drive = BladeDrive(t), torque = BladeTorque(t);
-        double shock = Beat(t,CoreAt,CoreAt+.045,CoreAt+.19);
-        double pull = Beat(t,PullAt,PullAt+.18,PullAt+.41);
+        double wind = Beat(t,KneelAt+.01,CoreAt-.185,CoreAt+.04);
+        double shock = Beat(t,CoreAt,CoreAt+.04,CoreAt+.185);
+        double pull = Beat(t,PullAt,KnifeOutAt+.07,CollapseAt+.19);
         double fall = RampLab(t,KnifeOutAt+.05,CollapseAt+.56);
-        // Stay at eye level. The player follows the knees with their gaze,
-        // then lunges horizontally over the shoulder instead of kneeling too.
-        double wide = RampLab(t,BootAt+.035,KneelAt+.045)-RampLab(t,KneelAt+.175,CoreAt-.13);
-        var close = InCut(-87-6*yank+12*shove+8*stomp+25*drive-9*load-13*pull-21*wide,
-            -6-6*yank+7*shove+11*low+4*drive-29*wide+2*torque,167-3*stomp-2*shock);
-        var point = InCut(46*fall-13*yank,-8*yank+6*shove+11*low,139-78*low-(49*kneel+37*wide)*(1-low)-65*fall);
+        // Keep a high, continuous sight line. Let the head fall through the
+        // frame. The thrust comes from the shoulders without a zoom or dive.
+        double step = RampLab(t,TurnEnd-.12,BootAt+.17);
+        double height = Math.Max(167,labCutEye.Z-labCutOrigin.Z);
+        var close = InCut(-87-9*yank+7*shove+26*step-4*pull,
+            -8-3*yank+4*shove+12*kick-5*step-4*wind+1.5*shock,height);
+        var point = InCut(56*fall-10*yank,-7*yank+6*shove+9*kick+3*wind,
+            142-72*kick-(60*kneel+67*fall)*(1-kick));
         var aim = MathLibrary.FindLookAtRotation(close,point);
-        aim.Roll = -7*yank+6*shove+4*low-7*stomp+4*floorHit-4*load+3*drive-6*shock+5*pull+3*torque;
-        aim.Pitch += 2.6*shock-3*stomp-2*floorHit+2*pull;
+        aim.Roll = -5*yank+5*shove+2*kick-5*stomp+2*floorHit-4*wind+3*shock+4*pull+1.8*BladeTorque(t);
+        aim.Pitch += 1.8*wind-2.5*shock-2*stomp-1.2*floorHit+2*pull;
         controller!.ControlRotation = new FRotator(FQuat.Slerp(labCutView.ToQuaternion,aim.ToQuaternion,weight));
         var parent = bodyEye!.AttachParent;
         var origin = MathLibrary.TransformLocation(parent.GetSocketTransform(bodyEye.AttachSocketName),originalEye);
         double move = RampLab(t,GrabAt,.335)-RampLab(t,CollapseAt+.35,StabSeconds);
         offset = labCutEye+(close-labCutEye)*move-origin;
-        bodyEye.FieldOfView = (float)(95-weight*(9-6*low+5*kneel+15*drive-5*shock-4*pull-18*wide));
+        bodyEye.FieldOfView = (float)(95-4*weight);
     }
 
     // Match the projected socket through the world camera and first-person lens.
@@ -242,43 +245,47 @@ public partial class ARegionLoopDirector
         double t = labTakeTime;
         if (side<0)
         {
-            double catchArm = RampLab(t,0,GripAt-.035)-RampLab(t,ShoveAt-.03,TurnEnd);
-            double brace = RampLab(t,KneelAt+.10,CoreAt-.14)-RampLab(t,KnifeOutAt-.02,CollapseAt);
-            double reach = catchArm+brace;
+            // Reach across to the sentry's left shoulder, pull it back toward the
+            // player's left elbow, then keep the palm on that cap until extraction.
+            double reach = RampLab(t,0,GripAt)-RampLab(t,KnifeOutAt+.015,CollapseAt+.145);
             if (reach<=0) return pose;
-            double closed = RampLab(t,GripAt-.07,GripAt+.025)-RampLab(t,ShoveAt-.07,ShoveAt+.065);
+            double squeeze = RampLab(t,GripAt-.025,.39);
             double yank = ShoulderPull(t), shove = ShoulderPush(t);
-            // The opponent's right shoulder starts on screen left and crosses
-            // the midline as we pull. Let the actual socket lead the hand.
-            var shoulder = labManny!.GetSocketLocation(catchArm>0 ? "upperarm_r" : "upperarm_l");
-            var contact = shoulder-labCutForward*4+new FVector(0,0,5);
-            double depth = 40-11*yank+3*shove-3*brace;
+            double across = CrossBodyReach(t);
+            var shoulder = labManny!.GetSocketLocation("upperarm_l");
+            var contact = shoulder-labCutForward*3+new FVector(0,0,6);
+            double depth = 45-15*yank+2*shove+3*across;
             var target = LabRipostePoint(contact,depth);
-            var hand = new FVector(depth-7,Math.Clamp(5.4+yank-2.4*brace-target.Y,-4,28),Math.Clamp(target.Z-1.8*closed,-18,8));
+            var hand = new FVector(depth-8+2*across,Math.Clamp(4+2*yank+across-target.Y,-12,28),
+                Math.Clamp(target.Z+1.5*across,-18,36));
             var wrist = pose.Wrist+(new FVector(18,11,-5)-pose.Wrist)*(1-RampLab(t,0,GrabAt));
-            double squeeze = .30*closed+.14*brace;
-            return pose with { Wrist=wrist+(hand-wrist)*reach, Gesture=reach-squeeze, Brace=.95*reach,
-                Open=pose.Open*(1-reach)+reach*(1-.81*closed-.64*brace), Fist=squeeze };
+            double press = RampLab(t,ShoveAt,TurnEnd);
+            double grip = squeeze*reach*(.48+.16*yank-.20*across-.23*press+.06*Math.Abs(BladeTorque(t)));
+            return pose with { Wrist=wrist+(hand-wrist)*reach, Gesture=reach-grip, Brace=reach,
+                Open=pose.Open*(1-reach)+reach*(1-squeeze+.24*across+.20*press), Fist=grip };
         }
 
-        double tuck = RampLab(t,0,.27)-RampLab(t,KneelAt-.1,KneelAt+.18);
-        double wind = RampLab(t,KneelAt+.07,CoreAt-.18)-RampLab(t,KnifeOutAt+.04,CollapseAt+.16);
+        // Keep the knife low until the left hand has pinned the shoulder.
+        // The right elbow winds back past the screen edge and then drives in.
+        double tuck = RampLab(t,0,.32)-RampLab(t,KneelAt-.24,KneelAt+.07);
+        double wind = Beat(t,KneelAt-.04,CoreAt-.185,CoreAt+.04);
         double drive = BladeDrive(t);
         double push = RampLab(t,CoreAt,CoreAt+.06)-RampLab(t,PullAt-.04,KnifeOutAt);
         double free = RampLab(t,KnifeOutAt+.14,CollapseAt+.39);
-        var wristStart = new FVector(24,13,-7)+new FVector(0,17,-15)*tuck;
-        var ready = wristStart+(new FVector(20,24,-8)-wristStart)*wind;
+        var wristStart = new FVector(24,13,-7)+new FVector(2,21,-14)*tuck;
+        var ready = wristStart+(new FVector(16,30,-14)-wristStart)*wind;
         var palm = FQuat.Slerp(new FRotator(18,-28,16).ToQuaternion,BladeRestPalm,tuck);
-        palm = FQuat.Slerp(palm,new FRotator(-17,-33,9).ToQuaternion,wind);
+        palm = FQuat.Slerp(palm,new FRotator(-23,-38,7).ToQuaternion,wind);
         if (drive>0)
         {
             // Push through the impact plane with the original forward grip.
             var strike = new FRotator(-23-6*push,-34+5*push,11).ToQuaternion;
             // Roll around the bayonet's longitudinal axis, not the forearm.
-            strike *= FQuat.CreateFromAxisAngle(labBladeAxisInPalm,BladeTorque(t)*.58-.23*push);
+            strike *= FQuat.CreateFromAxisAngle(labBladeAxisInPalm,BladeTorque(t)*.635-.28*push);
             var entry = labBladeTipInPalm-labBladeAxisInPalm*(labInsertion is null ? 0 : 1.14*Insertion(t));
-            var contact = LabRipostePoint(LabFuseFace,54+4*push)-strike.RotateVector(entry);
+            var contact = LabRipostePoint(LabFuseFace,51+5*push)-strike.RotateVector(entry);
             ready += (contact-ready)*drive;
+            ready += new FVector(-2,1,5)*(4*drive*(1-drive));
             palm = FQuat.Slerp(palm,strike,drive);
         }
         return pose with { Wrist=ready+(BladeRestWrist-ready)*free, Token=1, Open=0, Fist=0,

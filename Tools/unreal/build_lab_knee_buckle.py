@@ -1,4 +1,4 @@
-"""UE Python. Bake the Motion Lab sentry's knee buckle and transfer to ragdoll.
+"""UE Python. Bake the Motion Lab sentry buckle or pass -LabShoulderOnly for the preceding turn.
 The template skeleton and idle source are read only. Manny faces local +Y.
 """
 import math
@@ -99,20 +99,59 @@ def bake(idle):
     return keys
 
 
+def shoulder_turn(idle):
+    # Seconds from the counter input. The idle endpoints match the next clip.
+    pose = idle.get_anim_pose_at_time(0.,u.AnimPoseEvaluationOptions())
+    bones = ('spine_01','spine_03','neck_01','upperarm_l','upperarm_r','lowerarm_l','lowerarm_r')
+    keys = {bone:([],[],[]) for bone in bones}
+    for bone,(pos,rot,scale) in keys.items():
+        base = pose.get_bone_pose(bone)
+        orientation = pose.get_bone_pose(bone,u.AnimPoseSpaces.WORLD).rotation
+        parent = base.rotation*orientation.inversed()
+        for i in range(FRAMES+1):
+            t = i/FPS
+            # Pull the left shoulder ahead of the chest. The head and the
+            # free arm lag behind the shove, then catch up as the feet settle.
+            pull = ramp(t,.39,.57)-ramp(t,.68,.89)
+            whip = ramp(t,.69,.855)-ramp(t,.855,1.12)
+            lag = ramp(t,.79,.98)-ramp(t,.98,1.32)
+            catch = ramp(t,.28,.39)-ramp(t,.39,.51)
+            if bone.startswith('spine'):
+                amount = .46 if bone=='spine_01' else .54
+                delta = axis(0,0,1,amount*(.36*pull+.56*whip-.19*lag))
+                delta *= axis(1,0,0,amount*(.08*catch-.29*pull+.15*whip-.12*lag))
+                delta *= axis(0,1,0,amount*(-.13*pull+.18*whip))
+            elif bone=='neck_01':
+                delta = axis(0,0,1,-.19*pull-.35*whip+.24*lag)*axis(1,0,0,.17*pull-.27*lag)
+            else:
+                sign = 1 if bone.endswith('_l') else -1
+                if bone.startswith('upperarm'):
+                    delta = axis(0,1,0,-sign*(.26*pull+.45*lag+.12*whip))
+                    delta *= axis(1,0,0,-.33*pull-sign*(.68*whip-.32*lag))
+                else:
+                    delta = axis(1,0,0,.34*pull+.33*whip+.32*lag)
+            pos.append(base.translation)
+            rot.append((parent*delta*orientation).normalized())
+            scale.append(base.scale3d)
+    return keys
+
+
 def build():
     idle = u.load_asset('/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle')
-    keys = bake(idle)
+    turn = '-LabShoulderOnly' in u.SystemLibrary.get_command_line()
+    name = 'AS_LabLeftShoulderTurn' if turn else NAME
+    keys = shoulder_turn(idle) if turn else bake(idle)
     lib = u.EditorAssetLibrary
-    path = FOLDER+'/'+NAME
+    path = FOLDER+'/'+name
     if lib.does_asset_exist(path):
         anim = u.load_asset(path)
         assert isinstance(anim,u.AnimSequence) and anim.get_skeleton()==idle.get_skeleton()
     else:
         factory = u.AnimSequenceFactory()
         factory.set_editor_property('target_skeleton',idle.get_skeleton())
-        anim = u.AssetToolsHelpers.get_asset_tools().create_asset(NAME,FOLDER,u.AnimSequence,factory)
+        anim = u.AssetToolsHelpers.get_asset_tools().create_asset(name,FOLDER,u.AnimSequence,factory)
     c = anim.controller
-    c.open_bracket('Bake sentry knee buckle',False)
+    c.open_bracket('Bake '+name,False)
     try:
         c.remove_all_bone_tracks(False)
         c.set_frame_rate(u.FrameRate(FPS,1),False)
@@ -123,6 +162,13 @@ def build():
     finally:
         c.close_bracket(False)
     assert abs(anim.get_play_length()-1.5)<.005
+    if turn:
+        for t in (0.,.57,.85,1.5):
+            pose = anim.get_anim_pose_at_time(t,u.AnimPoseEvaluationOptions())
+            point = pose.get_bone_pose('upperarm_l',u.AnimPoseSpaces.WORLD).translation
+            u.log('LabShoulder '+str((t,point)))
+        assert lib.save_loaded_asset(anim,False)
+        return
     for t in (0.,.21,.38,.55,1.,1.5):
         pose = anim.get_anim_pose_at_time(t,u.AnimPoseEvaluationOptions())
         def height(name):

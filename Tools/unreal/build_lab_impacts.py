@@ -44,13 +44,41 @@ def contact(base, decay, attack, cutoff, reflection):
     return b''.join(struct.pack('<h',round(x*scale)) for x in samples)
 
 
-def build():
+def jab_layer(crack):
+    """Brief rushing cloth on release, or two close slaps over the existing low thud."""
+    rng = random.Random(804 if crack else 803)
+    count = int(RATE*(.18 if crack else .122))
+    samples = []
+    fast = slow = body = 0.
+    for i in range(count):
+        t = i/RATE
+        x = rng.uniform(-1,1)
+        fast += (.72 if crack else .12+.22*t/.122)*(x-fast)
+        slow += .09*(x-slow)
+        body += .033*(x-body)
+        if crack:
+            def tap(delay,decay):
+                age = max(0,t-delay)
+                return (1-math.exp(-age/.00046))*math.exp(-age/decay)
+            attack = tap(0,.010)+.65*tap(.012,.017)+.19*tap(.038,.022)
+            leather = math.sin(math.tau*(325*t+.9*(1-math.exp(-t/.007))))
+            value = (fast-slow)*attack + (1.8*(slow-body)+.34*leather)*tap(.003,.026)
+        else:
+            value = (1.55*(slow-body)+.5*(fast-slow))*math.exp(-((t-.070)/.029)**2)
+        samples.append(math.tanh(2.1*value)*min(1.,i/12,(count-1-i)/350))
+    scale = 28100/max(map(abs,samples))
+    return b''.join(struct.pack('<h',round(x*scale)) for x in samples)
+
+
+def build(jab_layers_only=False):
     folder = '/Game/OFFAIR/MotionLab'
     out = Path(__file__).resolve().parents[2]/'Saved/LabImpacts'
     out.mkdir(parents=True,exist_ok=True)
-    for name, shape in CONTACTS.items():
+    sounds = {'S_LabJabAir':jab_layer(False), 'S_LabJabCrack':jab_layer(True)}
+    if not jab_layers_only:
+        sounds.update({name:contact(*shape) for name,shape in CONTACTS.items()})
+    for name, data in sounds.items():
         path = out/(name+'.wav')
-        data = contact(*shape)
         with wave.open(str(path),'wb') as stream:
             stream.setparams((1,2,RATE,0,'NONE','not compressed'))
             stream.writeframes(data)

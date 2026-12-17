@@ -1,5 +1,6 @@
 """Motion Lab bare hands. Rendered PIE, UE input events, controlled positions."""
 from pathlib import Path
+import math
 import sys
 import unreal as u
 
@@ -52,6 +53,13 @@ def run():
         arm=[a-b for a,b in zip(wrist(side),joint('lowerarm_'+side))]
         return round(arm[2]/sum(v*v for v in arm)**.5,3)
 
+    def fist_axes(hand):
+        def unit(start,end):
+            vec=[x-y for x,y in zip(joint(end+'_'+hand),joint(start+'_'+hand))]
+            length=math.sqrt(sum(v*v for v in vec))
+            return [v/length for v in vec]
+        return unit('hand','middle_01'),unit('pinky_01','index_01')
+
     def grade():
         return lens.get_editor_property('post_process_settings').get_editor_property('vignette_intensity')
 
@@ -62,8 +70,8 @@ def run():
         check('Clean retry',free() and not falling() and abs(rate()-1)<.001 and stance()=='STAND'
               and abs(lens.field_of_view-95)<.2 and abs(grade()-original)<.001 and abs(roll())<.01,report()+[roll()])
 
-    contacts={name:u.load_asset('/Game/OFFAIR/MotionLab/S_Lab'+name) for name in ('Jab','Block','Uppercut')}
-    check('Fist contacts are separate short sounds',all(c and .25<c.duration<.55 for c in contacts.values()))
+    contacts={name:u.load_asset('/Game/OFFAIR/MotionLab/S_Lab'+name) for name in ('Jab','Block','Uppercut','JabAir','JabCrack')}
+    check('Fist contacts are separate short sounds',all(c and .1<c.duration<.55 for c in contacts.values()))
 
     def playing(name):
         return any(c.get_editor_property('sound')==contacts[name] and c.is_playing()
@@ -123,18 +131,32 @@ def run():
     for hand,other in (('r','l'),('l','r')):
         down(LMB,True)
         try:
-            yield from play_time(.07)
+            yield from stage.until(lambda:stance()==hand.upper()+' JAB',.25)
+            check('Jab release swish '+hand,playing('JabAir'))
             set_rate(.12)
             try:
-                yield from play_time(.145)
+                yield from play_time(.078)
+                start_axes=fist_axes(hand)
+                yield from play_time(.047)
+                mid_axes=fist_axes(hand)
                 yield from shot('jab-'+hand)
-                check('Free jab '+hand,stance()==hand.upper()+' JAB' and wrist(other)[0]+5<wrist(hand)[0]<28.5
+                check('Free jab '+hand,stance()==hand.upper()+' JAB' and wrist(other)[0]+4<wrist(hand)[0]<27.2
                       and abs(wrist(hand)[1])<9 and -3.5<wrist(hand)[2]<-.6 and -14<wrist(other)[2]<-9,
                       [wrist(hand),wrist(other),joint('lowerarm_'+hand)])
                 elbow=joint('lowerarm_'+hand)
                 travel=[a-b for a,b in zip(wrist(hand),elbow)]
                 check('Forearm drives forward '+hand,travel[0]>20 and abs(travel[2])<.5*travel[0],travel)
-                check('Free jab has no impact '+hand,abs(roll())<.01 and not playing('Jab'),roll())
+                check('Free jab has no impact '+hand,abs(roll())<.01 and not playing('Jab') and not playing('JabCrack'),roll())
+                yield from play_time(.039)
+                angles=[math.degrees(math.acos(max(-1,min(1,sum(a*b for a,b in zip(u0,u1))))))
+                        for axes in (start_axes,fist_axes(hand)) for u0,u1 in zip(axes,mid_axes)]
+                # Cross the palm's forward and index-side axes to measure the palm normal.
+                # Mirror left and right. A negative Z component faces the floor.
+                def palm_z(axes):
+                    a,b=axes
+                    return (a[0]*b[1]-a[1]*b[0])*(1 if hand=='r' else -1)
+                normals=[palm_z(a) for a in (start_axes,mid_axes,fist_axes(hand))]
+                check('Palm stays down '+hand,max(normals)<-.90 and max(angles)<5,[angles,normals])
             finally:
                 set_rate(1)
             yield from play_time(.62)
@@ -149,28 +171,43 @@ def run():
     pc.set_control_rotation(u.Rotator(yaw=180,pitch=55))
     yield from tap(LMB,.20)
     pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
-    yield from play_time(.21)
+    yield from play_time(.1)
     check('Both fists settle beside chin',stance()=='READY' and
           all(-14<wrist(s)[2]<-9 and 11<abs(wrist(s)[1])<17 for s in 'lr'),[report(),wrist('r'),wrist('l')])
-    yield from play_time(.24)
+    yield from play_time(.34)
     check('Ready stance alone does not block',gap()>124 and rate()==1,report())
     yield from reset()
 
     yield from approach()
+    game_time=lambda:u.GameplayStatics.get_time_seconds(stage.w)
+    contact_depths=[]
     for hit,hand in enumerate(('R','L','R'),1):
         down(LMB,True)
-        yield from play_time(.078)
+        yield from stage.until(lambda:stance()==hand+' JAB',.16)
+        start=game_time()
+        yield from play_time(.048)
         down(LMB,False)
         check('Alternating punch '+str(hit),stance()==hand+' JAB' and rate()==1,report())
-        yield from play_time(.164)
-        check('Jab contact kicks then releases '+hand,lean(hand,.45) and playing('Jab'),
-              [roll(),playing('Jab'),wrist(hand.lower())])
-        yield from play_time(.041)
+        # The render thread may skip the contact timestamp. Bracket the first new
+        # signed kick with adjacent game frames instead of timing a stale audio source.
+        before=0.
+        while not lean(hand,.2) and game_time()-start<.20:
+            before=game_time()-start
+            yield 0
+        now=game_time()-start
+        check('Fast contact '+hand,.09<now and before<.145 and playing('Jab') and playing('JabCrack'),
+              [before,now,playing('Jab'),playing('JabCrack')])
+        contact_depths.append(wrist(hand.lower())[0])
+        check('Jab contact kicks then releases '+hand,lean(hand,.45),[roll(),wrist(hand.lower())])
         check('Sentry takes hit '+str(hit),falling()==(hit==3) and abs(gap()-112)<2,report())
         if hit==1:
             yield from shot('jab-hit')
-        yield from play_time(.24)
+        yield from stage.until(lambda:stance()!=hand+' JAB',.25)
+        if hit>1:
+            check('Short recovery '+hand,.25<game_time()-start<.34,game_time()-start)
+        yield from play_time(.045)
         check('Settled between jabs',abs(roll())<.01,roll())
+    check('Quick follow-up reaches slightly farther',.15<contact_depths[2]-contact_depths[0]<1,contact_depths)
     yield from reset()
 
     # Start three strikes but cancel each before impact. No accumulated strikes on the next hit.
@@ -209,21 +246,24 @@ def run():
         def reach(s):
             return sentry().skeletal_mesh_component.get_socket_location('hand_'+s).x-base.x
         check(side+' fist actually leads',reach(hand)>reach(other)+30,[reach(hand),reach(other)])
-        # Sample the leading hand at the peak of the block recoil, before the guard settles.
+        # Sample both the arm and the rendered POV after the previous .44 s response would have ended.
         onset=real()
-        yield from play_time(.04)
-        check(side+' parry leans away',lean(side,2.0) and playing('Block'),[roll(),playing('Block')])
-        yield from stage.until(lambda:real()-onset>=.17,.18)
-        check(side+' parry recoil follows half speed',real()-onset>.16 and lean(side,1.) and wrist(other)[2]<-5,
-              [real()-onset,roll(),wrist(other)])
+        yield from stage.until(lambda:real()-onset>=.19,.18)
+        check(side+' parry leans away',lean(side,3.7) and playing('Block'),[roll(),playing('Block')])
         check(side+' impact guard stays ahead of camera',wrist(other)[0]>=18 and forearm(other)>.88,
               [wrist(other),forearm(other)])
         check(side+' heartbeat on perfect guard',heartbeat())
         yield from shot('parry-'+name)
         check('Focus tightens during block',lens.field_of_view<86,report())
-        yield from stage.until(lambda:real()-onset>=.455,.4)
-        check(side+' tilt ends while counter stays open',abs(roll())<.05 and stance()=='PERFECT',
-              [real()-onset,roll(),stance()])
+        yield from stage.until(lambda:real()-onset>=.54,.35)
+        check(side+' tilt and arm still loaded',lean(side,2.2) and wrist(other)[2]<-6.3,
+              [real()-onset,roll(),wrist(other)])
+        yield from stage.until(lambda:real()-onset>=.73,.25)
+        check(side+' paired slow return',.55<abs(roll())<2.1 and -6.4<wrist(other)[2]<-4.7,
+              [real()-onset,roll(),wrist(other)])
+        yield from stage.until(lambda:real()-onset>=.99,.3)
+        check(side+' tilt ends while counter stays open',abs(roll())<.05 and wrist(other)[2]>-4.45
+              and stance()=='PERFECT',[real()-onset,roll(),wrist(other),stance()])
         # Don't count the slow screenshot frame as time holding attack.
         yield 0
         yield 0

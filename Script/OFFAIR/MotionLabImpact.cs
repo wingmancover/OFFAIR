@@ -24,7 +24,7 @@ public partial class ARegionLoopDirector
 {
     private ULabImpactCamera? labImpactCamera;
 
-    private TStrongObjectPtr<USoundBase>? labJabCue, labUpperCue, labBlockCue;
+    private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue, labBlockCue;
     private enum LabImpact { None, Jab, Upper, Block, Parry, Hurt }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
@@ -35,6 +35,8 @@ public partial class ARegionLoopDirector
         TStrongObjectPtr<USoundBase> Cue(string name) => new(
             StaticLoadObject<USoundBase>($"/Game/OFFAIR/MotionLab/{name}.{name}"));
         labJabCue = Cue("S_LabJab");
+        labJabAir = Cue("S_LabJabAir");
+        labJabCrack = Cue("S_LabJabCrack");
         labUpperCue = Cue("S_LabUppercut");
         labBlockCue = Cue("S_LabBlock");
     }
@@ -47,15 +49,17 @@ public partial class ARegionLoopDirector
         labImpactAge = 0;
         var (duration,cue,volume,pitch) = hit switch
         {
-            LabImpact.Jab   => (.18,labJabCue,.75f,1.02f),
+            LabImpact.Jab   => (.165,labJabCue,.91f,.92f),
             LabImpact.Upper => (.26,labUpperCue,1f,.91f),
             LabImpact.Block => (.25,labBlockCue,.80f,.94f),
-            LabImpact.Parry => (.21,labBlockCue,.82f,1.18f),
+            LabImpact.Parry => (.48,labBlockCue,.82f,1.18f),
             _               => (.34,labJabCue,.94f,.72f)
         };
         labImpactLength = duration;
         if (cue?.Value is { } sound)
             UGameplayStatics.SpawnSound2D(sound,volume,pitch+side*.025f);
+        if (hit==LabImpact.Jab && labJabCrack?.Value is { } crack)
+            UGameplayStatics.SpawnSound2D(crack,.65f,1.04f-side*.035f);
         if (labImpactCamera is null || !SystemLibrary.IsValid(labImpactCamera))
             labImpactCamera = controller!.PlayerCameraManager.AddNewCameraModifier<ULabImpactCamera>() as ULabImpactCamera;
     }
@@ -73,18 +77,25 @@ public partial class ARegionLoopDirector
         labImpactCamera = null;
     }
 
+    // The struck arm and the lens take the blow together. Only perfect guards
+    // draw out the compression and release. Both phases use scaled world seconds.
+    private double LabParryLoad => RampLab(labImpactAge,0,.105)-RampLab(labImpactAge,.17,.48);
+    private double LabGuardLoad => labImpact==LabImpact.Parry
+        ? LabParryLoad : Math.Sin(Math.PI*labBlockBeat/.22);
+
     private void ApplyLabImpact(ref FVector offset)
     {
         double t = labImpactAge/labImpactLength;
         // Fast compression followed by one smaller rebound. Avoid continuous camera noise.
         double pulse = (.36+.64*RampLab(t,0,.17))*(1-RampLab(t,.26,.68));
         double recoil = pulse-.18*(RampLab(t,.51,.72)-RampLab(t,.72,1));
+        if (labImpact==LabImpact.Parry) recoil = LabParryLoad;
         var (pitch,yaw,roll,back,side,zoom) = labImpact switch
         {
-            LabImpact.Jab   => (0.0, .42, 1.35, 2.0, .55, 2.4),
+            LabImpact.Jab   => (0.0, .42, 1.35, 3.35, .55, 3.35),
             LabImpact.Upper => (3.20, .62, 2.05, 3.4, .85, 4.6),
             LabImpact.Block => (-1.8, 1.2, 4.15, 1.3, 3.2, .0),
-            LabImpact.Parry => (-1.1, .85, 3.25, .9, 2.5, .0),
+            LabImpact.Parry => (-1.3, .95, 4.6, 1.4, 3.0, .0),
             _               => (4.15, 3.1, 6.25, 5.2, 4.4, -4.2)
         };
         var view = controller!.ControlRotation;

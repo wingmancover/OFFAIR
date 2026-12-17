@@ -43,6 +43,7 @@ public partial class ARegionLoopDirector
         var dark = ((AStaticMeshActor)LabReceiver).StaticMeshComponent.GetMaterial(0);
         var ivory = ((AStaticMeshActor)LabDrones[0]).StaticMeshComponent.GetMaterial(0);
         var amber = ((AStaticMeshActor)LabRelay).StaticMeshComponent.GetMaterial(0);
+        labFuseMaterials = (dark,amber,ivory);
         var mint = PlayerTracerMaterial;
         var red = GuardTracerMaterial;
 
@@ -323,6 +324,7 @@ public partial class ARegionLoopDirector
             open += (.96-open)*reach;
             pitch += (-.04-.15*press-pitch)*reach;
         }
+        if (ExecutingSentry) return PoseLabExecution(new LabHand(wrist,pitch,open,brace,fist,reader,token),side);
         if (labTakeTarget is not null)
         {
             double t = LabTakePhase;

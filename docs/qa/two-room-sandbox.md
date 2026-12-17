@@ -1,5 +1,15 @@
 # 双房间改图副本
 
+## 2026-12-16 · Manny 定点守卫与背后处决
+
+仅在沙盒独立 3C 测试场运行时加入[守卫](../../Script/OFFAIR/MotionLabSentry.cs)，位置和操作见[第一人称说明](../engineering/first-person-motion.md)。未改地图、蓝图、共享资产、配置或依赖。
+
+- Windows UE 5.8.3 托管编译成功。[守卫专项 PIE](../../Tools/unreal/validate_lab_sentry.py) 36/36 项通过，保存 3 张截图。覆盖站立、侧面、正面、超距、遮挡、旋转后的背后判定和正面反击。处决期间重复 F 和按住左键未重复触发或丢刀，结束后恢复蹲姿、武器、视角、视野和输入。
+- 验证动作中重置、死亡和销毁目标，倒地后重复 F 无效。另测飞刀跟随、回收与重置时解除附着，接入摄像头开门后拾取 HUSH 和弹药再射击，以及第一台无人机销毁后重置。
+- [3C 回归](../../Tools/unreal/validate_motion_lab.py) 250/250 项通过，保存 44 张截图。一次与录制并行的运行在轮盘输入检查失败，单独重跑同一脚本通过。[双房间副本角色回归](../../Tools/unreal/validate_player_presentation.py) 14/14 项通过。
+- 临时脚本从左后、正后、右后分别触发处决，帧率上限依次为 60、40、24。正常时间下三次均恢复输入，按 F 后 1.9 至 2.8 秒内骨盆高度最高 16.24 cm。并行离屏录制时曾出现一次倒地反弹，本次三次独立采样未复现。单独录制的 92 帧原速、半速无声预览位于 `Saved/LabSentryReel/`，不纳入 Git。
+- 编译仍有既有 CS8604，离屏日志可见初始化期间两条 `LogAutomationTest: Error: Condition failed` 和找不到 RecastNavMesh 的警告。测试使用引擎输入、受控站位及死亡请求，未测真人键鼠、实际混音、双房间全流程、打包或 macOS。
+
 ## 2026-12-16 · 右手切换武器动画
 
 [切换动画](../../Script/OFFAIR/MotionLabEquip.cs) 仅在沙盒 3C 测试场生效，[按键和中断规则](../engineering/first-person-motion.md) 已同步。没有改地图、蓝图、共享资产、配置或依赖。

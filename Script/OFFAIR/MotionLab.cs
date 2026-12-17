@@ -58,6 +58,9 @@ public partial class ARegionLoopDirector
         InitializePlayerPresentation();
         var lens = player!.GetComponentsByClass<UCameraComponent>().First();
         lens.FieldOfView = 95;
+        // Cache the post once. The training drone can be destroyed during an attempt.
+        labSentryPost = LabDrones[0].ActorLocation + new FVector(710,0,0);
+        labSentryPost.Z = StartA.ActorLocation.Z - 99;
         BuildLabProps(lens);
         Initialized = true;
         ResetLab(false);
@@ -72,7 +75,7 @@ public partial class ARegionLoopDirector
         labTabHeld = controller!.IsInputKeyDown(new FKey("Tab"));
         LabTool = 1;
         ResetLabEquipment();
-        EndLabTakedown();
+        EndLabTakedown(resetting:true);
         if (labClimbing) EndClimb();
         StopBodyMotion();
         if (died) DeathCount++;
@@ -103,6 +106,7 @@ public partial class ARegionLoopDirector
         }
         LabDisc.ActorHiddenInGame = true;
         LabReceiver.ActorHiddenInGame = LabLinked;
+        ResetLabSentry();
         LabMessage(died ? "REWIND   /   gear reset" : "STAGE  03   /   motion test");
     }
 
@@ -141,6 +145,7 @@ public partial class ARegionLoopDirector
         bool selecting = TickLabWheel(delta);
         TickShotFeedback(delta);
         TickLabEquipment(delta);
+        TickLabSentry(delta);
         labToastTime -= delta;
         labAction = Math.Max(0,labAction - delta);
         labRecharge = Math.Max(0,labRecharge - delta);
@@ -220,6 +225,7 @@ public partial class ARegionLoopDirector
             offset.Z += arc - (player!.ActorLocation.Z - labFrom.Z);
             offset.Y += Math.Sign(labTo.X - labFrom.X) * (labVault ? -5 : 2) * Math.Sin(Math.Tau*t);
         }
+        if (ExecutingSentry) { ApplyLabExecutionView(ref offset); return; }
         if (labTakeTarget is not null)
         {
             double t = LabTakePhase;

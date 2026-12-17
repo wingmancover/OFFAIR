@@ -1,3 +1,4 @@
+using UnrealSharp.Core;
 using UnrealSharp.CoreUObject;
 using UnrealSharp.Engine;
 
@@ -68,18 +69,20 @@ public partial class ARegionLoopDirector
         return true;
     }
 
-    private bool TraceLabArc(FVector start, FVector end, out FVector point, out FVector normal, out AActor? surface)
+    private bool TraceLabArc(FVector start, FVector end, out FVector point, out FVector normal, out AActor? surface, out FName bone)
     {
         bool found = SystemLibrary.LineTraceByChannel(start,end,ETraceTypeQuery.TraceTypeQuery1,false,
             labDiscIgnore,EDrawDebugTrace.None,out var hit,true);
         double limit = found ? hit.Time : 1;
         surface = found ? hit.Actor : null;
+        bone = found ? hit.BoneName : default;
         normal = found ? (FVector)hit.ImpactNormal : default;
         var delta = end-start;
         foreach (var panel in labPanels)
         {
             if (!ClipPanel(panel,start,delta,ref limit,ref normal)) continue;
             surface = panel.Actor;
+            bone = default;
             found = true;
         }
         point = start + delta*limit;
@@ -138,7 +141,7 @@ public partial class ARegionLoopDirector
         LabDiscReady = false;
         labDiscPhase = 0;
         var forward = MathLibrary.GetForwardVector(view);
-        TraceLabArc(eye,eye+forward*1350,out var guide,out _,out _);
+        TraceLabArc(eye,eye+forward*1350,out var guide,out _,out _,out _);
         labDiscStart = eye + forward*30 + MathLibrary.GetRightVector(view)*8 - MathLibrary.GetUpVector(view)*5;
         labDiscPath = guide - labDiscStart;
         double length = labDiscPath.Length();
@@ -154,7 +157,7 @@ public partial class ARegionLoopDirector
 
     private bool PinIfBlocked(FVector start, FVector end, FVector tangent)
     {
-        if (!TraceLabArc(start,end,out var point,out var normal,out var surface)) return false;
+        if (!TraceLabArc(start,end,out var point,out var normal,out var surface,out var bone)) return false;
         StopLabDisc();
         // Cant the silhouette along the surface so it stays readable from the release viewpoint.
         var lateral = FVector.Cross(normal,new FVector(0,0,1));
@@ -164,6 +167,12 @@ public partial class ARegionLoopDirector
         if (surface is not null && Alive(surface))
         {
             const EAttachmentRule keep = EAttachmentRule.KeepWorld;
+            if (surface == labSentry && !labSentryDown)
+            {
+                LabDisc.RootComponent.AttachToComponent(labManny!,bone,keep,keep,keep,false);
+                LabTag(surface);
+                return true;
+            }
             LabDisc.AttachToActor(surface,default,keep,keep,keep,false);
             if (surface is AStaticMeshActor bot && LabDrones.Contains(bot))
             {

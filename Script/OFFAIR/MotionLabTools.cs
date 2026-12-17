@@ -13,7 +13,8 @@ public partial class ARegionLoopDirector
     private FTransform labTakePose;
     private const double LabTakeDuration = .84;
     private double labTakeTime;
-    private double LabTakePhase => labTakeTime / LabTakeDuration;
+    private double LabTakeLength => ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
+    private double LabTakePhase => labTakeTime / LabTakeLength;
     internal bool LabFocus => labFocus > .3;
     internal bool LabPanelInSight { get; private set; }
 
@@ -84,6 +85,7 @@ public partial class ARegionLoopDirector
             return;
         }
 
+        if (TryLabExecution()) return;
         foreach (var bot in LabDrones)
         {
             if (!Alive(bot) || bot.ActorHiddenInGame || !AimAt(bot,160,.9)) continue;
@@ -96,15 +98,7 @@ public partial class ARegionLoopDirector
             PromptText = !behind ? "Move behind the drone" : !ready ? "[CTRL]  Sneak" : "[F]  Silent takedown";
             if (behind && ready && LabPress("F"))
             {
-                labTakeTarget = bot;
-                labTakePose = bot.ActorTransform;
-                labTakeTime = labAction = labInspect = 0;
-                player.CharacterMovement.StopMovementImmediately();
-                player.StopJumping();
-                controller!.IgnoreMoveInput = true;
-                controller.IgnoreLookInput = true;
-                PromptText = "";
-                if (MovementCues.Count == 6) UGameplayStatics.PlaySound2D(MovementCues[5],.34f);
+                BeginLabTakedown(bot);
                 return;
             }
             break;
@@ -141,6 +135,19 @@ public partial class ARegionLoopDirector
         }
     }
 
+    private void BeginLabTakedown(AActor target)
+    {
+        labTakeTarget = target;
+        labTakePose = target.ActorTransform;
+        labTakeTime = labAction = labInspect = 0;
+        player!.CharacterMovement.StopMovementImmediately();
+        player.StopJumping();
+        controller!.IgnoreMoveInput = true;
+        controller.IgnoreLookInput = true;
+        PromptText = "";
+        if (MovementCues.Count == 6) UGameplayStatics.PlaySound2D(MovementCues[5],.34f);
+    }
+
     private void AdvanceLabTakedown(float delta)
     {
         var target = labTakeTarget!;
@@ -150,8 +157,9 @@ public partial class ARegionLoopDirector
             return;
         }
         double previous = LabTakePhase;
-        labTakeTime = Math.Min(LabTakeDuration, labTakeTime + delta);
+        labTakeTime = Math.Min(LabTakeLength, labTakeTime + delta);
         double t = LabTakePhase;
+        if (ExecutingSentry) { AdvanceLabExecution(previous,t); return; }
         double press = RampLab(t,.34,.61);
         double settle = RampLab(t,.61,.84);
         var pose = labTakePose;
@@ -172,10 +180,19 @@ public partial class ARegionLoopDirector
         EndLabTakedown();
     }
 
-    private void EndLabTakedown()
+    private void EndLabTakedown(bool resetting = false)
     {
         if (labTakeTarget is null) return;
-        if (Alive(labTakeTarget))
+        if (ExecutingSentry)
+        {
+            if (Alive(controller)) controller!.ControlRotation = labCutView;
+            if (!resetting && Alive(labSentry) && labTakeTime >= StrikeAt*ExecuteSeconds)
+            {
+                if (labSentryDown) PoseLabSparks(1);
+                else ResetLabSentry();
+            }
+        }
+        else if (Alive(labTakeTarget))
         {
             labTakeTarget.SetActorTransform(labTakePose,false,out _,true);
             labBackLights[labTakeTarget].SetVisibility(true);
@@ -202,6 +219,11 @@ public partial class ARegionLoopDirector
 
     private void LabTag(AActor? target)
     {
+        if (target is not null && target == labSentry)
+        {
+            DropLabSentry(MathLibrary.GetForwardVector(controller!.ControlRotation));
+            return;
+        }
         if (!Alive(target) || !LabDrones.Contains(target!) || target!.ActorHiddenInGame) return;
         target.ActorHiddenInGame = true;
         target.ActorEnableCollision = false;
@@ -243,6 +265,14 @@ public partial class ARegionHUD
             DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,shade));
         ShadeEdge(false);
         ShadeEdge(true);
+        if (stage.ExecutingSentry)
+        {
+            float border = viewH*.037f*stage.LabCutWeight;
+            var ink = new FLinearColor(.003f,.004f,.006f,1);
+            Box(0,0,viewW,border,ink);
+            Box(0,viewH-border,viewW,border,ink);
+            return;
+        }
         Stroke(46,36,46,110,tint,3);
         Label(remote ? "CAM  01    /    LIVE" : stage.LabScanning ? "SIGNAL KEY    /    SCAN" : "STAGE  03    /    MOVEMENT",66,50,22,tint);
         Label(remote ? "Mouse to pan    /    Q to disconnect" : stage.LabScanning ? "Overhead camera" : stage.LabObjective,66,90,29,white);

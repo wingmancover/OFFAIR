@@ -238,7 +238,8 @@ public partial class ARegionLoopDirector
         var origin = left ? forward*6.5 + inward*4.9 + across*2.1
             : forward*8.1 + inward*3.3 + across*3.1;
         var angle = left ? MathLibrary.MakeRotFromXZ(Local(forward),Local(across))
-            : MathLibrary.MakeRotFromXZ(Local(across),Local(-forward));
+            // Let the blade lean forward from the grip instead of bending the wrist to aim it.
+            : MathLibrary.MakeRotFromXZ(Local(across+forward*.31),Local(-forward));
         anchor.SetRelativeTransform(new FTransform(angle,Local(origin),left ? FVector.One : new FVector(1.14,1,1)),
             false,out _,true);
         if (left) labLeftBound = true;
@@ -306,7 +307,7 @@ public partial class ARegionLoopDirector
         {
             double focus = token > 0 ? SmoothLab(labFocus) : 0;
             var target = reader > 0 ? new FVector(31,20.5,-9.5)
-                : token > 0 ? new FVector(32.25,23.85,-15.25)
+                : token > 0 ? BladeRestWrist
                 : new FVector(31,18,-15);
             if (reader + token > 0)
             {
@@ -356,6 +357,12 @@ public partial class ARegionLoopDirector
             brace = (side < 0 ? .18 : .68)*reach;
         }
         var pose = new LabHand(wrist,pitch,open,brace,fist,reader,token);
+        if (token>0 && !labClimbing && !LabSliding && labTakeTarget is null)
+        {
+            // Keep the blade tipped forward at rest and tuck it to the outside as aim rises.
+            var drawn = new FRotator(14,4,-12).ToQuaternion;
+            pose = pose with { PistolPalm=FQuat.Slerp(BladeRestPalm,drawn,SmoothLab(labFocus)) };
+        }
         if (side < 0 && LabReloading) return PoseLabReloadLeft(pose);
         bool casting = (labHandTool == 2 || LabThrowing) && labRaise <= .01 && !labClimbing && !LabSliding && labTakeTarget is null;
         return casting && (LabThrowing || (LabDiscReady && labFocus > 0)) ? PoseLabThrow(pose,side) : pose;

@@ -408,7 +408,12 @@ def run():
         return round(angle,2),round(x,3),round(y,3)
     def check_blade_pose(label):
         angle,x,y = blade_pose()
-        check(label,anchors['r'].is_visible() and angle<13 and .69<x<.87 and .34<y<.58,[angle,x,y])
+        offset = blade.get_world_location()-anchors['r'].get_world_location()
+        view = pc.get_control_rotation()
+        depth = offset.dot(view.get_forward_vector())
+        lateral = offset.dot(view.get_right_vector())
+        check(label,anchors['r'].is_visible() and angle<13 and .59<x<.70 and .29<y<.46
+              and depth>1 and lateral<-3,[angle,x,y,round(depth,2),round(lateral,2)])
         return x
     def check_draw(label):
         angle,x,_ = blade_pose()

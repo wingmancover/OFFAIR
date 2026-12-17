@@ -470,7 +470,12 @@ public partial class ARegionLoopDirector
         }
         else if (labPunchSide==-side)
             wrist += new FVector(.85,-2.25,-2.35)*LabGuardLoad;
-        if (LabBladeEquipped && labStrikeSide!=0)
+        if (LabBladeEquipped && !labCounterStrike)
+        {
+            // Keep the free hand down during both diagonals and their low handoff.
+            wrist += (new FVector(18,22,-23)-wrist)*(1-high);
+        }
+        else if (LabBladeEquipped && labStrikeSide!=0)
         {
             // Keep the support hand below the path of the returning edge.
             double tuck = RampLab(labStrikeAge,0,.085)-RampLab(labStrikeAge,LabStrikeContact+.06,LabStrikeLength);

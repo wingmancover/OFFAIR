@@ -120,20 +120,30 @@ def run():
             if c.static_mesh and c.static_mesh.get_name()=='SM_LabSignalBlade']
     disc=prop('LabDisc')
     held_blade=lambda:prop('LabTool')==2 and prop('LabDiscReady') and blade.is_visible() and disc.get_editor_property('hidden')
-    def tip_y():
-        return (blade.get_world_location()-lens.get_world_location()).dot(pc.get_control_rotation().get_right_vector())
+    def cut_pose():
+        tip=blade.get_world_location()-lens.get_world_location()
+        view=pc.get_control_rotation()
+        return [round(tip.dot(view.get_right_vector()),2),round(tip.dot(view.get_up_vector()),2),wrist('r')[2]]
 
     yield from tap('Two',.45)
     for side in ('R','L'):
         down(LMB,True)
-        yield from play_time(.085)
-        start=tip_y()
-        check(side+' windup keeps blade seated',stance()==side+' CUT' and held_blade(),report())
-        yield from play_time(.16)
-        end=tip_y()
-        check(side+' cut crosses view',held_blade() and (start-end if side=='R' else end-start)>22
+        # Sample both extrema so input and skinning latency do not shift
+        # the measurement from the windup into the middle of the stroke.
+        samples=[]
+        for tick in play_time(.315):
+            yield tick
+            samples.append(cut_pose())
+            if len(samples)==4:
+                check(side+' windup keeps blade seated',stance()==side+' CUT' and held_blade(),report())
+        peak=max(range(len(samples)),key=lambda i:samples[i][2])
+        start=samples[peak]
+        end=min(samples[peak:],key=lambda pose:pose[2])
+        check(side+' cut crosses view',held_blade() and (start[0]-end[0] if side=='R' else end[0]-start[0])>22
               and not playing('JabCrack'),[start,end,report()])
-        yield from play_time(.32)
+        check(side+' cut drives both blade and hand down',start[1]-end[1]>20
+              and start[2]>-4 and end[2]<-15 and start[2]-end[2]>16,[start,end])
+        yield from play_time(.25)
         down(LMB,False)
         check('Hold cannot repeat a slash',not stance().endswith('CUT') and held_blade(),report())
         yield from play_time(.14)

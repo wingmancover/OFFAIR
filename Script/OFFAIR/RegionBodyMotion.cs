@@ -170,18 +170,19 @@ public partial class ARegionLoopDirector
             var pose = MotionLab ? LabArmPose(motion,side) : default;
             if (MotionLab)
                 wrist = eye + ahead * pose.Wrist.X + outside * pose.Wrist.Y + up * pose.Wrist.Z;
-            if (pose.Token > 0)
+            double frame = Math.Max(pose.Token,pose.Gesture);
+            if (frame > 0)
             {
                 // Carry the view-model shoulder with the camera at its level rest offset.
                 // Otherwise looking down folds the forearm back underneath the hand.
                 var rest = eye - ahead*17.5 + outside*19 - up*23.5;
-                shoulder += (rest-shoulder)*pose.Token;
+                shoulder += (rest-shoulder)*frame;
                 movingArms.SetBoneLocationByName(upper,shoulder,space);
             }
             var reach = wrist - shoulder;
             double distance = Math.Clamp(reach.Length(), Math.Abs(humerus - forearm) + .1, humerus + forearm - .1);
             var axis = FVector.Normalize(reach);
-            var pole = outside * (.5 + pose.Brace * .36 + pose.Token * .75) - up;
+            var pole = outside * (.5 + pose.Brace * .36 + frame * .75) - up;
             var bend = FVector.Normalize(pole - axis * FVector.Dot(pole, axis));
             double along = (humerus * humerus - forearm * forearm + distance * distance) / (2 * distance);
             var elbow = shoulder + axis * along + bend * Math.Sqrt(Math.Max(0, humerus * humerus - along * along));
@@ -190,13 +191,15 @@ public partial class ARegionLoopDirector
             double pump = pose.Fist;
             var fingers = MotionLab ? ahead - outside * (.28-.13*pose.Brace) + up*pose.Pitch
                 : ahead * 8 - outside * 3 + up;
-            if (pump + pose.Token > 0)
+            if (pump + frame > 0)
             {
-                // Both the sprint fist and the held prop follow the solved forearm.
+                // Follow the forearm while changing from a closed grip to an open hand.
                 var fore = FVector.Normalize(Joint(hand) - Joint(lower));
                 var neutral = FVector.Normalize(fore - up*.085 - outside*.06);
                 var grip = FVector.Normalize(fore - up*.14 - outside*.10);
-                fingers = FVector.Normalize(fingers)*(1-pump-pose.Token) + neutral*pump + grip*pose.Token;
+                var reachHand = FVector.Normalize(fore - up*.14 + outside*.1);
+                fingers = FVector.Normalize(fingers)*(1-pump-frame) + neutral*pump + grip*pose.Token
+                    + reachHand*(frame-pose.Token);
             }
             AimJoint(hand, knuckle, Joint(hand) + fingers);
             var palm = FVector.Normalize(Joint(knuckle) - Joint(hand));
@@ -253,10 +256,11 @@ public partial class ARegionLoopDirector
             for (int digit = 0; digit < digits.Count; digit++)
             {
                 var (baseJoint, middle, tip) = digits[digit];
-                double relaxed = (.54 + digit * .08) * (1 - .57 * pose.Open) + tension;
+                double relaxed = (.54 + digit * .08) * (1 - .57 * pose.Open) + tension
+                    + .09*digit*pose.Gesture;
                 double curl = BlendGrip(relaxed,1.61 + digit*.035,1.40 - digit*.066,1.38 - digit*.12);
                 var gather = FVector.Normalize(across) * ((digit - 1.5) *
-                    (MotionLab ? BlendGrip(.044-.095*pose.Open,.15,.075,.036) : .095));
+                    (MotionLab ? BlendGrip(.044-.095*pose.Open-.07*pose.Gesture,.15,.075,.036) : .095));
                 var proximal = forward * Math.Cos(curl) + inward * Math.Sin(curl) + gather;
                 AimJoint(baseJoint, middle, Joint(baseJoint) + proximal);
                 double bendAngle = BlendGrip(relaxed + (.72 + digit*.05)*(1-.61*pose.Open) + tension,

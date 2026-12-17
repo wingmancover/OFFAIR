@@ -68,11 +68,13 @@ def check_flight(anchor):
     check('One shared signal prop mesh',len(held)==1 and held[0].static_mesh==world.static_mesh
           and world.static_mesh.get_name()=='SM_LabSignalBlade' and world.get_num_materials()==5)
 
+    clock = lambda: u.GameplayStatics.get_time_seconds(stage.w)
     def launch(at,target):
         yield from position(*at)
         yield from tap('Two',.3)
         yield from face(target)
         yield from tap('LeftMouseButton',0)
+        yield from stage.until(lambda: not prop('LabDiscReady'),2)
 
     def reset():
         yield from tap('BackSpace',.35)
@@ -81,16 +83,18 @@ def check_flight(anchor):
 
     aim = u.Vector(3650,0,166)
     yield from launch((2650,0),aim)
+    released = clock()
     start = disc.get_actor_location()
-    yield from play_time(.17)
+    yield from stage.until(lambda: disc.get_actor_location().x>=3060,2)
     middle = disc.get_actor_location()
-    check('Visible rising arc before contact',not prop('LabDiscReady') and not anchor.is_visible()
-          and not disc.get_attach_parent_actor() and middle.z>start.z+20,[start.z,middle.z])
-    yield from action_frame('blade-arc')
-    yield from play_time(.62)
+    check('Fast shallow arc above the gate sightline',not anchor.is_visible() and not disc.get_attach_parent_actor()
+          and start.x<3000 and 174<middle.z<202 and middle.x<3400,[start.x,middle.x,middle.z])
+    yield from stage.until(lambda: disc.get_attach_parent_actor() is not None,2)
     end = disc.get_actor_location()
-    check('Descends and pins to gate face',disc.get_attach_parent_actor()==gate and
-          abs(end.x-3617.5)<1 and abs(end.z-166)<3 and middle.z>end.z+60,[end.x,end.z,middle.z])
+    elapsed = clock()-released
+    check('Short flight descends and pins to gate face',disc.get_attach_parent_actor()==gate and
+          abs(end.x-3617.5)<1 and abs(end.z-166)<3 and middle.z>end.z+10 and .12<elapsed<.31,
+          [end.x,end.z,middle.z,elapsed])
     shift = u.Vector(0,0,65)
     gate.set_actor_location(gate.get_actor_location()+shift,False,True)
     yield from play_time(.25)
@@ -105,12 +109,22 @@ def check_flight(anchor):
     # Introduce a blocker after release, outside the original straight sightline.
     target = prop('LabDrones')[1]
     yield from launch((2650,0),aim)
-    target.set_actor_location(u.Vector(3190,6,280),False,True)
+    target.set_actor_location(u.Vector(3190,4,188),False,True)
     yield from play_time(.62)
     check('Arc hits late blocker before gate',disc.get_attach_parent_actor()==target
-          and target.get_editor_property('hidden') and disc.get_actor_location().z>240)
+          and target.get_editor_property('hidden') and 165<disc.get_actor_location().z<205)
     yield from reset()
     check('Hit drone restored',not target.get_editor_property('hidden'))
+
+    # A tool change during the draw has no deferred world event.
+    yield from position(2650,0)
+    yield from tap('Two',.32)
+    yield from face(aim)
+    yield from tap('LeftMouseButton',0)
+    yield from tap('One',.46)
+    check('Switch before release cancels throw',prop('LabTool')==1 and prop('LabDiscReady')
+          and disc.get_editor_property('hidden') and not anchor.is_visible())
+    yield from reset()
 
     yield from launch((4950,850),u.Vector(4950,1610,170))
     yield from play_time(.68)
@@ -128,6 +142,14 @@ def check_flight(anchor):
     floor = disc.get_actor_location()
     check('Pins to floor at contact',abs(floor.z)<.2 and abs(floor.x-5300)<2,[floor.x,floor.z])
     yield from reset()
+    yield from tap('Two',.3)
+    yield from tap('LeftMouseButton',0)
+    check('Windup keeps blade in hand',prop('LabDiscReady') and anchor.is_visible()
+          and disc.get_editor_property('hidden'))
+    stage.call('RequestRegionDeath',prop('AttemptId'))
+    yield from play_time(.8)
+    check('Death cancels pending throw',prop('LabDiscReady') and not anchor.is_visible()
+          and disc.get_editor_property('hidden'))
     yield from launch((2650,0),aim)
     check('In flight before death',not prop('LabDiscReady') and not disc.get_attach_parent_actor())
     stage.call('RequestRegionDeath',prop('AttemptId'))
@@ -239,6 +261,14 @@ def run():
         angle,x,y = blade_pose()
         check(label,anchors['r'].is_visible() and angle<13 and .69<x<.87 and .34<y<.58,[angle,x,y])
         return x
+    def check_draw(label):
+        angle,x,_ = blade_pose()
+        view = pc.get_control_rotation()
+        guide = joint('hand_l')
+        distance = guide.dot(view.get_forward_vector())
+        height = guide.dot(view.get_up_vector())
+        check(label,angle<13 and x>1.05 and distance>29 and -13<height<-6,
+              [angle,x,round(distance,2),round(height,2)])
     yield from shot('entry')
     yield from play_time(.2)
     yield from tap('Tab')
@@ -487,15 +517,15 @@ def run():
             samples.append(blade_pose())
             yield 0
         held('r','Right grip stays aligned during focus')
-        focus_x = check_blade_pose('Focused grip stays out of the center')
+        check_draw('Draw pulls right hand offscreen and extends the left')
         check('Zoom eases outward without sweeping across the reticle',
-              abs(lens.field_of_view-82)<.2 and focus_x>idle_x
+              abs(lens.field_of_view-82)<.2
               and min(x for _,x,_ in samples)>idle_x-.01 and max(a for a,_,_ in samples)<13,samples)
         yield from action_frame('blade-focus')
         for pitch in (-55,55):
             pc.set_control_rotation(u.Rotator(pitch=pitch))
             yield from play_time(.24)
-            check_blade_pose(f'Focused grip follows camera pitch {pitch}')
+            check_draw(f'Prepared pose follows camera pitch {pitch}')
         pc.set_control_rotation(u.Rotator())
         yield from play_time(.24)
     finally:
@@ -510,8 +540,34 @@ def run():
     yield from tap('LeftControl',.32)
     bot = prop('LabDrones')[1]
     yield from face(bot)
-    yield from tap('LeftMouseButton',.53)
     disc = prop('LabDisc')
+    down('RightMouseButton',True)
+    try:
+        yield from play_time(.35)
+        check_draw('Prepared to throw')
+        u.GameplayStatics.set_global_time_dilation(stage.w,.1)
+        yield from play_time(.015)
+        down('LeftMouseButton',True)
+        yield from play_time(.068)
+        down('LeftMouseButton',False)
+        check('Drawn right hand sweeps into view before release',prop('LabDiscReady')
+              and anchors['r'].is_visible() and 17<joint('hand_r').y<36
+              and joint('hand_l').z<-15 and disc.get_editor_property('hidden'))
+        yield from shot('blade-windup')
+        yield from stage.until(lambda: not prop('LabDiscReady'),3)
+        check('Release swaps hand prop for one world prop',not anchors['r'].is_visible()
+              and not disc.get_editor_property('hidden') and not disc.get_attach_parent_actor())
+        yield from play_time(.036)
+        check('Open right hand follows through after release',
+              joint('hand_r').y<13 and min(curls()[4:])>1,curls()[4:])
+        yield from shot('blade-arc')
+    finally:
+        down('LeftMouseButton',False)
+        down('RightMouseButton',False)
+        u.GameplayStatics.set_global_time_dilation(stage.w,1)
+    yield from play_time(.52)
+    check('Throw hand settles and zoom clears',joint('hand_r').y>20 and joint('hand_r').z<-20
+          and abs(lens.field_of_view-95)<.2,state())
     check('Single recoverable item',hidden(bot) and not prop('LabDiscReady') and not hidden(disc),
           [state(),str(disc.get_actor_location())])
     check('Released prop clears hand',not anchors['r'].is_visible())

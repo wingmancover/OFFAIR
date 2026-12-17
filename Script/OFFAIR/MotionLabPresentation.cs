@@ -162,6 +162,7 @@ public partial class ARegionLoopDirector
 
     private void HideLabProps()
     {
+        CancelLabThrow();
         labInspect = labRaise = labEquip = 0;
         labAtCamera = false;
         labReaderView?.SetVisibility(false,true);
@@ -175,7 +176,8 @@ public partial class ARegionLoopDirector
         labTime += delta;
         labInspect = Math.Max(0,labInspect - delta);
         bool busy = labClimbing || labTakeTarget is not null || LabSliding;
-        bool showReader = LabLinked && (labInspect > 0 || labAtCamera) && !busy;
+        if (LabThrowing && (busy || LabTool != 2)) CancelLabThrow();
+        bool showReader = LabLinked && (labInspect > 0 || labAtCamera) && !busy && !LabThrowing;
         labRaise = Math.Clamp(labRaise + (showReader ? 1 : -1)*delta*5,0,1);
         bool showTool = labRaise <= .01 && !busy &&
             ((LabTool == 2 && LabDiscReady) || (LabTool == 3 && HasGun));
@@ -214,7 +216,7 @@ public partial class ARegionLoopDirector
 
     // Camera-local wrist targets in cm. The two-bone solver still enforces the character's reach.
     private readonly record struct LabHand(FVector Wrist, double Pitch, double Open, double Brace,
-        double Fist, double Reader, double Token);
+        double Fist, double Reader, double Token, double Gesture = 0);
 
     private LabHand LabArmPose(FirstPersonMotion motion, int side)
     {
@@ -246,11 +248,10 @@ public partial class ARegionLoopDirector
         double action = Math.Sin(labAction/.28*Math.PI);
         if (hold > 0)
         {
-            // Keep the blade below and to the right of the reticle throughout the focus blend.
             double focus = token > 0 ? SmoothLab(labFocus) : 0;
             double shift = side > 0 && LabTool == 3 ? labFocus * 9 : 0;
             var target = reader > 0 ? new FVector(31,20.5,-9.5)
-                : token > 0 ? Blend(new(32.25,23.85,-15.25),new(33.5,25.75,-14.7),focus)
+                : token > 0 ? new FVector(32.25,23.85,-15.25)
                 : new FVector(31,18-shift,-15+shift*.15);
             if (reader + token > 0)
             {
@@ -298,6 +299,8 @@ public partial class ARegionLoopDirector
             open += (.9-.54*press-open)*reach;
             brace = (side < 0 ? .18 : .68)*reach;
         }
-        return new(wrist,pitch,open,brace,fist,reader,token);
+        var pose = new LabHand(wrist,pitch,open,brace,fist,reader,token);
+        bool casting = LabTool == 2 && labRaise <= .01 && !labClimbing && !LabSliding && labTakeTarget is null;
+        return casting && (LabThrowing || (LabDiscReady && labFocus > 0)) ? PoseLabThrow(pose,side) : pose;
     }
 }

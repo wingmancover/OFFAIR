@@ -139,11 +139,12 @@ public partial class ARegionLoopDirector
         labDiscPhase = 0;
         var forward = MathLibrary.GetForwardVector(view);
         TraceLabArc(eye,eye+forward*1350,out var guide,out _,out _);
-        labDiscStart = eye + forward*26 + MathLibrary.GetRightVector(view)*12 - MathLibrary.GetUpVector(view)*9;
+        labDiscStart = eye + forward*30 + MathLibrary.GetRightVector(view)*8 - MathLibrary.GetUpVector(view)*5;
         labDiscPath = guide - labDiscStart;
         double length = labDiscPath.Length();
-        labDiscDuration = Math.Clamp(length/1620,.14,.88);
-        labDiscLift = Math.Clamp(.13*length,5,168);
+        // A short, shallow game curve. Let distant arcs grow while nearby ones stay nearly flat.
+        labDiscDuration = Math.Clamp(length/4600,.06,.30);
+        labDiscLift = Math.Clamp(27*Math.Pow(length/1000,2),.2,50);
         LabDisc.SetActorTransform(new FTransform(view,labDiscStart,FVector.One*1.2),false,out _,true);
         LabDisc.ActorHiddenInGame = false;
         if (MovementCues.Count == 6) UGameplayStatics.PlaySound2D(MovementCues[5],.4f,1.3f);

@@ -83,6 +83,7 @@ public partial class ARegionLoopDirector
         if (!LabDiscReady && !LabInFlight && LabPickup(LabDisc,"Recover training blade",interact))
         {
             ReleaseLabDisc();
+            CancelLabThrow();
             LabDiscReady = true;
             LabMessage("Training blade recovered");
             return;
@@ -133,17 +134,17 @@ public partial class ARegionLoopDirector
         bool disc = LabTool == 2;
         if (disc && !LabDiscReady) { LabMessage("Recover the marked blade first"); return; }
         if (!disc && (!HasGun || Ammo == 0)) { LabMessage("Empty   /   collect a floor pickup"); return; }
-        controller!.GetPlayerViewPoint(out var eye, out var view);
-        var forward = MathLibrary.GetForwardVector(view);
-        labRecharge = disc ? .45f : .22f;
-        labAction = .28f;
-        bodyMotion?.Impulse(disc ? .25 : .47);
         if (disc)
         {
-            LaunchLabDisc(eye,view);
+            BeginLabThrow();
         }
         else
         {
+            controller!.GetPlayerViewPoint(out var eye, out var view);
+            var forward = MathLibrary.GetForwardVector(view);
+            labRecharge = .22f;
+            labAction = .28f;
+            bodyMotion?.Impulse(.47);
             var end = eye + forward * 4200;
             bool contact = SystemLibrary.LineTraceByChannel(eye,end,ETraceTypeQuery.TraceTypeQuery1,false,
                 labDiscIgnore,EDrawDebugTrace.None,out var hit,true);
@@ -233,10 +234,11 @@ public partial class ARegionLoopDirector
 
     private void TickLabEquipment(float delta)
     {
-        bool focus = !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding && LabTool != 1
+        bool focus = !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
+            && (LabTool == 3 || (LabTool == 2 && LabDiscReady))
             && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
         labFocus = Math.Clamp(labFocus + (focus ? 1 : -1)*delta*6,0,1);
-        AdvanceLabDisc(delta);
+        TickLabThrow(delta);
     }
 }
 

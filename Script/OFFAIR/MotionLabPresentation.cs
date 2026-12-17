@@ -254,6 +254,12 @@ public partial class ARegionLoopDirector
         }
     }
 
+    // Level idle on SK_OA_View, measured in the view frame before the arm solve.
+    private static readonly (FQuat Upper, FQuat Lower) LabLeftArmRest =
+        (new FRotator(-70.85,-61.84,-1.21).ToQuaternion, new FRotator(-58.90,-8.26,-50.58).ToQuaternion);
+    private static readonly (FQuat Upper, FQuat Lower) LabRightArmRest =
+        (new FRotator(76.22,-96.06,-169.03).ToQuaternion, new FRotator(60.29,-172.42,118.15).ToQuaternion);
+
     // Camera-local wrist targets in cm. The two-bone solver still enforces the character's reach.
     private readonly record struct LabHand(FVector Wrist, double Pitch, double Open, double Brace,
         double Fist, double Reader, double Token, double Gesture = 0, FQuat PistolPalm = default);

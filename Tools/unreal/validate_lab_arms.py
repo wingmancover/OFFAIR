@@ -100,36 +100,100 @@ def run():
     finally:
         down('RightMouseButton',False)
 
-    for i,(name,pitch) in enumerate((('Up',80),('Down',-70),('Turning',0))):
+    motion=pawn.get_component_by_class(u.CharacterMovementComponent)
+
+    def reload_case(name,pitch,*,initial=False,turn=False,jump_at=None,reload_at=0,forward=False):
         look(pitch)
         yield from play_time(.4)
-        if i:
+        if not initial:
             yield from tap('LeftMouseButton',.38)
             check(name+' round spent',prop('Ammo')==2)
-        key='R' if i else 'I'
+        key='I' if initial else 'R'
+        events=[(key,reload_at,.10)]
+        if jump_at is not None:
+            events.append(('SpaceBar',jump_at,.10))
+        if forward:
+            events.append(('W',0,.82))
+        origin=pawn.get_actor_location()
+        held=set()
+        airborne=False
         peaks={bone:0 for bone in BONES}
         t0=previous=clock()
         last=sample()[1]
-        down(key,True)
+        # Include the landing blend even when the jump starts near the end of the swap.
+        duration=max(reload_at+1.6,(jump_at or 0)+1.5)
         try:
-            while clock()-t0<1.6:
+            while clock()-t0<duration:
                 t=clock()-t0
-                if i==2:
+                if turn:
                     look(5-75*math.cos(2*math.pi*t/1.36),150+240*t)
-                if t>.08: down(key,False)
+                for button,start,length in events:
+                    pressed=start<=t<start+length
+                    if pressed!=(button in held):
+                        down(button,pressed)
+                        if pressed: held.add(button)
+                        else: held.remove(button)
                 yield 0
                 now=clock()
                 if now<=previous: continue
+                if now-t0>reload_at and motion.is_falling() and prop('Ammo')<3:
+                    airborne=True
                 current=sample()[1]
                 for bone in BONES:
-                    # Express each measured rotation as degrees per 25 ms at the test's 40 Hz.
+                    # Compare against the same 25 ms interval at different frame rates.
                     step=difference(current[bone],last[bone])*.025/(now-previous)
                     peaks[bone]=max(peaks[bone],step)
                 last,previous=current,now
         finally:
-            down(key,False)
+            for button in held:
+                down(button,False)
+        if jump_at is not None:
+            check(name+' airborne during reload and landed',airborne and not motion.is_falling())
+        if forward:
+            check(name+' moves forward',pawn.get_actor_location().x>origin.x+100)
         check(name+' reload no arm flip',max(peaks.values())<17,{k:round(v,2) for k,v in peaks.items()})
         check(name+' reload finished',prop('Ammo')==3)
+
+    yield from reload_case('Up',80,initial=True)
+    yield from reload_case('Down',-70)
+    yield from reload_case('Turning',0,turn=True)
+    yield from reload_case('Simultaneous jump',0,jump_at=0)
+    yield from reload_case('Jump while feeding',0,jump_at=.43)
+    yield from reload_case('Jump during recovery',80,jump_at=.96)
+    yield from reload_case('Reload after takeoff',-70,jump_at=0,reload_at=.19)
+    yield from reload_case('Turning jump',0,turn=True,jump_at=.43)
+    yield from reload_case('Forward jump',0,jump_at=.43,forward=True)
+    yield from position(4030,-340)
+
+    # A slow inherited twist can stay below the per-frame limit. Compare against the
+    # standing pose throughout an unassisted jump with the pistol held steady.
+    look(0)
+    yield from play_time(.4)
+    rest=sample()[1]
+    drift=0
+    start=clock()
+    yield from tap('SpaceBar',0)
+    jumped=False
+    while clock()-start<1.5:
+        jumped |= motion.is_falling()
+        current=sample()[1]
+        drift=max(drift,max(difference(current[b],rest[b]) for b in BONES))
+        yield 0
+    check('HUSH jump and landing keep both arms steady',
+          jumped and not motion.is_falling() and drift<4,round(drift,2))
+
+    yield from tap('LeftMouseButton',.38)
+    yield from tap('R',.34)
+    yield from tap('SpaceBar',.33)
+    cells={mesh.get_attach_parent() for mesh in pawn.get_components_by_class(u.StaticMeshComponent)
+           if mesh.get_attach_parent() and mesh.get_attach_parent().get_attach_parent()==lens}
+    check('Airborne for magazine insert',motion.is_falling() and prop('Ammo')==2
+          and len(cells)==2 and sum(c.is_visible() for c in cells)==1)
+    yield from shot('reload-jump')
+    yield from play_time(1.12)
+    check('Magazine seated and landed',not motion.is_falling() and prop('Ammo')==3
+          and not any(c.is_visible() for c in cells))
+
     look(-70)
     yield from play_time(.3)
     yield from tap('LeftMouseButton',.36)

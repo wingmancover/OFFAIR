@@ -52,7 +52,11 @@ public partial class ARegionLoopDirector
                 fingerBones.Add(middle);
                 fingerBones.Add(distal);
                 if (finger != "thumb")
+                {
+                    // The jump animation curls the palm as well as the individual fingers.
+                    if (MotionLab) fingerBones.Add(new FName($"{finger}_metacarpal_{side}"));
                     (side == "l" ? leftDigits : rightDigits).Add((proximal, middle, distal));
+                }
             }
         viewModel = FirstPersonModel(player);
         if (viewModel is null) return;
@@ -135,12 +139,9 @@ public partial class ARegionLoopDirector
         }
         var eye = bodyEye!.GetSocketLocation(default);
         var view = controller!.ControlRotation;
-        var labToView = FQuat.Identity;
         if (MotionLab)
         {
-            // Keep the torso upright. Carry only the two arm chains into this frame's view.
             right = MathLibrary.GetRightVector(view);
-            labToView = view.ToQuaternion * FQuat.Inverse(player!.ActorRotation.ToQuaternion);
             // The template keeps its animation standing when the capsule crouches.
             // Translate only the owner-visible mesh, never the camera's source skeleton.
             var root = player!.Mesh.GetSocketLocation(default);
@@ -164,6 +165,11 @@ public partial class ARegionLoopDirector
         }
         void Reach(FName upper, FName lower, FName hand, FName knuckle, int side)
         {
+            if (MotionLab)
+            {
+                movingArms.ResetBoneTransformByName(lower);
+                movingArms.ResetBoneTransformByName(hand);
+            }
             var shoulder = Joint(upper);
             double humerus = (Joint(lower) - shoulder).Length();
             double forearm = (Joint(hand) - Joint(lower)).Length();
@@ -182,8 +188,6 @@ public partial class ARegionLoopDirector
             var elbowGuide = pistol ? wrist - FVector.Normalize(palmAxis - outside*.20)*forearm : default;
             if (MotionLab)
             {
-                // The copied pose starts in body space. Move its reference twist as well as
-                // the shoulder, even for empty hands and the support hand during a reload.
                 var rest = eye - ahead*17.5 + outside*19 - up*23.5;
                 if (pistol)
                 {
@@ -192,9 +196,13 @@ public partial class ARegionLoopDirector
                     rest += (goal-rest)*pose.Token;
                 }
                 shoulder = rest;
-                var rotationInView = labToView * new FQuat(movingArms.GetBoneRotationByName(upper,space));
                 movingArms.SetBoneLocationByName(upper,shoulder,space);
-                movingArms.SetBoneRotationByName(upper,new FRotator(rotationInView),space);
+                // AimJoint preserves the source twist. Seed both segments from the same
+                // view-local standing pose, independent of jump and landing animation.
+                var neutral = side < 0 ? LabLeftArmRest : LabRightArmRest;
+                var basis = view.ToQuaternion;
+                movingArms.SetBoneRotationByName(upper,new FRotator(basis * neutral.Upper),space);
+                movingArms.SetBoneRotationByName(lower,new FRotator(basis * neutral.Lower),space);
             }
             var reach = wrist - shoulder;
             double distance = Math.Clamp(reach.Length(), Math.Abs(humerus - forearm) + .1, humerus + forearm - .1);

@@ -49,15 +49,10 @@ public partial class ARegionLoopDirector
         PromptText = SecurityDisabled ? "[Q]  Return to body" : LabPanelInSight ? "[E]  Lift gate" : "Find the amber relay";
     }
 
-    private void LabInteract(bool interact, bool usePressed)
+    private void LabInteract(int slot, bool interact, bool usePressed)
     {
-        if (LabPress("One")) LabTool = 1;
-        if (LabPress("Two")) LabTool = 2;
-        if (LabPress("Three"))
-        {
-            if (HasGun) LabTool = 3;
-            else LabMessage("HUSH pistol at the far end of the stage");
-        }
+        if (slot == 3 && !HasGun) LabMessage("HUSH pistol at the far end of the stage");
+        else if (slot != 0) LabTool = slot;
 
         if (!LabLinked && LabPickup(LabReceiver,"Take earpiece + signal key",interact))
         {
@@ -115,7 +110,7 @@ public partial class ARegionLoopDirector
             break;
         }
 
-        if (LabTool == 1 || LabReloading || labRecharge > 0 || !usePressed) return;
+        if (LabTool == 1 || LabSwitching || LabReloading || labRecharge > 0 || !usePressed) return;
         bool disc = LabTool == 2;
         if (disc && !LabDiscReady) { LabMessage("Recover the marked blade first"); return; }
         if (!disc && (!HasGun || Ammo == 0)) { LabMessage("Empty   /   collect a floor pickup"); return; }
@@ -217,10 +212,10 @@ public partial class ARegionLoopDirector
 
     private void TickLabEquipment(float delta)
     {
-        bool focus = !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
+        bool focus = !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
             && (LabTool == 3 || (LabTool == 2 && LabDiscReady))
             && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
-        labFocus = Math.Clamp(labFocus + (focus ? 1 : -1)*delta*6,0,1);
+        labFocus = Math.Clamp(labFocus + (focus ? 6 : LabSwitching ? -10 : -6)*delta,0,1);
         labPistolFeedback = Math.Max(0,labPistolFeedback-delta);
         TickLabThrow(delta);
     }
@@ -242,7 +237,7 @@ public partial class ARegionHUD
         }
         bool remote = stage.RemoteActive;
         var tint = remote ? amber : mint;
-        bool hush = !remote && !stage.LabScanning && stage.LabTool==3 && stage.HasGun;
+        bool hush = !remote && !stage.LabSwitching && !stage.LabScanning && stage.LabTool==3 && stage.HasGun;
         float shade = Math.Max(stage.LabShade,stage.LabScanning ? .34f : hush ? .24f*stage.LabAim : 0);
         if (shade>0 && stage.LabEdge is { } edge)
             DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,shade));

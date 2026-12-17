@@ -187,6 +187,7 @@ public partial class ARegionLoopDirector
     private void HideLabProps()
     {
         CancelLabThrow();
+        ResetLabSwitch();
         labPistolFeedback = labInspect = labRaise = labEquip = 0;
         CancelLabSignal();
         labReaderView?.SetVisibility(false,true);
@@ -204,13 +205,19 @@ public partial class ARegionLoopDirector
         bool showReader = LabLinked && (labInspect > 0 || LabScanning) && !busy && !LabThrowing;
         labRaise = Math.Clamp(labRaise + (showReader ? 1 : -1)*delta*5,0,1);
         // The signal key only occupies the left hand.
-        bool showTool = !busy &&
-            ((LabTool == 2 && LabDiscReady) || (LabTool == 3 && HasGun));
+        if (busy)
+        {
+            if (LabSwitching) labEquip = 0;
+            ResetLabSwitch();
+        }
+        else TickLabSwitch(delta);
+        bool showTool = !busy && labHandTool != 1 && LabAvailable(labHandTool);
         labEquip = Math.Clamp(labEquip + (showTool ? 1 : -1)*delta*6,0,1);
         if (LabTool != 3 || !showTool) labPistolFeedback = 0;
         labReaderView.SetVisibility(labRaise > .12 && movingArms is not null,true);
-        labRangeView!.SetVisibility(LabTool==3 && HasGun && labEquip > .12 && movingArms is not null,true);
-        labTokenView!.SetVisibility(LabTool==2 && labEquip > .12 && LabDiscReady && movingArms is not null,true);
+        bool visible = labDraw > .08 && labEquip > .12 && movingArms is not null;
+        labRangeView!.SetVisibility(labHandTool==3 && HasGun && visible,true);
+        labTokenView!.SetVisibility(labHandTool==2 && LabDiscReady && visible,true);
     }
 
     // Resolve each prop once in its hand socket's local space. The solved mesh owns all motion after that.
@@ -249,6 +256,12 @@ public partial class ARegionLoopDirector
 
     private LabHand LabArmPose(FirstPersonMotion motion, int side)
     {
+        var pose = LabBaseArmPose(motion,side);
+        return side > 0 ? PoseLabSwitch(pose) : pose;
+    }
+
+    private LabHand LabBaseArmPose(FirstPersonMotion motion, int side)
+    {
         static FVector Blend(FVector from, FVector to, double amount) => from + (to-from)*amount;
         double low = SmoothLab(labBlend);
         double run = motion.Run * (1-low);
@@ -271,11 +284,11 @@ public partial class ARegionLoopDirector
             wrist = Blend(wrist,side < 0 ? new(33,16,-9) : new(20,27,-20),slide);
             brace = .75*slide;
         }
-        if (side > 0 && LabTool == 3 && HasGun && labEquip > 0 && !LabSliding && !labClimbing && labTakeTarget is null)
+        if (side > 0 && labHandTool == 3 && HasGun && labEquip > 0 && !LabSliding && !labClimbing && labTakeTarget is null)
             return PoseLabPistol(wrist,pitch,open,run,low,walk,swing,rise,breath);
         double hold = side < 0 ? labRaise : labEquip;
         double reader = side < 0 ? SmoothLab(labRaise) : 0;
-        double token = side > 0 && LabTool == 2 && LabDiscReady ? SmoothLab(labEquip) : 0;
+        double token = side > 0 && labHandTool == 2 && LabDiscReady ? SmoothLab(labEquip) : 0;
         double action = Math.Sin(labAction/.28*Math.PI);
         if (hold > 0)
         {
@@ -331,7 +344,7 @@ public partial class ARegionLoopDirector
         }
         var pose = new LabHand(wrist,pitch,open,brace,fist,reader,token);
         if (side < 0 && LabReloading) return PoseLabReloadLeft(pose);
-        bool casting = LabTool == 2 && labRaise <= .01 && !labClimbing && !LabSliding && labTakeTarget is null;
+        bool casting = labHandTool == 2 && labRaise <= .01 && !labClimbing && !LabSliding && labTakeTarget is null;
         return casting && (LabThrowing || (LabDiscReady && labFocus > 0)) ? PoseLabThrow(pose,side) : pose;
     }
 }

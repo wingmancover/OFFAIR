@@ -46,7 +46,7 @@ public partial class ARegionLoopDirector
     // No delayed delegates. An interrupted swap leaves both counters untouched.
     private void TickLabReload(float delta, bool manual, bool selecting)
     {
-        if (selecting || LabTool != 3 || !HasGun || RemoteActive || labClimbing || LabSliding
+        if (selecting || LabSwitching || LabTool != 3 || !HasGun || RemoteActive || labClimbing || LabSliding
             || labTakeTarget is not null || LabScanning || labRaise > .01 || labInspect > 0)
         {
             if (LabReloading) CancelLabReload();

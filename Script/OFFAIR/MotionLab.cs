@@ -70,6 +70,7 @@ public partial class ARegionLoopDirector
         labHushStreak = null;
         CloseLabWheel();
         labTabHeld = controller!.IsInputKeyDown(new FKey("Tab"));
+        LabTool = 1;
         ResetLabEquipment();
         EndLabTakedown();
         if (labClimbing) EndClimb();
@@ -82,7 +83,6 @@ public partial class ARegionLoopDirector
         labAction = labRecharge = LabPulse = slideTime = 0;
         labBlend = labSlideTime = 0;
         ResetLabSupply();
-        LabTool = 1;
         LabDiscReady = true;
         LabStance = "STAND";
         PromptText = FailureText = "";
@@ -117,6 +117,7 @@ public partial class ARegionLoopDirector
         {
             CloseLabWheel();
             CancelLabReload();
+            ResetLabSwitch();
             CancelLabSignal();
             EndLabTakedown();
             StopBodyMotion();
@@ -130,6 +131,7 @@ public partial class ARegionLoopDirector
         bool usePressed = FreshPress("LeftMouseButton", ref labUseHeld);
         bool toggle = FreshPress("I", ref labInfiniteHeld);
         bool reload = FreshPress("R", ref labReloadHeld);
+        int slot = ReadLabSlot();
         bool restart = LabPress("BackSpace");
         if (restart || player!.ActorLocation.Z < -220)
         {
@@ -159,7 +161,7 @@ public partial class ARegionLoopDirector
             else if (!TickLabSignal(link))
             {
                 if (toggle) ToggleLabSupply();
-                LabInteract(interact, usePressed && (LabTool != 3 || (!toggle && !reload)));
+                LabInteract(slot, interact, usePressed && (LabTool != 3 || (!toggle && !reload)));
             }
         }
         TickLabReload(delta,reload,selecting);
@@ -180,7 +182,7 @@ public partial class ARegionLoopDirector
 
     private void ApplyLabView(ref FVector offset, float delta)
     {
-        if (LabTool==3 && HasGun)
+        if (labHandTool==3 && HasGun)
             bodyEye!.FieldOfView += (67-bodyEye.FieldOfView)*LabAim;
         else bodyEye!.FieldOfView -= 13 * labFocus;
         labBlend = Math.Clamp(labBlend + (labLow ? 1 : -1) * delta / LabDuckSeconds,0,1);

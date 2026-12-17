@@ -60,7 +60,7 @@ def action_frame(name):
         u.GameplayStatics.set_global_time_dilation(stage.w,1)
 
 
-def wheel_select(name,x,y,expected,click=False):
+def wheel_select(name,x,y,expected,click=False,after_release=None):
     pc = stage.pc
     entry = pc.get_control_rotation()
     before = prop('LabTool')
@@ -86,7 +86,10 @@ def wheel_select(name,x,y,expected,click=False):
         down('Mouse2D',False)
         if click:
             down('LeftMouseButton',False)
-    yield from play_time(.34)
+    if after_release:
+        yield from after_release()
+    else:
+        yield from play_time(.34)
     check(name+' release restores look',prop('LabTool')==expected and not pc.is_look_input_ignored()
           and prop('Ammo')==ammo and max(map(abs,delta(entry,pc.get_control_rotation())))<.05,
           [prop('LabTool'),prop('Ammo')])
@@ -394,6 +397,14 @@ def run():
     finally:
         down('Tab',False)
     yield from play_time(.2)
+    yield from tap('Two',0)
+    check('Blade selected before draw interruption',prop('LabTool')==2)
+    previous=prop('AttemptId')
+    stage.call('RequestRegionDeath',previous)
+    yield from play_time(.55)
+    check('Death cancels a pending draw',prop('AttemptId')==previous+1 and prop('LabTool')==1
+          and not blade.is_visible() and not hush.is_visible(),
+          [previous,prop('AttemptId'),prop('LabTool'),blade.is_visible(),hush.is_visible()])
     yield from tap('BackSpace',.35)
     yield from check_flight(anchors['r'])
     yield from position(255,820)
@@ -911,9 +922,48 @@ def run():
     yield from tap('E')
     yield from stage.until(lambda:prop('Ammo')==3,2)
     check('Second pickup once',prop('Ammo')==3 and hidden(other),state())
-    yield from tap('Two',.3)
+    yield from position(4430,-705)
+
+    def watch_change(label,old,new):
+        # Dilation resolves the hidden handoff even with a modest editor frame rate.
+        clock = lambda: u.GameplayStatics.get_time_seconds(stage.w)
+        u.GameplayStatics.set_global_time_dilation(stage.w,.3)
+        samples = []
+        try:
+            start = clock()
+            while clock()-start < .52:
+                yield 0
+                samples.append((old.is_visible(),new.is_visible(),joint('hand_r').z,joint('hand_l').z))
+        finally:
+            u.GameplayStatics.set_global_time_dilation(stage.w,1)
+        order = [int(a)+2*int(b) for a,b,_,_ in samples]
+        changes = [value for i,value in enumerate(order) if i==0 or order[i-1]!=value]
+        check(label+' stows before drawing',changes==[1,0,2],changes)
+        height = [z for _,_,z,_ in samples]
+        edges = [height[order.index(0)-1],height[order.index(2)]]
+        check(label+' changes grip below frame',max(edges)<-26 and min(height)<-35,edges)
+        check(label+' settles without moving the other hand',height[0]>-17 and height[-1]>-17
+              and max(p[3] for p in samples)-min(p[3] for p in samples)<1)
+        check(label+' preserves supply and controls',prop('Ammo')==3 and prop('LabDiscReady')
+              and not pc.is_move_input_ignored() and not pc.is_look_input_ignored())
+
+    down('Two',True)
+    down('LeftMouseButton',True)
+    try:
+        yield from watch_change('Hotkey',hush,blade)
+    finally:
+        down('Two',False)
+        down('LeftMouseButton',False)
     check('Blade replaces HUSH',not pistol.is_visible() and anchors['r'].is_visible())
-    yield from wheel_select('wheel-hush',22,-12,3)
+    held('r','Blade returns seated after switch')
+    yield from wheel_select('wheel-hush',22,-12,3,after_release=lambda:watch_change('Wheel',blade,hush))
+    held('r','HUSH returns seated after switch',pistol)
+    yield from tap('Two',0)
+    yield from tap('Three',.45)
+    check('Rapid reversal keeps latest slot',prop('LabTool')==3 and hush.is_visible()
+          and not blade.is_visible() and prop('Ammo')==3)
+    yield from tap('Three',0)
+    check('Same slot does not restart draw',hush.is_visible() and joint('hand_r').z>-17)
     yield from wheel_select('wheel-equipped',22,-12,3,click=True)
     check('HUSH returns with remaining count',pistol.is_visible() and not anchors['r'].is_visible()
           and prop('Ammo')==3,state())

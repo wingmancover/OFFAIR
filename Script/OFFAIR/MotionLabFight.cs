@@ -58,13 +58,14 @@ public partial class ARegionLoopDirector
 
     public override void EndPlay(EEndPlayReason endPlayReason)
     {
-        if (MotionLab) StopLabCounter();
+        if (MotionLab) ClearLabFight();
         base.EndPlay(endPlayReason);
     }
 
-    private void ClearLabFight()
+    private void ClearLabFight(bool keepHurt = false)
     {
         StopLabCounter();
+        if (!keepHurt || labImpact!=LabImpact.Hurt) ClearLabImpact();
         labParryArmed = labAssisting = false;
         labGuard = labHighGuard = labReadyTime = labBlockBeat = labAssistDelay = labStrikeAge = 0;
         labStrikeSide = 0;
@@ -159,16 +160,23 @@ public partial class ARegionLoopDirector
         bool hands = LabTool==1 && !LabSwitching && !LabControls && !selecting && !LabScanning
             && labRaise<.1 && labInspect<=0 && labAction<=0 && !RemoteActive && !labClimbing
             && !LabSliding && labTakeTarget is null && bodyEye is not null;
-        if (!hands) ClearLabFight();
+        if (!hands) ClearLabFight(keepHurt: !RemoteActive && !selecting && !LabSwitching && !LabScanning
+            && labTakeTarget is null && !labClimbing && !LabSliding);
         if (ExecutingSentry) return;
 
         // The counter window uses real time. Do not accept a click made before contact,
         // even if the punch crosses the impact frame in this tick.
         double dt = LabPerfect ? delta/labSlowRate : delta;
-        labBlockBeat = Math.Max(0,labBlockBeat-dt);
+        if (labImpact!=LabImpact.None)
+        {
+            // Impact, arm compression and camera recovery follow game time, including the parry slowdown.
+            labImpactAge += delta;
+            if (labImpactAge>=labImpactLength) ClearLabImpact();
+        }
+        labBlockBeat = Math.Max(0,labBlockBeat-delta);
         labAssistDelay = Math.Max(0,labAssistDelay-dt);
         bool present = Alive(labSentry) && !labSentry!.ActorHiddenInGame;
-        if (!present && (LabPerfect || labStrikeSide!=0 || labBlockBeat>0)) ClearLabFight();
+        if (!present && (LabPerfect || labStrikeSide!=0 || labBlockBeat>0 || labImpact!=LabImpact.None)) ClearLabFight();
         bool reachable = false;
         bool front = false;
         var chest = default(FVector);
@@ -266,8 +274,7 @@ public partial class ARegionLoopDirector
                         LabMessage("Sentry offline");
                     }
                     else HitLabSentry(forward,across);
-                    if (MovementCues.Count==6)
-                        UGameplayStatics.PlaySound2D(MovementCues[4],labUppercut ? .94f : .48f,labUppercut ? .60f : 1.08f);
+                    StartLabImpact(labUppercut ? LabImpact.Upper : LabImpact.Jab,labStrikeSide);
                     bodyMotion?.Impulse(labUppercut ? 1.25 : .48);
                     LabPulse = labUppercut ? .18f : .095f;
                 }
@@ -296,7 +303,7 @@ public partial class ARegionLoopDirector
         bodyEye!.FieldOfView -= (float)(2*SmoothLab(labGuard)+4*brace);
         if (LabPerfect)
         {
-            double focus = RampLab(1-LabCounterFraction,0,.07);
+            double focus = RampLab(.22-labBlockBeat,0,.112);
             bodyEye.FieldOfView -= (float)(12*focus);
             offset += forward*(3*focus);
         }
@@ -306,7 +313,6 @@ public partial class ARegionLoopDirector
         {
             double shoulder = RampLab(t,.03,JabContact)-RampLab(t,.26,JabLength);
             offset += (forward*3.5-right*(1.8*labStrikeSide))*shoulder;
-            offset.Z += .9*shoulder;
             return;
         }
 
@@ -349,20 +355,28 @@ public partial class ARegionLoopDirector
 
         // Protract the shoulder, carrying elbow, wrist and fist without stretching the arm.
         var look = controller!.ControlRotation;
-        double t = labStrikeAge;
+        double t = LabPunchPoseTime;
         double reach = labUppercut
             ? RampLab(t,.145,.39)-RampLab(t,.49,UpperLength)
             : RampLab(t,.055,JabContact)-RampLab(t,.254,JabLength);
         var forward = MathLibrary.GetForwardVector(look);
         var right = MathLibrary.GetRightVector(look);
         var up = FVector.Cross(forward,right);
-        var shift = labUppercut
-            ? forward*(8+4.6*RampLab(t,UpperContact,.43))+up
-            : forward*6.2-right*(labStrikeSide*1.35)+up*1.2;
-        // Rotate the fist with the forearm. Keep the palm toward the face on the rise.
         bool left = labStrikeSide<0;
         FName hand = left ? "hand_l" : "hand_r";
-        Turn(hand,right,-(labUppercut ? .14 : .105)*reach);
+        // The low IK target sets the elbow direction. Move the entire bent chain to
+        // the short contact point without rotating the wrist up toward the reticle.
+        var contact = bodyEye!.GetSocketLocation(default)+forward*27.2+right*(labStrikeSide*6.1)-up*1.85;
+        var shift = labUppercut
+            ? forward*(8+4.6*RampLab(t,UpperContact,.43))+up
+            : contact-Joint(hand);
+        if (labImpact==LabImpact.Jab)
+        {
+            double catchTime = labStrikeAge-JabContact;
+            shift -= forward*(1.85*(RampLab(catchTime,.018,.065)-RampLab(catchTime,.065,.16)));
+        }
+        // Rotate the fist with the forearm. Keep the palm toward the face on the rise.
+        Turn(hand,right,-(labUppercut ? .14 : .045)*reach);
         if (labUppercut)
         {
             var axis = FVector.Normalize(Joint(left ? "middle_01_l" : "middle_01_r")-Joint(hand));
@@ -383,10 +397,10 @@ public partial class ARegionLoopDirector
         var wrist = chin+(temple-chin)*high;
         double brace = -1.38-.30*high;
         if (labPunchSide==-side)
-            wrist += new FVector(.6,-1.3,-2.1)*Math.Sin(Math.PI*labBlockBeat/.22);
+            wrist += new FVector(.85,-2.25,-2.35)*Math.Sin(Math.PI*labBlockBeat/.22);
         if (labStrikeSide==side)
         {
-            double t = labStrikeAge;
+            double t = LabPunchPoseTime;
             if (labUppercut)
             {
                 // Drop below the frame. The palm faces the player as the elbow follows the fist.
@@ -402,13 +416,12 @@ public partial class ARegionLoopDirector
             }
             else
             {
-                // Advance from the cheek, turn over near extension, then draw back slightly higher.
+                // Drive forward at chin height and turn the knuckles over before contact.
                 double extend = RampLab(t,.026,JabContact);
                 double recoil = RampLab(t,.254,JabLength);
-                double roll = RampLab(t,.078,JabContact)-RampLab(t,.259,JabLength-.028);
-                var target = new FVector(39,-.4,9.2);
+                double roll = RampLab(t,.042,JabContact-.02)-RampLab(t,.265,JabLength-.022);
+                var target = new FVector(33,-.5,-8.7);
                 wrist += (target-wrist)*(extend-recoil);
-                wrist.Z += 2.4*(4*recoil*(1-recoil));
                 brace += (1.14-brace)*roll;
             }
         }

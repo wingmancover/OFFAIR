@@ -91,7 +91,6 @@ public partial class ARegionLoopDirector
         labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
             $"/Game/Characters/Mannequins/Anims/Death/{clip}.{clip}"),false);
         labManny.Stop();
-        if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.31f,.91f);
     }
 
     private void StartLabPunch(int side)
@@ -112,7 +111,7 @@ public partial class ARegionLoopDirector
         {
             labFlinch = Math.Max(0,labFlinch-delta);
             double elapsed = .31-labFlinch;
-            labManny!.SetPosition((float)(.115*(RampLab(elapsed,0,.105)-RampLab(elapsed,.105,.31))),false);
+            labManny!.SetPosition((float)(.148*(RampLab(elapsed,0,.071)-RampLab(elapsed,.13,.31))),false);
             if (labFlinch<=0) IdleLabSentry();
             return;
         }
@@ -154,8 +153,7 @@ public partial class ARegionLoopDirector
                     }
                     else player!.LaunchCharacter(FVector.Normalize(toBody)*470,true,false);
                     bodyMotion?.Impulse(block ? .42 : .88);
-                    if (MovementCues.Count==6)
-                        UGameplayStatics.PlaySound2D(MovementCues[4],block ? .64f : .52f,block ? 1.16f : .91f);
+                    StartLabImpact(!block ? LabImpact.Hurt : LabPerfect ? LabImpact.Parry : LabImpact.Block,labPunchSide);
                 }
                 labParryArmed = false;
             }

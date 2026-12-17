@@ -1,0 +1,67 @@
+"""Generate and import the Motion Lab's short, dry fist contacts. No map edits."""
+import math
+from pathlib import Path
+import random
+import struct
+import wave
+
+import unreal as u
+
+
+RATE = 48000
+# Body resonance, decay, transient level, cloth cutoff and reflection mix.
+CONTACTS = {
+    'S_LabJab': (108, .048, .95, .52, .16),
+    'S_LabUppercut': (67, .084, .77, .36, .26),
+    'S_LabBlock': (135, .056, .59, .18, .11),
+}
+
+
+def contact(base, decay, attack, cutoff, reflection):
+    rng = random.Random(base)
+    samples = []
+    cloth = meat = air = 0.
+    for i in range(round(RATE*decay*6)):
+        t = i / RATE
+        noise = rng.uniform(-1., 1.)
+        cloth += cutoff*(noise-cloth)
+        meat += .075*(cloth-meat)
+        air += .018*(meat-air)
+        phase = math.tau*(base*t + 1.13*(1-math.exp(-t/.009)))
+        # Slap, then compression of the glove and a short, descending chest resonance.
+        snap = (cloth-meat)*attack*3.2*math.exp(-t/.009)
+        thud = (meat-air)*3.7*math.exp(-t/(decay*.62))
+        low = math.sin(phase)+.44*math.sin(phase*1.77+.3)+.20*math.sin(phase*3.12)
+        body = low*(1-math.exp(-t/.0025))*math.exp(-t/decay)
+        samples.append((snap+thud+body)*(1-math.exp(-t/.00032)))
+    dry = samples.copy()
+    for delay, gain in ((.012, .78), (.027, -.65), (.044, .52), (.081, .34)):
+        start = round(delay*RATE)
+        for i in range(start,len(samples)):
+            samples[i] += reflection*gain*dry[i-start]
+    samples = [math.tanh(v*.86)*min(1.,(len(samples)-1-i)/480) for i,v in enumerate(samples)]
+    scale = 28400/max(map(abs,samples))
+    return b''.join(struct.pack('<h',round(x*scale)) for x in samples)
+
+
+def build():
+    folder = '/Game/OFFAIR/MotionLab'
+    out = Path(__file__).resolve().parents[2]/'Saved/LabImpacts'
+    out.mkdir(parents=True,exist_ok=True)
+    for name, shape in CONTACTS.items():
+        path = out/(name+'.wav')
+        data = contact(*shape)
+        with wave.open(str(path),'wb') as stream:
+            stream.setparams((1,2,RATE,0,'NONE','not compressed'))
+            stream.writeframes(data)
+        task = u.AssetImportTask()
+        task.set_editor_properties(dict(filename=str(path),destination_path=folder,destination_name=name,
+                                        automated=True,save=True,replace_existing=True))
+        u.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+        sound = u.load_asset(folder+'/'+name)
+        assert task.imported_object_paths and abs(sound.duration-len(data)/(2*RATE))<.01
+        u.log(f'LAB_IMPACT {sound.get_path_name()} {sound.duration:.3f}s')
+
+
+if __name__=='__main__':
+    build()

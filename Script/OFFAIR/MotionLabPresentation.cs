@@ -170,6 +170,7 @@ public partial class ARegionLoopDirector
         labRangeView = HandAnchor("hand_r");
         labTokenView = HandAnchor("hand_r");
         var hush = StaticLoadObject<UStaticMesh>("/Game/OFFAIR/MotionLab/SM_LabHush.SM_LabHush");
+        LoadLabContacts();
         labHeartCue = new TStrongObjectPtr<USoundBase>(
             StaticLoadObject<USoundBase>("/Game/OFFAIR/MotionLab/S_LabHeartbeat.S_LabHeartbeat"));
         labHushCue = new TStrongObjectPtr<USoundBase>(

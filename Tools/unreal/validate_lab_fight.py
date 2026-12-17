@@ -19,6 +19,7 @@ def run():
     stage.setup()
     pawn,pc=stage.p,stage.pc
     lens=pawn.get_component_by_class(u.CameraComponent)
+    camera=u.GameplayStatics.get_player_camera_manager(stage.w,0)
     arms=pawn.get_component_by_class(u.PoseableMeshComponent)
     base=sentry().get_actor_location()
     rate=lambda:u.GameplayStatics.get_global_time_dilation(stage.w)
@@ -32,6 +33,12 @@ def run():
 
     def report():
         return [stance(),prompt(),round(rate(),3),round(gap(),1),round(lens.field_of_view,2)]
+
+    def roll():
+        return round((camera.get_camera_rotation().roll+180)%360-180,3)
+
+    def lean(side,minimum):
+        return roll()*(1 if side[0].upper()=='R' else -1)>minimum and abs(pc.get_control_rotation().roll)<.01
 
     def joint(name):
         point=arms.get_bone_location_by_name(name,u.BoneSpaces.WORLD_SPACE)-lens.get_world_location()
@@ -53,7 +60,14 @@ def run():
         down(RMB,False)
         yield from tap('BackSpace',.34)
         check('Clean retry',free() and not falling() and abs(rate()-1)<.001 and stance()=='STAND'
-              and abs(lens.field_of_view-95)<.2 and abs(grade()-original)<.001,report())
+              and abs(lens.field_of_view-95)<.2 and abs(grade()-original)<.001 and abs(roll())<.01,report()+[roll()])
+
+    contacts={name:u.load_asset('/Game/OFFAIR/MotionLab/S_Lab'+name) for name in ('Jab','Block','Uppercut')}
+    check('Fist contacts are separate short sounds',all(c and .25<c.duration<.55 for c in contacts.values()))
+
+    def playing(name):
+        return any(c.get_editor_property('sound')==contacts[name] and c.is_playing()
+                   for c in u.ObjectIterator(u.AudioComponent))
 
     sound=u.load_asset('/Game/OFFAIR/MotionLab/S_LabHeartbeat')
     check('Dedicated heartbeat has full window duration',sound and abs(sound.duration-1.6)<.01)
@@ -114,9 +128,13 @@ def run():
             try:
                 yield from play_time(.145)
                 yield from shot('jab-'+hand)
-                check('Free jab '+hand,stance()==hand.upper()+' JAB' and wrist(hand)[0]>wrist(other)[0]+6
-                      and abs(wrist(hand)[1])<9 and -2<wrist(hand)[2]<8 and -14<wrist(other)[2]<-9,
-                      [wrist(hand),wrist(other)])
+                check('Free jab '+hand,stance()==hand.upper()+' JAB' and wrist(other)[0]+5<wrist(hand)[0]<28.5
+                      and abs(wrist(hand)[1])<9 and -3.5<wrist(hand)[2]<-.6 and -14<wrist(other)[2]<-9,
+                      [wrist(hand),wrist(other),joint('lowerarm_'+hand)])
+                elbow=joint('lowerarm_'+hand)
+                travel=[a-b for a,b in zip(wrist(hand),elbow)]
+                check('Forearm drives forward '+hand,travel[0]>20 and abs(travel[2])<.5*travel[0],travel)
+                check('Free jab has no impact '+hand,abs(roll())<.01 and not playing('Jab'),roll())
             finally:
                 set_rate(1)
             yield from play_time(.62)
@@ -144,11 +162,15 @@ def run():
         yield from play_time(.078)
         down(LMB,False)
         check('Alternating punch '+str(hit),stance()==hand+' JAB' and rate()==1,report())
-        yield from play_time(.205)
+        yield from play_time(.164)
+        check('Jab contact kicks then releases '+hand,lean(hand,.45) and playing('Jab'),
+              [roll(),playing('Jab'),wrist(hand.lower())])
+        yield from play_time(.041)
         check('Sentry takes hit '+str(hit),falling()==(hit==3) and abs(gap()-112)<2,report())
         if hit==1:
             yield from shot('jab-hit')
         yield from play_time(.24)
+        check('Settled between jabs',abs(roll())<.01,roll())
     yield from reset()
 
     # Start three strikes but cancel each before impact. No accumulated strikes on the next hit.
@@ -188,12 +210,20 @@ def run():
             return sentry().skeletal_mesh_component.get_socket_location('hand_'+s).x-base.x
         check(side+' fist actually leads',reach(hand)>reach(other)+30,[reach(hand),reach(other)])
         # Sample the leading hand at the peak of the block recoil, before the guard settles.
-        yield from play_time(.045)
+        onset=real()
+        yield from play_time(.04)
+        check(side+' parry leans away',lean(side,2.0) and playing('Block'),[roll(),playing('Block')])
+        yield from stage.until(lambda:real()-onset>=.17,.18)
+        check(side+' parry recoil follows half speed',real()-onset>.16 and lean(side,1.) and wrist(other)[2]<-5,
+              [real()-onset,roll(),wrist(other)])
         check(side+' impact guard stays ahead of camera',wrist(other)[0]>=18 and forearm(other)>.88,
               [wrist(other),forearm(other)])
         check(side+' heartbeat on perfect guard',heartbeat())
         yield from shot('parry-'+name)
         check('Focus tightens during block',lens.field_of_view<86,report())
+        yield from stage.until(lambda:real()-onset>=.455,.4)
+        check(side+' tilt ends while counter stays open',abs(roll())<.05 and stance()=='PERFECT',
+              [real()-onset,roll(),stance()])
         # Don't count the slow screenshot frame as time holding attack.
         yield 0
         yield 0
@@ -212,6 +242,9 @@ def run():
                   [low,wrist(other)])
             yield from stage.until(falling,.28)
             high=wrist(hand)
+            yield from play_time(.023)
+            check(side+' uppercut catches at contact',abs(wrist(hand)[2]-high[2])<1.8 and lean(side,.75)
+                  and playing('Uppercut'),[high,wrist(hand),roll(),playing('Uppercut')])
             yield from shot('impact-'+name)
             check(side+' uppercut drives up through centre',abs(high[1])<9 and high[2]-low[2]>13,[low,high,forearm(hand)])
             pelvis=sentry().skeletal_mesh_component.get_socket_location('pelvis')
@@ -232,17 +265,35 @@ def run():
               and abs(lens.field_of_view-95)<.2 and abs(pawn.get_actor_location().z-ground)<2,report())
         yield from reset()
 
+    # Both directions in the same combo. Check the rendered POV separately from mouse aim.
     down(RMB,True)
     first=yield from approach()
+    yield from stage.until(lambda:stance()=='BLOCK',.8)
+    yield from play_time(.04)
+    check('First block leans away',lean(first,2.2) and playing('Block'),[first,roll(),playing('Block')])
     yield from stage.until(lambda:' punch' in prompt() and not prompt().startswith(first),1.35)
-    yield from play_time(.65)
-    check('Basic guard stays silent',not heartbeat())
+    second=prompt().split()[0]
+    check('Recenter before second punch',abs(roll())<.01,roll())
+    yield from stage.until(lambda:stance()=='BLOCK',.8)
+    yield from play_time(.04)
+    check('Second block leans the other way',lean(second,2.2) and second!=first,[second,roll()])
+    check('Basic guard has no heartbeat',not heartbeat())
     check('Hold blocks both without free parry',stance()=='BLOCK' and abs(gap()-112)<2
           and rate()==1 and not falling(),report())
     yield from reset()
-    yield from approach()
+    incoming=yield from approach()
     yield from tap(RMB,.56)
+    check('Unguarded hit has a stronger kick',lean(incoming,4.3) and playing('Jab'),
+          [incoming,roll(),playing('Jab')])
     check('An early tap released before contact misses',gap()>124 and rate()==1,report())
+    yield from reset()
+    incoming=yield from approach()
+    yield from stage.until(lambda:gap()>113,.8)
+    yield from play_time(.045)
+    check('Hurt without raised hands',lean(incoming,4.3) and gap()>124,[incoming,roll(),gap()])
+    yield from shot('hurt')
+    yield from play_time(.4)
+    check('Hurt settles with aim unlocked',abs(roll())<.01 and free(),report()+[roll()])
     yield from reset()
     # Measure on consecutive game frames. Retry once if an editor stall spans the deadline.
     for attempt in range(2):
@@ -380,6 +431,9 @@ def run():
             yield from play_time(.75)
             check('Blade remains aim' if armed else 'Cannot block behind the player',
                   gap()>125 and rate()==1 and not falling() and (not armed or lens.field_of_view<84),report())
+            if armed:
+                yield from play_time(.26)
+                check('Blade aim stays zoomed after recoil',abs(roll())<.01 and lens.field_of_view<84,report()+[roll()])
         finally:
             down(RMB,False)
         yield from reset()
@@ -422,7 +476,7 @@ def run():
     yield from timed()
     stage.d.destroy_actor()
     yield from play_time(.13)
-    check('Removing director restores world time',not heartbeat() and rate()==1,rate())
+    check('Removing director clears focus and tilt',not heartbeat() and rate()==1 and abs(roll())<.01,[rate(),roll()])
 
 
 if __name__=='__main__':

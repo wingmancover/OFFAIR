@@ -232,6 +232,7 @@ public partial class ARegionLoopDirector
             offset.Y += Math.Sign(labTo.X - labFrom.X) * (labVault ? -5 : 2) * Math.Sin(Math.Tau*t);
         }
         if (labGuard>0) ApplyLabFightView(ref offset);
+        if (labImpact!=LabImpact.None) ApplyLabImpact(ref offset);
         if (ExecutingSentry) { ApplyLabExecutionView(ref offset); return; }
         if (labTakeTarget is not null)
         {

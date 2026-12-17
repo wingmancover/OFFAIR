@@ -1,0 +1,110 @@
+using UnrealSharp;
+using UnrealSharp.Attributes;
+using UnrealSharp.Core;
+using UnrealSharp.CoreUObject;
+using UnrealSharp.Engine;
+
+namespace Offair.Managed;
+
+// Apply only to the rendered POV. Input, aiming, traces and the next frame start unmodified.
+[UClass]
+public partial class ULabImpactCamera : UCameraModifier
+{
+    internal FRotator Kick;
+    public override void BlueprintModifyCamera(float deltaTime, FVector viewLocation, FRotator viewRotation,
+        float fov, out FVector newViewLocation, out FRotator newViewRotation, out float newFov)
+    {
+        newViewLocation = viewLocation;
+        newViewRotation = new FRotator(viewRotation.Pitch+Kick.Pitch,viewRotation.Yaw+Kick.Yaw,viewRotation.Roll+Kick.Roll);
+        newFov = fov;
+    }
+}
+
+public partial class ARegionLoopDirector
+{
+    private ULabImpactCamera? labImpactCamera;
+
+    private TStrongObjectPtr<USoundBase>? labJabCue, labUpperCue, labBlockCue;
+    private enum LabImpact { None, Jab, Upper, Block, Parry, Hurt }
+    private LabImpact labImpact;
+    private double labImpactAge, labImpactLength;
+    private int labImpactSide;
+
+    private void LoadLabContacts()
+    {
+        TStrongObjectPtr<USoundBase> Cue(string name) => new(
+            StaticLoadObject<USoundBase>($"/Game/OFFAIR/MotionLab/{name}.{name}"));
+        labJabCue = Cue("S_LabJab");
+        labUpperCue = Cue("S_LabUppercut");
+        labBlockCue = Cue("S_LabBlock");
+    }
+
+    // Facing the sentry, its right fist arrives from screen left. Positive roll leans right.
+    private void StartLabImpact(LabImpact hit,int side)
+    {
+        labImpact = hit;
+        labImpactSide = side;
+        labImpactAge = 0;
+        var (duration,cue,volume,pitch) = hit switch
+        {
+            LabImpact.Jab   => (.18,labJabCue,.75f,1.02f),
+            LabImpact.Upper => (.26,labUpperCue,1f,.91f),
+            LabImpact.Block => (.25,labBlockCue,.80f,.94f),
+            LabImpact.Parry => (.21,labBlockCue,.82f,1.18f),
+            _               => (.34,labJabCue,.94f,.72f)
+        };
+        labImpactLength = duration;
+        if (cue?.Value is { } sound)
+            UGameplayStatics.SpawnSound2D(sound,volume,pitch+side*.025f);
+        if (labImpactCamera is null || !SystemLibrary.IsValid(labImpactCamera))
+            labImpactCamera = controller!.PlayerCameraManager.AddNewCameraModifier<ULabImpactCamera>() as ULabImpactCamera;
+    }
+
+    private void ClearLabImpact()
+    {
+        labImpact = LabImpact.None;
+        labImpactAge = labImpactLength = labImpactSide = 0;
+        if (labImpactCamera is not null && SystemLibrary.IsValid(labImpactCamera))
+        {
+            labImpactCamera.Kick = default;
+            if (Alive(controller) && Alive(controller!.PlayerCameraManager))
+                controller.PlayerCameraManager.RemoveCameraModifier(labImpactCamera);
+        }
+        labImpactCamera = null;
+    }
+
+    private void ApplyLabImpact(ref FVector offset)
+    {
+        double t = labImpactAge/labImpactLength;
+        // Fast compression followed by one smaller rebound. Avoid continuous camera noise.
+        double pulse = (.36+.64*RampLab(t,0,.17))*(1-RampLab(t,.26,.68));
+        double recoil = pulse-.18*(RampLab(t,.51,.72)-RampLab(t,.72,1));
+        var (pitch,yaw,roll,back,side,zoom) = labImpact switch
+        {
+            LabImpact.Jab   => (0.0, .42, 1.35, 2.0, .55, 2.4),
+            LabImpact.Upper => (3.20, .62, 2.05, 3.4, .85, 4.6),
+            LabImpact.Block => (-1.8, 1.2, 4.15, 1.3, 3.2, .0),
+            LabImpact.Parry => (-1.1, .85, 3.25, .9, 2.5, .0),
+            _               => (4.15, 3.1, 6.25, 5.2, 4.4, -4.2)
+        };
+        var view = controller!.ControlRotation;
+        double lean = labImpactSide*recoil;
+        offset += MathLibrary.GetRightVector(view)*(lean*side)-MathLibrary.GetForwardVector(view)*(back*recoil);
+        // Aiming with a blade or HUSH retains the equipment's own zoom curve.
+        if (LabTool==1) bodyEye!.FieldOfView -= (float)(zoom*recoil);
+        if (labImpactCamera is not null && SystemLibrary.IsValid(labImpactCamera))
+            labImpactCamera.Kick = new FRotator(pitch*recoil,yaw*lean,roll*lean);
+    }
+
+    // Hold just the rising fist at contact, then catch up before follow-through.
+    // Damage, world time, launch and recovery still use the original clock.
+    private double LabPunchPoseTime
+    {
+        get
+        {
+            if (labImpact!=LabImpact.Upper || !labUppercut) return labStrikeAge;
+            double elapsed = labStrikeAge-UpperContact;
+            return labStrikeAge-Math.Min(.042,elapsed)*(1-RampLab(elapsed,.042,.153));
+        }
+    }
+}

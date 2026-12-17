@@ -134,8 +134,13 @@ public partial class ARegionLoopDirector
             movingArms.SetBoneRotationByName(finger, new FRotator(FQuat.Slerp(animated, relaxed, relax)), space);
         }
         var eye = bodyEye!.GetSocketLocation(default);
+        var view = controller!.ControlRotation;
+        var labToView = FQuat.Identity;
         if (MotionLab)
         {
+            // Keep the torso upright. Carry only the two arm chains into this frame's view.
+            right = MathLibrary.GetRightVector(view);
+            labToView = view.ToQuaternion * FQuat.Inverse(player!.ActorRotation.ToQuaternion);
             // The template keeps its animation standing when the capsule crouches.
             // Translate only the owner-visible mesh, never the camera's source skeleton.
             var root = player!.Mesh.GetSocketLocation(default);
@@ -144,7 +149,7 @@ public partial class ARegionLoopDirector
             root.Z = eye.Z - 23.5 - localZ;
             movingArms.SetWorldLocation(root,false,out _,true);
         }
-        var ahead = MathLibrary.GetForwardVector(controller!.ControlRotation);
+        var ahead = MathLibrary.GetForwardVector(view);
         var up = FVector.Cross(ahead, right);
         void AimJoint(FName bone, FName child, FVector target, double influence = 1)
         {
@@ -175,10 +180,10 @@ public partial class ARegionLoopDirector
             FVector InView(FVector local) => ahead*local.X + outside*local.Y + up*local.Z;
             var palmAxis = pistol ? InView(pose.PistolPalm.RotateVector(new FVector(1,0,0))) : default;
             var elbowGuide = pistol ? wrist - FVector.Normalize(palmAxis - outside*.20)*forearm : default;
-            if (frame > 0)
+            if (MotionLab)
             {
-                // Carry the view-model shoulder with the camera at its level rest offset.
-                // Otherwise looking down folds the forearm back underneath the hand.
+                // The copied pose starts in body space. Move its reference twist as well as
+                // the shoulder, even for empty hands and the support hand during a reload.
                 var rest = eye - ahead*17.5 + outside*19 - up*23.5;
                 if (pistol)
                 {
@@ -186,8 +191,10 @@ public partial class ARegionLoopDirector
                     var goal = elbowGuide + FVector.Normalize(rest-elbowGuide)*humerus;
                     rest += (goal-rest)*pose.Token;
                 }
-                shoulder += (rest-shoulder)*frame;
+                shoulder = rest;
+                var rotationInView = labToView * new FQuat(movingArms.GetBoneRotationByName(upper,space));
                 movingArms.SetBoneLocationByName(upper,shoulder,space);
+                movingArms.SetBoneRotationByName(upper,new FRotator(rotationInView),space);
             }
             var reach = wrist - shoulder;
             double distance = Math.Clamp(reach.Length(), Math.Abs(humerus - forearm) + .1, humerus + forearm - .1);

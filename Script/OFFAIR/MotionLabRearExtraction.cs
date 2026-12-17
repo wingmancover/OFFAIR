@@ -134,6 +134,32 @@ public partial class ARegionLoopDirector
             Open=pose.Open*(1-hold)+hold*(1-grip), Token=.46*grip, Fist=.54*grip, Brace=0 };
     }
 
+    // Resolve two points on the moving lower back. The boot's toe joint sits
+    // closer to its sole than the ankle does. Keep this separate from knee strikes.
+    private (FVector Ankle,FVector Ball) RearBootTargets()
+    {
+        var lens = bodyEye!;
+        var eye = lens.GetSocketLocation(default);
+        var view = controller!.ControlRotation;
+        double scale = lens.EnableFirstPersonScale ? Math.Max(.01,lens.FirstPersonScale) : 1;
+        var spine = labManny!.GetSocketLocation("spine_03");
+        var line = spine+labCutRight*(1.5-FVector.Dot(spine-labCutOrigin,labCutRight));
+        FVector Place(double below,double shell,double sole)
+        {
+            var end = line-new FVector(0,0,below);
+            var contact = end-labCutForward*shell;
+            if (SystemLibrary.LineTraceByChannel(end-labCutForward*38,end,ETraceTypeQuery.TraceTypeQuery1,
+                false,labDiscIgnore,EDrawDebugTrace.None,out var hit,true) && hit.Actor==labSentry)
+                contact = (FVector)hit.ImpactPoint;
+            // Once the guard has stepped out of reach, let the heel fall away.
+            double separation = Math.Max(0,FVector.Dot(contact-labCutOrigin,labCutForward)-(5-below*.35));
+            var joint = contact-labCutForward*(sole+separation);
+            double depth = FVector.Dot(joint-eye,MathLibrary.GetForwardVector(view))/scale;
+            return eye+view.ToQuaternion.RotateVector(LabRipostePoint(joint,depth));
+        }
+        return (Place(17.5,16,6.8),Place(2,13,3.2));
+    }
+
     private FVector RearHandle() =>
         MathLibrary.TransformLocation(labPlate!.GetSocketTransform(default),new FVector(-6.6,-7,0));
 }

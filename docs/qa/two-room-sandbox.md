@@ -1,5 +1,12 @@
 # 双房间改图副本
 
+## 2026-12-17 · 背后暗杀的脚底接触
+
+沙盒 `Lvl_3C_Test`。背后 F 处决中，原来用固定镜头深度摆脚，机器人前倾时脚底没有跟随。[背甲取样](../../Script/OFFAIR/MotionLabRearExtraction.cs)和[右腿解算](../../Script/OFFAIR/MotionLabRiposte.cs)现在对齐脚跟与前脚掌。其余抓肩、扯芯、踉跄、查看和丢弃时序沿用上一版。
+
+- Windows UE 5.8.3 托管编译通过。[守卫专项](../../Tools/unreal/validate_lab_sentry.py) 92/92。在摆正、旋转 90°、蓄力和重置前，用第一人称缩放与视场角换算骨点后再向背部做碰撞检测。脚踝、前掌分别按 6.8、3.2 cm 鞋底厚度估算，抽测间距均在 2 cm 容差内。正常结束和重置后脚部比例恢复。[格斗专项](../../Tools/unreal/validate_lab_fight.py) 376/376，含持刀反击的踩膝。受控站位和引擎输入，格斗测试按本机水平灵敏度换算转向。
+- 30 fps 离屏 PIE 录制 6/6，处决仍为 135 帧。抽看落脚、前倾、蹬离、收脚和两步踉跄，预览 `Saved/LabBootSeat/OFFAIR-Braced-Kick.webp` 仅留本机。测试测量的是骨点与碰撞面，未验证所有站位的鞋底网格穿插、人工键鼠、打包、macOS 或本体流程。保留原有 `RegionLoopDirector.cs:804` CS8604 和编辑器启动时两条 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-17 · 蹲伏背后蹬开拆芯
 
 仅沙盒 `Lvl_3C_Test`。Ctrl 蹲伏绕背，对准守卫按 F。检查[背后拆芯](../../Script/OFFAIR/MotionLabRearExtraction.cs)的左手压左肩、右手扣把手、脚抵背、蹬开和断线，守卫先右后左踉跄倒地，再低头查看旧核心并向右后丢弃。时间与重置见[第一人称说明](../engineering/first-person-motion.md)。新增 [AS_LabStagger](../../Content/OFFAIR/MotionLab/AS_LabStagger.uasset)，未改地图、共享骨架或本体工程。

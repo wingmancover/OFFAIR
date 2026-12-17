@@ -271,7 +271,7 @@ public partial class ARegionLoopDirector
         if (rear)
         {
             raise = RampLab(t,.53,.86)-RampLab(t,1.61,1.97);
-            extend = RampLab(t,.77,BraceAt);
+            extend = RampLab(t,.74,BraceAt)-RampLab(t,TearAt+.085,1.82);
         }
         var hip = Joint("thigh_r");
         var foot = Joint("foot_r");
@@ -279,36 +279,56 @@ public partial class ARegionLoopDirector
         double upper = (hip-knee).Length(), lower = (knee-foot).Length();
         if (upper<1 || lower<1) return;
         var view = controller!.ControlRotation;
-        FVector target, boot;
+        var toe = FVector.Normalize(Joint("ball_r")-foot);
+        var original = new FQuat(mesh.GetBoneRotationByName("foot_r",space));
+        var load = hip+labCutRight*22+labCutForward*39+new FVector(0,0,10);
+        FVector planted, boot;
         if (rear)
         {
-            // Brace the sole below the socket, toes up, then straighten through the kick.
-            double drive = RampLab(t,1.24,1.59);
-            target = LabRipostePoint(InCut(-13+23*drive,2,94+2*drive),54+23*drive);
-            boot = FVector.Normalize(labCutForward*.26-labCutRight*.14+new FVector(0,0,1));
+            load += new FVector(0,0,19);
+            var targets = RearBootTargets();
+            planted = targets.Ankle;
+            var shoe = targets.Ball-planted;
+            boot = FVector.Normalize(shoe);
+            // Match the rendered depth, not just the screen position. Scale
+            // the whole leg uniformly so both the shin and boot stay attached.
+            double ratio = shoe.Length()/Math.Max(1,(Joint("ball_r")-foot).Length());
+            double factor = 1+(ratio-1)*extend;
+            mesh.SetBoneScaleByName("thigh_r",mesh.GetBoneScaleByName("thigh_r",space)*factor,space);
+            upper *= factor;
+            lower *= factor;
         }
         else
         {
             // Aim behind the actual knee and drive the sole down with the buckle.
             var joint = labManny!.GetSocketLocation("calf_r")-labCutForward*5;
-            target = LabRipostePoint(joint,110);
+            var target = LabRipostePoint(joint,110);
             boot = FVector.Normalize(labCutForward-labCutRight*.21+new FVector(0,0,.12));
+            planted = bodyEye!.GetSocketLocation(default)+view.ToQuaternion.RotateVector(target)-boot*10;
         }
-        var planted = bodyEye!.GetSocketLocation(default)+view.ToQuaternion.RotateVector(target)-boot*10;
-        var load = hip+labCutRight*22+labCutForward*39+new FVector(0,0,10);
-        if (rear) load += new FVector(0,0,19);
         var ankle = load+(planted-load)*extend;
         var reach = foot+(ankle-foot)*raise-hip;
         var axis = FVector.Normalize(reach);
         double length = Math.Clamp(reach.Length(),Math.Abs(upper-lower)+.1,upper+lower-.2);
+        if (rear && reach.Length()>length)
+            mesh.SetBoneLocationByName("thigh_r",hip+axis*(reach.Length()-length),space);
         double along = (upper*upper-lower*lower+length*length)/(2*length);
-        var pole = labCutForward+labCutRight*(.49-.2*extend)+new FVector(0,0,1);
+        var pole = rear ? labCutRight+new FVector(0,0,.35)
+            : labCutForward+labCutRight*(.49-.2*extend)+new FVector(0,0,1);
         var bend = FVector.Normalize(pole-axis*FVector.Dot(pole,axis));
         var thigh = axis*along+bend*Math.Sqrt(Math.Max(0,upper*upper-along*along));
-        var toe = FVector.Normalize(Joint("ball_r")-foot);
         Aim("thigh_r","calf_r",thigh);
         Aim("calf_r","foot_r",axis*length-thigh);
-        Aim("foot_r","ball_r",toe*(1-raise)+boot*raise);
+        if (rear)
+        {
+            // Lock roll as well as the toe direction. The sole faces into the
+            // chassis even when the crouched player's initial heading is oblique.
+            var rest = MathLibrary.MakeRotFromXZ(toe,new FVector(0,0,1)).ToQuaternion;
+            var press = MathLibrary.MakeRotFromXZ(boot,-labCutForward).ToQuaternion;
+            var rotation = FQuat.Slerp(original,press*FQuat.Inverse(rest)*original,raise);
+            mesh.SetBoneRotationByName("foot_r",new FRotator(rotation),space);
+        }
+        else Aim("foot_r","ball_r",toe*(1-raise)+boot*raise);
     }
 
     private LabHand PoseLabRiposte(LabHand pose,int side)

@@ -1,5 +1,6 @@
 """Motion Lab sentry. Engine inputs with controlled start points in the isolated test map."""
 from pathlib import Path
+import math
 import sys
 import unreal as u
 
@@ -39,6 +40,31 @@ def run():
     def free():
         return pc.get_view_target()==pawn and not pc.is_look_input_ignored() and not pc.is_move_input_ignored()
 
+    arms=pawn.get_component_by_class(u.PoseableMeshComponent)
+    def shoe_length():
+        ankle=arms.get_bone_location_by_name('foot_r',u.BoneSpaces.WORLD_SPACE)
+        return (arms.get_bone_location_by_name('ball_r',u.BoneSpaces.WORLD_SPACE)-ankle).length()
+    normal_boot=shoe_length()
+
+    def brace(label):
+        # Undo the owner mesh's separate FOV and depth scaling. Compare heel and
+        # forefoot with new collision samples at the rendered bone positions.
+        eye=lens.get_world_location()
+        view=pc.get_control_rotation().get_forward_vector()
+        scale=lens.get_editor_property('first_person_scale') if lens.get_editor_property('enable_first_person_scale') else 1
+        ratio=math.tan(math.radians(lens.field_of_view/2))/math.tan(math.radians(lens.get_editor_property('first_person_field_of_view')/2))
+        axis=sentry().get_actor_right_vector()
+        forward=u.Vector(axis.x,axis.y,0)
+        gaps=[]
+        for bone,sole in [('foot_r',6.8),('ball_r',3.2)]:
+            ray=arms.get_bone_location_by_name(bone,u.BoneSpaces.WORLD_SPACE)-eye
+            world=eye+(ray*ratio+view*(ray.dot(view)*(1-ratio)))*scale
+            hit=u.SystemLibrary.line_trace_single(stage.w,world-forward*20,world+forward*22,
+                u.TraceTypeQuery.ECC_VISIBILITY,False,[pawn],u.DrawDebugTrace.NONE,True)
+            assert hit and hit.to_tuple()[9]==sentry(),(label,bone,world)
+            gaps.append(round((hit.to_tuple()[5]-world).dot(forward)-sole,2))
+        check(label+' sole on shell',max(map(abs,gaps))<2,gaps)
+
     def behind():
         yield from position(post.x-120,post.y)
         if not pawn.is_crouched:
@@ -77,9 +103,11 @@ def run():
     finally:
         shutter.set_actor_transform(saved,False,True)
     yield from play_time(.1)
-    yield from tap('F',.24)
+    yield from tap('F',1.02)
+    brace('Before reset')
     check('Execution starts before reset',not free() and not falling())
     yield from reset()
+    check('Reset clears right leg scale',abs(shoe_length()-normal_boot)<.2)
     yield from behind()
     original_core=core()
     socket=original_core.get_attach_parent().get_attach_parent()
@@ -105,7 +133,9 @@ def run():
     yield from tap('LeftControl',.36)
     yield from face(center)
     check('Rotated rear accepted','Execute sentry' in prop('PromptText'))
-    yield from tap('F',1.60)
+    yield from tap('F',1.1)
+    brace('Rotated')
+    yield from play_time(.50)
     check('Rotated kick follows sentry facing',not free() and
           mesh().get_socket_location('pelvis').y>post.y+15 and
           core().get_world_location().y<post.y-25)
@@ -127,10 +157,14 @@ def run():
     yield from tap('F',0)
     down('LeftMouseButton',True)
     try:
+        yield from landmark(1.06)
+        brace('Plant')
         yield from landmark(1.19)
         check('Boot braces before detachment',not falling() and not free() and
               (core().get_world_location()-mount.get_world_location()).length()<3)
         yield from action_frame('brace')
+        yield from landmark(1.34)
+        brace('Under load')
         yield from landmark(1.79)
         right=mesh().get_socket_location('foot_r')-post
         left=mesh().get_socket_location('foot_l')-post
@@ -159,6 +193,7 @@ def run():
               and max(map(abs,delta(view,pc.get_control_rotation())))<.1 and abs(lens.field_of_view-95)<.2)
     finally:
         down('LeftMouseButton',False)
+    check('Return clears right leg scale',abs(shoe_length()-normal_boot)<.2)
     check('Spent module cleared after throw',not core().get_attach_parent().is_visible())
     yield from face(mesh().get_socket_location('pelvis'))
     yield from tap('F')

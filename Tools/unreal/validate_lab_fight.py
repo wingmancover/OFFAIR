@@ -774,26 +774,44 @@ def run():
               and all(7<d<16 for d in grips()) and (foot-mesh.get_socket_location('pelvis')).length()<40
               and foot.z>mesh.get_socket_location('pelvis').z+5 and not falling(),[back,grips(),str(foot)])
         yield from shot('pin-'+name)
-        for attempt,peak in enumerate((2.13,2.59),1):
+        # Compare the actual image-space motion, not just a moving socket.
+        # Express distances in pixels at 960 px width, with the current lens.
+        def on_screen(bone):
+            look=pc.get_control_rotation()
+            ray=drawn(bone)-lens.get_world_location()
+            k=480/(ray.dot(look.get_forward_vector())*math.tan(math.radians(.5*lens.field_of_view)))
+            return [ray.dot(v)*k for v in (look.get_right_vector(),look.get_up_vector())]
+        yield from until_pin(1.95)
+        points=['middle_01_l','middle_01_r','ball_r','foot_r']
+        rest=[on_screen(b) for b in points]
+        def offsets():
+            return [math.dist(start,on_screen(b)) for start,b in zip(rest,points)]
+        for i,(peak,rebound) in enumerate(((2.18,2.43),(2.84,3.13))):
             yield from until_pin(peak)
             tug=travel()
-            check('Pull %d loads the mount without a kill'%attempt,
-                  1.65<tug<3.7 and not falling() and not free() and all(7<d<16 for d in grips())
-                  and (foot-drawn('ball_r')).length()<5,[tug,grips(),str(drawn('ball_r'))])
-            yield from until_pin(peak+.17)
-            check('Pull %d springs back'%attempt,travel()<.3 and not falling(),travel())
+            shift=offsets()
+            check('Pull %d loads the mount without a kill'%(i+1),
+                  (9 if i==0 else 13)<tug<(12 if i==0 else 16) and not falling() and not free()
+                  and all(7<d<16 for d in grips()) and (foot-drawn('ball_r')).length()<3,
+                  [tug,grips(),str(drawn('ball_r'))])
+            check('Alternate leading hands over a steady right foot '+str(i+1),
+                  shift[i]>40 and shift[i]>shift[1-i]+12 and max(shift[2:])<10,shift)
+            yield from shot('pull-'+str(i+1)+'-'+name)
+            yield from until_pin(rebound)
+            check('Pull %d springs back'%(i+1),travel()<.3 and not falling() and max(offsets()[:2])<12,
+                  [travel(),offsets()])
         yield from tap('E',.08)
-        yield from until_pin(3.30)
-        check('Only the third pull separates the core',travel()>15 and not free() and not falling()
-              and all(7<d<16 for d in grips()),[travel(),grips()])
+        yield from until_pin(3.76)
+        check('Only the third pull separates the core',travel()>34 and not free() and not falling()
+              and all(7<d<16 for d in grips()) and min(offsets()[:2])>75,[travel(),grips(),offsets()])
         yield from stage.until(falling,.45)
-        yield from until_pin(4.02)
+        yield from until_pin(4.50)
         check('Inspect detached face before the throw',not free() and panel.is_visible() and travel()>76
               and panel.get_right_vector().dot(pc.get_control_rotation().get_forward_vector())>.8
               and all(7<d<16 for d in grips()),[travel(),grips(),str(panel.get_right_vector())])
         yield from shot('inspect-'+name)
         held=panel.get_world_location()
-        yield from until_pin(4.80)
+        yield from until_pin(5.28)
         check('Throw releases the same module',(panel.get_world_location()-held).length()>88 and not free(),report())
         yield from stage.until(free,1)
         check('Single extraction returns control and view',falling() and not core.get_attach_parent().is_visible()
@@ -874,7 +892,7 @@ def run():
             yield from stage.until(lambda:stance()=='TAKEDOWN',1)
             check('Buffered pin starts on landing',not free() and not pawn.character_movement.is_falling(),report())
             attempt=prop('AttemptId')
-            yield from play_time(2.59)
+            yield from play_time(2.82)
             stage.call('RequestRegionDeath',attempt)
             yield from play_time(.4)
             check('Death cancels pin and pending core removal',free() and prop('AttemptId')==attempt+1

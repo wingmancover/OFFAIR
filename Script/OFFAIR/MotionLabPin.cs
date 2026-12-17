@@ -149,7 +149,11 @@ public partial class ARegionLoopDirector
 
     private void CancelLabPin()
     {
-        if (GroundExtraction) labPlate!.SetRelativeLocation(default,false,out _,true);
+        if (GroundExtraction)
+        {
+            labPlate!.SetRelativeTransform(FTransform.Identity,false,out _,true);
+            foreach (var lead in labLeads) lead.SetVisibility(false);
+        }
         labSentry!.SetActorTransform(labTakePose,false,out _,true);
         labSentryBody!.CollisionEnabled = ECollisionEnabled.QueryOnly;
         IdleLabSentry();

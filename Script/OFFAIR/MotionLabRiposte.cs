@@ -321,7 +321,7 @@ public partial class ARegionLoopDirector
         if (brace && reach.Length()>length)
             mesh.SetBoneLocationByName("thigh_r",hip+axis*(reach.Length()-length),space);
         double along = (upper*upper-lower*lower+length*length)/(2*length);
-        var pole = GroundExtraction ? labCutRight*.86-labCutForward*.90+new FVector(0,0,.10)
+        var pole = GroundExtraction ? labCutRight*.32-labCutForward*1.12-new FVector(0,0,.35)
             : brace ? labCutRight+new FVector(0,0,.35)
             : labCutForward+labCutRight*(.49-.2*extend)+new FVector(0,0,1);
         var bend = FVector.Normalize(pole-axis*FVector.Dot(pole,axis));

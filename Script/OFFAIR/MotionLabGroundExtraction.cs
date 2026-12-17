@@ -9,16 +9,41 @@ public partial class ARegionLoopDirector
     // AS_LabUppercutRoll holds at GroundRest until a fresh E. The hips lag the
     // shoulder roll. Only the sentry moves during the knockback.
     private const double GroundRest = .8, GroundRecovery = .90, GroundTravel = 28;
-    private const double FirstTug = 2.13, SecondTug = 2.59, GroundTear = 3.15;
+    private const double FirstTug = 2.12, FirstStop = 2.22, FirstReset = 2.37;
+    private const double SecondTug = 2.74, SecondStop = 2.93, SecondReset = 3.07, GroundTear = 3.63;
     private const double GroundThrow = GroundTear+1.39, GroundSeconds = GroundThrow+.59;
     private bool GroundExtraction => labPinning && labStunLift;
     private FVector GroundForward => -MathLibrary.GetRightVector(labSentry!.ActorRotation);
     private double GroundBoot => RampLab(labTakeTime,1.49,1.83)-RampLab(labTakeTime,GroundTear+.11,GroundTear+.40);
 
-    // Both failed pulls return the module to the socket. The last one hands the
-    // current transform straight to the tear, without snapping back for a frame.
-    private static double GroundLoad(double t) =>
-        .62*Beat(t,1.89,FirstTug,2.26)+.83*Beat(t,2.34,SecondTug,2.74)+RampLab(t,2.82,GroundTear);
+    // Time the existing back flex to each pull. Pause the shoulders under load,
+    // then let them drop before the next grip. The hips stay on the mat.
+    private static (double First,double Second,double Final) GroundEffort(double t) => (
+        RampLab(t,1.92,FirstTug)-RampLab(t,FirstStop,FirstReset),
+        RampLab(t,2.48,SecondTug)-RampLab(t,SecondStop,SecondReset),
+        .3*RampLab(t,3.19,3.44)+.7*RampLab(t,3.46,GroundTear));
+
+    private static double GroundBackSample(double t)
+    {
+        if (t<1.89) return GroundRest+t;
+        var (first,second,final) = GroundEffort(t);
+        // AS_LabUppercutRoll contains three distinct shoulder flexes after the roll.
+        if (t<FirstReset) return t<FirstStop ? 2.69+.24*first : 3.06-.13*first;
+        if (t<SecondReset) return t<SecondStop ? 3.14+.25*second : 3.54-.15*second;
+        return 3.62+.33*final;
+    }
+
+    private static FTransform GroundLever(double t)
+    {
+        var (first,second,final) = GroundEffort(t);
+        // Plate-local -Y is the face normal. Pry one rail higher than the
+        // other, reversing leverage on the second attempt. The cables stay taut.
+        double rock = first-second;
+        var shift = new FVector(6*rock,-8.5*first-13*second-16*final,-1.2*first-3*second-5*final);
+        var tilt = FQuat.CreateFromAxisAngle(new FVector(0,0,1),-.36*first+.42*second)
+            *FQuat.CreateFromAxisAngle(new FVector(1,0,0),-.15*first-.26*second-.32*final);
+        return new FTransform(tilt,shift);
+    }
 
     private void GroundImpact(double strength,float pitch)
     {
@@ -30,24 +55,23 @@ public partial class ARegionLoopDirector
     {
         bool Crossed(double at) => previous<at && t>=at;
         if (previous<GroundTear)
-            labManny!.SetPosition((float)(GroundRest+Math.Min(t,GroundTear)),false);
+            labManny!.SetPosition((float)GroundBackSample(t),false);
         if (Crossed(.48) && MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[5],.34f,.84f);
         if (Crossed(1.24)) GroundImpact(.78,.67f);
         if (Crossed(1.67) && CardDropSound is not null) UGameplayStatics.PlaySound2D(CardDropSound,.50f,.82f);
         if (Crossed(1.83)) GroundImpact(.58,.86f);
         if (previous<GroundTear && t>=1.89)
         {
-            double load = GroundLoad(t);
-            labPlate!.SetRelativeLocation(new FVector(0,-3.5*load,-1.6*load),false,out _,true);
+            var lever = GroundLever(t);
+            labPlate!.SetRelativeTransform(lever,false,out _,true);
+            // The socket and the cables stay attached through both failed pulls.
+            PoseLabLeads(lever.Location.Length()>1 ? 0 : 1);
         }
-        if (Crossed(FirstTug) || Crossed(SecondTug))
-        {
-            bool second = t>=SecondTug;
-            bodyMotion?.Impulse(second ? .56 : .4);
-            if (CardDropSound is not null) UGameplayStatics.PlaySound2D(CardDropSound,.55f,second ? .67f : .82f);
-        }
-        if (Crossed(2.26) || Crossed(2.74)) GroundImpact(.36,.91f);
-        if (Crossed(2.91) && MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[4],.47f,.67f);
+        if ((Crossed(FirstTug) || Crossed(SecondTug)) && CardDropSound is not null)
+            UGameplayStatics.PlaySound2D(CardDropSound,.49f,t>=SecondTug ? .65f : .87f);
+        if ((Crossed(FirstReset) || Crossed(SecondReset)) && GuardHitSound is not null)
+            UGameplayStatics.PlaySound2D(GuardHitSound,.42f,.84f);
+        if (Crossed(3.30) && MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[4],.47f,.67f);
         if (Crossed(GroundTear)) DetachLabCore();
         if (Crossed(GroundTear+.18)) DropLabSentry(labCutForward);
         if (Crossed(GroundThrow-.08) && MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[5],.51f,1.17f);
@@ -65,32 +89,34 @@ public partial class ARegionLoopDirector
         double roll = RampLab(t,.45,1.24);
         double pull = Math.Sin(roll*Math.PI);
         double slam = Beat(t,1.12,1.25,1.47);
-        double stamp = Beat(t,1.70,1.84,1.98);
-        double strain = GroundLoad(t)*(1-RampLab(age,0,.14));
-        double recoil = Beat(t,FirstTug,2.26,2.38)+Beat(t,SecondTug,2.74,2.89);
-        double snap = Beat(age,0,.14,.45);
-        double stand = .52*RampLab(age,0,.25)+.48*RampLab(age,.25,.68);
+        double stamp = Beat(t,1.70,1.83,1.92);
+        // Hold one sight line over the left shoulder until the latch breaks.
+        // Moving back with the hands here would cancel their travel on screen.
+        double brace = RampLab(t,1.10,1.82)-RampLab(age,.09,.63);
+        double snap = Beat(age,.065,.21,.48);
+        double stand = .52*RampLab(age,.075,.30)+.48*RampLab(age,.30,.68);
         double inspect = RampLab(age,.28,.74)-RampLab(age,1.14,1.53);
         double toss = Beat(age,1.14,1.39,1.66);
-        var close = InCut(8+7*roll-8*strain+4*recoil-10*snap-15*stand,
-            -18+5*roll-8*pull+6*toss,101+8*pull-8*slam-5*stamp+9*strain-5*recoil+10*snap+51*stand);
-        var point = InCut(61+3*roll-5*stamp,-15*roll+6*pull,22+10*pull+7*roll+5*strain+17*stand);
+        var close = InCut(8+7*roll-11*brace-8*snap-15*stand,
+            -18+5*roll-8*pull-5*brace+6*toss,101+8*pull-8*slam-3*stamp-12*brace+8*snap+51*stand);
+        var point = InCut(61+3*roll-5*stamp+6*brace,-15*roll+6*pull,22+10*pull+7*roll+10*brace+17*stand);
         point += (InCut(48,-12,119)-point)*inspect;
         var aim = MathLibrary.FindLookAtRotation(close,point);
-        aim.Roll = -6*pull+4*slam-2*strain+2.4*recoil+4*snap-4*toss;
+        aim.Roll = -6*pull+4*slam+3*snap-4*toss;
         aim.Pitch += 3*snap+8*toss;
         aim.Yaw += 12*toss;
         controller!.ControlRotation = new FRotator(FQuat.Slerp(labCutView.ToQuaternion,aim.ToQuaternion,weight));
         var lens = bodyEye!;
         offset = labCutEye+(close-labCutEye)*weight
             -MathLibrary.TransformLocation(lens.AttachParent.GetSocketTransform(lens.AttachSocketName),originalEye);
-        lens.FieldOfView = (float)(95-6*weight-4*strain+7*snap-6*inspect);
+        lens.FieldOfView = (float)(95-6*weight+4*snap-6*inspect);
         if (t>=GroundTear) CarryGroundCore(age);
     }
 
     private void CarryGroundCore(double t)
     {
-        double lift = RampLab(t,0,.24);
+        double lift = RampLab(t,0,.165);
+        double breakFree = Beat(t,0,.16,.44);
         double settle = RampLab(t,.24,.52);
         double look = RampLab(t,.46,.76);
         double tilt = RampLab(t,.77,1.06);
@@ -98,14 +124,14 @@ public partial class ARegionLoopDirector
         double throwArm = Math.Pow(RampLab(t,1.16,1.39),1.5);
         double flight = Math.Max(0,t-1.39);
         var point = InCut(46+6*settle-4*look-24*throwArm-300*flight,
-            -15+3*look+7*wind+45*throwArm+135*flight,
-            Math.Max(10,87-3*settle+35*look-9*wind+29*throwArm+42*flight-490*flight*flight));
+            -15-10*breakFree+3*look+7*wind+45*throwArm+135*flight,
+            Math.Max(10,81-5*breakFree+3*settle+35*look-9*wind+29*throwArm+42*flight-490*flight*flight));
         var center = labCutFlash+(point-labCutFlash)*lift;
         var baseRotation = MathLibrary.MakeRotFromXZ(-labCutRight,labCutForward).ToQuaternion;
         var rotation = FQuat.CreateFromAxisAngle(labCutForward,-.08+.21*tilt+1.1*throwArm+8*flight)
             *FQuat.CreateFromAxisAngle(labCutRight,-.57-.45*look+.26*tilt-1.25*throwArm-10*flight)
             *baseRotation;
-        if (lift<1) rotation = FQuat.Slerp(labCoreMount!.GetSocketTransform(default).Rotation,rotation,lift);
+        if (lift<1) rotation = FQuat.Slerp(labCoreMount!.GetSocketTransform(default).Rotation*GroundLever(GroundTear).Rotation,rotation,lift);
         labPlate!.SetWorldTransform(new FTransform(rotation,center),false,out _,true);
         PoseLabLeads(t/1.6);
         for (int i=0;i<labFuseBars.Count;i++) labFuseBars[i].SetVisibility(t<.81+.12*i);
@@ -140,6 +166,12 @@ public partial class ARegionLoopDirector
         double grip = RampLab(t,1.39,1.68)*(1-release);
         var point = LabRipostePoint(GroundContact(side),42);
         var wrist = new FVector(35,Math.Clamp(point.Y*side+5,2,35),Math.Clamp(point.Z-3,-23,18));
+        // Draw the elbows out and back around the planted knuckles. The opposing
+        // hand catches the plate while the leading wrist changes its leverage.
+        var (first,second,final) = GroundEffort(t);
+        double draw = first*(.69-.27*side)+second*(.92+.27*side)
+            +final*(1-RampLab(t,GroundTear+.14,GroundTear+.48));
+        wrist += new FVector(-8,1,2)*draw;
         wrist += (new FVector(20,32,side<0 ? -18 : 11)-wrist)*release;
         return pose with { Wrist=pose.Wrist+(wrist-pose.Wrist)*reach, Gesture=reach-.52*grip,
             Open=pose.Open*(1-reach)+reach*(1-clamp), Token=.48*grip, Fist=.52*grip,
@@ -159,6 +191,6 @@ public partial class ARegionLoopDirector
                 top = (FVector)hit.ImpactPoint;
             return UGameplayStatics.TransformFirstPersonToWorld(camera,top+new FVector(0,0,sole),false);
         }
-        return (Place(5,10,6.8),Place(20,5,3.2));
+        return (Place(-4,8,6.8),Place(11,3,3.2));
     }
 }

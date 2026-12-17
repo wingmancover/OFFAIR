@@ -1,5 +1,11 @@
 # 双房间改图副本
 
+## 2026-12-17 · 拔芯时稳住支撑腿，双手交替撬动
+
+- 仅改 3C 沙盒的[地面处决](../../Script/OFFAIR/MotionLabGroundExtraction.cs)。保留短弧线击倒和翻身，复用原机器人动作。踩实后固定机位和视场角，取消前两次拔芯的镜头冲量。左手、右手先后撬起外壳并受阻回弹，第三次双手扯断连线，起身查看后丢弃。取消时复位面板朝向、位置和连线。
+- Windows UE 5.8.3 托管编译通过，40 fps 离屏 PIE [格斗回归](../../Tools/unreal/validate_lab_fight.py) 406/406，40 张截图。按已有水平灵敏度折算鼠标量，未改设置。右侧反击时前两次面板与底座的中心距离分别约 10.47 和 14.63 cm，均回弹归位。按 960 像素画宽折算，采样时主拉手分别移动约 65 和 89 像素，右脚前掌与脚踝均小于 3 像素。第三次拔离后两手位移均超过 130 像素。另以 288 帧连续录制核对动作，7.2 秒无声预览在本机 `Saved/LabPull/OFFAIR-Uppercut-Extraction.webp`。
+- 使用引擎按键事件与受控站位，骨点测量不保证每帧蒙皮都无穿插。未复测真人操作、主观音效、打包、macOS 与双房间本体。保留既有 CS8604 和两条引擎启动时的 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-17 · 上勾拳短弧线击倒与三次拔芯
 
 - 仅改独立沙盒 `Lvl_3C_Test` 的运行时代码与[机器人动作](../../Content/OFFAIR/MotionLab/AS_LabUppercutRoll.uasset)。[作者脚本](../../Tools/unreal/build_lab_ground_roll.py)由 UE 单独烘焙动画。无地图、共用骨架或原工程修改。

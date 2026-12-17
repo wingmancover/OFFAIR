@@ -48,14 +48,14 @@ public partial class ARegionLoopDirector
         PromptText = SecurityDisabled ? "[Q]  Return to body" : LabPanelInSight ? "[E]  Lift gate" : "Find the amber relay";
     }
 
-    private void LabInteract(bool interact, bool link)
+    private void LabInteract(bool interact, bool link, bool usePressed)
     {
         if (LabPress("One")) LabTool = 1;
         if (LabPress("Two")) LabTool = 2;
         if (LabPress("Three"))
         {
             if (HasGun) LabTool = 3;
-            else LabMessage("Simulator at the far end of the stage");
+            else LabMessage("HUSH pistol at the far end of the stage");
         }
 
         bool camera = Alive(TutorialCamera) && Alive(TutorialCameraTarget) && AimAt(TutorialCameraTarget,2900,.988);
@@ -88,18 +88,18 @@ public partial class ARegionLoopDirector
             LabMessage("Training blade recovered");
             return;
         }
-        if (SecurityDisabled && !HasGun && LabPickup(LabUnlock,"Take range simulator",interact))
+        if (SecurityDisabled && !HasGun && LabPickup(LabUnlock,"Take HUSH   /   suppressed pistol",interact))
         {
             HasGun = true;
             LabTool = 3;
-            LabMessage("Simulator ready   /   collect cells");
+            LabMessage("HUSH   /   suppressed pistol");
             return;
         }
         foreach (var cell in LabCells)
         {
-            if (!SecurityDisabled || !LabPickup(cell,"Collect 3 rounds",interact)) continue;
+            if (!SecurityDisabled || !LabPickup(cell,"Collect pistol ammo   /   +3",interact)) continue;
             Ammo += 3;
-            LabMessage("+3   /   range rounds");
+            LabMessage("+3   /   pistol ammo");
             return;
         }
 
@@ -130,7 +130,7 @@ public partial class ARegionLoopDirector
             break;
         }
 
-        if (LabTool == 1 || labRecharge > 0 || !LabPress("LeftMouseButton")) return;
+        if (LabTool == 1 || labRecharge > 0 || !usePressed) return;
         bool disc = LabTool == 2;
         if (disc && !LabDiscReady) { LabMessage("Recover the marked blade first"); return; }
         if (!disc && (!HasGun || Ammo == 0)) { LabMessage("Empty   /   collect a floor pickup"); return; }
@@ -143,15 +143,14 @@ public partial class ARegionLoopDirector
             controller!.GetPlayerViewPoint(out var eye, out var view);
             var forward = MathLibrary.GetForwardVector(view);
             labRecharge = .22f;
-            labAction = .28f;
-            bodyMotion?.Impulse(.47);
+            labPistolFeedback = LabPistolBeat;
             var end = eye + forward * 4200;
             bool contact = SystemLibrary.LineTraceByChannel(eye,end,ETraceTypeQuery.TraceTypeQuery1,false,
                 labDiscIgnore,EDrawDebugTrace.None,out var hit,true);
             AActor? target = contact ? hit.Actor : null;
             if (contact) end = (FVector)hit.ImpactPoint - forward * 5;
             Ammo--;
-            if (RelayCue is not null) UGameplayStatics.PlaySound2D(RelayCue,.6f,1.65f);
+            if (labHushCue?.Value is { } cue) UGameplayStatics.PlaySound2D(cue,.43f);
             if (FeedbackShape is not null && PlayerTracerMaterial is not null)
             {
                 var begin = eye + forward * 60 + new FVector(0,0,-12);
@@ -217,7 +216,8 @@ public partial class ARegionLoopDirector
         if (!pressed) return false;
         item.ActorHiddenInGame = true;
         item.ActorEnableCollision = false;
-        labAction = .28f;
+        // The left-hand reach belongs to the reader and blade pickups only.
+        if (item == LabReceiver || item == LabDisc) labAction = .28f;
         if (CardDropSound is not null) UGameplayStatics.PlaySound2D(CardDropSound,.48f);
         return true;
     }
@@ -238,6 +238,7 @@ public partial class ARegionLoopDirector
             && (LabTool == 3 || (LabTool == 2 && LabDiscReady))
             && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
         labFocus = Math.Clamp(labFocus + (focus ? 1 : -1)*delta*6,0,1);
+        labPistolFeedback = Math.Max(0,labPistolFeedback-delta);
         TickLabThrow(delta);
     }
 }
@@ -273,7 +274,7 @@ public partial class ARegionHUD
             string rounds = stage.HasGun ? stage.Ammo.ToString("00") : "LOCKED";
             float x = Key("1","Hands",46,viewH-56,28,stage.LabTool==1);
             x = Key("2","Blade  " + disc,x,viewH-56,28,stage.LabTool==2);
-            x = Key("3","Range  " + rounds,x,viewH-56,28,stage.LabTool==3);
+            x = Key("3","HUSH  " + rounds,x,viewH-56,28,stage.LabTool==3);
             Key("TAB","Controls",x,viewH-56);
             string tally = $"DRONES   {stage.LabOffline} / {stage.LabDrones.Count}";
             Label(tally,viewW-48-WidthOf(tally,23),viewH-55,23,mint);
@@ -291,7 +292,7 @@ public partial class ARegionHUD
             string[] lines = {"TEST STAGE     /     TAB TO CLOSE","WASD    Move       SHIFT    Hold to sprint",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Pick up / operate     F    Sneak behind drone","Q    Link camera    /    return to body",
-                "1  2  3    Select       LMB    Use       RMB    Focus","BACKSPACE    Reset stage"};
+                "1  Hands    2  Blade    3  HUSH    LMB  Use    RMB  Focus","BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-161+46*row,25,row==0 ? mint : white);
         }
     }

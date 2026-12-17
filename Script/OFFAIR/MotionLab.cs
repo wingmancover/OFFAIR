@@ -13,7 +13,7 @@ public partial class ARegionLoopDirector
         RunRamp: .17, RunKick: 1.12, RunFootfall: .54, StrideLength: 356, ExtraFov: 8.5);
     private const float LabSneakSpeed = 260;
     private const double LabDuckSeconds = .15;
-    private bool labLow, labClimbing, labVault, labTerminal, labControl, labOtherControl;
+    private bool labLow, labClimbing, labVault, labTerminal, labControl, labOtherControl, labUseHeld;
     private double labBlend, labSlideTime, labClimbTime, labClimbLength, labClimbHeight;
     private FVector labSlideAxis, labFrom, labTo;
     private float labToastTime, labAction, labRecharge;
@@ -24,10 +24,11 @@ public partial class ARegionLoopDirector
     internal float LabPulse { get; private set; }
     internal string LabObjective => !LabLinked ? "Collect the earpiece + signal key"
         : !CameraLearned ? "Link to the overhead camera" : !SecurityDisabled ? "Use the camera to trigger the relay"
-        : !HasGun ? "Enter the range and collect the simulator"
+        : !HasGun ? "Collect the HUSH pistol at the range"
         : LabOffline == LabDrones.Count ? "All drones offline   /   Backspace to replay"
-        : Ammo == 0 && LabCells.All(cell => cell.ActorHiddenInGame) ? "Range empty   /   recover the blade or restart"
-        : "Practice range   /   collect floor cells";
+        : Ammo == 0 && LabCells.All(cell => cell.ActorHiddenInGame) ? "No ammo   /   recover the blade or restart"
+        : Ammo == 0 ? "Collect pistol ammo from the floor"
+        : "Practice range   /   disable the drones";
 
     private void LabMessage(string text, float seconds = 1.4f)
     {
@@ -117,6 +118,8 @@ public partial class ARegionLoopDirector
         bool otherCtrl = FreshPress("RightControl", ref labOtherControl);
         bool interact = FreshPress("E", ref interactHeld);
         bool link = FreshPress("Q", ref labTerminal);
+        // Consume the edge even while the tool is unavailable or the camera owns input.
+        bool usePressed = FreshPress("LeftMouseButton", ref labUseHeld);
         bool restart = LabPress("BackSpace");
         if (restart || player!.ActorLocation.Z < -220)
         {
@@ -142,7 +145,7 @@ public partial class ARegionLoopDirector
         else
         {
             UpdateLabTraversal(delta, ctrl || otherCtrl);
-            if (!labClimbing && !LabSliding) LabInteract(interact, link);
+            if (!labClimbing && !LabSliding) LabInteract(interact, link, usePressed);
         }
         PoseLabProps(delta);
         TickBodyMotion(delta);

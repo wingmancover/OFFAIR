@@ -67,6 +67,10 @@ def build():
     cuff([(-10.42,1.32,1.72),(-10.15,1.31,1.67),(-9.96,1.13,1.32)], 'metal')
     cuff([(-22.84,.82,1.18),(-22.56,1.05,1.44),(-22.26,1.09,1.55)], 'cyan')
 
+    save_lab_mesh(ASSET,faces)
+
+
+def save_lab_mesh(asset,faces):
     dyn = u.DynamicMesh()
     total = 0
     for slot, color in enumerate(SLOTS):
@@ -93,12 +97,12 @@ def build():
     assets = u.get_editor_subsystem(u.EditorAssetSubsystem)
     materials = [u.load_asset('/Game/OFFAIR/Materials/Layout/M_Lay_'+name) for name in SLOTS]
     assert all(materials)
-    if assets.does_asset_exist(ASSET):
-        mesh = u.load_asset(ASSET)
+    if assets.does_asset_exist(asset):
+        mesh = u.load_asset(asset)
     else:
         create = u.GeometryScriptCreateNewStaticMeshAssetOptions()
         create.set_editor_properties(dict(enable_collision=False, enable_nanite=False, enable_recompute_normals=False))
-        mesh, outcome = u.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh(dyn,ASSET,create)
+        mesh, outcome = u.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh(dyn,asset,create)
         assert mesh and 'SUCCESS' in str(outcome), outcome
     copy = u.GeometryScriptCopyMeshToAssetOptions()
     copy.set_editor_properties(dict(replace_materials=True, new_materials=materials, new_material_slot_names=list(SLOTS),

@@ -171,11 +171,14 @@ public partial class ARegionLoopDirector
             if (MotionLab)
                 wrist = eye + ahead * pose.Wrist.X + outside * pose.Wrist.Y + up * pose.Wrist.Z;
             double frame = Math.Max(pose.Token,pose.Gesture);
+            bool pistol = pose.Token > 0 && pose.PistolPalm.Length() > .5;
+            double carry = pistol ? 1 - SmoothLab(labFocus) : 0;
             if (frame > 0)
             {
                 // Carry the view-model shoulder with the camera at its level rest offset.
                 // Otherwise looking down folds the forearm back underneath the hand.
-                var rest = eye - ahead*17.5 + outside*19 - up*23.5;
+                // Let the right elbow travel out with the carried prop, keeping the wrist near neutral.
+                var rest = eye - ahead*17.5 + outside*(19+5*carry) - up*23.5;
                 shoulder += (rest-shoulder)*frame;
                 movingArms.SetBoneLocationByName(upper,shoulder,space);
             }
@@ -183,12 +186,15 @@ public partial class ARegionLoopDirector
             double distance = Math.Clamp(reach.Length(), Math.Abs(humerus - forearm) + .1, humerus + forearm - .1);
             var axis = FVector.Normalize(reach);
             var pole = outside * (.5 + pose.Brace * .36 + frame * .75) - up;
+            if (pistol)
+                pole += (outside - up*(.8-.68*carry) - pole)*pose.Token;
             var bend = FVector.Normalize(pole - axis * FVector.Dot(pole, axis));
             double along = (humerus * humerus - forearm * forearm + distance * distance) / (2 * distance);
             var elbow = shoulder + axis * along + bend * Math.Sqrt(Math.Max(0, humerus * humerus - along * along));
             AimJoint(upper, lower, elbow);
             AimJoint(lower, hand, shoulder + axis * distance);
             double pump = pose.Fist;
+            FVector InView(FVector local) => ahead*local.X + outside*local.Y + up*local.Z;
             var fingers = MotionLab ? ahead - outside * (.28-.13*pose.Brace) + up*pose.Pitch
                 : ahead * 8 - outside * 3 + up;
             if (pump + frame > 0)
@@ -196,7 +202,8 @@ public partial class ARegionLoopDirector
                 // Follow the forearm while changing from a closed grip to an open hand.
                 var fore = FVector.Normalize(Joint(hand) - Joint(lower));
                 var neutral = FVector.Normalize(fore - up*.085 - outside*.06);
-                var grip = FVector.Normalize(fore - up*.14 - outside*.10);
+                var grip = pistol ? InView(pose.PistolPalm.RotateVector(new FVector(1,0,0)))
+                    : FVector.Normalize(fore - up*.14 - outside*.10);
                 var reachHand = FVector.Normalize(fore - up*.14 + outside*.1);
                 fingers = FVector.Normalize(fingers)*(1-pump-frame) + neutral*pump + grip*pose.Token
                     + reachHand*(frame-pose.Token);
@@ -207,6 +214,8 @@ public partial class ARegionLoopDirector
                                 : Joint("index_01_r") - Joint("pinky_01_r");
             var thumbUp = up * (1 - .95 * pose.Brace)
                 - outside * (.55 + pose.Brace * .45 - .17*pump - .48*pose.Reader);
+            if (pistol)
+                thumbUp += (InView(pose.PistolPalm.RotateVector(new FVector(0,0,1))) - thumbUp)*pose.Token;
             edge -= palm * FVector.Dot(palm, edge);
             thumbUp -= palm * FVector.Dot(palm, thumbUp);
             double roll = Math.Atan2(FVector.Dot(palm, FVector.Cross(edge, thumbUp)), FVector.Dot(edge, thumbUp));

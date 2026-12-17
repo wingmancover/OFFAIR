@@ -195,12 +195,14 @@ def run():
                 span = joint(finger+'_03_'+side) - joint(finger+'_01_'+side)
                 result.append(round(span.dot(forward),2))
         return result
-    def held(side,label):
-        anchor = anchors[side]
+    def held(side,label,anchor=None):
+        anchor = anchor or anchors[side]
         origin = anchor.get_world_location()-lens.get_world_location()
         wrist,forward,inward,across = palm(side)
         point = [round((origin-wrist).dot(axis),2) for axis in (forward,inward,across)]
         initial = (6.5,4.9,2.1) if side=='l' else (8.1,3.3,3.1)
+        if anchor==pistol:
+            initial = (7.85,2.57,0)
         check(label,anchor.is_visible() and max(abs(x-y) for x,y in zip(point,initial))<.25,point)
     def reader_thumb(label):
         _,forward,_,across = palm('l')
@@ -240,8 +242,17 @@ def run():
     check('Lab starts',prop('Initialized') and prop('MotionLab'),[prop('FailureText'),state()])
     check('Isolated pawn',pawn.get_class().get_name()=='BP_3C_Pawn_C',pawn.get_class().get_name())
     check('Default profile',movement.max_walk_speed==420 and abs(lens.field_of_view-95)<.1,state())
+    hush = next(part for part in pawn.get_components_by_class(u.StaticMeshComponent)
+                if part.static_mesh and part.static_mesh.get_name()=='SM_LabHush')
+    pistol = hush.get_attach_parent()
+    check('HUSH has its own right hand socket',pistol.get_attach_parent()==arms
+          and str(pistol.get_attach_socket_name())=='hand_r' and not pistol.is_visible())
+    check('Bench and hand share HUSH',any(part.static_mesh==hush.static_mesh
+          for part in prop('LabUnlock').get_components_by_class(u.StaticMeshComponent)))
+    sound = u.load_asset('/Game/OFFAIR/MotionLab/S_LabHush')
+    check('Short HUSH cue loads',sound and abs(sound.duration-.24)<.01)
     anchors = {str(part.get_attach_socket_name())[-1]:part for part in pawn.get_components_by_class(u.SceneComponent)
-               if part.get_attach_parent()==arms and str(part.get_attach_socket_name()) in ('hand_l','hand_r')}
+               if part!=pistol and part.get_attach_parent()==arms and str(part.get_attach_socket_name()) in ('hand_l','hand_r')}
     check('Two hand sockets start empty',set(anchors)=={'l','r'} and not any(a.is_visible() for a in anchors.values()))
     # The view mesh uses its own horizontal FOV even as the world camera zooms.
     blade = next(part for part in pawn.get_components_by_class(u.StaticMeshComponent)
@@ -590,31 +601,105 @@ def run():
     check('Walk through raised gate',pawn.get_actor_location().x>3700,state())
     yield from position(3915,0)
     yield from face(prop('LabUnlock'))
-    yield from tap('E')
+    yield from shot('pistol-case')
+    yield from play_time(.15)
+    yield from tap('E',.4)
     check('Late range starts empty',prop('HasGun') and prop('Ammo')==0 and prop('LabTool')==3,state())
+    held('r','HUSH aligned to palm',pistol)
+    yield from tap('LeftMouseButton')
+    check('HUSH starts empty and replaces blade',hidden(prop('LabUnlock')) and not anchors['r'].is_visible()
+          and prop('Ammo')==0 and min(curls()[:4])>1,curls())
     yield from position(4010,-332)
     cell=prop('LabCells')[0]
     yield from face(cell)
     yield from tap('E')
     yield from tap('E')
     check('Floor pickup once',prop('Ammo')==3 and hidden(cell),state())
+    # Compare a complete cycle per loadout. Extremes avoid synchronising the stride clock.
+    def sample_left(slot,stance):
+        sprint = stance=='SPRINT'
+        yield from position(255,820)
+        yield from tap(slot,.35)
+        if not sprint:
+            yield from tap('LeftControl',.4)
+        down('LeftShift',sprint)
+        down('W',True)
+        try:
+            yield from play_time(.55)
+            check(stance+' loadout '+slot,prop('LabStance')==stance and
+                  pistol.is_visible()==(slot=='Three') and not anchors['r'].is_visible(),state())
+            samples,angles = [],[]
+            end = u.GameplayStatics.get_time_seconds(stage.w)+(.67 if sprint else 1.55)
+            while u.GameplayStatics.get_time_seconds(stage.w)<end:
+                left = joint('hand_l')
+                samples.append([left.x,left.y,left.z]+curls()[:4])
+                if slot=='Three':
+                    wrist,forward,_,_ = palm('r')
+                    fore = wrist-joint('lowerarm_r')
+                    angles.append(math.degrees(math.acos(max(-1,min(1,forward.dot(fore)/fore.length())))))
+                yield 0
+            if angles:
+                held('r',stance+' HUSH stays in hand',pistol)
+                check(stance+' HUSH wrist follows forearm',max(angles)<14,round(max(angles),2))
+                yield from stage.until(lambda: joint('hand_l').x>30.5,2)
+                yield from action_frame('pistol-'+stance.lower())
+        finally:
+            down('LeftShift',False)
+            down('W',False)
+        if not sprint:
+            yield from tap('LeftControl',.4)
+        return [round(f(column),2) for column in zip(*samples) for f in (min,max)]
+
+    for stance in ('SNEAK','SPRINT'):
+        free = yield from sample_left('One',stance)
+        equipped = yield from sample_left('Three',stance)
+        diff = [abs(a-b) for a,b in zip(free,equipped)]
+        check(stance+' HUSH preserves left wrist excursion',equipped[1]-equipped[0]>3
+              and max(diff[:6])<1,[free[:6],equipped[:6]])
+        check(stance+' HUSH preserves left fingers',max(diff[6:])<.25 and
+              (max(equipped[6:])<-1 if stance=='SPRINT' else min(equipped[6:])>1),
+              [free[6:],equipped[6:]])
     yield from position(4430,-705)
+    yield from shot('pistol')
+    yield from play_time(.15)
     bot = prop('LabDrones')[2]
     yield from face(bot)
     down('RightMouseButton',True)
     yield .4
     check('Focus',lens.field_of_view<85,state())
     yield from shot('range')
-    down('RightMouseButton',False)
+    yield from play_time(.15)
+    held('r','HUSH stays attached in focus',pistol)
+    left,right = joint('hand_l'),joint('hand_r')
+    down('LeftMouseButton',True)
+    try:
+        yield from play_time(.055)
+        changes = [(joint('hand_'+side)-start).length() for side,start in zip('lr',(left,right))]
+        check('HUSH pulse moves right hand only',changes[0]<.35 and changes[1]>.4,changes)
+        yield from play_time(.36)
+        check('One HUSH pulse per press',prop('Ammo')==2 and hidden(bot),[prop('Ammo'),hidden(bot)])
+    finally:
+        down('LeftMouseButton',False)
+        down('RightMouseButton',False)
     yield .3
-    for _ in range(4):
+    for _ in range(3):
         yield from tap('LeftMouseButton',.3)
     yield 1.3
     check('No refill',prop('Ammo')==0 and hidden(bot),state())
+    other = prop('LabCells')[1]
+    yield from position(4010,332)
+    yield from face(other)
+    yield from tap('E')
+    check('Second pickup once',prop('Ammo')==3 and hidden(other),state())
+    yield from tap('Two',.3)
+    check('Blade replaces HUSH',not pistol.is_visible() and anchors['r'].is_visible())
+    yield from tap('Three',.3)
+    check('HUSH returns with remaining count',pistol.is_visible() and not anchors['r'].is_visible()
+          and prop('Ammo')==3,state())
     yield from position(2560,0)
     yield from face(target)
     yield from tap('Q')
-    check('Reconnect',prop('RemoteActive'),state())
+    check('Reconnect',prop('RemoteActive') and not pistol.is_visible(),state())
     previous=prop('AttemptId')
     stage.call('RequestRegionDeath',previous)
     yield .45
@@ -630,6 +715,8 @@ def run():
     stage.call('RequestRegionDeath',previous)
     yield .15
     check('Old attempt ignored',prop('AttemptId')==previous+1,state())
+    check('Death clears HUSH',not pistol.is_visible() and not hidden(prop('LabUnlock'))
+          and prop('Ammo')==0 and not hidden(other) and prop('LabTool')==1,state())
     check('Death keeps receiver only',prop('LabLinked') and not prop('HasGun') and not hidden(cell)
           and not hidden(bot) and not prop('SecurityDisabled') and prop('LabDiscReady'),state())
     yield from tap('BackSpace',.5)

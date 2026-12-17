@@ -16,7 +16,8 @@ public partial class ARegionLoopDirector
     private double LabTakeLength => labPinning ? PinSeconds : ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
     private double LabTakePhase => labTakeTime / LabTakeLength;
     private bool LabWantsFocus => !LabSettingsOpen && !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
-        && (LabTool == 3 || (LabTool == 2 && LabDiscReady))
+        && (LabTool == 3 || (LabBladeEquipped && !labFGuardHeld && !LabPerfect && labStrikeSide==0
+            && labBlockBeat<=0 && !LabControls))
         && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
     internal bool LabPanelInSight { get; private set; }
 
@@ -55,6 +56,7 @@ public partial class ARegionLoopDirector
     private void LabInteract(int slot, bool interact, bool usePressed)
     {
         if (slot == 3 && !HasGun) LabMessage("HUSH pistol at the far end of the stage");
+        else if (slot == 2 && !LabDiscReady) LabMessage("Recover the marked blade first");
         else if (slot != 0) LabTool = slot;
 
         // An E tap on the staggered robot takes priority over a pickup at its feet.
@@ -72,6 +74,7 @@ public partial class ARegionLoopDirector
             ReleaseLabDisc();
             CancelLabThrow();
             LabDiscReady = true;
+            if (LabTool==1) LabTool = 2;
             LabMessage("Training blade recovered");
             return;
         }
@@ -111,7 +114,7 @@ public partial class ARegionLoopDirector
 
         if (LabTool == 1 || LabSwitching || LabReloading || labRecharge > 0 || !usePressed) return;
         bool disc = LabTool == 2;
-        if (disc && !LabDiscReady) { LabMessage("Recover the marked blade first"); return; }
+        if (disc && !LabWantsFocus) return;
         if (!disc && (!HasGun || Ammo == 0)) { LabMessage("Empty   /   collect a floor pickup"); return; }
         if (disc)
         {
@@ -360,11 +363,12 @@ public partial class ARegionHUD
             Box(cx-365,cy-246,730,492,shadow);
             string[] lines = {"TAP TAB   /   CLOSE      HOLD TAB   /   GEAR","WASD    Move       SHIFT    Hold to sprint",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
-                "E    Pick up / operate     F    Sneak behind drone","Q    Hack camera    /    return to body",
-                "1  Hands    2  Blade    3  HUSH    LMB  Use    RMB  Aim",
-                "LMB  Jab / uppercut    RMB  Parry    E  Finish stunned sentry",
+                "E    Use / finish    F    Crouched rear takedown","Q    Hack camera    /    return to body",
+                "1  Hands    2  Blade    3  HUSH    LMB  Attack",
+                "F  Guard / parry    RMB  Guard when unarmed",
+                "Blade    LMB  Slash    Hold RMB + LMB  Throw",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};
-            for (int row=0;row<lines.Length;row++) Center(lines[row],cy-207+46*row,25,row==0 ? mint : white);
+            for (int row=0;row<lines.Length;row++) Center(lines[row],cy-213+42*row,24,row==0 ? mint : white);
         }
     }
 }

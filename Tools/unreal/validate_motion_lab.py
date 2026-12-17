@@ -141,6 +141,15 @@ def hush_sample(mesh, capture=False):
         u.GameplayStatics.set_global_time_dilation(stage.w,1)
 
 
+def quick_throw(delay=0):
+    # Press aim and attack together for the shortest preparation path.
+    down('RightMouseButton',True)
+    try:
+        yield from tap('LeftMouseButton',delay)
+    finally:
+        down('RightMouseButton',False)
+
+
 def check_flight(anchor):
     disc,gate = prop('LabDisc'),prop('TutorialGate')
     world = disc.static_mesh_component
@@ -154,7 +163,7 @@ def check_flight(anchor):
         yield from position(*at)
         yield from tap('Two',.3)
         yield from face(target)
-        yield from tap('LeftMouseButton',0)
+        yield from quick_throw()
         yield from stage.until(lambda: not prop('LabDiscReady'),2)
 
     def reset():
@@ -205,6 +214,8 @@ def check_flight(anchor):
                   and not disc.get_attach_parent_actor() and abs(lens.field_of_view-82)<.2)
             eye = lens.get_world_location()
             yield from tap('LeftMouseButton',.47)
+            check('Held aim does not turn into guard after release',prop('LabTool')==1
+                  and prop('LabStance') not in ('GUARD','BLOCK','PERFECT') and abs(lens.field_of_view-95)<.2)
             hit = disc.get_actor_location()
             seconds = (3617.5-offset-eye.x-30)/4600
             expected = u.Vector(3617.5-offset,eye.y+8-39*seconds,eye.z-490*seconds**2)
@@ -231,7 +242,7 @@ def check_flight(anchor):
     yield from position(2650,0)
     yield from tap('Two',.32)
     yield from face(aim)
-    yield from tap('LeftMouseButton',0)
+    yield from quick_throw()
     yield from tap('One',.46)
     check('Switch before release cancels throw',prop('LabTool')==1 and prop('LabDiscReady')
           and disc.get_editor_property('hidden') and not anchor.is_visible())
@@ -256,7 +267,7 @@ def check_flight(anchor):
           [floor.x,floor.z])
     yield from reset()
     yield from tap('Two',.3)
-    yield from tap('LeftMouseButton',0)
+    yield from quick_throw()
     check('Windup keeps blade in hand',prop('LabDiscReady') and anchor.is_visible()
           and disc.get_editor_property('hidden'))
     stage.call('RequestRegionDeath',prop('AttemptId'))
@@ -826,10 +837,11 @@ def run():
     yield from tap('One')
     yield from wheel_select('wheel-recover',-22,-12,1)
     yield from tap('Two')
+    check('Cannot equip absent blade',prop('LabTool')==1 and not prop('LabDiscReady'))
     yield from position(2880,820)
     yield from face(disc)
-    yield from tap('E')
-    check('Physical recovery',prop('LabDiscReady') and hidden(disc),state())
+    yield from tap('E',.4)
+    check('Physical recovery',prop('LabDiscReady') and prop('LabTool')==2 and hidden(disc),state())
     held('r','Recovered prop returns to right grip')
     yield from position(3380,0)
     down('W',True)

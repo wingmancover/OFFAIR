@@ -30,6 +30,10 @@ public partial class ARegionLoopDirector
             {
                 controller!.GetPlayerViewPoint(out var eye,out var view);
                 LaunchLabDisc(eye,view);
+                // The hand is empty on release. Finish the cast without playing a second stow.
+                LabTool = 1;
+                ResetLabSwitch();
+                labWaitForAimUp = labAimButton.Held;
                 bodyMotion?.Impulse(.25);
                 flightStep = labThrowTime - labThrowRelease;
             }

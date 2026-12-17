@@ -5,7 +5,7 @@ import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_motion_lab import (stage, check, prop, down, play_time, tap, position, face,
-                                 shot, action_frame, link_camera, mouse_aim, delta)
+                                 shot, action_frame, link_camera, mouse_aim, delta, quick_throw)
 
 stage.OUT = Path(__file__).resolve().parents[2]/'Saved/LabSentryPIE'
 
@@ -162,7 +162,7 @@ def run():
         if part=='head':
             target=mesh().get_socket_location('head')+u.Vector(0,5,7)
         yield from face(target)
-        yield from tap('LeftMouseButton',.19)
+        yield from quick_throw(.19)
         start=disc.get_actor_bounds(False)[0]
         axis=disc.get_actor_forward_vector()
         yield from play_time(.14)
@@ -209,7 +209,7 @@ def run():
         yield from position(post.x-330,post.y)
         yield from tap('Two',.37)
         yield from face(core().get_world_location())
-        yield from tap('LeftMouseButton',.23)
+        yield from quick_throw(.23)
         panel=core().get_attach_parent()
         check('Rear blade pierces actual core',falling() and not prop('LabDiscReady') and
               disc.static_mesh_component.get_attach_parent()==panel and lights()==0 and

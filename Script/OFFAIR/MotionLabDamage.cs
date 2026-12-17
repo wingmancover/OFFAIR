@@ -68,7 +68,7 @@ public partial class ARegionLoopDirector
         if (!labHeadless && (bone.Equals("head",StringComparison.OrdinalIgnoreCase)
             || bone.StartsWith("neck_",StringComparison.OrdinalIgnoreCase)))
             SeverLabHead(forward,across);
-        HitLabSentry(forward,across,jab:false);
+        HitLabSentry(forward,across,melee:false);
         if (labSentryDown) return;
         if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.36f,1.2f);
         LabMessage(labHeadless ? "Head lost   /   Core still active" : "Sentry damaged");

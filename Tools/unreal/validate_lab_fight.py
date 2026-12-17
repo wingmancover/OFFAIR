@@ -114,6 +114,105 @@ def run():
         check(side+' tap opens uppercut',stance()=='PERFECT' and .49<rate()<.51 and abs(gap()-112)<2
               and side+' uppercut' in prompt() and free() and abs(grade()-.78)<.01,report())
 
+    # The same melee state drives both weapons. Strike direction is independent
+    # of which hand actually owns the blade.
+    blade,=[c for c in pawn.get_components_by_class(u.StaticMeshComponent)
+            if c.static_mesh and c.static_mesh.get_name()=='SM_LabSignalBlade']
+    disc=prop('LabDisc')
+    held_blade=lambda:prop('LabTool')==2 and prop('LabDiscReady') and blade.is_visible() and disc.get_editor_property('hidden')
+    def tip_y():
+        return (blade.get_world_location()-lens.get_world_location()).dot(pc.get_control_rotation().get_right_vector())
+
+    yield from tap('Two',.45)
+    for side in ('R','L'):
+        down(LMB,True)
+        yield from play_time(.085)
+        start=tip_y()
+        check(side+' windup keeps blade seated',stance()==side+' CUT' and held_blade(),report())
+        yield from play_time(.16)
+        end=tip_y()
+        check(side+' cut crosses view',held_blade() and (start-end if side=='R' else end-start)>22
+              and not playing('JabCrack'),[start,end,report()])
+        yield from play_time(.32)
+        down(LMB,False)
+        check('Hold cannot repeat a slash',not stance().endswith('CUT') and held_blade(),report())
+        yield from play_time(.14)
+    yield from tap(LMB,0)
+    yield from tap('One',.42)
+    check('Stowing cancels a slash',prop('LabTool')==1 and prop('LabDiscReady') and not blade.is_visible()
+          and not stance().endswith('CUT'),report())
+    yield from reset()
+
+    for armed in (False,True):
+        mode='Blade' if armed else 'Hands'
+        if armed:
+            yield from tap('Two',.43)
+        yield from approach()
+        down('F',True)
+        try:
+            yield from play_time(.65)
+            check(mode+' early F blocks normally',stance()=='BLOCK' and rate()==1 and abs(gap()-112)<2
+                  and (not armed or held_blade()),report())
+        finally:
+            down('F',False)
+        yield from reset()
+        if armed:
+            yield from tap('Two',.43)
+        first=yield from approach()
+        yield from play_time(.445)
+        yield from tap('F',0)
+        yield from stage.until(lambda:stance()=='PERFECT' or gap()>122,.31)
+        check(mode+' timed F parries',stance()=='PERFECT' and .49<rate()<.51 and heartbeat()
+              and ('Rising cut' if armed else first+' uppercut') in prompt(),report())
+        yield from tap(LMB,0)
+        check(mode+' counter on LMB',rate()==1 and stance()==('RIPOSTE' if armed else first[0]+' UPPER')
+              and (not armed or held_blade()),report())
+        yield from stage.until(stunned,.45)
+        check(mode+' counter leaves live execution target',not falling() and prop('LabDiscReady'),report())
+        if armed:
+            yield from play_time(.53)
+            yield from tap('E',.82)
+            check('Riposte into E hides blade during pin',not free() and not blade.is_visible() and not falling(),report())
+            yield from stage.until(free,2.3)
+            yield from play_time(.38)
+            check('Extraction restores knife grip',held_blade() and falling(),report())
+        yield from reset()
+
+    for mixed in (False,True):
+        yield from tap('Two',.44)
+        yield from approach()
+        for hit in (1,2,3):
+            if mixed and hit==3:
+                yield from tap('One',.24)
+            yield from tap(LMB,.14)
+            check(('Mixed' if mixed else 'Blade')+' melee contact '+str(hit),not falling()
+                  and stunned()==(hit==3) and (stance()=='R JAB' if mixed and hit==3 else
+                  held_blade() and stance()==('L CUT' if hit==2 else 'R CUT')),report())
+            yield from play_time(.245)
+        yield from reset()
+
+    yield from position(base.x+320,base.y)
+    yield from tap('Two',.45)
+    stage.look(base+u.Vector(0,0,134))
+    down(RMB,True)
+    try:
+        yield from play_time(.27)
+        yield from tap(LMB,.16)
+        check('Release selects hands before rebound ends',prop('LabTool')==1 and not prop('LabDiscReady')
+              and not blade.is_visible() and not disc.get_attach_parent_actor(),report())
+        yield from tap(LMB,0)
+        check('Fresh attack jabs during rebound',stance()=='R JAB' and not prop('LabDiscReady'),report())
+        yield from play_time(.56)
+        check('No guard inherited from aim',stance()=='STAND' and not prop('LabDiscReady'),report())
+    finally:
+        down(RMB,False)
+    yield from play_time(.15)
+    down(RMB,True)
+    yield from play_time(.19)
+    down(RMB,False)
+    check('Fresh RMB guards with empty hand',stance()=='GUARD',report())
+    yield from reset()
+
     # No target required to raise the guard or jab.
     down(RMB,True)
     yield from play_time(.3)

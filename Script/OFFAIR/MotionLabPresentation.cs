@@ -206,7 +206,7 @@ public partial class ARegionLoopDirector
         labTime += delta;
         labInspect = Math.Max(0,labInspect - delta);
         bool busy = labClimbing || labTakeTarget is not null || LabSliding;
-        if (LabThrowing && (busy || LabTool != 2)) CancelLabThrow();
+        if (LabThrowing && (busy || LabTool != (LabDiscReady ? 2 : 1))) CancelLabThrow();
         bool showReader = LabLinked && (labInspect > 0 || LabScanning) && !busy && !LabThrowing;
         labRaise = Math.Clamp(labRaise + (showReader ? 1 : -1)*delta*5,0,1);
         // The signal key only occupies the left hand.
@@ -357,7 +357,7 @@ public partial class ARegionLoopDirector
         }
         var pose = new LabHand(wrist,pitch,open,brace,fist,reader,token);
         if (side < 0 && LabReloading) return PoseLabReloadLeft(pose);
-        bool casting = labHandTool == 2 && labRaise <= .01 && !labClimbing && !LabSliding && labTakeTarget is null;
+        bool casting = (labHandTool == 2 || LabThrowing) && labRaise <= .01 && !labClimbing && !LabSliding && labTakeTarget is null;
         return casting && (LabThrowing || (LabDiscReady && labFocus > 0)) ? PoseLabThrow(pose,side) : pose;
     }
 }

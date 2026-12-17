@@ -185,14 +185,17 @@ public partial class ARegionLoopDirector
             if (MotionLab)
                 wrist = eye + ahead * pose.Wrist.X + outside * pose.Wrist.Y + up * pose.Wrist.Z;
             double frame = Math.Max(pose.Token,pose.Gesture);
-            bool pistol = pose.Token > 0 && pose.PistolPalm.Length() > .5;
+            // A cut and a pistol both steer the forearm from the palm. Only
+            // the pistol uses a trigger finger and its own thumb placement.
+            bool guided = pose.Token > 0 && pose.PistolPalm.Length() > .5;
+            bool pistol = guided && labHandTool==3;
             FVector InView(FVector local) => ahead*local.X + outside*local.Y + up*local.Z;
-            var palmAxis = pistol ? InView(pose.PistolPalm.RotateVector(new FVector(1,0,0))) : default;
-            var elbowGuide = pistol ? wrist - FVector.Normalize(palmAxis - outside*.20)*forearm : default;
+            var palmAxis = guided ? InView(pose.PistolPalm.RotateVector(new FVector(1,0,0))) : default;
+            var elbowGuide = guided ? wrist - FVector.Normalize(palmAxis - outside*.20)*forearm : default;
             if (MotionLab)
             {
                 var rest = eye - ahead*17.5 + outside*19 - up*23.5;
-                if (pistol)
+                if (guided)
                 {
                     // Move the view-only shoulder on the upper-arm sphere, preserving both bone lengths.
                     var goal = elbowGuide + FVector.Normalize(rest-elbowGuide)*humerus;
@@ -211,7 +214,7 @@ public partial class ARegionLoopDirector
             double distance = Math.Clamp(reach.Length(), Math.Abs(humerus - forearm) + .1, humerus + forearm - .1);
             var axis = FVector.Normalize(reach);
             var pole = outside * (.5 + pose.Brace * .36 + frame * .75) - up;
-            if (pistol)
+            if (guided)
                 pole += (FVector.Normalize(elbowGuide-shoulder)-pole)*pose.Token;
             var bend = FVector.Normalize(pole - axis * FVector.Dot(pole, axis));
             double along = (humerus * humerus - forearm * forearm + distance * distance) / (2 * distance);
@@ -226,7 +229,7 @@ public partial class ARegionLoopDirector
                 // Follow the forearm while changing from a closed grip to an open hand.
                 var fore = FVector.Normalize(Joint(hand) - Joint(lower));
                 var neutral = FVector.Normalize(fore - up*.085 - outside*.06);
-                var grip = pistol ? palmAxis
+                var grip = guided ? palmAxis
                     : FVector.Normalize(fore - up*.14 - outside*.10);
                 var reachHand = FVector.Normalize(fore - up*.14 + outside*.1);
                 fingers = FVector.Normalize(fingers)*(1-pump-frame) + neutral*pump + grip*pose.Token
@@ -238,7 +241,7 @@ public partial class ARegionLoopDirector
                                 : Joint("index_01_r") - Joint("pinky_01_r");
             var thumbUp = up * (1 - .95 * pose.Brace)
                 - outside * (.55 + pose.Brace * .45 - .17*pump - .48*pose.Reader);
-            if (pistol)
+            if (guided)
                 thumbUp += (InView(pose.PistolPalm.RotateVector(new FVector(0,0,1))) - thumbUp)*pose.Token;
             edge -= palm * FVector.Dot(palm, edge);
             thumbUp -= palm * FVector.Dot(palm, thumbUp);
@@ -246,7 +249,7 @@ public partial class ARegionLoopDirector
             double maxRoll = MotionLab ? Math.PI : 1.4;
             var correction = FQuat.CreateFromAxisAngle(palm, Math.Clamp(roll, -maxRoll, maxRoll) * weight);
             var rotation = new FQuat(movingArms.GetBoneRotationByName(hand, space));
-            double gripRoll = pistol ? pose.Token : MotionLab && side < 0 ? LabReloadSupport : 0;
+            double gripRoll = guided ? pose.Token : MotionLab && side < 0 ? LabReloadSupport : 0;
             if (gripRoll > 0)
             {
                 // Rotate about the elbow-wrist line, then restore the solved hand orientation

@@ -73,6 +73,11 @@ public partial class ARegionLoopDirector
         ApplyLabLook(0);
         ClearLabFight();
         labGuardHeld = controller!.IsInputKeyDown(new FKey("RightMouseButton"));
+        labFGuardHeld = controller.IsInputKeyDown(new FKey("F"));
+        labWaitForAimUp = labGuardHeld;
+        labNextCut = 1;
+        labAimButton = labBlockButton = labJabButton = default;
+        labAimButton.Sample(labGuardHeld,false);
         if (RemoteActive) ExitRemote(false);
         ClearShotFeedback();
         labHushStreak = null;
@@ -141,7 +146,12 @@ public partial class ARegionLoopDirector
         bool link = FreshPress("Q", ref labTerminal);
         // Consume the edge even while the tool is unavailable or the camera owns input.
         bool usePressed = FreshPress("LeftMouseButton", ref labUseHeld);
-        bool guardPressed = FreshPress("RightMouseButton", ref labGuardHeld);
+        bool mouseGuardPressed = FreshPress("RightMouseButton", ref labGuardHeld);
+        bool keyGuardPressed = FreshPress("F", ref labFGuardHeld);
+        // Releasing LMB can briefly mask RMB. Require the same two samples
+        // as combat before re-arming the mouse guard after a throw.
+        labAimButton.Sample(labGuardHeld,mouseGuardPressed);
+        if (!labAimButton.Held) labWaitForAimUp = false;
         bool toggle = FreshPress("I", ref labInfiniteHeld);
         bool reload = FreshPress("R", ref labReloadHeld);
         int slot = ReadLabSlot();
@@ -182,6 +192,10 @@ public partial class ARegionLoopDirector
             }
         }
         TickLabDamage(delta);
+        // A valid crouched F takedown has already claimed the input in LabInteract.
+        bool mouseGuard = LabTool==1 && !labWaitForAimUp;
+        bool guardPressed = labBlockButton.Sample(labFGuardHeld || (mouseGuard && labGuardHeld),
+            keyGuardPressed || (mouseGuard && mouseGuardPressed));
         TickLabFight(delta,guardPressed,usePressed,selecting);
         TickLabStun(delta,interact,!selecting);
         TickLabReload(delta,reload,selecting);

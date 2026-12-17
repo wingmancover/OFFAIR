@@ -187,6 +187,32 @@ def check_flight(anchor):
     check('Recovery detaches from gate',prop('LabDiscReady') and not disc.get_attach_parent_actor())
     yield from reset()
 
+    # The same level throw must follow the same path even when the gate moves closer.
+    lens = stage.p.get_component_by_class(u.CameraComponent)
+    for offset in (0,480):
+        yield from position(2650,0)
+        yield from tap('Two',.38)
+        down('RightMouseButton',True)
+        try:
+            yield from play_time(.38)
+            if offset:
+                gate.set_actor_location(gate.get_actor_location()-u.Vector(offset,0,0),False,True)
+                yield from play_time(.25)
+            yield from shot('blade-guide-near' if offset else 'blade-guide-far')
+            yield from play_time(.14)
+            check('Aiming only previews the blade',prop('LabDiscReady') and disc.get_editor_property('hidden')
+                  and not disc.get_attach_parent_actor() and abs(lens.field_of_view-82)<.2)
+            eye = lens.get_world_location()
+            yield from tap('LeftMouseButton',.47)
+            hit = disc.get_actor_location()
+            seconds = (3617.5-offset-eye.x-30)/4600
+            expected = u.Vector(3617.5-offset,eye.y+8-39*seconds,eye.z-5+490*seconds-2300*seconds**2)
+            check('Fixed release and gravity, gate offset '+str(offset),disc.get_attach_parent_actor()==gate
+                  and (hit-expected).length()<1,[hit.x,hit.y,hit.z,(hit-expected).length()])
+        finally:
+            down('RightMouseButton',False)
+        yield from reset()
+
     # Introduce a blocker after release, outside the original straight sightline.
     target = prop('LabDrones')[1]
     yield from launch((2650,0),aim)
@@ -210,7 +236,8 @@ def check_flight(anchor):
     yield from launch((4950,850),u.Vector(4950,1610,170))
     yield from play_time(.68)
     wall = disc.get_actor_location()
-    check('Pin on visible side panel, not behind it',abs(wall.y-1580)<1 and abs(wall.z-170)<3,
+    # At 7.3 m the blade still sits 16 cm above the sightline. No target-dependent convergence.
+    check('Pin on visible side panel, not behind it',abs(wall.y-1580)<1 and abs(wall.z-186.3)<2,
           [wall.x,wall.y,wall.z])
     yield from position(4850,1440)
     yield from face(disc)
@@ -221,7 +248,7 @@ def check_flight(anchor):
     yield from launch((4700,1200),u.Vector(5300,1200,0))
     yield from play_time(.6)
     floor = disc.get_actor_location()
-    check('Pins to floor at contact',abs(floor.z)<.2 and abs(floor.x-5300)<2,[floor.x,floor.z])
+    check('Fixed arc reaches floor beyond the sightline',abs(floor.z)<.2 and abs(floor.x-5374)<2,[floor.x,floor.z])
     yield from reset()
     yield from tap('Two',.3)
     yield from tap('LeftMouseButton',0)

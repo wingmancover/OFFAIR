@@ -15,7 +15,9 @@ public partial class ARegionLoopDirector
     private double labTakeTime;
     private double LabTakeLength => ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
     private double LabTakePhase => labTakeTime / LabTakeLength;
-    internal bool LabFocus => labFocus > .3;
+    private bool LabWantsFocus => !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
+        && (LabTool == 3 || (LabTool == 2 && LabDiscReady))
+        && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
     internal bool LabPanelInSight { get; private set; }
 
     private void ResetLabEquipment()
@@ -234,9 +236,7 @@ public partial class ARegionLoopDirector
 
     private void TickLabEquipment(float delta)
     {
-        bool focus = !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
-            && (LabTool == 3 || (LabTool == 2 && LabDiscReady))
-            && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
+        bool focus = LabWantsFocus;
         labFocus = Math.Clamp(labFocus + (focus ? 6 : LabSwitching ? -10 : -6)*delta,0,1);
         labPistolFeedback = Math.Max(0,labPistolFeedback-delta);
         TickLabThrow(delta);
@@ -308,11 +308,11 @@ public partial class ARegionHUD
         }
         else if (hush)
             DrawLabHushReticle(stage,cx,cy);
-        else
+        else if (!DrawLabTrajectory(stage))
         {
             Dot(cx,cy,4,shadow);
             Dot(cx,cy,2.5f,white);
-            if (stage.LabPulse > 0 || stage.LabPanelInSight || stage.LabFocus)
+            if (stage.LabPulse > 0 || stage.LabPanelInSight)
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
         if (!stage.LabSignalLocked && !string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,viewH*.63f,27,white);

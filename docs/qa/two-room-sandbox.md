@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-16 · 飞刀固定弹道与瞄准预览
+
+仅在沙盒 3C 测试场改动[飞刀飞行与 HUD](../../Script/OFFAIR/MotionLabFlight.cs) 和[瞄准条件](../../Script/OFFAIR/MotionLabTools.cs)。[操作和参数](../engineering/first-person-motion.md)已同步。地图、蓝图、共享资产、配置、依赖和摄像头弧线均未改动。
+
+- Windows UE 5.8.3 托管构建成功。[3C 离屏 PIE](../../Tools/unreal/validate_motion_lab.py) 256/256 项通过，保存 46 张截图。[守卫专项](../../Tools/unreal/validate_lab_sentry.py) 36/36 项通过，覆盖飞刀命中骨骼、跟随、回收与复位。
+- 同一站位水平瞄准，先向原位置的闸门投掷，再把 PIE 中的闸门移近 480 cm 复测。两次插刀点距计算值分别为 0.061 和 0.089 cm。两张 960×540 截图中，沿轨迹共同部分抽取的 6 列像素上，线条暗边的纵坐标一致。截图在 `Saved/LabPIE/blade-guide-far.png` 和 `blade-guide-near.png`。
+- 旧测试假定飞刀能自动回到瞄准线。已按固定初速与重力更新侧墙、地面命中坐标，仍检查接触面、飞行中新增遮挡、移动闸门与回收。另在临时离屏测试中验证近墙、远处、守卫、蹲姿、轮盘、切换、松键、投出与重置，保留 14 张截图于 `Saved/LabBladeGuide/`。
+- 使用引擎按键和受控站位，未测真人键鼠、打包或 macOS。仍见既有 CS8604、初始化期间的两条 `LogAutomationTest: Error: Condition failed` 和 VSM 队列警告。
+
 ## 2026-12-16 · Manny 定点守卫与背后处决
 
 仅在沙盒独立 3C 测试场运行时加入[守卫](../../Script/OFFAIR/MotionLabSentry.cs)，位置和操作见[第一人称说明](../engineering/first-person-motion.md)。未改地图、蓝图、共享资产、配置或依赖。

@@ -227,6 +227,7 @@ public partial class ARegionLoopDirector
         FinishLabBoxingPose();
         AlignLabHushLight();
         PoseLabWorldBody();
+        if (CarryingLabSentry) PlantLabCarryHand();
         if (labClimbing && !labStepOver) PlantLabPalms();
         LabStance = LabCarryStance ?? LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
             : labClimbing ? (labVault ? "VAULT" : "CLIMB")

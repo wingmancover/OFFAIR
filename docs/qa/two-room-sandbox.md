@@ -1,5 +1,11 @@
 # 双房间改图副本
 
+## 2026-12-18 · 搬运时左手扶住守卫上臂
+
+- 仅涉及 3C 沙盒。[托扶动作](../../Script/OFFAIR/MotionLabCarry.cs)改为在当帧搬运姿态完成后计算左手与上臂的接触。使用现有骨骼和动画。未改搬运按键、复活规则或地图。
+- Windows UE 5.8.3 托管编译通过。40 fps 离屏 PIE [搬运专项](../../Tools/unreal/validate_lab_carry.py) 82/82，[世界模型](../../Tools/unreal/validate_lab_world.py) 32/32。连续转头 33 帧、步行 46 帧，另测平视、仰视、俯视、蹲姿、二次抬起和收起手枪。按第一人称渲染比例换算后，两套骨架在左手腕及中指根部的最大位置差约 0.112 cm。掌心中点到守卫上臂骨轴约 8.02 cm。截图见 `Saved/LabCarryPIE/shoulder-contact.png`。
+- 采用受控站位与引擎输入，检查骨骼位置和画面。外壳按当前模型近似，未逐顶点检测穿插，未用实体键鼠或打包版本复测。启动前既有的两条 `LogAutomationTest` 条件错误和编译时 `RegionLoopDirector.cs` 的 CS8604 仍在。
+
 ## 2026-12-17 · 肩扛已停机的机器人
 
 - 仅限 `Lvl_3C_Test` 的人形守卫。对准近处的残骸长按 E 约 0.65 秒，读条结束后自动扛到左肩。松开后可以步行、转身或蹲行，点 E 在前方放下。收刀沿用短按，活着的守卫仍按原有规则处理。详见[搬运状态与复活计时](../engineering/first-person-motion.md)。

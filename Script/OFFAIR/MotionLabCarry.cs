@@ -211,17 +211,125 @@ public partial class ARegionLoopDirector
     // player's head turns down. Transfer the same contact to the shadow rig.
     private double LabShoulderGrip => labCarry switch
     {
-        CarryPhase.Lifting => RampLab(labCarryTime,.26,.57),
+        CarryPhase.Lifting => RampLab(labCarryTime,.36,.59),
         CarryPhase.Shoulder => 1,
         CarryPhase.Lowering => 1-RampLab(labCarryTime,.02,.24),
         _ => 0
     };
 
-    private FVector LabCarryContact()
+    // Solve after the chassis has moved. The wrist and finger pads belong to the
+    // sentry's upper arm, not to the player's pitch or to a fixed screen depth.
+    private void PlantLabCarryHand()
     {
-        var shoulder = labManny!.GetSocketLocation("upperarm_r");
+        double weight = LabShoulderGrip;
+        if (weight<=0 || !posingArms || movingArms is null || bodyEye is null) return;
+        var cap = labManny!.GetSocketLocation("upperarm_r");
         var elbow = labManny.GetSocketLocation("lowerarm_r");
-        return shoulder+(elbow-shoulder)*.33;
+        var down = FVector.Normalize(elbow-cap);
+        var ahead = MathLibrary.GetRightVector(labSentry!.ActorRotation);
+        var normal = FVector.Normalize(down*FVector.Dot(ahead,down)-ahead);
+        var around = FVector.Cross(down,normal);
+        var middle = cap+(elbow-cap)*.28+normal*7.2+around*3.5;
+        var fingers = around*.94-down*.29-normal*.16;
+        var across = down*.96+around*.29;
+        bodyEye.GetCameraView(0,out var camera);
+        const EBoneSpaces space = EBoneSpaces.WorldSpace;
+
+        void Solve(UPoseableMeshComponent mesh,bool near)
+        {
+            FVector Point(FVector p) => near ? UGameplayStatics.TransformFirstPersonToWorld(camera,p,false) : p;
+            FVector World(FVector p) => near ? UGameplayStatics.TransformWorldToFirstPerson(camera,p,false) : p;
+            FVector Joint(FName bone) => mesh.GetBoneLocationByName(bone,space);
+            FQuat Rotation(FName bone) => new(mesh.GetBoneRotationByName(bone,space));
+            void Aim(FName bone,FVector from,FVector to,double amount=1)
+            {
+                from = FVector.Normalize(from);
+                to = FVector.Normalize(to);
+                var delta = new FQuat(FVector.Cross(from,to),1+FVector.Dot(from,to));
+                if (delta.Length()<.0001) return;
+                var q = FQuat.Slerp(FQuat.Identity,FQuat.Normalize(delta),amount);
+                mesh.SetBoneRotationByName(bone,new FRotator(q*Rotation(bone)),space);
+            }
+
+            var root = Joint("upperarm_l");
+            var start = Joint("hand_l");
+            var palm = Joint("middle_01_l")-start;
+            var rest = MathLibrary.MakeRotFromXY(palm,Joint("index_01_l")-Joint("pinky_01_l")).ToQuaternion;
+            var target = Point(middle);
+            var orientation = MathLibrary.MakeRotFromXY(Point(middle+fingers)-target,Point(middle+across)-target).ToQuaternion;
+            var twist = orientation*FQuat.Inverse(rest);
+            var attitude = FQuat.Slerp(Rotation("hand_l"),twist*Rotation("hand_l"),weight);
+            double size = 1;
+            if (near)
+            {
+                // Counter the owner's separate FOV and view model scale. Use
+                // the body shoulder as the elbow origin, not the camera pivot.
+                size = (Point(middle+fingers)-target).Length();
+                var anchor = labWorldBody?.GetBoneLocationByName("upperarm_l",space)
+                    ?? bodyEye.GetSocketLocation(default)-around*19+down*23;
+                root += (Point(anchor)-root)*weight;
+                mesh.SetBoneLocationByName("upperarm_l",root,space);
+                var scale = mesh.GetBoneScaleByName("upperarm_l",space);
+                mesh.SetBoneScaleByName("upperarm_l",scale*(1+(size-1)*weight),space);
+            }
+            var wrist = start+(target-twist.RotateVector(palm)*size-start)*weight;
+            // Two-bone IK. Keep the elbow down and outside the shell.
+            double a = (Joint("lowerarm_l")-root).Length();
+            double b = (Joint("hand_l")-Joint("lowerarm_l")).Length();
+            if (a<1 || b<1 || (wrist-root).Length()<.01) return;
+            var axis = FVector.Normalize(wrist-root);
+            double reach = Math.Clamp((wrist-root).Length(),Math.Abs(a-b)+.1,a+b-.05);
+            root = wrist-axis*reach;
+            mesh.SetBoneLocationByName("upperarm_l",root,space);
+            var pole = Point(middle+down*.76-around*1.25+normal*.70)-target;
+            var bend = FVector.Normalize(pole-axis*FVector.Dot(pole,axis));
+            double along = (a*a-b*b+reach*reach)/(2*reach);
+            var hinge = root+axis*along+bend*Math.Sqrt(Math.Max(0,a*a-along*along));
+            Aim("upperarm_l",Joint("lowerarm_l")-root,hinge-root);
+            Aim("lowerarm_l",Joint("hand_l")-Joint("lowerarm_l"),wrist-hinge);
+            // Let the forearm take the roll. Spinning only the wrist pinches the
+            // skin between hand and sleeve when the palm faces the chassis.
+            mesh.ResetBoneTransformByName("hand_l");
+            var change = attitude*FQuat.Inverse(Rotation("hand_l"));
+            var forearm = FVector.Normalize(wrist-hinge);
+            var roll = new FQuat(forearm*FVector.Dot(new FVector(change.X,change.Y,change.Z),forearm),change.W);
+            if (roll.Length()>.0001)
+            {
+                var correction = FQuat.Slerp(FQuat.Identity,FQuat.Normalize(roll),weight);
+                mesh.SetBoneRotationByName("lowerarm_l",new FRotator(correction*Rotation("lowerarm_l")),space);
+            }
+            mesh.SetBoneRotationByName("hand_l",new FRotator(attitude),space);
+
+            // Wrap the pads around Manny's tapered shell (roughly 6 cm radius).
+            // Measure each segment in rendered space so the grip holds through pitch.
+            void Wrap(FName bone,FName next,double tilt,double radius)
+            {
+                var from = Joint(bone);
+                var p = World(from);
+                var delta = Joint(next)-from;
+                var radial = p-cap-down*FVector.Dot(p-cap,down);
+                var tangent = FVector.Normalize(FVector.Cross(down,radial));
+                var step = FVector.Normalize(tangent+down*tilt)*(World(from+delta)-p).Length();
+                var line = cap+down*FVector.Dot(p+step-cap,down);
+                double shell = radius+1.1*(1-RampLab(FVector.Dot(line-cap,down),2,15));
+                var dest = line+FVector.Normalize(p+step-line)*shell;
+                Aim(bone,delta,Point(dest)-from,weight);
+            }
+            for (int i=0;i<leftDigits.Count;i++)
+            {
+                var (baseJoint,mid,tip) = leftDigits[i];
+                Wrap(baseJoint,mid,-.13-.04*i,7.35);
+                Wrap(mid,tip,-.08-.04*i,7.0);
+                var p = World(Joint(tip));
+                var radial = FVector.Normalize(p-cap-down*FVector.Dot(p-cap,down));
+                var curl = FVector.Cross(down,radial)-radial*.24-down*.13;
+                Aim(tip,Rotation(tip).RotateVector(new FVector(1,0,0)),Point(p+curl)-Joint(tip),weight);
+            }
+            Wrap("thumb_01_l","thumb_02_l",.48,8.1);
+            Wrap("thumb_02_l","thumb_03_l",.06,7.4);
+        }
+        if (labWorldBody is not null) Solve(labWorldBody,false);
+        Solve(movingArms,true);
     }
 
     private LabHand PoseLabCarryArm(int side)
@@ -235,12 +343,6 @@ public partial class ARegionLoopDirector
             reach = new FVector(37,Math.Clamp(13+hip.Y*side,12,23),Math.Clamp(hip.Z-2,-15,7));
         }
         var grip = side<0 ? new FVector(30,20,-10) : new FVector(27,18,-22);
-        if (side<0 && LabShoulderGrip>0)
-        {
-            var target = LabRipostePoint(LabCarryContact(),37);
-            var wrist = new FVector(30,Math.Clamp(-target.Y+6,12,35),Math.Clamp(target.Z+1.3,-37,21));
-            grip += (wrist-grip)*LabShoulderGrip;
-        }
         return new LabHand(reach+(grip-reach)*pull,.21,.46-.20*pull,.47,0,0,0);
     }
 }

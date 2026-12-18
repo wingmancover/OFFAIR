@@ -1,11 +1,12 @@
 """Motion Lab shoulder carry, using engine input and controlled positions in PIE."""
 from pathlib import Path
+import math
 import sys
 import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_lab_sentry import sentry
-from validate_motion_lab import stage, check, prop, down, play_time, tap, position, face, shot, quick_throw, link_camera, mouse_aim
+from validate_motion_lab import first_person_arms, stage, check, prop, down, play_time, tap, position, face, shot, quick_throw, link_camera, mouse_aim
 
 stage.OUT = Path(__file__).resolve().parents[2]/'Saved/LabCarryPIE'
 
@@ -24,6 +25,44 @@ def run():
     post = sentry().get_actor_location()
     disc = prop('LabDisc')
     gate = prop('TutorialGate')
+
+    arms = first_person_arms(pawn)
+    body, = [m for m in pawn.get_components_by_class(u.PoseableMeshComponent)
+             if m.get_editor_property('first_person_primitive_type')==u.FirstPersonPrimitiveType.WORLD_SPACE_REPRESENTATION]
+    lens = pawn.get_component_by_class(u.CameraComponent)
+
+    def support():
+        # Compare in real centimetres, after the owner lens transforms the arm.
+        eye = lens.get_world_location()
+        forward = pc.get_control_rotation().get_forward_vector()
+        scale = lens.get_editor_property('first_person_scale') if lens.get_editor_property('enable_first_person_scale') else 1
+        ratio = math.tan(math.radians(lens.field_of_view/2))/math.tan(math.radians(lens.get_editor_property('first_person_field_of_view')/2))
+        space = u.BoneSpaces.WORLD_SPACE
+
+        def rendered(bone):
+            ray = arms.get_bone_location_by_name(bone,space)-eye
+            return eye+(ray*ratio+forward*(ray.dot(forward)*(1-ratio)))*scale
+
+        cap = mesh().get_socket_location('upperarm_r')
+        shaft = mesh().get_socket_location('lowerarm_r')-cap
+        axis = shaft*(1/shaft.length())
+        wrist = rendered('hand_l')
+        knuckle = rendered('middle_01_l')
+        palm = (wrist+knuckle)*.5-cap
+        offset = palm.dot(axis)
+        radius = (palm-axis*offset).length()
+        mismatch = max((rendered(b)-body.get_bone_location_by_name(b,space)).length()
+                       for b in ('hand_l','middle_01_l'))
+        wrap = (rendered('middle_03_l')-knuckle).dot(pawn.get_actor_forward_vector())
+        return (radius,offset/shaft.length(),mismatch,wrap)
+
+    def contact(label,samples):
+        radii,along,error,wrap = zip(*samples)
+        detail = dict(frames=len(samples),radius=[min(radii),max(radii)],along=[min(along),max(along)],
+                      max_error_cm=max(error),min_curl_cm=min(wrap))
+        check(label+' left palm braces upper arm at rendered depth',
+              min(radii)>6.7 and max(radii)<9.3 and min(along)>.16 and max(along)<.55
+              and max(error)<.55 and min(wrap)>2.5,detail)
 
     def blade_kill():
         yield from position(post.x-330,post.y)
@@ -88,6 +127,7 @@ def run():
           [str(hip()),str(start)])
     check('Knife follows the carried core',disc.get_attach_parent_actor()==old and
           not prop('LabDiscReady') and (disc.get_actor_location()-hip()).length()<85)
+    contact('Standing',[support()])
     yield from shot('carry')
     down('Tab',True)
     yield from play_time(.38)
@@ -95,17 +135,34 @@ def run():
     check('Wheel cannot take over',not pc.is_look_input_ignored() and stance()=='CARRY')
     pc.set_control_rotation(u.Rotator(0,38,0))
     yield from play_time(.25)
+    contact('Looking up',[support()])
     yield from shot('look-up')
+    pc.set_control_rotation(u.Rotator(0,-24,0))
+    yield from play_time(.18)
+    contact('Looking at shoulder',[support()])
+    yield from shot('shoulder-contact')
     pc.set_control_rotation(u.Rotator(0,-52,90))
     yield from play_time(.25)
     check('Aim down and turn leaves torso upright',abs(hip().z-start.z-76)<20 and
           22<hip().x-start.x<57,str(hip()-start))
+    contact('Turn and look down',[support()])
     yield from shot('look-down')
+    samples = []
+    for i in range(33):
+        pc.set_control_rotation(u.Rotator(0,-76+3.5*i,90+4*i))
+        yield 0
+        samples.append(support())
+    contact('Turning through pitch sweep',samples)
     pc.set_control_rotation(u.Rotator())
     down('LeftShift',True)
     down('W',True)
     try:
-        yield from play_time(1.14)
+        samples = []
+        end = u.GameplayStatics.get_time_seconds(stage.w)+1.14
+        while u.GameplayStatics.get_time_seconds(stage.w)<end:
+            yield 0
+            samples.append(support())
+        contact('Walking',samples)
         speed = pawn.get_velocity().length()
         check('Carry walk, no sprint',stance()=='CARRY' and 125<speed<310 and
               (pawn.get_actor_location()-start).length()>170,[speed,str(pawn.get_actor_location())])
@@ -115,6 +172,7 @@ def run():
     yield from play_time(.35)
     yield from tap('LeftControl',.34)
     check('Can sneak with body',pawn.is_crouched and stance()=='CARRY' and 88<hip().z<124,str(hip()))
+    contact('Crouching',[support()])
     yield from shot('sneak')
     yield from tap('LeftControl',.34)
     for key in ('LeftMouseButton','Q','F','Three'):
@@ -162,6 +220,7 @@ def run():
     yield from tap('E',.23)
     check('Tap alone leaves body on ground',falling() and stance()!='LIFT')
     yield from hold('crouch')
+    contact('Crouched takedown',[support()])
     old = sentry()
     yield from tap('BackSpace',.43)
     check('Retry clears carry and input',sentry()!=old and not falling() and
@@ -193,6 +252,7 @@ def run():
     yield from face(hip())
     check('Dropped body still in reach',falling() and 'Carry sentry' in prompt(),[str(hip()),prompt()])
     yield from hold('repeat')
+    contact('Lift after drop',[support()])
     sentry().destroy_actor()
     yield from play_time(.42)
     check('Destroyed carrier leaves blade on the floor',not disc.get_attach_parent_actor() and
@@ -240,6 +300,7 @@ def run():
     yield from position(hip().x-115,hip().y)
     yield from face(hip())
     yield from hold('hush')
+    contact('HUSH stowed',[support()])
     yield from tap('LeftMouseButton')
     yield from tap('One')
     yield from tap('R')

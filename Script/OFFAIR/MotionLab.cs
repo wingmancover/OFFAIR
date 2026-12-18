@@ -246,6 +246,7 @@ public partial class ARegionLoopDirector
         }
         if (labStabbing || RearExtraction || GroundExtraction) PoseLabStomp();
         FinishLabBoxingPose();
+        SeatLabPuckGrip();
         AlignLabHushLight();
         PoseLabWorldBody();
         if (CarryingLabSentry) PlantLabCarryHand();

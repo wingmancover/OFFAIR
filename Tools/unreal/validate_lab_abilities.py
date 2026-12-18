@@ -1,5 +1,6 @@
 """Two wheel pages, independent action input and the unique left-hand camera in Lvl_3C_Test."""
 from pathlib import Path
+import math
 import sys
 import unreal as u
 
@@ -33,6 +34,34 @@ def run():
     def scanning():
         return reader.is_visible() and key.is_visible() and not pocket.is_visible() and not shadow.is_visible()
 
+    # Estimate distal pad centres along the actual last phalanx. Compare in cm
+    # with the meridian of each round casing layer on the current rig.
+    def grip(mesh,anchor):
+        axis = anchor.get_world_rotation().get_forward_vector()
+        scale = anchor.get_world_scale().x
+        layers = ((1.1,1.2,7),(2.05,1.3,6.95),(2.9,2.05,6.75),
+                  (4,2.3,5.65),(5.8,.77,3.6),(6.2,.8,2.9),(6.88,.55,1.65))
+        profile = [(scale*(x+rx*math.cos(i*math.pi/72)),scale*ry*math.sin(i*math.pi/72))
+                   for x,rx,ry in layers for i in range(73)]
+        pads = []
+        for finger,length in zip(('thumb','index','middle','ring','pinky'),(2.05,1.82,1.82,1.82,1.48)):
+            name = finger+'_03_l'
+            tip = mesh.get_bone_location_by_name(name,u.BoneSpaces.WORLD_SPACE)
+            tip += mesh.get_bone_rotation_by_name(name,u.BoneSpaces.WORLD_SPACE).get_forward_vector()*length
+            ray = tip-anchor.get_world_location()
+            depth = ray.dot(axis)
+            radius = (ray-axis*depth).length()
+            outside = all(((depth/scale-x)/rx)**2+(radius/(scale*ry))**2>1 for x,rx,ry in layers)
+            gap = min(math.hypot(depth-x,radius-r) for x,r in profile)
+            pads.append(round(gap if outside else -gap,3))
+        return pads
+
+    def check_grip(label):
+        view = grip(arms,pocket)
+        body = grip(world,shadow)
+        check(label,holding() and all(.3<gap<1.28 for gap in view+body)
+              and max(abs(a-b) for a,b in zip(view,body))<.15,[view,body])
+
     def choose(name,direction,keep=False,twice=False):
         before = (prop('LabTool'),prop('Ammo'),prop('LabDiscReady'))
         down('Tab',True)
@@ -50,6 +79,10 @@ def run():
             yield from play_time(.16)
             mouse(0,0)
             yield from shot(name)
+            if name=='ability-equip':
+                check_grip('Left hand previews a closed camera grip before releasing Tab')
+            if name=='ability-stow':
+                check('Stow preview hides both left-hand cameras',not pocket.is_visible() and not shadow.is_visible())
             check(name+' preserves active weapon on hover',before==(prop('LabTool'),prop('Ammo'),prop('LabDiscReady')))
         finally:
             down('Mouse2D',False)
@@ -72,10 +105,19 @@ def run():
     check('Pocket cam in left hand and shadow, right blade unchanged',holding()
           and prop('LabDiscReady') and prop('LabTool')==2)
     yield from shot('pocket-blade')
+    check_grip('Five fingers stay around the camera after equipping')
+    for pitch in (-68,65):
+        pc.set_control_rotation(u.Rotator(pitch=pitch))
+        yield from play_time(.24)
+        check_grip('Both grips follow pitch '+str(pitch))
+        yield from shot('grip-down' if pitch<0 else 'grip-up')
+    pc.set_control_rotation(u.Rotator())
+    yield from play_time(.28)
     for i in range(2):
         yield from tap('LeftMouseButton',.045)
         check('Slash while carrying camera '+str(i),holding() and prop('LabStance').endswith('CUT'),prop('LabStance'))
         if i==0:
+            check_grip('Blade swing preserves camera contact')
             yield from shot('pocket-slash')
         yield from play_time(.54)
     yield from choose('ability-stow',1)
@@ -99,6 +141,7 @@ def run():
     check('Auto reload restores camera beside HUSH',holding() and prop('LabTool')==3)
     yield from tap('LeftMouseButton',.02)
     check('HUSH fires while left camera stays raised',prop('Ammo')==2 and holding())
+    check_grip('Pistol recoil preserves camera contact')
     yield from shot('pocket-hush')
     yield from choose('ability-keep-hush',-1,keep=True)
     check('Ability wheel preserves HUSH',prop('LabTool')==3 and prop('Ammo')==2 and holding())
@@ -110,6 +153,7 @@ def run():
         yield from tap('LeftMouseButton',.045)
         check('Right jab keeps camera '+str(i),holding() and prop('LabStance')=='R JAB',prop('LabStance'))
         if i==0:
+            check_grip('Right jab preserves camera contact')
             yield from shot('pocket-jab')
         yield from play_time(.34)
     yield from choose('ability-fists',-1,keep=True)
@@ -129,6 +173,7 @@ def run():
     try:
         yield from tap('LeftMouseButton',.015)
         check('Right fires during left throw',prop('Ammo')==1 and holding())
+        check_grip('Casting hand holds the camera until release')
     finally:
         down('Q',False)
     yield from play_time(.72)
@@ -140,6 +185,7 @@ def run():
     down('E',True)
     try:
         yield from play_time(.89)
+        check_grip('Recovered camera returns to the same grip')
         check('Hold recovers to left hand without changing HUSH',holding() and prop('LabTool')==3
               and prop('Ammo')==1 and not u.SystemLibrary.is_valid(deployed) and pc.get_view_target()==pawn)
     finally:

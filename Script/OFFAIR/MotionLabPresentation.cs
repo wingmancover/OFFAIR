@@ -221,6 +221,7 @@ public partial class ARegionLoopDirector
         if (LabThrowing && (busy || !LabMeleeEquipped)) CancelLabThrow();
         if (busy) labCasting = false;
         bool free = !busy && !LabThrowing && !LabNeedsBothHands;
+        if (LabHoldingCamera) labInspect = 0;
         bool showReader = free && !labCasting && LabLinked && (labInspect > 0 || LabScanning);
         labRaise = !free ? 0 : Math.Clamp(labRaise + (showReader ? 1 : -1)*delta*5,0,1);
         if (!labCasting)
@@ -269,7 +270,8 @@ public partial class ARegionLoopDirector
         {
             labLeftBound = true;
             var cast = MathLibrary.MakeRotFromXZ(Local(inward),Local(across));
-            var mount = new FTransform(cast,Local(forward*7+inward*1.55),FVector.One*.81);
+            // Seat the back plate against the left palm, below the line of the knuckles.
+            var mount = new FTransform(cast,Local(forward*5.92+inward*2.22-across*.36),FVector.One*.695);
             labPuckPalm?.SetRelativeTransform(mount,false,out _,true);
             labWorldPuck?.SetRelativeTransform(mount,false,out _,true);
         }
@@ -310,7 +312,7 @@ public partial class ARegionLoopDirector
             if (labPuckRaise>0)
             {
                 double hold = SmoothLab(labPuckRaise);
-                var wrist = new FVector(28,20,-10+.35*Math.Sin(labTime*2.35));
+                var wrist = LabPuckReadyWrist;
                 return pose with { Wrist = pose.Wrist+(wrist-pose.Wrist)*hold,
                     Pitch = .16, Brace = .28, Fist = 0, Open = 0, Reader = hold, Gesture = hold };
             }

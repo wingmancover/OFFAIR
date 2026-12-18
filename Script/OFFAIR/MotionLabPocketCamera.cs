@@ -21,7 +21,8 @@ public partial class ARegionLoopDirector
     internal bool LabPuckOut => labAirborne || LabPuckLive;
     internal string LabPuckAction => labAirborne ? "In flight" : LabPuckLive ? "Out of range" : "Throw cam";
     private double labPuckRaise;
-    private bool LabHoldingCamera => LabCameraEquipped && LabLinked && !LabPuckOut;
+    private bool LabHoldingCamera => LabLinked && !LabPuckOut &&
+        (LabAbilities && LabWheelSlot!=0 ? LabWheelSlot==2 : LabCameraEquipped);
     private bool LabLeftOccupied => labCasting || LabHoldingCamera || LabScanning || labInspect>0 || labRaise>.12;
     private bool LabNeedsBothHands => labHighGuard>.05 || LabPerfect || labCounterStrike && labStrikeSide!=0
         || LabReloading || labStrikeSide<0 && LabFistsEquipped;
@@ -105,13 +106,64 @@ public partial class ARegionLoopDirector
         labCasting = true;
     }
 
+    // Palm-local directions at the three joints, from palm to fingertip. The thumb
+    // opposes the fingers across the bezel. Leave the optical centre uncovered.
+    private static readonly (FVector Base,FVector Middle,FVector Tip)[] PocketGrip =
+    {
+        (new(.56,.83,-.02), new(-.57,.82,-.07), new(-.99,.10,-.09)), // index
+        (new(.54,.84,-.03), new(-.54,.84,-.03), new(-.99,.16,-.05)),
+        (new(.62,.79,.02),  new(-.44,.90,.07),  new(-.95,.29,.13)),
+        (new(.63,.77,-.10), new(-.47,.88,.05),  new(-.92,.25,.29)), // little finger
+        (new(-.32,.78,.54), new(.73,.66,-.19),  new(.75,-.33,-.57))  // thumb
+    };
+
+    private FVector LabPuckReadyWrist => new(30,18.8,-7.3+.28*Math.Sin(labTime*2.35));
+
+    private void SeatLabPuckGrip()
+    {
+        if (!posingArms || movingArms is null || labPuckPalm is null || !labPuckPalm.IsVisible()) return;
+        var arms = movingArms;
+        const EBoneSpaces space = EBoneSpaces.WorldSpace;
+        FVector At(FName bone) => arms.GetBoneLocationByName(bone,space);
+        var forward = FVector.Normalize(At("middle_01_l")-At("hand_l"));
+        var inward = FVector.Normalize(FVector.Cross(At("index_01_l")-At("pinky_01_l"),forward));
+        var across = FVector.Cross(forward,inward);
+        double grip = labCasting ? 1-RampLab(labCastTime,.16,PuckRelease) : 1;
+        void Aim(FName bone,FVector from,FVector axis)
+        {
+            var to = FVector.Normalize(forward*axis.X + inward*axis.Y + across*axis.Z);
+            from = FVector.Normalize(from);
+            var turn = new FQuat(FVector.Cross(from,to),1+FVector.Dot(from,to));
+            if (turn.Length()<.0001) return;
+            var rotation = new FQuat(arms.GetBoneRotationByName(bone,space));
+            var offset = FQuat.Slerp(FQuat.Identity,FQuat.Normalize(turn),grip);
+            arms.SetBoneRotationByName(bone,new FRotator(offset*rotation),space);
+        }
+        void Wrap(int index,FName root,FName mid,FName end)
+        {
+            var angles = PocketGrip[index];
+            Aim(root,At(mid)-At(root),angles.Base);
+            Aim(mid,At(end)-At(mid),angles.Middle);
+            var terminal = new FQuat(arms.GetBoneRotationByName(end,space));
+            Aim(end,terminal.RotateVector(new FVector(1,0,0)),angles.Tip);
+        }
+        for (int i=0;i<leftDigits.Count;i++)
+        {
+            var (root,mid,end) = leftDigits[i];
+            Wrap(i,root,mid,end);
+        }
+        Wrap(4,"thumb_01_l","thumb_02_l","thumb_03_l");
+    }
+
     // A left-hand underarm toss leaves the current weapon in the right hand.
     private LabHand PoseLabCast(LabHand pose)
     {
         var t = labCastTime;
         double draw = Math.Max(labPuckRaise,RampLab(t,0,.095)), throwOut = RampLab(t,.092,.235);
         double open = RampLab(t,.166,.235), finish = RampLab(t,.25,PuckRecovery);
-        var wrist = new FVector(26,19,-8)+new FVector(16,-12,5)*throwOut;
+        var windup = new FVector(26,19,-8);
+        var wrist = windup+(LabPuckReadyWrist-windup)*labPuckRaise*(1-RampLab(t,0,.092))
+            +new FVector(16,-12,5)*throwOut;
         return pose with {
             Wrist = pose.Wrist+(wrist-pose.Wrist)*(draw-finish),
             Pitch = .16-.25*throwOut+.19*finish, Brace = .28*(1-finish),

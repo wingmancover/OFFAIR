@@ -120,6 +120,7 @@ public partial class ARegionLoopDirector
         labSentryBody.SetRelativeLocation(new FVector(0,0,88),false,out _,true);
         IdleLabSentry();
         BuildLabFuse(guard);
+        ResetLabPatrol();
     }
 
     private void IdleLabSentry() => labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
@@ -142,6 +143,7 @@ public partial class ARegionLoopDirector
             LabMessage("Sentry offline");
             return;
         }
+        AlertLabImpact(forward);
         labFuseBars[labSentryHits++].SetVisibility(false);
         if (labStun>0) return;
         AttachLabPlate();
@@ -364,6 +366,9 @@ public partial class ARegionLoopDirector
     {
         if (labSentryDown || !Alive(labSentry)) return;
         labSentryDown = true;
+        LabDetection = 0;
+        labHasSight = false;
+        LabAlert = "Offline";
         labStun = LabPinFraction = 0;
         labPinQueued = false;
         labReturnTime = SentryDelay;

@@ -5,7 +5,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from validate_lab_sentry import sentry
+from validate_lab_sentry import sentry, behind_patrol
 from validate_motion_lab import first_person_arms, stage, check, prop, down, play_time, tap, position, face, shot, quick_throw, link_camera, mouse_aim
 
 stage.OUT = Path(__file__).resolve().parents[2]/'Saved/LabCarryPIE'
@@ -16,6 +16,8 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    # Sample the post before the first patrol leg, independent of PIE startup time.
+    yield from tap('BackSpace',.18)
     pawn,pc = stage.p,stage.pc
     mesh = lambda: sentry().skeletal_mesh_component
     hip = lambda: mesh().get_socket_location('pelvis')
@@ -86,11 +88,14 @@ def run():
               [str(chest),lateral('head'),lateral('calf_r'),lateral('calf_l')])
 
     def blade_kill():
-        yield from position(post.x-330,post.y)
-        yield from tap('Two',.37)
+        stage.pos(post.x-330,post.y)
+        yield from play_time(.1)
+        if prop('LabTool')!=2:
+            yield from tap('Two',.37)
         core = next(b for b in sentry().get_components_by_class(u.BoxComponent)
                     if b.get_unscaled_box_extent().z==12)
-        yield from face(core.get_world_location())
+        stage.look(core.get_world_location())
+        yield from play_time(.1)
         yield from quick_throw(.23)
         yield from play_time(1.25)
         check('Knife embedded in fallen guard',falling() and disc.get_attach_parent_actor()==sentry())
@@ -260,9 +265,11 @@ def run():
     check('One recoverable knife',prop('LabDiscReady'))
     yield from tap('BackSpace',.45)
 
-    yield from position(post.x-120,post.y)
+    stage.pos(post.x-120,post.y)
+    yield from play_time(.12)
     yield from tap('LeftControl',.35)
-    yield from face(post+u.Vector(0,0,120))
+    stage.look(post+u.Vector(0,0,120))
+    yield from play_time(.1)
     yield from tap('F',.42)
     yield from stage.until(lambda: falling() and not pc.is_move_input_ignored(),6)
     yield from play_time(.65)
@@ -337,10 +344,11 @@ def run():
     yield from face(prop('LabCells')[0])
     yield from tap('E')
     yield from stage.until(lambda:prop('Ammo')==3,2)
-    yield from position(post.x-270,post.y)
+    yield from behind_patrol(post)
     core = next(b for b in sentry().get_components_by_class(u.BoxComponent)
                 if b.get_unscaled_box_extent().z==12)
-    yield from face(core.get_world_location())
+    stage.look(core.get_world_location())
+    yield from play_time(.12)
     down('RightMouseButton',True)
     try:
         yield from play_time(.29)

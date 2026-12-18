@@ -233,6 +233,7 @@ public partial class ARegionLoopDirector
             var incoming = FVector.Normalize(tangent);
             if (!core)
             {
+                AlertLabImpact(incoming);
                 DeflectLabDisc(point,normal,incoming);
                 return true;
             }

@@ -213,7 +213,7 @@ public partial class ARegionLoopDirector
                     ETraceTypeQuery.TraceTypeQuery1,false,new List<AActor>{guard,player},EDrawDebugTrace.None,out _,true);
             front = reachable && FVector.Dot(MathLibrary.GetRightVector(guard.ActorRotation),toBody)>.72*distance;
         }
-        bool exposed = front && distance<125;
+        bool exposed = LabGuardAggressive && front && distance<125;
         bool facing = melee && front && labStun<=0 && FaceLabSentry(chest,dt);
         if (!melee || !front) labAssisting = false;
         if (!facing || !exposed) labParryArmed = false;
@@ -288,7 +288,7 @@ public partial class ARegionLoopDirector
         if (LabPerfect)
             PromptText = LabBladeEquipped ? "[LMB]   Stomp knee and stab core" :
                 labPunchSide>0 ? "[LMB]   Right uppercut" : "[LMB]   Left uppercut";
-        else if (facing)
+        else if (facing && LabGuardAggressive)
         {
             string block = LabBladeEquipped ? "[F]" : "[RMB / F]";
             PromptText = !exposed ? $"Step closer   /   {block}  Guard"

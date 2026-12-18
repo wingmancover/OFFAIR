@@ -109,7 +109,6 @@ public partial class ARegionLoopDirector
             labSparkAge = labSparkAge>=.30 ? -1 : labSparkAge+delta;
         }
         if (!labHeadless) return;
-        var guard = labSentry!;
         if (labShellAge>=0)
         {
             double t = labShellAge += delta;
@@ -122,38 +121,5 @@ public partial class ARegionLoopDirector
             }
             labShell!.SetWorldLocationAndRotation(p,new FRotator(t*540,t*230,t*345),false,out _,true);
         }
-        if (!labSentryDown && labStun<=0 && labFlinch<=0 && labPunchSide==0 && !ExecutingSentry)
-            CloseLabDistance(guard,delta);
-    }
-
-    private void CloseLabDistance(ASkeletalMeshActor guard,double delta)
-    {
-        var start = guard.ActorLocation;
-        var to = player!.ActorLocation-start;
-        double height = to.Z;
-        to.Z = 0;
-        double distance = to.Length();
-        bool walking = false;
-        if (!RemoteActive && !LabSettingsOpen && !labClimbing && !LabSliding && labTakeTarget is null
-            && distance>1 && distance<680 && height is >35 and <145)
-        {
-            var heading = to/distance;
-            var rotation = guard.ActorRotation;
-            double turn = Math.IEEERemainder(MathLibrary.MakeRotFromX(heading).Yaw-90-rotation.Yaw,360);
-            rotation.Yaw += Math.Clamp(turn,-340*delta,340*delta);
-            var step = heading*Math.Clamp(distance-112,0,155*delta);
-            var probe = start+new FVector(0,0,88);
-            // Stay on the training mat and stop at cover or inside punching range.
-            walking = distance>114 && Math.Abs(turn)<30 && (start+step-labSentryPost).Length()<420
-                && !SystemLibrary.CapsuleTraceByChannel(probe,probe+step,36,85,ETraceTypeQuery.TraceTypeQuery1,
-                    false,new List<AActor>{guard,player},EDrawDebugTrace.None,out _,true);
-            guard.SetActorLocationAndRotation(walking ? start+step : start,rotation,false,out _,true);
-        }
-        if (walking==labClosing) return;
-        labClosing = walking;
-        if (walking)
-            labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
-                "/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd.MF_Unarmed_Walk_Fwd"),true);
-        else IdleLabSentry();
     }
 }

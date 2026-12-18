@@ -25,6 +25,8 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial bool LabSliding { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial int LabTool { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial string LabStance { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial float LabDetection { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial string LabAlert { get; set; }
 
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor StartA { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor StartB { get; set; }

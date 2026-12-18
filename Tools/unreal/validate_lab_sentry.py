@@ -17,11 +17,23 @@ def sentry():
     return guard
 
 
+def behind_patrol(post):
+    # Approach the actual back of the patrolling target during its end pause.
+    # Wait back at spawn beyond visual range, including with the relay gate open.
+    stage.pos(218,0)
+    yield from stage.until(lambda:prop('LabAlert')=='Patrol' and sentry().get_actor_location().x>post.x+617,42)
+    target=sentry().get_actor_location()-sentry().get_actor_right_vector()*270
+    stage.pos(target.x,target.y)
+    yield from play_time(.08)
+
+
 def run():
     assert stage.L.load_level('/Game/OFFAIR/Levels/Lvl_3C_Test')
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    # Sample the post before the first patrol leg, independent of PIE startup time.
+    yield from tap('BackSpace',.18)
     pawn,pc = stage.p,stage.pc
     lens = pawn.get_component_by_class(u.CameraComponent)
     mesh = lambda: sentry().skeletal_mesh_component
@@ -66,11 +78,15 @@ def run():
         check(label+' sole on shell',max(map(abs,gaps))<2,gaps)
 
     def behind():
-        yield from position(post.x-120,post.y)
+        stage.pos(post.x-120,post.y)
+        pc.set_control_rotation(u.Rotator())
+        yield from play_time(.12)
         if not pawn.is_crouched:
             yield from tap('LeftControl',.35)
-        yield from face(center)
-        check('Rear prompt','Execute sentry' in prop('PromptText'),prop('PromptText'))
+        stage.look(center)
+        yield from play_time(.12)
+        check('Rear prompt','Execute sentry' in prop('PromptText'),
+              [prop('PromptText'),prop('LabAlert'),str(sentry().get_actor_location()),str(pawn.get_actor_location())])
 
     def reset():
         yield from tap('BackSpace',.42)
@@ -83,14 +99,18 @@ def run():
     yield from face(center)
     yield from tap('F')
     check('Standing cannot execute',free() and 'Sneak' in prop('PromptText'))
-    yield from tap('LeftControl',.35)
     for name,x,y in [('Distant',-185,0),('Side',0,112),('Front',140,0)]:
-        yield from position(post.x+x,post.y+y)
-        yield from face(center)
+        yield from reset()
+        stage.pos(post.x+x,post.y+y)
+        yield from tap('LeftControl',.35)
+        stage.look(center)
+        yield from play_time(.1)
         yield from tap('F')
-        check(name+' cannot execute',free() and not falling() and 'Execute' not in prop('PromptText'))
+        check(name+' cannot execute',pawn.is_crouched and free() and not falling() and 'Execute' not in prop('PromptText'))
+    yield from reset()
     yield from position(post.x+111,post.y)
-    yield from play_time(.55)
+    yield from stage.until(lambda:prop('LabAlert')=='Chase',.65)
+    yield from play_time(.78)
     check('Front counter pushes player away',pawn.get_actor_location().x>post.x+123,pawn.get_actor_location().x)
     yield from reset()
     yield from behind()
@@ -120,6 +140,7 @@ def run():
     check('Death cancels pending fall',free() and not falling() and prop('AttemptId')==attempt+1)
     check('Death replaces detached core',core()!=original_core and core().get_attach_parent().is_visible() and
           (core().get_world_location()-sentry().get_actor_location()-u.Vector(-15,0,134)).length()<4)
+    yield from reset()
     yield from behind()
     yield from tap('F',.24)
     sentry().destroy_actor()
@@ -129,9 +150,11 @@ def run():
 
     # Rear direction follows the live actor. Only this PIE copy is rotated.
     sentry().set_actor_rotation(u.Rotator(yaw=0),False)
-    yield from position(post.x,post.y-122)
+    stage.pos(post.x,post.y-122)
+    yield from play_time(.1)
     yield from tap('LeftControl',.36)
-    yield from face(center)
+    stage.look(center)
+    yield from play_time(.1)
     check('Rotated rear accepted','Execute sentry' in prop('PromptText'))
     yield from tap('F',1.1)
     brace('Rotated')
@@ -141,7 +164,6 @@ def run():
           core().get_world_location().y<post.y-25)
     yield from reset()
     yield from behind()
-    yield from tap('Two',.36)
     view=pc.get_control_rotation()
     yield from shot('before')
     yield from play_time(.12)
@@ -218,11 +240,11 @@ def run():
     for part in ('torso','head','shutter','rear waist'):
         front=part!='rear waist'
         yield from position(post.x+(320 if front else -320),post.y)
-        yield from tap('Two',.37)
         target=core().get_world_location() if front else post+u.Vector(0,0,100)
         if part=='head':
             target=mesh().get_socket_location('head')+u.Vector(0,5,7)
-        yield from face(target)
+        stage.look(target)
+        yield from play_time(.1)
         yield from quick_throw(.19)
         start=disc.get_actor_bounds(False)[0]
         axis=disc.get_actor_forward_vector()
@@ -268,8 +290,8 @@ def run():
 
     for recover in (True,False):
         yield from position(post.x-330,post.y)
-        yield from tap('Two',.37)
-        yield from face(core().get_world_location())
+        stage.look(core().get_world_location())
+        yield from play_time(.1)
         yield from quick_throw(.23)
         panel=core().get_attach_parent()
         check('Rear blade pierces actual core',falling() and not prop('LabDiscReady') and
@@ -317,8 +339,9 @@ def run():
     yield from face(prop('LabCells')[0])
     yield from tap('E')
     yield from stage.until(lambda:prop('Ammo')==3,2)
-    yield from position(post.x-270,post.y)
-    yield from face(core().get_world_location())
+    yield from behind_patrol(post)
+    stage.look(core().get_world_location())
+    yield from play_time(.12)
     down('RightMouseButton',True)
     try:
         yield from play_time(.29)
@@ -328,17 +351,21 @@ def run():
         down('RightMouseButton',False)
     old=sentry()
     attempt=prop('AttemptId')
+    # Wait outside the spawn cone so the new guard is not already facing the shooter.
+    stage.pos(post.x,post.y-245)
     yield from play_time(5.2)
     check('HUSH kill resets only guard',not falling() and sentry()!=old and prop('Ammo')==2
           and prop('LabTool')==3 and prop('AttemptId')==attempt and prop('SecurityDisabled'))
     sentry().set_actor_rotation(u.Rotator(yaw=0),False)
-    yield from position(post.x,post.y-245)
-    yield from face(core().get_world_location())
+    yield from play_time(.1)
+    stage.look(core().get_world_location())
+    yield from play_time(.1)
     down('RightMouseButton',True)
     try:
         yield from play_time(.35)
         yield from tap('LeftMouseButton',.37)
-        check('Rotated core follows respawned guard',falling() and prop('Ammo')==1)
+        check('Rotated core follows respawned guard',falling() and prop('Ammo')==1,
+              [prop('LabAlert'),prop('Ammo'),str(sentry().get_actor_rotation()),str(sentry().get_actor_location())])
     finally:
         down('RightMouseButton',False)
     yield from tap('I',1.7)
@@ -366,14 +393,19 @@ def run():
         return mesh().get_socket_location('head')+u.Vector(0,0,5)
 
     yield from respawn()
-    yield from position(post.x+300,post.y)
+    # Leave room for three frontal shots before the pursuing guard reaches punch range.
+    yield from position(post.x+600,post.y)
     down('RightMouseButton',True)
     try:
         yield from play_time(.34)
         for n in range(1,4):
             # The chest shields the actual rear module even when aimed straight through it.
-            yield from fire_at(core().get_world_location)
-            check(f'Frontal torso round {n}',damage(n) and len(boxes())==1)
+            # Keep the follow-up shots inside the stagger. During a sprint the
+            # head can lean into the same ray as the rear panel.
+            yield from fire_at(core().get_world_location,.06)
+            check(f'Frontal torso round {n}',damage(n) and len(boxes())==1,
+                  [prop('Ammo'),lights(),len(boxes()),prop('LabAlert'),str(sentry().get_actor_location())])
+        stage.pos(post.x+300,post.y)
         yield from respawn()
         yield from play_time(.22)
         yield from fire_at(head,.05)
@@ -389,16 +421,19 @@ def run():
         check('No invisible skull above sensor',not gap or not gap.to_tuple()[0])
         yield from stage.until(lambda:pawn.get_actor_location().x>post.x+310,3)
         check('Headless sentry can still land a punch',not falling() and prop('Ammo')==2)
-        yield from position(post.x+450,post.y)
+        # Retreat from the live guard after the punch, then double-tap before
+        # it can start the next attack over the torso.
+        stage.pos(sentry().get_actor_location().x+510,post.y)
+        yield from play_time(.15)
         for n in (2,3):
-            yield from fire_at(lambda:mesh().get_socket_location('spine_04'))
+            yield from fire_at(lambda:mesh().get_socket_location('spine_04'),.06)
             check(f'Mixed round {n}',damage(n),[prop('Ammo'),lights()])
         yield from respawn()
         yield from position(post.x+335,post.y)
-        yield from fire_at(head,.27)
+        yield from fire_at(head,.06)
         check('Second head ejected',len(boxes())==2 and damage(1))
         for n in (2,3):
-            yield from fire_at(sensor().get_world_location,.24)
+            yield from fire_at(sensor().get_world_location,.06)
             check(f'Head socket round {n}',damage(n),[prop('Ammo'),lights()])
     finally:
         down('RightMouseButton',False)

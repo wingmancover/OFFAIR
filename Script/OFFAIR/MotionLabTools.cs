@@ -322,6 +322,7 @@ public partial class ARegionHUD
             Box(0,viewH-border,viewW,border,ink);
             return;
         }
+        DrawLabEye(stage);
         Stroke(46,36,46,110,tint,3);
         Label(remote ? (stage.LabPuckRemote ? "POCKET CAM    /    LIVE" : "CAM  01    /    LIVE") : stage.LabScanning ? "SIGNAL KEY    /    SCAN" : "STAGE  03    /    MOVEMENT",66,50,22,tint);
         Label(remote ? "Mouse to pan    /    Q to disconnect" : stage.LabScanning ? (stage.LabPuckScan ? "Pocket camera" : "Overhead camera") : stage.LabObjective,66,90,29,white);

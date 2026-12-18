@@ -223,6 +223,7 @@ public partial class ARegionLoopDirector
             }
         }
         TickLabDamage(delta);
+        TickLabPatrol(delta);
         // A valid crouched F takedown has already claimed the input in LabInteract.
         bool mouseGuard = LabFistsEquipped && !labWaitForAimUp;
         bool guardPressed = labBlockButton.Sample(labFGuardHeld || (mouseGuard && labGuardHeld),

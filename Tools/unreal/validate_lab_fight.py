@@ -19,6 +19,8 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    # Sample the post before the first patrol leg, independent of PIE startup time.
+    yield from tap('BackSpace',.18)
     pawn,pc=stage.p,stage.pc
     lens=pawn.get_component_by_class(u.CameraComponent)
     camera=u.GameplayStatics.get_player_camera_manager(stage.w,0)
@@ -96,6 +98,9 @@ def run():
     openings=[]
 
     def approach(distance=112):
+        # Isolate the punch choreography from patrol phase. The player and guard
+        # start at the same marks for each exchange. Detection and attacks run normally.
+        sentry().set_actor_location_and_rotation(base,u.Rotator(yaw=-90),False,True)
         stage.pos(base.x+distance,base.y)
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
         yield from stage.until(lambda:' punch' in prompt(),1)
@@ -432,7 +437,9 @@ def run():
                 # Throw clear of the sentry, then return for the third melee contact.
                 yield from position(base.x+400,base.y)
                 yield from throw_for_fists()
-                stage.pos(base.x+112,base.y)
+                # The alerted guard advances during the throw. Return to melee reach of its live position.
+                target=sentry().get_actor_location()
+                stage.pos(target.x+112,target.y)
                 pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
                 yield from play_time(.08)
             yield from tap(LMB,.14)
@@ -1066,6 +1073,7 @@ def run():
         pc.set_control_rotation(u.Rotator(yaw=180 if armed else 0,pitch=-10))
         down(RMB,True)
         try:
+            yield from stage.until(lambda:prop('LabAlert')=='Chase',1)
             yield from play_time(.75)
             check('Blade remains aim' if armed else 'Cannot block behind the player',
                   gap()>125 and rate()==1 and not falling() and (not armed or lens.field_of_view<84),report())

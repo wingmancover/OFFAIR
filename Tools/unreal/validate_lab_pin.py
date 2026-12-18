@@ -16,6 +16,8 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    # Sample the post before the first patrol leg, independent of PIE startup time.
+    yield from tap('BackSpace',.18)
     pawn,pc=stage.p,stage.pc
     arms=first_person_arms(pawn)
     lens=pawn.get_component_by_class(u.CameraComponent)

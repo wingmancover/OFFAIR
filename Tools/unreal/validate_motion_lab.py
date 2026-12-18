@@ -332,9 +332,9 @@ def check_flight(anchor):
 
 
 def link_camera():
-    yield from stage.until(lambda:'[Q]  Hack camera' in prop('PromptText'),1.25)
-    yield from tap('Q',.18)
-    check('Single Q tap connects and stays in camera',prop('RemoteActive'))
+    yield from stage.until(lambda:'[E]  Hack camera' in prop('PromptText'),1.25)
+    yield from tap('E',.18)
+    check('Single E tap connects and stays in camera',prop('RemoteActive'))
 
 
 def run():
@@ -716,7 +716,7 @@ def run():
     camera = prop('TutorialCamera')
     target = prop('TutorialCameraTarget')
     yield from face(target)
-    yield from tap('Q')
+    yield from tap('E')
     check('Camera requires key',not prop('RemoteActive') and not anchors['l'].is_visible())
     yield from face(receiver)
     yield from shot('kit')
@@ -729,7 +729,7 @@ def run():
     reader_thumb('Looking up keeps left thumb curved down the panel')
     yield from play_time(1.5)
     check('Sight automatically raises signal key',anchors['l'].is_visible()
-          and '[Q]  Hack camera' in prop('PromptText') and not prop('RemoteActive'),state())
+          and '[E]  Hack camera' in prop('PromptText') and not prop('RemoteActive'),state())
     yield from shot('camera')
     yield from play_time(.2)
     pc.set_control_rotation(u.Rotator())
@@ -767,8 +767,8 @@ def run():
         shutter.set_actor_location((lens.get_world_location()+target.get_actor_location())*.5,False,True)
         yield from play_time(.35)
         check('Occluder clears signal lock','Hack camera' not in prop('PromptText'),state())
-        yield from tap('Q')
-        check('Q cannot link through shutter',not prop('RemoteActive'),state())
+        yield from tap('E')
+        check('E cannot link through shutter',not prop('RemoteActive'),state())
     finally:
         shutter.set_actor_transform(saved,False,True)
     yield from play_time(.46)
@@ -784,18 +784,18 @@ def run():
           and 'Out of range' in prop('PromptText'),state())
     yield from shot('camera-far')
     yield from play_time(.2)
-    down('Q',True)
+    down('E',True)
     try:
         yield from play_time(.27)
-        check('Far Q cannot link',not prop('RemoteActive') and anchors['l'].is_visible())
+        check('Far E cannot link',not prop('RemoteActive') and anchors['l'].is_visible())
         stage.pos(350,0)
         yield from face(target)
-        check('Crossing into range does not consume a held Q',not prop('RemoteActive')
-              and '[Q]  Hack camera' in prop('PromptText') and anchors['l'].is_visible(),state())
+        check('Crossing into range does not consume a held E',not prop('RemoteActive')
+              and '[E]  Hack camera' in prop('PromptText') and anchors['l'].is_visible(),state())
         yield from shot('camera-near')
         yield from play_time(.15)
     finally:
-        down('Q',False)
+        down('E',False)
     stage.pos(220,0)
     yield from face(target)
     check('Leaving range breaks the line but retains both props',anchors['l'].is_visible() and blade.is_visible()
@@ -811,7 +811,7 @@ def run():
     yield from shot('camera-low')
     yield from play_time(.22)
     yield from link_camera()
-    check('One Q connects while crouched',pc.get_view_target()==camera
+    check('One E connects while crouched',pc.get_view_target()==camera
           and pc.is_move_input_ignored() and prop('CameraLearned'),state())
     check('No handheld props in camera',not any(a.is_visible() for a in anchors.values()))
     yield from shot('feed')

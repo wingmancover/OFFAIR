@@ -208,7 +208,7 @@ def devices():
     part('Rig_Shell',(3140,-780,395),(92,140,140),'ivory',shape='Sphere')
     part('Rig_Ring',(3100,-780,395),(104,104,43),'metal',shape='Cylinder',pitch=90)
     lens = part('Rig_Lens',(3073,-780,395),(48,79,79),'cyan',True,shape='Sphere')
-    label('Signs_Cam','Q    /    CAMERA',(3050,-780,277),32)
+    label('Signs_Cam','E    /    CAMERA',(3050,-780,277),32)
     camera = place(u.CameraActor,'Rig_View',(3180,-742,382),-10,56)
     camera.camera_component.set_field_of_view(84)
     camera.camera_component.set_editor_property('constrain_aspect_ratio',False)

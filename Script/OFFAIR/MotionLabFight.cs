@@ -69,6 +69,7 @@ public partial class ARegionLoopDirector
         if (MotionLab)
         {
             ClearLabCarry();
+            ResetLabPuck();
             ReleaseLabWorldBody();
             CloseLabSettings(false);
             RestoreLabLook();

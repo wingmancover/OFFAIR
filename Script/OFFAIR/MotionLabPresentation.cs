@@ -170,6 +170,9 @@ public partial class ARegionLoopDirector
         }
         labFallingCell = CellModel(amber);
         labFreshCell = CellModel(mint);
+        labPuckPalm = HandAnchor("hand_l");
+        BuildLabPuck(player!,labPuckPalm,true);
+        labPuckPalm.SetVisibility(false,true);
         labReaderView = HandAnchor("hand_l");
         Receiver(player!,labReaderView,.85);
         labRangeView = HandAnchor("hand_r");
@@ -204,6 +207,7 @@ public partial class ARegionLoopDirector
         labPistolFeedback = labInspect = labRaise = labEquip = 0;
         CancelLabSignal();
         labReaderView?.SetVisibility(false,true);
+        labPuckPalm?.SetVisibility(false,true);
         labRangeView?.SetVisibility(false,true);
         labTokenView?.SetVisibility(false,true);
     }
@@ -215,7 +219,9 @@ public partial class ARegionLoopDirector
         labInspect = Math.Max(0,labInspect - delta);
         bool busy = CarryingLabSentry || labClimbing || labTakeTarget is not null || LabSliding;
         if (LabThrowing && (busy || !LabMeleeEquipped)) CancelLabThrow();
-        bool showReader = LabLinked && (labInspect > 0 || LabScanning) && !busy && !LabThrowing;
+        if (busy) labCasting = false;
+        labPuckPalm?.SetVisibility(labCasting && labCastTime<PuckRelease && movingArms is not null,true);
+        bool showReader = !labCasting && LabLinked && (labInspect > 0 || LabScanning) && !busy && !LabThrowing;
         labRaise = Math.Clamp(labRaise + (showReader ? 1 : -1)*delta*5,0,1);
         // The signal key only occupies the left hand.
         if (busy)
@@ -252,7 +258,12 @@ public partial class ARegionLoopDirector
         var grip = new FTransform(angle,Local(origin),left ? FVector.One : new FVector(1.14,1,1));
         anchor.SetRelativeTransform(grip,false,out _,true);
         (left ? labWorldReader : labWorldBlade)?.SetRelativeTransform(grip,false,out _,true);
-        if (left) labLeftBound = true;
+        if (left)
+        {
+            labLeftBound = true;
+            var cast = MathLibrary.MakeRotFromXZ(Local(inward),Local(across));
+            labPuckPalm?.SetRelativeTransform(new FTransform(cast,Local(forward*7+inward*1.55),FVector.One*.81),false,out _,true);
+        }
         else
         {
             var palm = MathLibrary.MakeRotFromXZ(Local(forward),Local(across)).ToQuaternion;
@@ -284,6 +295,7 @@ public partial class ARegionLoopDirector
     {
         if (CarryingLabSentry) return PoseLabCarryArm(side);
         var pose = LabBaseArmPose(motion,side);
+        if (labCasting && side<0) return PoseLabCast(pose);
         if (labStepOver)
         {
             // Counter the leading left knee with a short right-arm drive, keeping the grip.

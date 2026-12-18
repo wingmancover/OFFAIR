@@ -15,7 +15,7 @@ public partial class ARegionLoopDirector
     private double labTakeTime;
     private double LabTakeLength => labStabbing ? StabSeconds : GroundExtraction ? GroundSeconds : labPinning ? PinSeconds : ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
     private double LabTakePhase => labTakeTime / LabTakeLength;
-    private bool LabWantsFocus => !LabCarryBusy && !LabSettingsOpen && !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
+    private bool LabWantsFocus => !labCasting && !LabCarryBusy && !LabSettingsOpen && !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
         && (LabTool == 3 || (LabBladeEquipped && !labWaitForAimUp && !labFGuardHeld && !LabPerfect && labStrikeSide==0
             && labBlockBeat<=0 && !LabControls))
         && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
@@ -32,15 +32,22 @@ public partial class ARegionLoopDirector
 
     private void LabRemote(bool interact, bool exit)
     {
-        if (exit || !Alive(remoteTarget) || !LabCameraAvailable)
+        bool portable = LabPuckRemote;
+        if (exit || !Alive(remoteTarget) || !(portable ? LabPuckLive : LabCameraAvailable))
         {
             LabPanelInSight = false;
             ShowLabHousing(true);
             ExitRemote(false);
             return;
         }
-        PanTutorialCamera((float)controller!.GetInputVectorKeyState(new FKey("MouseX")).X*LabMonitorSpeed,
-            (float)controller.GetInputVectorKeyState(new FKey("MouseY")).X*LabMonitorSpeed);
+        float dx = (float)controller!.GetInputVectorKeyState(new FKey("MouseX")).X*LabMonitorSpeed;
+        float dy = (float)controller.GetInputVectorKeyState(new FKey("MouseY")).X*LabMonitorSpeed;
+        if (portable)
+        {
+            PanLabPuck(dx,dy);
+            return;
+        }
+        PanTutorialCamera(dx,dy);
         var origin = remoteTarget!.ActorLocation;
         var aim = MathLibrary.GetForwardVector(remoteTarget.ActorRotation);
         LabPanelInSight = Alive(LabRelay) && SystemLibrary.LineTraceByChannel(origin,origin+aim*3000,
@@ -66,7 +73,7 @@ public partial class ARegionLoopDirector
         {
             LabLinked = true;
             labInspect = 1.25f;
-            LabMessage("SIGNAL KEY   /   Look at the camera");
+            LabMessage("SIGNAL KEY   /   [Q] Throw cam    [E] Hack");
             return;
         }
         if (!LabDiscReady && !LabInFlight && LabPickup(LabDisc,"Recover training blade",interact))
@@ -307,14 +314,14 @@ public partial class ARegionHUD
             return;
         }
         Stroke(46,36,46,110,tint,3);
-        Label(remote ? "CAM  01    /    LIVE" : stage.LabScanning ? "SIGNAL KEY    /    SCAN" : "STAGE  03    /    MOVEMENT",66,50,22,tint);
-        Label(remote ? "Mouse to pan    /    Q to disconnect" : stage.LabScanning ? "Overhead camera" : stage.LabObjective,66,90,29,white);
+        Label(remote ? (stage.LabPuckRemote ? "POCKET CAM    /    LIVE" : "CAM  01    /    LIVE") : stage.LabScanning ? "SIGNAL KEY    /    SCAN" : "STAGE  03    /    MOVEMENT",66,50,22,tint);
+        Label(remote ? "Mouse to pan    /    Q to disconnect" : stage.LabScanning ? (stage.LabPuckScan ? "Pocket camera" : "Overhead camera") : stage.LabObjective,66,90,29,white);
         string state = remote ? "LINKED" : $"{stage.LabStance}    {stage.LabSpeed / 100:0.0} m/s";
         Label(state,viewW-48-WidthOf(state,25),52,25,tint);
         if (remote)
         {
             Outline(28,24,viewW-56,viewH-48,amber,16);
-            Center(stage.SecurityDisabled ? "GATE OPEN" : "REMOTE",viewH-60,24,amber);
+            Center(stage.LabPuckRemote ? "POCKET CAM   /   OBSERVE" : stage.SecurityDisabled ? "GATE OPEN" : "REMOTE",viewH-60,24,amber);
         }
         else if (stage.CarryingLabSentry)
         {
@@ -331,6 +338,7 @@ public partial class ARegionHUD
             }
             float x = Key("1/2",melee,46,viewH-56,28,stage.LabTool==2);
             x = Key("3","HUSH  " + rounds,x,viewH-56,28,stage.LabTool==3);
+            if (stage.LabLinked) x = Key("Q",stage.LabPuckAction,x,viewH-56);
             x = Key("TAB","Hold for gear",x,viewH-56);
             Key("O","Settings",x,viewH-56);
             int seconds = stage.LabSentryCountdown;
@@ -371,7 +379,7 @@ public partial class ARegionHUD
             Box(cx-365,cy-246,730,492,shadow);
             string[] lines = {"TAP TAB   /   CLOSE      HOLD TAB   /   GEAR","WASD    Move       SHIFT    Hold to sprint",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
-                "E    Use / finish    F    Crouched rear takedown","Q    Hack camera    /    return to body",
+                "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "1 / 2  Melee    3  HUSH    LMB  Slash / jab",
                 "F  Guard / parry    RMB  Guard with fists",
                 "RMB + LMB  Throw    E  Recover blade",

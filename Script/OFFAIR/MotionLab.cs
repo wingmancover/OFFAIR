@@ -80,6 +80,7 @@ public partial class ARegionLoopDirector
         labAimButton = labBlockButton = labJabButton = default;
         labAimButton.Sample(labGuardHeld,false);
         if (RemoteActive) ExitRemote(false);
+        ResetLabPuck();
         ClearShotFeedback();
         labHushStreak = null;
         CloseLabWheel();
@@ -141,13 +142,14 @@ public partial class ARegionLoopDirector
             EndLabTakedown();
             StopBodyMotion();
             ClearLabCarry();
+            ResetLabPuck();
             ReleaseLabWorldBody();
             return;
         }
         bool ctrl = FreshPress("LeftControl", ref labControl);
         bool otherCtrl = FreshPress("RightControl", ref labOtherControl);
         bool interact = FreshPress("E", ref interactHeld);
-        bool link = FreshPress("Q", ref labTerminal);
+        bool throwOrReturn = FreshPress("Q", ref labTerminal);
         // Consume the edge even while the tool is unavailable or the camera owns input.
         bool usePressed = FreshPress("LeftMouseButton", ref labUseHeld);
         bool mouseGuardPressed = FreshPress("RightMouseButton", ref labGuardHeld);
@@ -171,6 +173,10 @@ public partial class ARegionLoopDirector
         TickLabRespawn(delta);
         TickShotFeedback(delta);
         TickLabEquipment(delta);
+        AdvanceLabPuck(delta,selecting || RemoteActive || labClimbing || LabSliding || labTakeTarget is not null || CarryingLabSentry);
+        // A near-wall cast can stick before the left hand has finished its follow-through.
+        if (interact && labCasting && labCastTime>=PuckRelease && LabPuckLive
+            && AimAt(labPuck!,LabSignalRange,.988)) labCasting = false;
         ApplyLabLook(LabAim);
         labToastTime -= delta;
         labAction = Math.Max(0,labAction - delta);
@@ -189,14 +195,15 @@ public partial class ARegionLoopDirector
             if (!selecting && labCarry==CarryPhase.Shoulder) UpdateLabTraversal(delta,ctrl || otherCtrl);
             AdvanceLabCarry(delta,interact && !selecting);
         }
-        else if (RemoteActive) LabRemote(interact, LabReturnPressed(delta,link));
+        else if (RemoteActive) LabRemote(interact, LabReturnPressed(delta,throwOrReturn));
         else if (labTakeTarget is not null) AdvanceLabTakedown(delta);
         else if (!selecting)
         {
             UpdateLabTraversal(delta, ctrl || otherCtrl);
             if (labClimbing || LabSliding) { labHoldTime = 0; CancelLabSignal(); }
+            else if (labCasting || (throwOrReturn && BeginLabCast())) CancelLabSignal();
             else if (TryLabLift(delta,interact)) CancelLabSignal();
-            else if (!TickLabSignal(link))
+            else if (!TickLabSignal(interact))
             {
                 if (toggle) ToggleLabSupply();
                 LabInteract(slot, interact, usePressed && (LabTool != 3 || (!toggle && !reload)));
@@ -207,9 +214,9 @@ public partial class ARegionLoopDirector
         bool mouseGuard = LabFistsEquipped && !labWaitForAimUp;
         bool guardPressed = labBlockButton.Sample(labFGuardHeld || (mouseGuard && labGuardHeld),
             keyGuardPressed || (mouseGuard && mouseGuardPressed));
-        TickLabFight(delta,guardPressed,usePressed,selecting || LabCarryBusy);
-        TickLabStun(delta,interact,!selecting);
-        TickLabReload(delta,reload,selecting || LabCarryBusy);
+        TickLabFight(delta,guardPressed,usePressed,selecting || LabCarryBusy || labCasting);
+        TickLabStun(delta,interact,!selecting && !labCasting);
+        TickLabReload(delta,reload,selecting || LabCarryBusy || labCasting);
         PoseLabProps(delta);
         PoseLabCells();
         TickBodyMotion(delta);

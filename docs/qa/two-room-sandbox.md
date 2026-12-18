@@ -1,5 +1,12 @@
 # 双房间改图副本
 
+## 2026-12-18 · 便携摄像头与 E 接入
+
+- 仅限独立测试场。拾取耳机和信号钥匙后按 Q 投掷。对准固定或便携镜头单按 E 接入，鼠标观察，Q 返回。一次部署一台，重新出手替换旧设备。便携镜头只观察，固定镜头仍需对准面板再按 E 开闸。未重存地图。
+- Windows UE 5.8.3 托管编译通过。40 fps 离屏 PIE [便携摄像头专项](../../Tools/unreal/validate_lab_pocket.py) 50/50，覆盖墙面、地面、顶梁、升降闸门、固定镜头上的贴附，双镜头选择、遮挡、按住不重复投放、鼠标控制、目标或支撑物失效、死亡和飞行中重试。截图见 `Saved/LabPocketPIE/near.png` 和 `overhead.png`。
+- [完整 3C](../../Tools/unreal/validate_motion_lab.py) 60 fps 273/273，[世界模型](../../Tools/unreal/validate_lab_world.py) 40 fps 32/32。首次以 40 fps 跑完整 3C 时跨栏高度单帧取样为 182 cm，低于断言的 188 cm。另跑 40 fps [跨栏和攀爬专项](../../Tools/unreal/validate_lab_ledge.py) 44/44。未改跨栏逻辑或放宽高度断言。
+- 使用受控站位和引擎按键、鼠标输入。未做实体键鼠、打包、macOS 或原双房间回归。保留原有编译警告 CS8604 和引擎启动时的两条 `LogAutomationTest` 条件错误。
+
 ## 2026-12-18 · 双肩横扛守卫
 
 - 仅限 3C 沙盒。按参考姿势将守卫横放肩背，左手握腕，右臂托腿。用[独立动画](../../Content/OFFAIR/MotionLab/AS_LabFiremanCarry.uasset)和[双臂定位](../../Script/OFFAIR/MotionLabCarry.cs)处理抬起、肩扛与放下。保留原动画、按键和复活规则，地图未修改。

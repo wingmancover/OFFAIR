@@ -33,8 +33,7 @@ public partial class ARegionLoopDirector
         return RenderingLibrary.ImportBufferAsTexture2D(pixels);
     }
 
-    // Re-arm after the entry key is up. A transient key-state change at the view switch
-    // must not turn the original hold into a disconnect.
+    // Require a fresh Q after switching views, even if the throw key is still held.
     private bool LabReturnPressed(float delta, bool pressed)
     {
         bool exit = pressed && labReturnUp >= .05f;
@@ -50,48 +49,61 @@ public partial class ARegionLoopDirector
 
     private void CancelLabSignal()
     {
-        LabScanning = LabSignalLocked = false;
+        LabPuckScan = LabScanning = LabSignalLocked = false;
     }
 
-    // Sight alone raises the reader. Range gates the link and the Q edge, never the pose.
+    // Both lenses use E. If their acquisition cones overlap, follow the reticle.
     private bool TickLabSignal(bool pressed)
     {
-        if (!LabLinked || LabThrowing || !LabCameraAvailable
-            || !AimAt(TutorialCameraTarget,float.MaxValue,.988))
+        if (!LabLinked || LabThrowing || labCasting)
         {
             CancelLabSignal();
-            if (pressed) LabMessage(!LabLinked ? "Collect the earpiece + signal key"
-                : !LabCameraAvailable ? "Camera offline" : "Look at the overhead camera");
             return false;
         }
-
+        bool pocket = LabPuckLive && AimAt(labPuck!,float.MaxValue,.988);
+        bool overhead = LabCameraAvailable && AimAt(TutorialCameraTarget,float.MaxValue,.988);
+        if (!pocket && !overhead)
+        {
+            CancelLabSignal();
+            return false;
+        }
         if (!LabScanning)
         {
             labInspect = labToastTime = 0;
             LabToast = "";
         }
+        controller!.GetPlayerViewPoint(out var eye,out var view);
+        if (pocket && overhead)
+        {
+            labPuck!.GetActorBounds(false,out var device,out _,false);
+            TutorialCameraTarget.GetActorBounds(false,out var fixedLens,out _,false);
+            var forward = MathLibrary.GetForwardVector(view);
+            pocket = FVector.Dot(forward,FVector.Normalize(device-eye)) >= FVector.Dot(forward,FVector.Normalize(fixedLens-eye));
+        }
+        LabPuckScan = pocket;
         LabScanning = true;
-        controller!.GetPlayerViewPoint(out var eye,out _);
-        TutorialCameraTarget.GetActorBounds(false,out var lens,out _,false);
+        var target = pocket ? labPuck! : TutorialCameraTarget;
+        target.GetActorBounds(false,out var lens,out _,false);
         LabSignalLocked = (lens-eye).Length() <= LabSignalRange;
         if (LabSignalLocked && pressed)
         {
             CancelLabSignal();
             labFocus = labReturnUp = 0;
-            // Sample a complete grip even on the first frame the lens is acquired.
+            LabPanelInSight = false;
             if (bodyMotion is not null && bodyEye is not null)
             {
                 labRaise = 1;
                 SwingArms(bodyMotion,MathLibrary.GetRightVector(controller.ControlRotation));
             }
-            EnterTutorialRemote(TutorialCamera,false);
-            if (RemoteActive)
+            EnterTutorialRemote(pocket ? labPuckCamera! : TutorialCamera,false);
+            if (RemoteActive && !pocket)
             {
                 ShowLabHousing(false);
                 CameraLearned = true;
             }
         }
-        else PromptText = LabSignalLocked ? "[Q]  Hack camera" : "Out of range   /   Move closer";
+        else PromptText = !LabSignalLocked ? "Out of range   /   Move closer"
+            : pocket ? "[E]  Hack pocket cam" : "[E]  Hack camera";
         return true;
     }
 
@@ -99,11 +111,11 @@ public partial class ARegionLoopDirector
     internal bool LabSignalEndpoints(out FVector tip, out FVector lens, out FVector rim)
     {
         tip = lens = rim = default;
-        if (!LabSignalLocked || labRaise < .55f || !LabCameraAvailable || bodyEye is null || labSignalTip is null
+        if (!LabSignalLocked || labRaise < .55f || !(LabPuckScan ? LabPuckLive : LabCameraAvailable) || bodyEye is null || labSignalTip is null
             || !SystemLibrary.IsValid(labSignalTip)) return false;
         bodyEye.GetCameraView(0,out var camera);
         tip = UGameplayStatics.TransformWorldToFirstPerson(camera,labSignalTip.GetSocketLocation(default),false);
-        TutorialCameraTarget.GetActorBounds(false,out lens,out var half,false);
+        (LabPuckScan ? labPuck! : TutorialCameraTarget).GetActorBounds(false,out lens,out var half,false);
         rim = lens + MathLibrary.GetUpVector(controller!.ControlRotation)*half.Z;
         return true;
     }
@@ -165,7 +177,7 @@ public partial class ARegionHUD
         float width=WidthOf(stage.PromptText,24)+48;
         Box(bx,by-26,width,74,new FLinearColor(.003f,.025f,.031f,.88f));
         Box(bx,by-26,4,74,signal);
-        Label("CAM  01",bx+17,by-6,18,signal);
+        Label(stage.LabPuckScan ? "POCKET CAM" : "CAM  01",bx+17,by-6,18,signal);
         Label(stage.PromptText,bx+17,by+24,24,white);
     }
 }

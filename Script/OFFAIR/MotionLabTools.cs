@@ -67,7 +67,7 @@ public partial class ARegionLoopDirector
         else if (slot != 0) LabTool = slot;
     }
 
-    private void LabInteract(int slot, bool interact, bool usePressed,float delta=0)
+    private void LabInteract(int slot, bool interact, bool usePressed)
     {
         SelectLabTool(slot);
         // An E tap on the staggered robot takes priority over a pickup at its feet.
@@ -120,8 +120,6 @@ public partial class ARegionLoopDirector
             break;
         }
 
-        // Local E interactions above, including a carry tap, own their input first.
-        if (delta>0 && TryLabRadio(interact,delta)) return;
         LabUseWeapon(usePressed);
     }
 
@@ -181,13 +179,13 @@ public partial class ARegionLoopDirector
             EndLabTakedown();
             return;
         }
-        double previous = labStabbing || RearExtraction || GroundExtraction ? labTakeTime : LabTakePhase;
+        double previous = ExecutingSentry ? labTakeTime : LabTakePhase;
         labTakeTime = Math.Min(LabTakeLength, labTakeTime + delta);
         double t = LabTakePhase;
         if (labStabbing) { AdvanceLabRiposte(previous,labTakeTime); return; }
         if (RearExtraction) { AdvanceRearExtraction(previous,labTakeTime); return; }
         if (GroundExtraction) { AdvanceGroundExtraction(previous,labTakeTime); return; }
-        if (labPinning) { AdvanceLabExecution(previous,t); return; }
+        if (labPinning) { AdvanceLabPin(previous,labTakeTime); return; }
         double press = RampLab(t,.34,.61);
         double settle = RampLab(t,.61,.84);
         var pose = labTakePose;
@@ -217,7 +215,7 @@ public partial class ARegionLoopDirector
             if (labStabbing) EndLabRiposte(resetting);
             else if (!resetting && Alive(labSentry))
             {
-                bool torn = GroundExtraction ? labTakeTime>=GroundTear : labPinning ? LabTakePhase>=StrikeAt : labTakeTime>=TearAt;
+                bool torn = GroundExtraction ? labTakeTime>=GroundTear : labPinning ? labTakeTime>=PinTear : labTakeTime>=TearAt;
                 if (torn) FinishLabExtraction();
                 else if (labPinning) CancelLabPin();
                 else labSentry!.SetActorTransform(labTakePose,false,out _,true);
@@ -349,8 +347,7 @@ public partial class ARegionHUD
             }
             float x = Key("1/2",melee,46,viewH-56,28,stage.LabTool==2);
             x = Key("3","HUSH  " + rounds,x,viewH-56,28,stage.LabTool==3);
-            if (stage.LabRadioInRange) x = Key("E","Link cam",x,viewH-56);
-            else if (stage.LabLinked) x = Key(stage.LabPuckOut ? "CAM" : "Q",stage.LabPuckAction,x,viewH-56);
+            if (stage.LabLinked) x = Key(stage.LabPuckOut ? "CAM" : "Q",stage.LabPuckAction,x,viewH-56);
             x = Key("TAB","Hold for gear",x,viewH-56);
             Key("O","Settings",x,viewH-56);
             int seconds = stage.LabSentryCountdown;

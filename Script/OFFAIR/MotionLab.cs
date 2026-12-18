@@ -13,7 +13,7 @@ public partial class ARegionLoopDirector
         RunRamp: .17, RunKick: 1.12, RunFootfall: .54, StrideLength: 356, ExtraFov: 8.5);
     private const float LabSneakSpeed = 260;
     private const double LabDuckSeconds = .15;
-    private bool labLow, labClimbing, labVault, labTerminal, labControl, labOtherControl, labUseHeld;
+    private bool labLow, labClimbing, labVault, labTerminal, labControl, labOtherControl, labUseHeld, labRestartHeld;
     private double labBlend, labSlideTime, labClimbTime, labClimbLength, labClimbHeight;
     private FVector labSlideAxis, labFrom, labTo;
     private float labToastTime, labAction, labRecharge;
@@ -161,7 +161,7 @@ public partial class ARegionLoopDirector
         bool toggle = FreshPress("I", ref labInfiniteHeld);
         bool reload = FreshPress("R", ref labReloadHeld);
         int slot = ReadLabSlot();
-        bool restart = LabPress("BackSpace");
+        bool restart = FreshPress("BackSpace", ref labRestartHeld);
         if (restart || player!.ActorLocation.Z < -220)
         {
             ResetLab(!restart);
@@ -175,8 +175,7 @@ public partial class ARegionLoopDirector
         TickLabEquipment(delta);
         AdvanceLabPuck(delta,selecting || RemoteActive || labClimbing || LabSliding || labTakeTarget is not null || CarryingLabSentry);
         // A near-wall cast can stick before the left hand has finished its follow-through.
-        if (interact && labCasting && labCastTime>=PuckRelease && LabPuckLive
-            && AimAt(labPuck!,LabSignalRange,.988)) labCasting = false;
+        if (interact && labCasting && labCastTime>=PuckRelease && AimAtLabPuck(LabSignalRange)) labCasting = false;
         ApplyLabLook(LabAim);
         labToastTime -= delta;
         labAction = Math.Max(0,labAction - delta);
@@ -219,7 +218,7 @@ public partial class ARegionLoopDirector
                 else if (!TryLabLift(delta,interact))
                 {
                     if (toggle) ToggleLabSupply();
-                    LabInteract(slot, interact, attack,delta);
+                    LabInteract(slot, interact, attack);
                 }
             }
         }
@@ -239,12 +238,12 @@ public partial class ARegionLoopDirector
             player.CharacterMovement.MaxWalkSpeed = 295;
             PoseLabCarry();
         }
-        if (GroundExtraction && posingArms)
+        if (labPinning && posingArms)
         {
-            SeatLabGrip(GroundGrip(-1));
-            SeatLabGrip(GroundGrip(1),true);
+            SeatLabGrip(ExtractionGrip(-1));
+            SeatLabGrip(ExtractionGrip(1),true);
         }
-        if (labStabbing || RearExtraction || GroundExtraction) PoseLabStomp();
+        if (ExecutingSentry) PoseLabStomp();
         FinishLabBoxingPose();
         SeatLabPuckGrip();
         AlignLabHushLight();

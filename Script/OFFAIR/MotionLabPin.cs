@@ -7,7 +7,7 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     // The stun belongs to this living sentry. It never starts the respawn timer.
-    private const double StunSeconds = 3.2, PinSeconds = 2.52, PinImpact = .34;
+    private const double StunSeconds = 3.2;
     private double labStun;
     private FVector labStunOrigin;
     private bool labPinQueued, labPinning, labStunLift;
@@ -132,7 +132,7 @@ public partial class ARegionLoopDirector
         }
         LabPinFraction = (float)((labStun-recovery)/StunSeconds);
         PromptText = labStunLift ? "[E]  Execute   /   Roll over and tear out core"
-            : "[E]  Execute   /   Pin and tear out core";
+            : "[E]  Execute   /   Kneel and tear out core";
         // Accept a fresh tap during hit recovery, rechecking the target until landing.
         labPinQueued |= pressed;
         if (!labPinQueued || labStrikeSide!=0 || player!.CharacterMovement.IsFalling()) return;
@@ -149,7 +149,7 @@ public partial class ARegionLoopDirector
 
     private void CancelLabPin()
     {
-        if (GroundExtraction)
+        if (labPinning)
         {
             labPlate!.SetRelativeTransform(FTransform.Identity,false,out _,true);
             foreach (var lead in labLeads) lead.SetVisibility(false);
@@ -160,57 +160,124 @@ public partial class ARegionLoopDirector
         labPunchTime = -.45;
     }
 
-    private void PosePinnedSentry(double previous,double t)
-    {
-        var mesh = labManny!;
-        double turn = RampLab(t,.095,.273);
-        double drive = RampLab(t,.19,PinImpact);
-        if (previous<.18 && t>=.18)
-        {
-            mesh.PlayAnimation(StaticLoadObject<UAnimSequence>(
-                "/Game/Characters/Mannequins/Anims/Death/MM_Death_Back_01.MM_Death_Back_01"),false);
-            mesh.Stop();
-        }
-        mesh.SetPosition((float)(t<.18 ? .17*(1-RampLab(t,.095,.18)) : .3*drive),false);
+    // Standing stun. Reuse the knife counter's shoulder / boot beats, then
+    // line up both hands with the same physical rails used on the ground.
+    private bool KneelingExtraction => labPinning && !labStunLift;
+    private bool PinFromBehind => KneelingExtraction && FVector.Dot(labCutForward,
+        MathLibrary.GetRightVector(new FRotator(labTakePose.Rotation)))>0;
+    private const double PinLoad = KneelAt+.52, PinDelay = PinLoad-1.92;
+    private const double PinTear = GroundTear+PinDelay, PinSeconds = GroundSeconds+PinDelay;
 
-        // Manny faces local +Y. Turn the stunned torso away, then drive it forward
-        // around the feet. Compensate for the forward travel baked into the fall.
-        var start = new FRotator(labTakePose.Rotation).Yaw;
-        double sweep = Math.IEEERemainder(MathLibrary.MakeRotFromX(labCutForward).Yaw-90-start,360);
-        var yaw = new FRotator(0,start+turn*sweep,0);
-        var angle = yaw.ToQuaternion*FQuat.CreateFromAxisAngle(new FVector(1,0,0),-1.12*drive);
-        var root = InCut(-66*drive,Math.Sign(sweep)*9*Math.Sin(turn*Math.PI),23*drive);
-        labSentry!.SetActorLocationAndRotation(root,new FRotator(angle),false,out _,true);
-        if (previous<PinImpact && t>=PinImpact)
+    private void AdvanceLabPin(double previous,double t)
+    {
+        bool Crossed(double at) => previous<at && t>=at;
+        if (previous<PinLoad) AdvanceLabKneeEntry(previous,Math.Min(t,PinLoad));
+        if (Crossed(KneelAt+.26) && labBlockCue?.Value is { } latch)
+            UGameplayStatics.SpawnSound2D(latch,.49f,1.19f);
+        if (Crossed(PinLoad-.08) && CardDropSound is not null)
+            UGameplayStatics.PlaySound2D(CardDropSound,.57f,.78f);
+
+        double load = t-PinDelay;
+        if (previous<PinTear+.24 && t>=PinLoad)
         {
-            bodyMotion?.Impulse(.92);
-            if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.65f,.66f);
+            var (first,second,final) = GroundEffort(load);
+            // Pull the spine back at each stop and let it snap forward as the
+            // latch catches. Sample only the upper-body flex with both knees down.
+            double catchBack = Beat(load,FirstStop,FirstReset,2.48)
+                +Beat(load,SecondStop,SecondReset,3.19);
+            double sample = 1.20+.14*(first+second+final)-.174*catchBack+.16*RampLab(t,PinTear,PinTear+.24);
+            labManny!.SetPosition((float)sample,false);
+            if (previous<PinTear)
+            {
+                var lever = GroundLever(load);
+                labPlate!.SetRelativeTransform(lever,false,out _,true);
+                PoseLabLeads(lever.Location.Length()>1 ? 0 : 1);
+            }
         }
+        if (Crossed(FirstTug+PinDelay) || Crossed(SecondTug+PinDelay))
+        {
+            bool second = load>=SecondTug;
+            if (CardDropSound is not null) UGameplayStatics.PlaySound2D(CardDropSound,second ? .67f : .49f,second ? .65f : .87f);
+            if (second) StartLabSparks(LabFuseFace,labCutForward);
+        }
+        if (Crossed(FirstReset+PinDelay) || Crossed(SecondReset+PinDelay))
+            GroundImpact(.24,.83f);
+        if (Crossed(PinTear-.28) && MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[5],.59f,.66f);
+        if (Crossed(PinTear))
+        {
+            DetachLabCore();
+            if (labUpperCue?.Value is { } snap) UGameplayStatics.SpawnSound2D(snap,.91f,.75f);
+        }
+        if (Crossed(PinTear+.24)) DropLabSentry(labCutForward);
+        FinishCoreThrow(previous-PinDelay,load);
     }
 
-    private void PinLabView(double t,double yank,ref double weight,ref FVector close,ref FVector point,out double roll)
+    private void ApplyPinView(ref FVector offset)
     {
-        double turn = RampLab(t,.085,.265);
-        double drive = RampLab(t,.19,PinImpact);
-        double impact = RampLab(t,.31,.346)-RampLab(t,.346,.398);
-        weight = RampLab(t,0,.14)-RampLab(t,.74,1);
-        close = InCut(-75+13*turn+90*drive-9*yank,-8-14*Math.Sin(turn*Math.PI),
-            150-7*turn-50*drive-7*impact+13*yank);
-        double follow = RampLab(t,.19,.27)-RampLab(t,.32,.37);
-        point = InCut(6+60*drive,0,136-101*drive+6*yank+14*follow);
-        roll = -8*Math.Sin(turn*Math.PI)+6*impact;
+        double t = labTakeTime;
+        double age = t-PinTear;
+        double transfer = RampLab(t,KneelAt,KneelAt+.38);
+        double weight = 1-RampLab(t,PinSeconds-.47,PinSeconds);
+        double snap = Beat(age,0,.16,.44);
+        double look = RampLab(age,.24,.74)-RampLab(age,1.14,1.53);
+        double toss = Beat(age,1.14,1.39,1.66);
+        double step = RampLab(age,0,.23);
+        var (first,second,_) = GroundEffort(t-PinDelay);
+        // Maintain standing height. The housing moves against a steady frame
+        // until the latch gives way and the player actually steps back.
+        double height = Math.Max(167,labCutEye.Z-labCutOrigin.Z);
+        double kick = 1-RampLab(t,BootAt+.05,KneelAt+.06);
+        double fall = RampLab(age,.10,.62);
+        var close = InCut(-61+5*transfer-15*step-4*snap,-13+12*kick+11*transfer+5*toss,height);
+        var point = InCut(56*fall-10*transfer,9*kick,82+4*transfer+12*kick-45*fall);
+        point += (InCut(-13,-9,133)-point)*look;
+        var aim = MathLibrary.FindLookAtRotation(close,point);
+        double floorHit = 1-RampLab(t,KneelAt,KneelAt+.19);
+        aim.Roll = 2*kick+2*floorHit-1.6*first+2.3*second+4*snap-4*toss;
+        aim.Pitch += -1.2*floorHit+3*snap+7*toss;
+        aim.Yaw += 10*toss;
+        controller!.ControlRotation = new FRotator(FQuat.Slerp(labCutView.ToQuaternion,aim.ToQuaternion,weight));
+        var lens = bodyEye!;
+        offset = labCutEye+(close-labCutEye)*weight
+            -MathLibrary.TransformLocation(lens.AttachParent.GetSocketTransform(lens.AttachSocketName),originalEye);
+        lens.FieldOfView = (float)(95-4*weight-4*transfer*weight+5*snap-4*look);
+        if (age>=0) CarryExtractedCore(age);
     }
 
-    private void PinLabHands(double t,int side,ref double reach,ref double close,ref double blend,ref FVector contact)
+    private static double PinTransfer(double t,int side) =>
+        side<0 ? RampLab(t,KneelAt+.06,PinLoad-.05) : RampLab(t,KneelAt-.20,KneelAt+.26);
+
+    private double ExtractionGrip(int side)
     {
-        bool left = side<0;
-        reach = RampLab(t,left ? .01 : .025,left ? .105 : .13);
-        blend = reach*(1-RampLab(t,left ? .50 : .79,left ? .68 : .94));
-        double grab = RampLab(t,.085,.14);
-        double shift = left ? 0 : RampLab(t,.30,.396);
-        close = grab*(left ? 1 : .48)*(1-shift)+RampLab(t,.365,.426);
-        var shoulder = labManny!.GetSocketLocation("spine_05")+labCutRight*(side*15)
-            -labCutForward*6+new FVector(0,0,9);
-        contact = shoulder+(contact-shoulder)*shift;
+        if (GroundExtraction) return GroundGrip(side);
+        double land = side<0 ? RampLab(labTakeTime,.075,GripAt) : PinFromBehind
+            ? RampLab(labTakeTime,.12,.36) : RampLab(labTakeTime,KneelAt-.19,KneelAt+.26);
+        return land*(1-CoreRelease(side,labTakeTime-PinDelay));
+    }
+
+    private FVector PinContact(int side,FVector shoulder)
+    {
+        if (side>0)
+            shoulder = labManny!.GetSocketLocation("upperarm_r")-labCutForward*5+new FVector(0,0,8);
+        double slide = PinTransfer(labTakeTime,side);
+        return shoulder+(CoreRail(side)-shoulder)*slide+new FVector(0,0,6*Math.Sin(slide*Math.PI));
+    }
+
+    private LabHand PosePinHands(LabHand pose,int side)
+    {
+        double t = labTakeTime;
+        double slide = PinTransfer(t,side);
+        if (slide>=1) return PoseGroundHands(pose,side,t-PinDelay);
+        if (side<0 && !PinFromBehind && slide<=0) return PoseLabRiposte(pose,side);
+        // On a rear approach the second hand arrests the opposite shoulder.
+        // On a frontal turn it stays clear until the back is exposed.
+        double reach = side<0 || PinFromBehind ? RampLab(t,.02,.36) : slide;
+        double clamp = side<0 || PinFromBehind ? RampLab(t,.28,.42) : slide;
+        var cap = labManny!.GetSocketLocation("upperarm_l")+new FVector(0,0,6);
+        var point = LabRipostePoint(PinContact(side,cap),42);
+        var target = new FVector(35,Math.Clamp(point.Y*side+5,2,35),Math.Clamp(point.Z-3,-23,18));
+        return pose with { Wrist=pose.Wrist+(target-pose.Wrist)*reach, Gesture=reach-.52*slide,
+            Open=pose.Open*(1-reach)+reach*(1-clamp+.42*Math.Sin(slide*Math.PI)),
+            Token=.48*slide, Fist=.52*slide, Brace=reach*(1-slide) };
     }
 }

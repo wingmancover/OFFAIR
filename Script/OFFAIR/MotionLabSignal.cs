@@ -48,7 +48,7 @@ public partial class ARegionLoopDirector
         && !TutorialCameraTarget.ActorHiddenInGame;
 
     private const double LabRecoveryRange = 220, LabRecoveryTime = .55, LabLinkTap = .30;
-    private enum PocketUse { None, Radio, Link, Recover }
+    private enum PocketUse { None, Link, Recover }
     private PocketUse labPocketUse;
     private double labPocketHeld;
     internal float LabRecoverFraction => labPocketUse==PocketUse.Recover
@@ -60,26 +60,33 @@ public partial class ARegionLoopDirector
         labPocketHeld = 0;
     }
 
-    internal bool LabRadioInRange
+    // The deployed shell has no collision. Intersect a 14 x 14 x 7.6 cm
+    // ellipsoid in sight space so the usable area shrinks with distance.
+    private bool AimAtLabPuck(float range)
     {
-        get
-        {
-            if (!LabPuckLive || !Alive(controller)) return false;
-            controller!.GetPlayerViewPoint(out var eye,out _);
-            labPuck!.GetActorBounds(false,out var center,out _,false);
-            return (center-eye).Length()<=LabSignalRange;
-        }
+        if (!LabPuckLive) return false;
+        controller!.GetPlayerViewPoint(out var eye,out var view);
+        var normal = MathLibrary.GetForwardVector(labPuck!.ActorRotation);
+        var offset = labPuck.ActorLocation+normal*3.7-eye;
+        if (offset.Length()>range) return false;
+        FVector Stretch(FVector v) => v+normal*(FVector.Dot(v,normal)*(7/3.8-1));
+        var to = Stretch(offset);
+        var ray = MathLibrary.GetForwardVector(view);
+        var axis = Stretch(ray);
+        double depth = FVector.Dot(to,axis)/FVector.Dot(axis,axis);
+        if (depth<=0 || (to-axis*depth).Length()>7) return false;
+        return !SystemLibrary.LineTraceByChannel(eye,eye+ray*depth,ETraceTypeQuery.TraceTypeQuery1,
+            false,new List<AActor>{player!,this},EDrawDebugTrace.None,out _,true);
     }
 
-    // Only unclaimed taps reach the wireless shortcut. Physical recovery requires
-    // continuous sight and reach, including at the moment E goes down.
-    private bool UseLabPuck(bool pressed,float delta,bool radio,bool near)
+    // Both the press and release (or the entire recovery hold) need the same target.
+    private bool UseLabPuck(bool pressed,float delta,bool near)
     {
-        if (!radio) PromptText = near ? "[E]  Hack pocket cam    /    Hold to recover" : "[E]  Hack pocket cam";
+        PromptText = near ? "[E]  Hack pocket cam    /    Hold to recover" : "[E]  Hack pocket cam";
         if (pressed)
         {
             labPocketHeld = 0;
-            labPocketUse = radio ? PocketUse.Radio : near ? PocketUse.Recover : PocketUse.Link;
+            labPocketUse = near ? PocketUse.Recover : PocketUse.Link;
         }
         if (labPocketUse==PocketUse.None) return false;
         if (labPocketUse==PocketUse.Recover && !near) { CancelLabPuckUse(); return false; }
@@ -115,14 +122,13 @@ public partial class ARegionLoopDirector
             CancelLabSignal();
             return false;
         }
-        bool pocket = LabPuckLive && AimAt(labPuck!,float.MaxValue,.988);
+        bool pocket = AimAtLabPuck(float.MaxValue);
         bool overhead = LabCameraAvailable && AimAt(TutorialCameraTarget,float.MaxValue,.988);
         if (!pocket && !overhead)
         {
-            if (LabScanning) CancelLabSignal();
+            CancelLabSignal();
             return false;
         }
-        if (labPocketUse==PocketUse.Radio) CancelLabPuckUse();
         if (!LabScanning)
         {
             labInspect = labToastTime = 0;
@@ -145,21 +151,8 @@ public partial class ARegionLoopDirector
         if (!pocket || !LabSignalLocked) CancelLabPuckUse();
         if (!LabSignalLocked) PromptText = "Out of range   /   Move closer";
         else if (!pocket) PromptText = "[E]  Hack camera";
-        if (LabSignalLocked && (pocket ? UseLabPuck(pressed,delta,false,distance<=LabRecoveryRange) : pressed))
+        if (LabSignalLocked && (pocket ? UseLabPuck(pressed,delta,distance<=LabRecoveryRange) : pressed))
             EnterLabFeed(pocket);
-        return true;
-    }
-
-    private bool TryLabRadio(bool pressed,float delta)
-    {
-        if (!pressed && labPocketUse!=PocketUse.Radio) return false;
-        if (LabControls || LabThrowing || !LabRadioInRange)
-        {
-            CancelLabPuckUse();
-            return false;
-        }
-        if (!UseLabPuck(pressed,delta,true,false)) return false;
-        EnterLabFeed(true);
         return true;
     }
 

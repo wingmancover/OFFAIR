@@ -19,7 +19,7 @@ public partial class ARegionLoopDirector
     internal bool LabPuckRemote => RemoteActive && labPuckCamera is not null && remoteTarget==labPuckCamera;
     internal bool LabPuckScan { get; private set; }
     internal bool LabPuckOut => labAirborne || LabPuckLive;
-    internal string LabPuckAction => labAirborne ? "In flight" : LabPuckLive ? "Out of range" : "Throw cam";
+    internal string LabPuckAction => labAirborne ? "In flight" : LabPuckLive ? "Deployed" : "Throw cam";
     private double labPuckRaise;
     private bool LabHoldingCamera => LabLinked && !LabPuckOut &&
         (LabAbilities && LabWheelSlot!=0 ? LabWheelSlot==2 : LabCameraEquipped);
@@ -77,7 +77,7 @@ public partial class ARegionLoopDirector
         labMount = null;
         labAirborne = false;
         labAirTime = 0;
-        if (LabPuckScan || labPocketUse==PocketUse.Radio) CancelLabSignal();
+        if (LabPuckScan) CancelLabSignal();
     }
 
     private void ResetLabPuck()

@@ -28,7 +28,6 @@ public partial class ARegionLoopDirector
     private UBoxComponent? labCoreHit;
     internal bool ExecutingSentry => labTakeTarget is not null && labTakeTarget == labSentry;
     private readonly List<UStaticMeshComponent> labLeads = new();
-    private const double StrikeAt = .45, ReleaseAt = .57;
     internal float LabCutWeight => (float)(RampLab(LabTakePhase,0,.17)-RampLab(LabTakePhase,.83,1));
 
     private FVector labCutEye, labCutOrigin, labCutForward, labCutRight, labCutFlash;
@@ -377,9 +376,9 @@ public partial class ARegionLoopDirector
         mesh.SimulatePhysics = true;
         mesh.WakeAllRigidBodies();
         mesh.SetAllPhysicsAngularVelocityInDegrees(new FVector(),false);
-        // A pinned chassis is already on the mat. Let it settle without a second launch.
-        mesh.SetAllPhysicsLinearVelocity(labPinning ? new FVector(0,0,-16)
-            : labStabbing ? forward*18+new FVector(0,0,-26)
+        // Grounded shells settle in place. A kneeling shell tips forward.
+        mesh.SetAllPhysicsLinearVelocity(GroundExtraction ? new FVector(0,0,-16)
+            : labStabbing || KneelingExtraction ? forward*18+new FVector(0,0,-26)
             : forward*78+new FVector(0,0,-95),false);
         if (!labPinning && !labStabbing) mesh.AddImpulse(forward*160+new FVector(0,0,-60),"spine_05",true);
         if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.38f,.78f);
@@ -391,32 +390,10 @@ public partial class ARegionLoopDirector
         labCoreHit!.CollisionEnabled = ECollisionEnabled.NoCollision;
         // Keep the actual module under hand control when the spine goes to physics.
         labPlate.SetAbsolute(true,true,true);
-        StartLabSparks(labCutFlash,labPinning ? new FVector(0,0,-1) : labCutForward);
+        StartLabSparks(labCutFlash,GroundExtraction ? new FVector(0,0,-1) : labCutForward);
         bodyMotion?.Impulse(.95);
         if (MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[4],.68f,.84f);
         if (CardDropSound is not null) UGameplayStatics.PlaySound2D(CardDropSound,.62f,1.42f);
-    }
-
-    private void AdvanceLabExecution(double previous,double t)
-    {
-        if (previous<StrikeAt) PosePinnedSentry(previous,t);
-        const double gripAt = .405;
-        if (previous<gripAt && t>=gripAt && CardDropSound is not null)
-            UGameplayStatics.PlaySound2D(CardDropSound,.4f,.76f);
-        if (previous<StrikeAt && t>=StrikeAt) DetachLabCore();
-        if (previous<ReleaseAt && t>=ReleaseAt) DropLabSentry(labCutForward+labCutRight*.29);
-        for (int i=0;i<labFuseBars.Count;i++)
-        {
-            double off = StrikeAt+.07+i*.047;
-            if (previous<off && t>=off) labFuseBars[i].SetVisibility(false);
-        }
-        if (previous<.79 && t>=.79 && MovementCues.Count==6)
-            UGameplayStatics.PlaySound2D(MovementCues[5],.36f,1.18f);
-        if (previous < .93 && t >= .93 && MovementCues.Count==6)
-            UGameplayStatics.PlaySound2D(MovementCues[4],.44f,.73f);
-        if (t<1) return;
-        LabMessage("Sentry offline");
-        EndLabTakedown();
     }
 
     private void StartLabSparks(FVector origin,FVector forward)
@@ -460,55 +437,10 @@ public partial class ARegionLoopDirector
 
     private void ApplyLabExecutionView(ref FVector offset)
     {
-        double t = LabTakePhase;
-        if (labStabbing) { ApplyLabRiposteView(labTakeTime,ref offset); return; }
-        if (GroundExtraction) { ApplyGroundView(ref offset); return; }
-        if (RearExtraction) { ApplyRearView(ref offset); return; }
-        double weight = RampLab(t,0,.25)-RampLab(t,.74,1);
-        double strain = RampLab(t,.285,.415)-RampLab(t,.415,StrikeAt);
-        double yank = RampLab(t,StrikeAt,.54)-RampLab(t,.54,.71);
-        double tilt = RampLab(t,StrikeAt,.51)-RampLab(t,.51,.64);
-        double fall = RampLab(t,.56,.91);
-
-        var close = InCut(-77-5*strain-15*yank,-7+4*strain-6*tilt,145-3*strain+4*yank-18*fall);
-        var point = InCut(40*fall,5*fall,137-57*fall);
-        double slamRoll = 0;
-        if (labPinning)
-            PinLabView(t,yank,ref weight,ref close,ref point,out slamRoll);
-        var eye = labCutEye+(close-labCutEye)*weight;
-        var aim = MathLibrary.FindLookAtRotation(close,point);
-        aim.Roll = -2+5*strain-7*tilt+3*fall+slamRoll;
-        aim.Pitch += 3.7*tilt-2.5*yank;
-        controller!.ControlRotation = new FRotator(FQuat.Slerp(labCutView.ToQuaternion,aim.ToQuaternion,weight));
-        var parent = bodyEye!.AttachParent;
-        var origin = MathLibrary.TransformLocation(parent.GetSocketTransform(bodyEye.AttachSocketName),originalEye);
-        offset = eye-origin;
-        bodyEye.FieldOfView = (float)(95-15*weight-3*strain+8*tilt);
-        if (t>=StrikeAt) PullLabCore(eye,t);
-    }
-
-    private void PullLabCore(FVector eye,double t)
-    {
-        var view = controller!.ControlRotation;
-        double rip = RampLab(t,StrikeAt,.555);
-        double settle = RampLab(t,.555,.705);
-        double fling = RampLab(t,.72,.9);
-        var held = eye+MathLibrary.GetForwardVector(view)*(38+9*settle+14*fling)
-            +MathLibrary.GetRightVector(view)*(15+2*settle+38*fling)
-            +MathLibrary.GetUpVector(view)*(1-4*settle-53*fling*fling);
-        var core = labCutFlash+(held-labCutFlash)*rip;
-        var turn = new FRotator(17*rip-10*settle-95*fling,
-            MathLibrary.MakeRotFromX(labCutForward).Yaw-90+12*rip+27*fling,8*rip-16*settle-69*fling);
-        var rotation = turn.ToQuaternion;
-        if (labPinning)
-        {
-            var local = new FRotator(turn.Pitch,-90+12*rip+27*fling,turn.Roll);
-            rotation = FQuat.Slerp(labCoreMount!.GetSocketTransform(default).Rotation,
-                view.ToQuaternion*local.ToQuaternion,rip);
-        }
-        labPlate!.SetWorldTransform(new FTransform(rotation,core),false,out _,true);
-
-        PoseLabLeads(t-StrikeAt);
+        if (GroundExtraction) ApplyGroundView(ref offset);
+        else if (RearExtraction) ApplyRearView(ref offset);
+        else if (KneelingExtraction && labTakeTime>=KneelAt) ApplyPinView(ref offset);
+        else ApplyLabRiposteView(labTakeTime,ref offset);
     }
 
     private void PoseLabLeads(double age)
@@ -531,43 +463,8 @@ public partial class ARegionLoopDirector
 
     private LabHand PoseLabExecution(LabHand pose,int side)
     {
-        if (GroundExtraction) return PoseGroundHands(pose,side);
+        if (GroundExtraction) return PoseGroundHands(pose,side,labTakeTime);
         if (RearExtraction) return PoseRearHands(pose,side);
-        double t = LabTakePhase;
-        bool left = side<0;
-        double reach = left ? RampLab(t,.045,.25) : RampLab(t,.115,.30);
-        double close = RampLab(t,.235,.32);
-        double pull = RampLab(t,StrikeAt,.565);
-        double release = RampLab(t,.735,.805);
-        double blend = reach*(1-RampLab(t,left ? .54 : .79,left ? .755 : .94));
-
-        // Project the brace and the module edge through the two different camera FOVs.
-        var look = controller!.ControlRotation;
-        var contact = left ? InCut(-3,-19,148)
-            : MathLibrary.TransformLocation(labPlate!.GetSocketTransform(default),new FVector(-6.6,-7,0));
-        if (labPinning)
-            PinLabHands(t,side,ref reach,ref close,ref blend,ref contact);
-        var to = contact-bodyEye!.GetSocketLocation(default);
-        double depth = Math.Max(20,FVector.Dot(to,MathLibrary.GetForwardVector(look)));
-        double reachDepth = left ? 39 : 40-9*pull;
-        double scale = reachDepth*Math.Tan(bodyEye.FirstPersonFieldOfView*Math.PI/360)
-            / (depth*Math.Tan(bodyEye.FieldOfView*Math.PI/360));
-        double y = side*FVector.Dot(to,MathLibrary.GetRightVector(look))*scale;
-        double z = FVector.Dot(to,MathLibrary.GetUpVector(look))*scale;
-        // Curl across the handle before the yank, then give the thumb clearance on the way out.
-        double outside = left ? 5 : 6.3+2.2*pull;
-        var target = new FVector(reachDepth-6,Math.Clamp(y+outside,4,32),Math.Clamp(z-(left ? 3 : 1.3),-24,9));
-        if (left) target += new FVector(-8,12,-11)*pull;
-        double relax = left ? pull : release;
-        double grip = (left ? .26 : .98)*close*(1-relax);
-        double squeeze = left ? 0 : .42*grip;
-        return pose with {
-            Wrist=pose.Wrist+(target-pose.Wrist)*blend,
-            Open=pose.Open*(1-blend)+(1-close+relax*.85)*blend,
-            Fist=pose.Fist*(1-blend)+squeeze*blend,
-            Token=pose.Token*(1-blend)+(grip-squeeze)*blend,
-            Brace=pose.Brace*(1-blend)+(left ? .93 : .12)*blend,
-            Gesture=(1-squeeze)*blend
-        };
+        return PosePinHands(pose,side);
     }
 }

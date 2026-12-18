@@ -68,14 +68,14 @@ public partial class ARegionLoopDirector
 
     private FVector LabFuseFace => MathLibrary.TransformLocation(labPlate!.GetSocketTransform(default),new FVector(0,-5.85,0));
 
-    private void AdvanceLabRiposte(double previous,double t)
+    private void AdvanceLabKneeEntry(double previous,double t)
     {
         bool Crossed(double mark) => previous<mark && t>=mark;
         var mesh = labManny!;
-        if (previous<KnifeOutAt && t>=CoreAt)
-            labInsertion?.SetScalarParameterValue("InsertionCm",(float)Insertion(t));
         // Let the blocked fist recoil before pushing the lens past it.
-        if (t<GrabAt)
+        if (KneelingExtraction && t<GrabAt)
+            mesh.SetPosition((float)(.17*(1-RampLab(t,0,GrabAt))),false);
+        else if (t<GrabAt)
         {
             double release = RampLab(t,-.022,GrabAt);
             mesh.SetPosition((float)(labCaughtRight ? .405+.095*release : .5+.42*release),false);
@@ -96,8 +96,10 @@ public partial class ARegionLoopDirector
                 double turn = .07*RampLab(t,.56,.71)+.93*RampLab(t,.725,TurnEnd);
                 double start = new FRotator(labTakePose.Rotation).Yaw;
                 double sweep = Math.IEEERemainder(MathLibrary.MakeRotFromX(labCutForward).Yaw-90-start,360);
-                if (sweep<0) sweep += 360;
-                labSentry!.SetActorLocationAndRotation(InCut(-26*pull+10*shove,-14*pull+3*shove,0),
+                bool rear = PinFromBehind;
+                if (!rear && sweep<0) sweep += 360;
+                var root = rear ? InCut(-17*pull+7*shove,3*pull,0) : InCut(-26*pull+10*shove,-14*pull+3*shove,0);
+                labSentry!.SetActorLocationAndRotation(root,
                     new FRotator(0,start+sweep*turn,0),false,out _,true);
             }
             // Hold the upright knees through both twists. Re-use the baked
@@ -118,6 +120,14 @@ public partial class ARegionLoopDirector
             if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.52f,1.16f);
         }
         if (Crossed(KneelAt) && MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[4],.79f,.76f);
+    }
+
+    private void AdvanceLabRiposte(double previous,double t)
+    {
+        bool Crossed(double mark) => previous<mark && t>=mark;
+        if (previous<KnifeOutAt && t>=CoreAt)
+            labInsertion?.SetScalarParameterValue("InsertionCm",(float)Insertion(t));
+        AdvanceLabKneeEntry(previous,t);
         if (Crossed(CoreAt-.18) && labJabAir?.Value is { } swish) UGameplayStatics.SpawnSound2D(swish,.85f,.84f);
         if (Crossed(CoreAt))
         {
@@ -210,14 +220,16 @@ public partial class ARegionLoopDirector
         if (scale<.01) return;
         FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
         var cap = labManny!.GetSocketLocation("upperarm_l");
-        double across = RearExtraction ? 0 : CrossBodyReach(labTakeTime);
+        double across = RearExtraction || PinFromBehind ? 0 : CrossBodyReach(labTakeTime);
         // Lead with the open fingers. Settle the heel of the palm on the cap
         // before the shoulder is pulled, then brace against its nearer slope.
         double land = RearExtraction ? RearClamp : RampLab(labTakeTime,GripAt-.045,.39);
         double seat = RearExtraction ? 1 : RampLab(labTakeTime,ShoveAt-.1,TurnEnd);
         var point = cap+up*(9.7+3.2*(1-land)-.45*seat)
             -ahead*(5.6+1.7*seat)+right*(1.2*across-.65*seat);
-        if (GroundExtraction)
+        if (KneelingExtraction)
+            point = PinContact(handle ? 1 : -1,point);
+        else if (GroundExtraction)
             point = GroundContact(handle ? 1 : -1);
         else if (handle)
         {
@@ -351,7 +363,7 @@ public partial class ARegionLoopDirector
             if (reach<=0) return pose;
             double squeeze = RampLab(t,GripAt-.025,.39);
             double yank = ShoulderPull(t), shove = ShoulderPush(t);
-            double across = CrossBodyReach(t);
+            double across = PinFromBehind ? 0 : CrossBodyReach(t);
             var shoulder = labManny!.GetSocketLocation("upperarm_l");
             var contact = shoulder-labCutForward*3+new FVector(0,0,6);
             double depth = 45-15*yank+2*shove+3*across;

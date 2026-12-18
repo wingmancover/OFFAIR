@@ -74,6 +74,12 @@ public partial class ARegionLoopDirector
         if (Crossed(3.30) && MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[4],.47f,.67f);
         if (Crossed(GroundTear)) DetachLabCore();
         if (Crossed(GroundTear+.18)) DropLabSentry(labCutForward);
+        FinishCoreThrow(previous,t);
+    }
+
+    private void FinishCoreThrow(double previous,double t)
+    {
+        bool Crossed(double at) => previous<at && t>=at;
         if (Crossed(GroundThrow-.08) && MovementCues.Count==6) UGameplayStatics.PlaySound2D(MovementCues[5],.51f,1.17f);
         if (Crossed(GroundThrow+.55) && CardDropSound is not null) UGameplayStatics.PlaySound2D(CardDropSound,.44f,.68f);
         if (t<GroundSeconds) return;
@@ -110,10 +116,10 @@ public partial class ARegionLoopDirector
         offset = labCutEye+(close-labCutEye)*weight
             -MathLibrary.TransformLocation(lens.AttachParent.GetSocketTransform(lens.AttachSocketName),originalEye);
         lens.FieldOfView = (float)(95-6*weight+4*snap-6*inspect);
-        if (t>=GroundTear) CarryGroundCore(age);
+        if (t>=GroundTear) CarryExtractedCore(age);
     }
 
-    private void CarryGroundCore(double t)
+    private void CarryExtractedCore(double t)
     {
         double lift = RampLab(t,0,.165);
         double breakFree = Beat(t,0,.16,.44);
@@ -126,6 +132,13 @@ public partial class ARegionLoopDirector
         var point = InCut(46+6*settle-4*look-24*throwArm-300*flight,
             -15-10*breakFree+3*look+7*wind+45*throwArm+135*flight,
             Math.Max(10,81-5*breakFree+3*settle+35*look-9*wind+29*throwArm+42*flight-490*flight*flight));
+        if (KneelingExtraction)
+        {
+            // A high, close recoil at release. The arms then extend back out
+            // for inspection before the right hand flings the panel away.
+            point += -labCutForward*(58+27*breakFree)+labCutRight*(6+13*breakFree)
+                +new FVector(0,0,16*(1-RampLab(flight,0,.59))+28*breakFree);
+        }
         var center = labCutFlash+(point-labCutFlash)*lift;
         var baseRotation = MathLibrary.MakeRotFromXZ(-labCutRight,labCutForward).ToQuaternion;
         var rotation = FQuat.CreateFromAxisAngle(labCutForward,-.08+.21*tilt+1.1*throwArm+8*flight)
@@ -134,18 +147,23 @@ public partial class ARegionLoopDirector
         if (lift<1) rotation = FQuat.Slerp(labCoreMount!.GetSocketTransform(default).Rotation*GroundLever(GroundTear).Rotation,rotation,lift);
         labPlate!.SetWorldTransform(new FTransform(rotation,center),false,out _,true);
         PoseLabLeads(t/1.6);
-        for (int i=0;i<labFuseBars.Count;i++) labFuseBars[i].SetVisibility(t<.81+.12*i);
+        for (int i=0;i<labFuseBars.Count;i++)
+            labFuseBars[i].SetVisibility((!KneelingExtraction || i>=labSentryHits) && t<.81+.12*i);
     }
 
+    private static double CoreRelease(int side,double t) =>
+        RampLab(t,side<0 ? GroundTear+1 : GroundThrow-.05,side<0 ? GroundTear+1.24 : GroundThrow+.13);
+
     private double GroundGrip(int side) =>
-        RampLab(labTakeTime,side<0 ? .19 : .24,.46)-RampLab(labTakeTime,side<0 ? GroundTear+1 : GroundThrow-.05,
-            side<0 ? GroundTear+1.24 : GroundThrow+.13);
+        RampLab(labTakeTime,side<0 ? .19 : .24,.46)-CoreRelease(side,labTakeTime);
+
+    private FVector CoreRail(int side) =>
+        MathLibrary.TransformLocation(labPlate!.GetSocketTransform(default),new FVector(-11.5*side,-3.8,.5));
 
     private FVector GroundContact(int side)
     {
         double t = labTakeTime;
-        var plate = labPlate!.GetSocketTransform(default);
-        var edge = MathLibrary.TransformLocation(plate,new FVector(-11.5*side,-3.8,.5));
+        var edge = CoreRail(side);
         if (t>=1.68) return edge;
         // Catch the leading shoulder and the hip on the same flank. Hand over
         // to the exposed rails only after the weight tips past the other side.
@@ -157,14 +175,13 @@ public partial class ARegionLoopDirector
         return contact+(edge-contact)*slide+new FVector(0,0,10*Math.Sin(slide*Math.PI));
     }
 
-    private LabHand PoseGroundHands(LabHand pose,int side)
+    private LabHand PoseGroundHands(LabHand pose,int side,double t)
     {
-        double t = labTakeTime;
         double release = RampLab(t-GroundThrow,side<0 ? -.38 : -.07,side<0 ? -.12 : .10);
         double reach = RampLab(t,.03,.42)-RampLab(t-GroundThrow,side<0 ? -.34 : .03,side<0 ? .08 : .50);
         double clamp = (RampLab(t,.33,.51)-RampLab(t,.96,1.36)+RampLab(t,1.39,1.68))*(1-release);
         double grip = RampLab(t,1.39,1.68)*(1-release);
-        var point = LabRipostePoint(GroundContact(side),42);
+        var point = LabRipostePoint(KneelingExtraction ? CoreRail(side) : GroundContact(side),42);
         var wrist = new FVector(35,Math.Clamp(point.Y*side+5,2,35),Math.Clamp(point.Z-3,-23,18));
         // Draw the elbows out and back around the planted knuckles. The opposing
         // hand catches the plate while the leading wrist changes its leverage.

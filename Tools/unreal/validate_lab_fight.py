@@ -596,14 +596,15 @@ def run():
     check('Quick follow-up reaches slightly farther',.15<contact_depths[2]-contact_depths[0]<1,contact_depths)
     old=sentry()
     attempt=prop('AttemptId')
-    yield from tap('E',.88)
+    yield from tap('E',2.28)
     core,=old.get_components_by_class(u.BoxComponent)
     head=old.skeletal_mesh_component.get_socket_location('head')
-    check('Third jab enables a live face-down pin',not falling() and not free() and
-          head.z<37 and head.z+7<core.get_world_location().z<55 and stance()=='TAKEDOWN',report())
-    yield from stage.until(falling,.9)
+    check('Third jab permits a live kneeling extraction',not falling() and not free() and
+          65<core.get_world_location().z<head.z<150 and lens.get_world_location().z>162
+          and stance()=='TAKEDOWN',report())
+    yield from stage.until(falling,2.5)
     down_at=game_time()
-    yield from stage.until(free,1.6)
+    yield from stage.until(free,2.1)
     check('Jab extraction removes the core',not core.get_attach_parent().is_visible() and not stunned(),report())
     yield from stage.until(lambda:sentry()!=old,5.5)
     elapsed=game_time()-down_at

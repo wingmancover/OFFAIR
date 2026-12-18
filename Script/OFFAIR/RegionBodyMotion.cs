@@ -202,20 +202,21 @@ public partial class ARegionLoopDirector
             }
             // Reach through the elbow on the pulling hand as well. Otherwise the
             // arm folds under the lens and the wrist has to take all the bend.
-            bool hook = (labStabbing || RearExtraction) && side<0;
+            bool turning = labStabbing || (KneelingExtraction && !PinFromBehind);
+            bool hook = side<0 && (labStabbing || RearExtraction || (KneelingExtraction && labTakeTime<PinLoad));
             double guideWeight = hook ? pose.Brace : guided ? pose.Token : 0;
-            double acrossBody = hook && labStabbing ? CrossBodyReach(labTakeTime) : 0;
+            double acrossBody = hook && turning ? CrossBodyReach(labTakeTime) : 0;
             if (hook)
             {
-                forearmAxis = FVector.Normalize(ahead-outside*(RearExtraction ? .23 : .48+.08*ShoulderPull(labTakeTime)+.08*acrossBody)
-                    +up*(RearExtraction ? .39 : .12+.29*acrossBody));
+                forearmAxis = FVector.Normalize(ahead-outside*(turning ? .48+.08*ShoulderPull(labTakeTime)+.08*acrossBody : .23)
+                    +up*(turning ? .12+.29*acrossBody : .39));
             }
             var elbowGuide = wrist - forearmAxis*forearm;
             if (MotionLab)
             {
                 var rest = eye - ahead*17.5 + outside*19 - up*23.5;
                 // Give the elbow room when reaching across the opponent's chest.
-                if (hook && labStabbing)
+                if (hook && turning)
                     rest += (outside*23+up*11)*RampLab(labTakeTime,0,GrabAt)*(1-RampLab(labTakeTime,ShoveAt,TurnEnd));
                 if (guideWeight>0)
                 {

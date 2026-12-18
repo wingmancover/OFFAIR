@@ -47,13 +47,68 @@ public partial class ARegionLoopDirector
     private bool LabCameraAvailable => Alive(TutorialCamera) && Alive(TutorialCameraTarget)
         && !TutorialCameraTarget.ActorHiddenInGame;
 
+    private const double LabRecoveryRange = 220, LabRecoveryTime = .55, LabLinkTap = .30;
+    private enum PocketUse { None, Radio, Link, Recover }
+    private PocketUse labPocketUse;
+    private double labPocketHeld;
+    internal float LabRecoverFraction => labPocketUse==PocketUse.Recover
+        ? (float)Math.Clamp(labPocketHeld/LabRecoveryTime,0,1) : 0;
+
+    private void CancelLabPuckUse()
+    {
+        labPocketUse = PocketUse.None;
+        labPocketHeld = 0;
+    }
+
+    internal bool LabRadioInRange
+    {
+        get
+        {
+            if (!LabPuckLive || !Alive(controller)) return false;
+            controller!.GetPlayerViewPoint(out var eye,out _);
+            labPuck!.GetActorBounds(false,out var center,out _,false);
+            return (center-eye).Length()<=LabSignalRange;
+        }
+    }
+
+    // Only unclaimed taps reach the wireless shortcut. Physical recovery requires
+    // continuous sight and reach, including at the moment E goes down.
+    private bool UseLabPuck(bool pressed,float delta,bool radio,bool near)
+    {
+        if (!radio) PromptText = near ? "[E]  Hack pocket cam    /    Hold to recover" : "[E]  Hack pocket cam";
+        if (pressed)
+        {
+            labPocketHeld = 0;
+            labPocketUse = radio ? PocketUse.Radio : near ? PocketUse.Recover : PocketUse.Link;
+        }
+        if (labPocketUse==PocketUse.None) return false;
+        if (labPocketUse==PocketUse.Recover && !near) { CancelLabPuckUse(); return false; }
+        if (!interactHeld)
+        {
+            bool tap = labPocketHeld<=LabLinkTap;
+            CancelLabPuckUse();
+            return tap;
+        }
+        labPocketHeld += delta;
+        if (labPocketUse==PocketUse.Recover && labPocketHeld>=LabRecoveryTime)
+        {
+            RemoveLabPuck();
+            labRaise = 0;
+            PromptText = "";
+            LabMessage("Pocket cam recovered   /   1 of 1");
+            if (CardDropSound is not null) UGameplayStatics.PlaySound2D(CardDropSound,.42f,1.2f);
+        }
+        return false;
+    }
+
     private void CancelLabSignal()
     {
+        CancelLabPuckUse();
         LabPuckScan = LabScanning = LabSignalLocked = false;
     }
 
     // Both lenses use E. If their acquisition cones overlap, follow the reticle.
-    private bool TickLabSignal(bool pressed)
+    private bool TickLabSignal(bool pressed,float delta)
     {
         if (!LabLinked || LabThrowing || labCasting)
         {
@@ -64,9 +119,10 @@ public partial class ARegionLoopDirector
         bool overhead = LabCameraAvailable && AimAt(TutorialCameraTarget,float.MaxValue,.988);
         if (!pocket && !overhead)
         {
-            CancelLabSignal();
+            if (LabScanning) CancelLabSignal();
             return false;
         }
+        if (labPocketUse==PocketUse.Radio) CancelLabPuckUse();
         if (!LabScanning)
         {
             labInspect = labToastTime = 0;
@@ -84,27 +140,45 @@ public partial class ARegionLoopDirector
         LabScanning = true;
         var target = pocket ? labPuck! : TutorialCameraTarget;
         target.GetActorBounds(false,out var lens,out _,false);
-        LabSignalLocked = (lens-eye).Length() <= LabSignalRange;
-        if (LabSignalLocked && pressed)
-        {
-            CancelLabSignal();
-            labFocus = labReturnUp = 0;
-            LabPanelInSight = false;
-            if (bodyMotion is not null && bodyEye is not null)
-            {
-                labRaise = 1;
-                SwingArms(bodyMotion,MathLibrary.GetRightVector(controller.ControlRotation));
-            }
-            EnterTutorialRemote(pocket ? labPuckCamera! : TutorialCamera,false);
-            if (RemoteActive && !pocket)
-            {
-                ShowLabHousing(false);
-                CameraLearned = true;
-            }
-        }
-        else PromptText = !LabSignalLocked ? "Out of range   /   Move closer"
-            : pocket ? "[E]  Hack pocket cam" : "[E]  Hack camera";
+        double distance = (lens-eye).Length();
+        LabSignalLocked = distance <= LabSignalRange;
+        if (!pocket || !LabSignalLocked) CancelLabPuckUse();
+        if (!LabSignalLocked) PromptText = "Out of range   /   Move closer";
+        else if (!pocket) PromptText = "[E]  Hack camera";
+        if (LabSignalLocked && (pocket ? UseLabPuck(pressed,delta,false,distance<=LabRecoveryRange) : pressed))
+            EnterLabFeed(pocket);
         return true;
+    }
+
+    private bool TryLabRadio(bool pressed,float delta)
+    {
+        if (!pressed && labPocketUse!=PocketUse.Radio) return false;
+        if (LabControls || LabThrowing || !LabRadioInRange)
+        {
+            CancelLabPuckUse();
+            return false;
+        }
+        if (!UseLabPuck(pressed,delta,true,false)) return false;
+        EnterLabFeed(true);
+        return true;
+    }
+
+    private void EnterLabFeed(bool pocket)
+    {
+        CancelLabSignal();
+        labFocus = labReturnUp = 0;
+        LabPanelInSight = false;
+        if (bodyMotion is not null && bodyEye is not null)
+        {
+            labRaise = 1;
+            SwingArms(bodyMotion,MathLibrary.GetRightVector(controller!.ControlRotation));
+        }
+        EnterTutorialRemote(pocket ? labPuckCamera! : TutorialCamera,false);
+        if (RemoteActive && !pocket)
+        {
+            ShowLabHousing(false);
+            CameraLearned = true;
+        }
     }
 
     // The tip is rendered with a dedicated FOV. The lens belongs to the normal scene.
@@ -179,5 +253,10 @@ public partial class ARegionHUD
         Box(bx,by-26,4,74,signal);
         Label(stage.LabPuckScan ? "POCKET CAM" : "CAM  01",bx+17,by-6,18,signal);
         Label(stage.PromptText,bx+17,by+24,24,white);
+        if (stage.LabRecoverFraction>0)
+        {
+            Box(bx,by+46,width,6,shadow);
+            Box(bx,by+46,width*stage.LabRecoverFraction,6,signal);
+        }
     }
 }

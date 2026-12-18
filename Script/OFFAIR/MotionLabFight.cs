@@ -175,10 +175,10 @@ public partial class ARegionLoopDirector
         usePressed = labJabButton.Sample(labUseHeld,usePressed);
         if (LabThrowing && !LabDiscReady && (guardPressed || usePressed)) CancelLabThrow();
         bool melee = LabMeleeEquipped && !LabWantsFocus && !LabThrowing
-            && !LabSwitching && !LabControls && !selecting && !LabScanning
-            && labRaise<.1 && labInspect<=0 && labAction<=0 && !RemoteActive && !labClimbing
+            && !LabSwitching && !LabControls && !selecting
+            && (labAction<=0 || labInspect>0) && !RemoteActive && !labClimbing
             && !LabSliding && labTakeTarget is null && bodyEye is not null;
-        if (!melee) ClearLabFight(keepHurt: !RemoteActive && !selecting && !LabSwitching && !LabScanning
+        if (!melee) ClearLabFight(keepHurt: !RemoteActive && !selecting && !LabSwitching
             && labTakeTarget is null && !labClimbing && !LabSliding);
         if (ExecutingSentry || LabSettingsOpen) return;
 
@@ -241,7 +241,7 @@ public partial class ARegionLoopDirector
                 return;
             }
             labCounterStrike = LabPerfect;
-            labStrikeSide = labCounterStrike ? labPunchSide : LabBladeEquipped ? labNextCut : labNextJab;
+            labStrikeSide = labCounterStrike ? labPunchSide : LabBladeEquipped ? labNextCut : LabLeftOccupied ? 1 : labNextJab;
             // Capture the cadence once. The next frame refreshes the ready timer.
             labJabFlow = labCounterStrike ? 0 : SmoothLab(Math.Clamp(labReadyTime/.22,0,1));
             if (!labCounterStrike)
@@ -281,10 +281,10 @@ public partial class ARegionLoopDirector
         labHighGuard = Math.Clamp(labHighGuard+(high ? 10 : striking ? -18 : -9)*dt,0,1);
         double raiseSpeed = striking && !labCounterStrike ? 19 : 11;
         labGuard = Math.Clamp(labGuard+(high || striking || labReadyTime>0 ? raiseSpeed : -8)*dt,0,1);
-        if (striking) PromptText = "";
+        if (striking && !LabScanning) PromptText = "";
         if (!present || labSentryDown || labStun>0 || (striking && labCounterStrike)) return;
         TickLabSentry(delta,exposed,facing && !striking,guardPressed,toBody);
-        if (striking) return;
+        if (striking || LabScanning) return;
         if (LabPerfect)
             PromptText = LabBladeEquipped ? "[LMB]   Stomp knee and stab core" :
                 labPunchSide>0 ? "[LMB]   Right uppercut" : "[LMB]   Left uppercut";
@@ -426,7 +426,7 @@ public partial class ARegionLoopDirector
             var scale = arms.GetBoneScaleByName(hand,space);
             arms.SetBoneScaleByName(hand,scale*(1-.10*close),space);
         }
-        Fist(-1,"hand_l","thumb_01_l");
+        if (!LabLeftOccupied || LabNeedsBothHands) Fist(-1,"hand_l","thumb_01_l");
         if (LabBladeEquipped) return; // Keep the right fingers on the handle.
         Fist(1,"hand_r","thumb_01_r");
         if (labStrikeSide==0) return;

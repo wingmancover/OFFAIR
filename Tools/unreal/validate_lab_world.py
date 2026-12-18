@@ -27,7 +27,8 @@ def run():
              if c.static_mesh and c.get_editor_property('first_person_primitive_type')==world]
     blade, = [c for c in parts if c.static_mesh.get_name()=='SM_LabBayonet']
     pistol, = [c for c in parts if c.static_mesh.get_name()=='SM_LabHush']
-    reader = [c for c in parts if str(c.get_attach_parent().get_attach_socket_name())=='hand_l']
+    reader = [c for c in parts if str(c.get_attach_parent().get_attach_socket_name())=='hand_l'
+              and c.get_attach_parent().get_relative_transform().scale3d.x>.95]
     bone = lambda name: body.get_bone_location_by_name(name,u.BoneSpaces.WORLD_SPACE)
     def gear():
         return [blade.is_visible(),pistol.is_visible(),all(c.is_visible() for c in reader)]

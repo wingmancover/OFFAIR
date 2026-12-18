@@ -47,7 +47,7 @@ public partial class ARegionLoopDirector
     private void TickLabReload(float delta, bool manual, bool selecting)
     {
         if (selecting || LabSwitching || LabTool != 3 || !HasGun || RemoteActive || labClimbing || LabSliding
-            || labTakeTarget is not null || LabScanning || labRaise > .01 || labInspect > 0)
+            || labTakeTarget is not null)
         {
             if (LabReloading) CancelLabReload();
             return;

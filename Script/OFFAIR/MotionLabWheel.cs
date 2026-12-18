@@ -10,6 +10,10 @@ public partial class ARegionLoopDirector
 {
     private const float LabWheelDelay = .20f;
     private bool labTabHeld;
+    internal bool LabAbilities { get; private set; }
+    internal bool LabCameraEquipped { get; private set; }
+    // The two pages share dial coordinates, never equipment state.
+    internal int LabWheelEquipped => LabAbilities ? (LabCameraEquipped ? 2 : 3) : LabTool;
     private float labTabTime;
     private TStrongObjectPtr<UTexture2D>? labWheelSheet;
     internal UTexture2D? LabWheelSheet => labWheelSheet?.Value;
@@ -17,30 +21,42 @@ public partial class ARegionLoopDirector
     internal int LabWheelSlot { get; private set; }
     internal double LabWheelAngle { get; private set; }
     internal float LabWheelFade => (float)RampLab(labTabTime,LabWheelDelay,LabWheelDelay+.10);
-    internal bool LabAvailable(int slot) => slot==2 || (slot==3 && HasGun);
+    internal bool LabAvailable(int slot) => LabAbilities
+        ? slot==3 || (slot==2 && LabLinked && !LabPuckOut)
+        : slot==2 || (slot==3 && HasGun);
     private double wheelX, wheelY;
 
     private void CloseLabWheel()
     {
         if (LabWheelOpen && Alive(controller)) controller!.IgnoreLookInput = false;
-        LabWheelOpen = false;
+        LabWheelOpen = LabAbilities = false;
         LabWheelSlot = 0;
         wheelX = wheelY = labTabTime = 0;
     }
 
     // Only the wheel holds a look lock. A tap is resolved on release, never on key repeat.
-    private bool TickLabWheel(float delta)
+    private bool TickLabWheel(float delta,bool alternatePressed)
     {
         bool down = controller!.IsInputKeyDown(new FKey("Tab"));
         bool pressed = !labTabHeld && (down || LabPress("Tab"));
+        // Releasing the mouse can briefly mask a still-held Tab. Confirm the
+        // release on a second sample before committing or resetting this page.
+        bool settling = LabWheelOpen && labTabHeld && !down;
         labTabHeld = down;
+        if (settling) return true;
         if (CarryingLabSentry) { CloseLabWheel(); return false; }
         if (!down)
         {
             bool wasOpen = LabWheelOpen;
             if (wasOpen)
             {
-                if (LabAvailable(LabWheelSlot)) LabTool = LabWheelSlot;
+                if (LabAbilities)
+                {
+                    if (LabAvailable(LabWheelSlot)) LabCameraEquipped = LabWheelSlot==2;
+                    else if (LabWheelSlot==2)
+                        LabMessage(LabLinked ? "Recover your pocket cam first" : "Collect the earpiece + signal key");
+                }
+                else if (LabAvailable(LabWheelSlot)) LabTool = LabWheelSlot;
                 else if (LabWheelSlot != 0)
                     LabMessage("HUSH locked   /   visit the range");
             }
@@ -62,6 +78,14 @@ public partial class ARegionLoopDirector
             CancelLabSignal();
             LabWheelOpen = true;
             controller.IgnoreLookInput = true;
+        }
+        if (labAimButton.Held) labWaitForAimUp = true;
+        if (alternatePressed)
+        {
+            LabAbilities = !LabAbilities;
+            wheelX = wheelY = 0;
+            LabWheelSlot = 0;
+            return true;
         }
         wheelX += controller.GetInputVectorKeyState(new FKey("MouseX")).X;
         wheelY += controller.GetInputVectorKeyState(new FKey("MouseY")).X;
@@ -128,7 +152,9 @@ public partial class ARegionHUD
         float cx=viewW*.5f, cy=viewH*.5f-12, fade=stage.LabWheelFade;
         float size=704*unit;
         int hover=stage.LabWheelSlot;
-        int slot=hover==0 ? stage.LabTool : hover;
+        bool ability=stage.LabAbilities;
+        int equipped=stage.LabWheelEquipped;
+        int slot=hover==0 ? equipped : hover;
         bool ready=stage.LabAvailable(slot);
         var accent=ready ? mint : amber;
         Box(0,0,viewW,viewH,new FLinearColor(.003f,.009f,.016f,.56f*fade));
@@ -137,10 +163,13 @@ public partial class ARegionHUD
                 (tile%2)*.5f,(tile/2)*.5f,.5f,.5f,tint);
         Layer(0,new FLinearColor(1,1,1,1));
         Layer(slot,accent);
-        string name=slot==2 ? "MELEE" : "HUSH";
+        Center(ability ? "ABILITIES    /    LEFT HAND" : "WEAPONS    /    RIGHT HAND",cy-391,24,accent);
+        string name=ability ? (slot==2 ? "CAM" : "STOW") : slot==2 ? "MELEE" : "HUSH";
         string availability=slot==3 ? (stage.HasGun ? stage.LabAmmoReadout : "AT THE RANGE")
             : stage.LabDiscReady ? "BLADE   1 / 1" : stage.LabInFlight ? "IN FLIGHT" : "RECOVER BLADE";
-        Center(!ready ? "UNAVAILABLE" : slot==stage.LabTool ? "EQUIPPED" : "SELECT",cy-53,20,accent);
+        if (ability) availability=slot==3 ? "FREE HAND" : !stage.LabLinked ? "SIGNAL KEY"
+            : stage.LabPuckOut ? "DEPLOYED" : "Q   /   1 OF 1";
+        Center(!ready ? "UNAVAILABLE" : slot==equipped ? "EQUIPPED" : "SELECT",cy-53,20,accent);
         Center(name,cy-6,43,white);
         Stroke(cx-32,cy+26,cx+32,cy+26,accent,3);
         Center(availability,cy+57,22,white);
@@ -150,11 +179,13 @@ public partial class ARegionHUD
             bool unlocked=stage.LabAvailable(i);
             var ink=unlocked ? white : new FLinearColor(.30f,.34f,.36f,1);
             var light=i==slot ? accent : unlocked ? mint : amber;
-            LabWheelIcon(i,stage.LabDiscReady,x,cy-11,ink,light);
+            if (ability) LabAbilityIcon(i,x,cy-11,ink,light);
+            else LabWheelIcon(i,stage.LabDiscReady,x,cy-11,ink,light);
             var label=i==2 ? (stage.LabDiscReady ? "1/2   BLADE" : "1/2   FISTS")
                 : unlocked ? "3   HUSH" : "3   LOCKED";
+            if (ability) label=i==2 ? "POCKET CAM" : "STOW";
             Label(label,x,cy+40,21,unlocked ? white : amber,true);
-            if (i==stage.LabTool) Box(x-13,cy+65,26,4,mint);
+            if (i==equipped) Box(x-13,cy+65,26,4,mint);
         }
         if (hover!=0)
         {
@@ -164,7 +195,30 @@ public partial class ARegionHUD
             Dot(x,y,7,white);
             Dot(x,y,4,accent);
         }
-        Center("MOVE MOUSE TO SELECT     /     RELEASE TAB TO EQUIP",cy+390,23,white);
+        Center(ability ? "RMB    /    WEAPONS" : "RMB    /    ABILITIES",cy+372,24,accent);
+        Center("MOVE MOUSE TO SELECT     /     RELEASE TAB TO EQUIP",cy+410,20,white);
+    }
+
+    private void LabAbilityIcon(int slot,float x,float y,FLinearColor ink,FLinearColor light)
+    {
+        var dark=new FLinearColor(.015f,.036f,.051f,1);
+        if (slot==2)
+        {
+            Box(x-40,y-8,80,16,light);
+            Dot(x,y,34,ink);
+            Dot(x,y,28,dark);
+            Dot(x,y,19,light);
+            Dot(x,y,14,dark);
+            Dot(x,y,7,light);
+            Dot(x-6,y-8,3,white);
+            return;
+        }
+        Box(x-33,y-5,66,34,ink);
+        Box(x-27,y,54,23,dark);
+        Box(x-18,y+9,36,5,ink);
+        Stroke(x,y-36,x,y-6,light,6);
+        Stroke(x-13,y-19,x,y-6,light,6);
+        Stroke(x+13,y-19,x,y-6,light,6);
     }
 
     private void LabWheelIcon(int slot,bool hasBlade,float x,float y,FLinearColor ink,FLinearColor light)

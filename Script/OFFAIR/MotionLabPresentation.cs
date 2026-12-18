@@ -220,9 +220,16 @@ public partial class ARegionLoopDirector
         bool busy = CarryingLabSentry || labClimbing || labTakeTarget is not null || LabSliding;
         if (LabThrowing && (busy || !LabMeleeEquipped)) CancelLabThrow();
         if (busy) labCasting = false;
-        labPuckPalm?.SetVisibility(labCasting && labCastTime<PuckRelease && movingArms is not null,true);
-        bool showReader = !labCasting && LabLinked && (labInspect > 0 || LabScanning) && !busy && !LabThrowing;
-        labRaise = Math.Clamp(labRaise + (showReader ? 1 : -1)*delta*5,0,1);
+        bool free = !busy && !LabThrowing && !LabNeedsBothHands;
+        bool showReader = free && !labCasting && LabLinked && (labInspect > 0 || LabScanning);
+        labRaise = !free ? 0 : Math.Clamp(labRaise + (showReader ? 1 : -1)*delta*5,0,1);
+        if (!labCasting)
+        {
+            bool ready = LabHoldingCamera && free && !showReader && labRaise<=.12;
+            labPuckRaise = ready ? Math.Min(1,labPuckRaise+delta*7) : 0;
+        }
+        labPuckPalm?.SetVisibility(movingArms is not null &&
+            (labCasting ? labCastTime<PuckRelease : labPuckRaise>.08),true);
         // The signal key only occupies the left hand.
         if (busy)
         {
@@ -262,7 +269,9 @@ public partial class ARegionLoopDirector
         {
             labLeftBound = true;
             var cast = MathLibrary.MakeRotFromXZ(Local(inward),Local(across));
-            labPuckPalm?.SetRelativeTransform(new FTransform(cast,Local(forward*7+inward*1.55),FVector.One*.81),false,out _,true);
+            var mount = new FTransform(cast,Local(forward*7+inward*1.55),FVector.One*.81);
+            labPuckPalm?.SetRelativeTransform(mount,false,out _,true);
+            labWorldPuck?.SetRelativeTransform(mount,false,out _,true);
         }
         else
         {
@@ -295,7 +304,18 @@ public partial class ARegionLoopDirector
     {
         if (CarryingLabSentry) return PoseLabCarryArm(side);
         var pose = LabBaseArmPose(motion,side);
-        if (labCasting && side<0) return PoseLabCast(pose);
+        if (side<0)
+        {
+            if (labCasting) return PoseLabCast(pose);
+            if (labPuckRaise>0)
+            {
+                double hold = SmoothLab(labPuckRaise);
+                var wrist = new FVector(28,20,-10+.35*Math.Sin(labTime*2.35));
+                return pose with { Wrist = pose.Wrist+(wrist-pose.Wrist)*hold,
+                    Pitch = .16, Brace = .28, Fist = 0, Open = 0, Reader = hold, Gesture = hold };
+            }
+            if (labRaise>0 && !LabNeedsBothHands) return pose;
+        }
         if (labStepOver)
         {
             // Counter the leading left knee with a short right-arm drive, keeping the grip.
@@ -401,7 +421,7 @@ public partial class ARegionLoopDirector
             pose = pose with { PistolPalm=FQuat.Slerp(BladeRestPalm,drawn,SmoothLab(labFocus)) };
         }
         if (side < 0 && LabReloading) return PoseLabReloadLeft(pose);
-        bool casting = (labHandTool == 2 || LabThrowing) && labRaise <= .01 && !labClimbing && !LabSliding && labTakeTarget is null;
+        bool casting = (labHandTool == 2 || LabThrowing) && (side>0 || labRaise <= .01) && !labClimbing && !LabSliding && labTakeTarget is null;
         return casting && (LabThrowing || (LabDiscReady && labFocus > 0)) ? PoseLabThrow(pose,side) : pose;
     }
 }

@@ -81,10 +81,43 @@ def run():
     yield from play_time(.3)
     check('Weapon and bullets unchanged',prop('LabDiscReady') and prop('LabTool')==2 and prop('Ammo')==0)
     yield from shot('stick')
-    yield from position(3400,0)
+    yield from tap('Q',.7)
+    check('Second throw preserves the original camera',body() and nodes()==[cam]
+          and (shell.get_actor_location()-p).length()<.01)
+    down('E',True)
+    try:
+        yield from play_time(.76)
+        check('Distant hold cannot recover or link',body() and nodes()==[cam])
+    finally:
+        down('E',False)
+    yield from play_time(.22)
+    check('Releasing a long press at range is not a tap',body() and nodes()==[cam])
+    yield from rotate(0,180)
+    yield from tap('E',.25)
+    check('Radio connects in range while looking away',pc.get_view_target()==cam)
+    yield from tap('Q',.35)
+    yield from position(240,0)
+    yield from rotate(0,180)
+    yield from tap('E',.26)
+    check('Radio respects distance',body() and nodes()==[cam])
+    yield from position(3450,0)
     yield from face(shell)
     yield from play_time(.36)
     yield from shot('near')
+    yield from connect(cam,shell)
+    yield from tap('Q',.32)
+    check('Nearby tap links without recovery',body() and nodes()==[cam])
+    yield from face(shell)
+    down('E',True)
+    try:
+        yield from play_time(.22)
+        yield from rotate(0,90)
+        yield from face(shell)
+        yield from play_time(.66)
+    finally:
+        down('E',False)
+    yield from play_time(.18)
+    check('Looking away cancels hold without recapture',body() and nodes()==[cam])
     # An obscured device and a held E must not capture a later interaction.
     yield from position(2600,0)
     panel = prop('LabDrones')[1]
@@ -136,10 +169,36 @@ def run():
     yield from tap('Q',.45)
     check('Back on foot after fixed camera',body())
 
+    yield from position(3915,0)
+    yield from face(prop('LabUnlock'))
+    yield from tap('E',.66)
+    check('Local pickup takes priority over wireless E',body() and prop('HasGun') and nodes()==[cam])
+    yield from tap('Two',.56)
+
+    # Return the moving test fixture to hand height in this PIE instance only.
+    up = gate.get_actor_transform()
+    try:
+        gate.set_actor_location(gate.get_actor_location()-u.Vector(0,0,440),False,True)
+        yield from position(3450,0)
+        yield from face(shell)
+        check('Nearby recovery prompt','Hold to recover' in prop('PromptText'),prop('PromptText'))
+        down('E',True)
+        try:
+            yield from play_time(.32)
+            check('Pending recovery stays in body',body() and nodes()==[cam])
+            yield from shot('recover')
+            yield from play_time(.47)
+            check('Hold returns the only device',body() and not nodes()
+                  and not u.SystemLibrary.is_valid(shell) and not u.SystemLibrary.is_valid(cam))
+        finally:
+            down('E',False)
+    finally:
+        gate.set_actor_transform(up,False,True)
+    yield from position(2640,0)
     yield from rotate(-40,0)
     yield from tap('Q',.74)
     floor_cam,floor_shell = current()
-    check('Redeploy on floor replaces previous lens',not u.SystemLibrary.is_valid(cam)
+    check('Recovered camera can be thrown on the floor',not u.SystemLibrary.is_valid(cam)
           and not u.SystemLibrary.is_valid(shell) and abs(floor_shell.get_actor_location().z)<4
           and floor_cam.get_actor_location().z>8,str(floor_shell.get_actor_location()))
     yield from connect(floor_cam,floor_shell)
@@ -161,6 +220,10 @@ def run():
     yield from connect(rig_cam,rig_shell)
     yield from tap('Q',.34)
     check('Nearby cameras exit without redeploying',body() and nodes()==[rig_cam])
+
+    rig_cam.destroy_actor()
+    yield from play_time(.3)
+    check('Lost device restores the charge',body() and not nodes())
 
     # Look up into the underside of the lighting truss, then lose its host.
     yield from position(2070,420)

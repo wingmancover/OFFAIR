@@ -156,7 +156,7 @@ public partial class ARegionLoopDirector
         bool keyGuardPressed = FreshPress("F", ref labFGuardHeld);
         // Releasing LMB can briefly mask RMB. Require the same two samples
         // as combat before re-arming the mouse guard after a throw.
-        labAimButton.Sample(labGuardHeld,mouseGuardPressed);
+        bool alternatePressed = labAimButton.Sample(labGuardHeld,mouseGuardPressed);
         if (!labAimButton.Held) labWaitForAimUp = false;
         bool toggle = FreshPress("I", ref labInfiniteHeld);
         bool reload = FreshPress("R", ref labReloadHeld);
@@ -169,7 +169,7 @@ public partial class ARegionLoopDirector
         }
         // Tab still opens in 0.2 real seconds while the sentry is slowed.
         bool menu = TickLabSettings(usePressed);
-        bool selecting = menu || TickLabWheel(LabPerfect ? delta/labSlowRate : delta);
+        bool selecting = menu || TickLabWheel(LabPerfect ? delta/labSlowRate : delta,alternatePressed);
         TickLabRespawn(delta);
         TickShotFeedback(delta);
         TickLabEquipment(delta);
@@ -201,12 +201,26 @@ public partial class ARegionLoopDirector
         {
             UpdateLabTraversal(delta, ctrl || otherCtrl);
             if (labClimbing || LabSliding) { labHoldTime = 0; CancelLabSignal(); }
-            else if (labCasting || (throwOrReturn && BeginLabCast())) CancelLabSignal();
-            else if (TryLabLift(delta,interact)) CancelLabSignal();
-            else if (!TickLabSignal(interact))
+            else
             {
-                if (toggle) ToggleLabSupply();
-                LabInteract(slot, interact, usePressed && (LabTool != 3 || (!toggle && !reload)));
+                if (throwOrReturn) BeginLabCast();
+                bool attack = usePressed && (LabTool != 3 || (!toggle && !reload));
+                if (labCasting || TickLabSignal(interact,delta))
+                {
+                    labHoldTime = 0;
+                    // A scan or a throw owns the left hand and E, never the weapon trigger.
+                    if (!RemoteActive)
+                    {
+                        if (toggle) ToggleLabSupply();
+                        SelectLabTool(slot);
+                        LabUseWeapon(attack);
+                    }
+                }
+                else if (!TryLabLift(delta,interact))
+                {
+                    if (toggle) ToggleLabSupply();
+                    LabInteract(slot, interact, attack,delta);
+                }
             }
         }
         TickLabDamage(delta);
@@ -214,7 +228,7 @@ public partial class ARegionLoopDirector
         bool mouseGuard = LabFistsEquipped && !labWaitForAimUp;
         bool guardPressed = labBlockButton.Sample(labFGuardHeld || (mouseGuard && labGuardHeld),
             keyGuardPressed || (mouseGuard && mouseGuardPressed));
-        TickLabFight(delta,guardPressed,usePressed,selecting || LabCarryBusy || labCasting);
+        TickLabFight(delta,guardPressed,usePressed,selecting || LabCarryBusy);
         TickLabStun(delta,interact,!selecting && !labCasting);
         TickLabReload(delta,reload,selecting || LabCarryBusy || labCasting);
         PoseLabProps(delta);

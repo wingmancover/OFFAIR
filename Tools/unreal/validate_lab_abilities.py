@@ -1,0 +1,154 @@
+"""Two wheel pages, independent action input and the unique left-hand camera in Lvl_3C_Test."""
+from pathlib import Path
+import sys
+import unreal as u
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from validate_motion_lab import (stage, check, prop, down, tap, position, face, play_time,
+                                 shot, mouse, mouse_aim, link_camera, first_person_arms,
+                                 throw_for_fists, wheel_select)
+
+stage.OUT = Path(__file__).resolve().parents[2]/'Saved/LabAbilityPIE'
+
+
+def run():
+    assert stage.L.load_level('/Game/OFFAIR/Levels/Lvl_3C_Test')
+    stage.L.editor_request_begin_play()
+    yield 3
+    stage.setup()
+    pawn,pc = stage.p,stage.pc
+    arms = first_person_arms(pawn)
+    lens = pawn.get_component_by_class(u.CameraComponent)
+    target = prop('TutorialCameraTarget')
+    world, = [c for c in pawn.get_components_by_class(u.PoseableMeshComponent) if c!=arms]
+
+    def anchors(parent):
+        left = [c for c in pawn.get_components_by_class(u.SceneComponent)
+                if c.get_attach_parent()==parent and str(c.get_attach_socket_name())=='hand_l']
+        return sorted(left,key=lambda c:c.get_relative_transform().scale3d.x)
+    pocket,reader = anchors(arms)
+    shadow,key = anchors(world)
+    def holding():
+        return pocket.is_visible() and shadow.is_visible() and not reader.is_visible() and not key.is_visible()
+    def scanning():
+        return reader.is_visible() and key.is_visible() and not pocket.is_visible() and not shadow.is_visible()
+
+    def choose(name,direction,keep=False,twice=False):
+        before = (prop('LabTool'),prop('Ammo'),prop('LabDiscReady'))
+        down('Tab',True)
+        try:
+            yield from play_time(.34)
+            check(name+' wheel locks only the view',pc.is_look_input_ignored() and not pc.is_move_input_ignored())
+            down('RightMouseButton',True)
+            yield from play_time(.21)
+            if not keep:
+                down('RightMouseButton',False)
+                yield from play_time(.12)
+            if twice:
+                yield from tap('RightMouseButton')
+            mouse(direction*22,0)
+            yield from play_time(.16)
+            mouse(0,0)
+            yield from shot(name)
+            check(name+' preserves active weapon on hover',before==(prop('LabTool'),prop('Ammo'),prop('LabDiscReady')))
+        finally:
+            down('Mouse2D',False)
+            down('Tab',False)
+            try:
+                yield from play_time(.40)
+                check(name+' restores look with no aim or guard',not pc.is_look_input_ignored()
+                      and abs(lens.field_of_view-95)<.3 and prop('LabStance')!='GUARD',prop('LabStance'))
+            finally:
+                down('RightMouseButton',False)
+        yield from play_time(.18)
+
+    yield from position(2070,0)
+    yield from choose('ability-locked',-1)
+    check('Kit still required',not pocket.is_visible() and not prop('LabLinked'))
+    yield from face(prop('LabReceiver'))
+    yield from tap('E',1.45)
+    yield from position(2640,0)
+    yield from choose('ability-equip',-1,keep=True)
+    check('Pocket cam in left hand and shadow, right blade unchanged',holding()
+          and prop('LabDiscReady') and prop('LabTool')==2)
+    yield from shot('pocket-blade')
+    for i in range(2):
+        yield from tap('LeftMouseButton',.045)
+        check('Slash while carrying camera '+str(i),holding() and prop('LabStance').endswith('CUT'),prop('LabStance'))
+        if i==0:
+            yield from shot('pocket-slash')
+        yield from play_time(.54)
+    yield from choose('ability-stow',1)
+    check('Stowing frees left hand only',not pocket.is_visible() and not shadow.is_visible() and prop('LabTool')==2)
+    yield from choose('ability-ready',-1)
+    yield from face(target)
+    check('Scanner temporarily takes over left hand',scanning())
+    yield from link_camera()
+    yield from mouse_aim(prop('TutorialCamera'),prop('LabRelay').get_actor_location())
+    yield from tap('E',.94)
+    yield from tap('Q',.36)
+    yield from position(3915,0)
+    yield from face(prop('LabUnlock'))
+    yield from tap('E',.65)
+    yield from position(4010,-332)
+    yield from face(prop('LabCells')[0])
+    yield from tap('E',.36)
+    check('Reload frees support hand',prop('Ammo')==0 and not pocket.is_visible())
+    yield from stage.until(lambda: prop('Ammo')==3,2)
+    yield from position(4430,50)
+    check('Auto reload restores camera beside HUSH',holding() and prop('LabTool')==3)
+    yield from tap('LeftMouseButton',.02)
+    check('HUSH fires while left camera stays raised',prop('Ammo')==2 and holding())
+    yield from shot('pocket-hush')
+    yield from choose('ability-keep-hush',-1,keep=True)
+    check('Ability wheel preserves HUSH',prop('LabTool')==3 and prop('Ammo')==2 and holding())
+    yield from choose('back-to-weapons',-1,twice=True)
+    check('Two clicks return to weapon page',prop('LabTool')==2 and holding())
+    yield from throw_for_fists()
+    yield from play_time(.32)
+    for i in range(2):
+        yield from tap('LeftMouseButton',.045)
+        check('Right jab keeps camera '+str(i),holding() and prop('LabStance')=='R JAB',prop('LabStance'))
+        if i==0:
+            yield from shot('pocket-jab')
+        yield from play_time(.34)
+    yield from choose('ability-fists',-1,keep=True)
+    yield from position(2640,0)
+    yield from face(target)
+    check('Clear view of scanner before jab',scanning() and 'Hack camera' in prop('PromptText'),prop('PromptText'))
+    yield from tap('LeftMouseButton',.045)
+    check('Scanner permits right jab',scanning() and prop('LabStance')=='R JAB',prop('LabStance'))
+    yield from play_time(.36)
+    yield from position(2640,0)
+    yield from wheel_select('weapons-hush',22,0,3)
+    yield from play_time(.32)
+    check('Weapon wheel preserves camera',holding() and prop('LabTool')==3)
+    pc.set_control_rotation(u.Rotator(pitch=-60))
+    yield from play_time(.24)
+    down('Q',True)
+    try:
+        yield from tap('LeftMouseButton',.015)
+        check('Right fires during left throw',prop('Ammo')==1 and holding())
+    finally:
+        down('Q',False)
+    yield from play_time(.72)
+    yield from choose('ability-deployed',-1)
+    check('Cannot duplicate the deployed device by wheel',not pocket.is_visible() and not shadow.is_visible())
+    deployed, = [c for c in u.GameplayStatics.get_all_actors_of_class(stage.w,u.CameraActor)
+                 if isinstance(c.get_attach_parent_actor(),u.StaticMeshActor)]
+    yield from face(deployed.get_attach_parent_actor())
+    down('E',True)
+    try:
+        yield from play_time(.89)
+        check('Hold recovers to left hand without changing HUSH',holding() and prop('LabTool')==3
+              and prop('Ammo')==1 and not u.SystemLibrary.is_valid(deployed) and pc.get_view_target()==pawn)
+    finally:
+        down('E',False)
+    yield from tap('BackSpace',.58)
+    check('Restart clears both hands and selection',not prop('LabLinked') and not pocket.is_visible()
+          and not shadow.is_visible() and not pc.is_look_input_ignored() and prop('LabTool')==2)
+
+
+if __name__=='__main__':
+    stage.run=run
+    stage.start()

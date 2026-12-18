@@ -439,7 +439,8 @@ def run():
     visible_cells = lambda: [root for root in roots if root.is_visible()]
     check('Two reusable reload props start hidden',len(roots)==2 and not visible_cells())
     anchors = {str(part.get_attach_socket_name())[-1]:part for part in pawn.get_components_by_class(u.SceneComponent)
-               if part!=pistol and part.get_attach_parent()==arms and str(part.get_attach_socket_name()) in ('hand_l','hand_r')}
+               if part!=pistol and part.get_attach_parent()==arms and str(part.get_attach_socket_name()) in ('hand_l','hand_r')
+               and part.get_relative_transform().scale3d.x>.95}
     check('Start in melee with the physical blade',set(anchors)=={'l','r'} and not anchors['l'].is_visible()
           and anchors['r'].is_visible() and prop('LabDiscReady') and prop('LabTool')==2)
     # The view mesh uses its own horizontal FOV even as the world camera zooms.
@@ -758,7 +759,8 @@ def run():
     yield from raise_reader_with('Blade',blade,anchors['r'])
     check_blade_pose('Reader leaves blade at low ready')
     yield from tap('LeftMouseButton')
-    check('Left click cannot link or throw while targeting camera',not prop('RemoteActive') and not prop('CameraLearned')
+    check('Left click slashes beside the reader without linking or throwing',not prop('RemoteActive')
+          and not prop('CameraLearned') and prop('LabStance').endswith('CUT')
           and prop('LabDiscReady') and anchors['l'].is_visible(),state())
     # Move only the PIE copy of the gate, then restore the exact transform.
     shutter=prop('TutorialGate')
@@ -1177,11 +1179,11 @@ def run():
     before_link=prop('Ammo')
     yield from raise_reader_with('HUSH',hush,pistol)
     yield from tap('LeftMouseButton')
-    check('Left click during scan leaves HUSH up and unused',hush.is_visible() and anchors['l'].is_visible()
-          and not prop('RemoteActive') and prop('Ammo')==before_link,state())
+    check('Left click during scan fires HUSH with the reader up',hush.is_visible() and anchors['l'].is_visible()
+          and not prop('RemoteActive') and prop('Ammo')==before_link-1,state())
     yield from link_camera()
-    check('Reconnect with no HUSH use',prop('RemoteActive') and not pistol.is_visible()
-          and prop('Ammo')==before_link,state())
+    check('Reconnect consumes no additional round',prop('RemoteActive') and not pistol.is_visible()
+          and prop('Ammo')==before_link-1,state())
     previous=prop('AttemptId')
     stage.call('RequestRegionDeath',previous)
     yield .45

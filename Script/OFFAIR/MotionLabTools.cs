@@ -15,8 +15,8 @@ public partial class ARegionLoopDirector
     private double labTakeTime;
     private double LabTakeLength => labStabbing ? StabSeconds : GroundExtraction ? GroundSeconds : labPinning ? PinSeconds : ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
     private double LabTakePhase => labTakeTime / LabTakeLength;
-    private bool LabWantsFocus => !labCasting && !LabCarryBusy && !LabSettingsOpen && !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
-        && (LabTool == 3 || (LabBladeEquipped && !labWaitForAimUp && !labFGuardHeld && !LabPerfect && labStrikeSide==0
+    private bool LabWantsFocus => !labWaitForAimUp && !LabCarryBusy && !LabSettingsOpen && !LabSwitching && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
+        && (LabTool == 3 || (LabBladeEquipped && !labFGuardHeld && !LabPerfect && labStrikeSide==0
             && labBlockBeat<=0 && !LabControls))
         && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
     internal bool LabPanelInSight { get; private set; }
@@ -61,11 +61,15 @@ public partial class ARegionLoopDirector
         PromptText = SecurityDisabled ? "[Q]  Return to body" : LabPanelInSight ? "[E]  Lift gate" : "Find the amber relay";
     }
 
-    private void LabInteract(int slot, bool interact, bool usePressed)
+    private void SelectLabTool(int slot)
     {
         if (slot == 3 && !HasGun) LabMessage("HUSH pistol at the far end of the stage");
         else if (slot != 0) LabTool = slot;
+    }
 
+    private void LabInteract(int slot, bool interact, bool usePressed,float delta=0)
+    {
+        SelectLabTool(slot);
         // An E tap on the staggered robot takes priority over a pickup at its feet.
         if (interact && labStun>0 && CanPinLabSentry()) return;
 
@@ -116,6 +120,13 @@ public partial class ARegionLoopDirector
             break;
         }
 
+        // Local E interactions above, including a carry tap, own their input first.
+        if (delta>0 && TryLabRadio(interact,delta)) return;
+        LabUseWeapon(usePressed);
+    }
+
+    private void LabUseWeapon(bool usePressed)
+    {
         if (LabFistsEquipped || LabSwitching || LabReloading || labRecharge > 0 || !usePressed) return;
         bool disc = LabBladeEquipped;
         if (disc && !LabWantsFocus) return;
@@ -293,7 +304,7 @@ public partial class ARegionHUD
         }
         bool remote = stage.RemoteActive;
         var tint = remote ? amber : mint;
-        bool hush = !stage.CarryingLabSentry && !remote && !stage.LabSwitching && !stage.LabScanning && stage.LabTool==3 && stage.HasGun;
+        bool hush = !stage.CarryingLabSentry && !remote && !stage.LabSwitching && stage.LabTool==3 && stage.HasGun;
         float shade = Math.Max(stage.LabShade,stage.LabScanning ? .34f : hush ? .24f*stage.LabAim : 0);
         if (shade>0 && stage.LabEdge is { } edge)
             DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,shade));
@@ -338,7 +349,8 @@ public partial class ARegionHUD
             }
             float x = Key("1/2",melee,46,viewH-56,28,stage.LabTool==2);
             x = Key("3","HUSH  " + rounds,x,viewH-56,28,stage.LabTool==3);
-            if (stage.LabLinked) x = Key("Q",stage.LabPuckAction,x,viewH-56);
+            if (stage.LabRadioInRange) x = Key("E","Link cam",x,viewH-56);
+            else if (stage.LabLinked) x = Key(stage.LabPuckOut ? "CAM" : "Q",stage.LabPuckAction,x,viewH-56);
             x = Key("TAB","Hold for gear",x,viewH-56);
             Key("O","Settings",x,viewH-56);
             int seconds = stage.LabSentryCountdown;
@@ -352,7 +364,7 @@ public partial class ARegionHUD
         }
         float cx = viewW/2, cy = viewH/2;
         if (stage.LabSignalLocked) DrawLabSignal(stage);
-        else if (hush && stage.LabReloading)
+        if (hush && stage.LabReloading)
         {
             Box(66,122,246,6,shadow);
             Box(66,122,246*(float)stage.LabSwapPhase,6,mint);
@@ -377,15 +389,16 @@ public partial class ARegionHUD
         if (stage.LabControls)
         {
             Box(cx-365,cy-246,730,492,shadow);
-            string[] lines = {"TAP TAB   /   CLOSE      HOLD TAB   /   GEAR","WASD    Move       SHIFT    Hold to sprint",
+            string[] lines = {"HOLD TAB   /   GEAR      RMB   /   ABILITIES","WASD    Move       SHIFT    Hold to sprint",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
+                "HOLD E   Recover nearby pocket cam",
                 "1 / 2  Melee    3  HUSH    LMB  Slash / jab",
                 "F  Guard / parry    RMB  Guard with fists",
                 "RMB + LMB  Throw    E  Recover blade",
                 "HOLD E  Carry sentry    E  Put down",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};
-            for (int row=0;row<lines.Length;row++) Center(lines[row],cy-213+38*row,24,row==0 ? mint : white);
+            for (int row=0;row<lines.Length;row++) Center(lines[row],cy-216+36*row,24,row==0 ? mint : white);
         }
     }
 }

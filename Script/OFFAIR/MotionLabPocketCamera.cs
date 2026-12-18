@@ -18,7 +18,13 @@ public partial class ARegionLoopDirector
     internal bool LabPuckLive => Alive(labPuckCamera) && Alive(labPuck) && Alive(labMount);
     internal bool LabPuckRemote => RemoteActive && labPuckCamera is not null && remoteTarget==labPuckCamera;
     internal bool LabPuckScan { get; private set; }
-    internal string LabPuckAction => labAirborne ? "In flight" : LabPuckLive ? "Redeploy cam" : "Throw cam";
+    internal bool LabPuckOut => labAirborne || LabPuckLive;
+    internal string LabPuckAction => labAirborne ? "In flight" : LabPuckLive ? "Out of range" : "Throw cam";
+    private double labPuckRaise;
+    private bool LabHoldingCamera => LabCameraEquipped && LabLinked && !LabPuckOut;
+    private bool LabLeftOccupied => labCasting || LabHoldingCamera || LabScanning || labInspect>0 || labRaise>.12;
+    private bool LabNeedsBothHands => labHighGuard>.05 || LabPerfect || labCounterStrike && labStrikeSide!=0
+        || LabReloading || labStrikeSide<0 && LabFistsEquipped;
 
     // Shell + recessed optical stack, in centimetres. Local +X is the surface normal.
     private void BuildLabPuck(AActor owner,USceneComponent anchor,bool first)
@@ -41,7 +47,9 @@ public partial class ARegionLoopDirector
             });
             const EAttachmentRule snap = EAttachmentRule.SnapToTarget;
             part.AttachToComponent(anchor,default,snap,snap,snap,false);
-            part.SetRelativeTransform(new FTransform(new FRotator(),offset,size*.01),false,out _,true);
+            var local = new FTransform(new FRotator(),offset,size*.01);
+            part.SetRelativeTransform(local,false,out _,true);
+            if (first) AddLabWorldDetail(anchor,part,local);
         }
         Part(new(1.1,0,0),new(2.4,14,14),dark);
         Part(new(2.05,0,0),new(2.6,13.9,13.9),trim);
@@ -68,36 +76,40 @@ public partial class ARegionLoopDirector
         labMount = null;
         labAirborne = false;
         labAirTime = 0;
-        if (LabPuckScan) CancelLabSignal();
+        if (LabPuckScan || labPocketUse==PocketUse.Radio) CancelLabSignal();
     }
 
     private void ResetLabPuck()
     {
-        labCasting = false;
-        labCastTime = 0;
+        labCasting = LabCameraEquipped = false;
+        labCastTime = labPuckRaise = 0;
+        CancelLabPuckUse();
         if (labPuckPalm is not null && SystemLibrary.IsValid(labPuckPalm))
             labPuckPalm.SetVisibility(false,true);
         RemoveLabPuck();
     }
 
-    private bool BeginLabCast()
+    private void BeginLabCast()
     {
-        if (!LabLinked) { LabMessage("Collect the earpiece + signal key"); return false; }
-        if (labCasting || labAirborne || LabThrowing || LabSwitching || LabReloading || LabControls
-            || LabPerfect || labGuard>.01 || labStrikeSide!=0 || labHoldTime>0) return false;
+        if (!LabLinked) { LabMessage("Collect the earpiece + signal key"); return; }
+        if (LabPuckOut)
+        {
+            if (LabPuckLive) LabMessage("One camera   /   Hold E nearby to recover");
+            return;
+        }
+        if (labCasting || LabThrowing || LabNeedsBothHands || LabControls || labHoldTime>0) return;
         CancelLabSignal();
-        labInspect = labRaise = labFocus = labToastTime = 0;
+        labInspect = labRaise = labToastTime = 0;
         LabToast = "";
         labCastTime = 0;
         labCasting = true;
-        return true;
     }
 
     // A left-hand underarm toss leaves the current weapon in the right hand.
     private LabHand PoseLabCast(LabHand pose)
     {
         var t = labCastTime;
-        double draw = RampLab(t,0,.095), throwOut = RampLab(t,.092,.235);
+        double draw = Math.Max(labPuckRaise,RampLab(t,0,.095)), throwOut = RampLab(t,.092,.235);
         double open = RampLab(t,.166,.235), finish = RampLab(t,.25,PuckRecovery);
         var wrist = new FVector(26,19,-8)+new FVector(16,-12,5)*throwOut;
         return pose with {
@@ -125,7 +137,7 @@ public partial class ARegionLoopDirector
             labCastTime += delta;
             if (before<PuckRelease && labCastTime>=PuckRelease)
             {
-                RemoveLabPuck();
+                labPuckRaise = 0;
                 controller!.GetPlayerViewPoint(out var eye,out var view);
                 var forward = MathLibrary.GetForwardVector(view);
                 var side = MathLibrary.GetRightVector(view);
@@ -212,7 +224,7 @@ public partial class ARegionLoopDirector
         labPuckCamera.CameraComponent.FieldOfView = 97;
         labPuckCamera.AttachToActor(labPuck,default,keep,keep,keep,false);
         if (CardDropSound is not null) UGameplayStatics.PlaySoundAtLocation(CardDropSound,spot,default,.55f,1.42f,0,null,null,null,null);
-        LabMessage("Pocket cam online   /   Aim and press E",1.45f);
+        LabMessage("Pocket cam online   /   Tap E to link",1.45f);
         return true;
     }
 

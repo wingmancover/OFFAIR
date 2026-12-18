@@ -47,7 +47,7 @@ public partial class ARegionLoopDirector
     // One normal-scale character for shadows and non-owner views. CharacterMesh0
     // remains the animation source, including its locomotion graph and sockets.
     private UPoseableMeshComponent? labWorldBody;
-    private USceneComponent? labWorldReader, labWorldBlade, labWorldHush;
+    private USceneComponent? labWorldReader, labWorldBlade, labWorldHush, labWorldPuck;
     private bool labSourceVisible;
     private FName[] labGripBones = Array.Empty<FName>();
     private readonly List<USceneComponent> labWorldParts = new();
@@ -87,6 +87,7 @@ public partial class ARegionLoopDirector
             return anchor;
         }
         labWorldReader = Anchor("hand_l");
+        labWorldPuck = Anchor("hand_l");
         labWorldBlade = Anchor("hand_r");
         labWorldHush = Anchor("hand_r");
     }
@@ -95,7 +96,7 @@ public partial class ARegionLoopDirector
     {
         if (labWorldBody is null || first is null) return;
         var anchor = first==labReaderView ? labWorldReader : first==labTokenView ? labWorldBlade
-            : first==labRangeView ? labWorldHush : null;
+            : first==labRangeView ? labWorldHush : first==labPuckPalm ? labWorldPuck : null;
         if (anchor is null) return;
         var part = player!.AddComponentByClass<UStaticMeshComponent>(true,FTransform.Identity,c =>
         {
@@ -123,13 +124,14 @@ public partial class ARegionLoopDirector
         if (labWorldBody is not null && Alive(player) && SystemLibrary.IsValid(player!.Mesh))
             player.Mesh.SetVisibility(labSourceVisible,false);
         labWorldBody = null;
-        labWorldReader = labWorldBlade = labWorldHush = null;
+        labWorldReader = labWorldBlade = labWorldHush = labWorldPuck = null;
     }
 
     private void ResetLabWorldBody()
     {
         ShowLabHousing(true);
         labWorldReader?.SetVisibility(false,true);
+        labWorldPuck?.SetVisibility(false,true);
         labWorldHush?.SetVisibility(false,true);
         labWorldBlade?.SetVisibility(false,true);
         if (labWorldBody is not null)
@@ -293,6 +295,7 @@ public partial class ARegionLoopDirector
             }
         }
         labWorldReader!.SetVisibility(RemoteActive || labReaderView!.IsVisible(),true);
+        labWorldPuck!.SetVisibility(!RemoteActive && labPuckPalm!.IsVisible(),true);
         labWorldBlade!.SetVisibility(RemoteActive ? LabBladeEquipped : labTokenView!.IsVisible(),true);
         labWorldHush!.SetVisibility(RemoteActive ? labHandTool==3 && HasGun : labRangeView!.IsVisible(),true);
     }

@@ -43,26 +43,47 @@ def run():
             ray = arms.get_bone_location_by_name(bone,space)-eye
             return eye+(ray*ratio+forward*(ray.dot(forward)*(1-ratio)))*scale
 
-        cap = mesh().get_socket_location('upperarm_r')
-        shaft = mesh().get_socket_location('lowerarm_r')-cap
-        axis = shaft*(1/shaft.length())
-        wrist = rendered('hand_l')
-        knuckle = rendered('middle_01_l')
-        palm = (wrist+knuckle)*.5-cap
-        offset = palm.dot(axis)
-        radius = (palm-axis*offset).length()
-        mismatch = max((rendered(b)-body.get_bone_location_by_name(b,space)).length()
-                       for b in ('hand_l','middle_01_l'))
-        wrap = (rendered('middle_03_l')-knuckle).dot(pawn.get_actor_forward_vector())
-        return (radius,offset/shaft.length(),mismatch,wrap)
+        def hand_contact(side,top,end):
+            cap = mesh().get_socket_location(top)
+            shaft = mesh().get_socket_location(end)-cap
+            axis = shaft*(1/shaft.length())
+            wrist = rendered('hand_'+side)
+            knuckle = rendered('middle_01_'+side)
+            palm = (wrist+knuckle)*.5-cap
+            offset = palm.dot(axis)
+            radius = (palm-axis*offset).length()
+            mismatch = max((rendered(b+side)-body.get_bone_location_by_name(b+side,space)).length()
+                           for b in ('lowerarm_','hand_','middle_01_'))
+            elbow = rendered('lowerarm_'+side)
+            a,b = knuckle-wrist,wrist-elbow
+            bend = math.degrees(math.acos(max(-1,min(1,a.dot(b)/max(.001,a.length()*b.length())))))
+            wrap = (rendered('middle_03_'+side)-rendered('thumb_03_'+side)).length()
+            return radius,offset/shaft.length(),mismatch,bend,wrap,wrist.z-elbow.z
+
+        return hand_contact('l','lowerarm_r','hand_r'),hand_contact('r','thigh_r','calf_r')
 
     def contact(label,samples):
-        radii,along,error,wrap = zip(*samples)
-        detail = dict(frames=len(samples),radius=[min(radii),max(radii)],along=[min(along),max(along)],
-                      max_error_cm=max(error),min_curl_cm=min(wrap))
-        check(label+' left palm braces upper arm at rendered depth',
-              min(radii)>6.7 and max(radii)<9.3 and min(along)>.16 and max(along)<.55
-              and max(error)<.55 and min(wrap)>2.5,detail)
+        for name,values,lo,hi,spread in [('left grip on wrist',[s[0] for s in samples],4.4,6.1,6),
+                                         ('right support above knee',[s[1] for s in samples],6.7,8.7,12)]:
+            radii,along,error,bend,wrap,drop = zip(*values)
+            detail = dict(frames=len(samples),radius=[min(radii),max(radii)],along=[min(along),max(along)],
+                          max_error_cm=max(error),max_wrist_deg=max(bend),min_wrap_cm=min(wrap),
+                          min_elbow_drop_cm=min(drop))
+            check(label+' '+name,min(radii)>lo and max(radii)<hi and min(along)>.67 and max(along)<.87
+                  and max(error)<.55 and max(bend)<38 and min(wrap)>spread and min(drop)>-4,detail)
+
+    def across_shoulders(label):
+        right = pawn.get_actor_right_vector()
+        eye = lens.get_world_location()
+        def lateral(bone):
+            return (mesh().get_socket_location(bone)-eye).dot(right)
+        # The abdomen crosses behind the neck. Head to the left, knees to the right.
+        chest = mesh().get_socket_location('spine_04')-eye
+        check(label+' load crosses both shoulders',
+              lateral('head')<-25 and lateral('hand_r')<-15 and lateral('calf_r')>25
+              and lateral('calf_l')>25 and 9<lateral('pelvis')<27
+              and -20<chest.z<12 and chest.dot(pawn.get_actor_forward_vector())<-8,
+              [str(chest),lateral('head'),lateral('calf_r'),lateral('calf_l')])
 
     def blade_kill():
         yield from position(post.x-330,post.y)
@@ -123,12 +144,43 @@ def run():
     pc.set_control_rotation(u.Rotator())
     yield from play_time(.3)
     start = pawn.get_actor_location()
-    check('Pelvis at left shoulder',abs(hip().z-start.z-76)<20 and -57<hip().y-start.y<-22,
-          [str(hip()),str(start)])
+    across_shoulders('Standing')
+    check('Pelvis at shoulder height',abs(hip().z-start.z-76)<20,str(hip()-start))
     check('Knife follows the carried core',disc.get_attach_parent_actor()==old and
           not prop('LabDiscReady') and (disc.get_actor_location()-hip()).length()<85)
     contact('Standing',[support()])
     yield from shot('carry')
+
+    # Observe the actual world pose without initiating a hack or changing the map.
+    cam = prop('TutorialCamera')
+    saved = cam.get_actor_transform()
+    fov = cam.camera_component.field_of_view
+    eye = lens.get_world_location()
+    try:
+        pc.set_view_target_with_blend(cam,0)
+        cam.camera_component.set_field_of_view(47.)
+        for name,offset,target in [('carry-front',u.Vector(402,0,-40),u.Vector(0,0,-76)),
+                                   ('carry-knee',u.Vector(140,110,-6),u.Vector(12,34,-24)),
+                                   ('carry-wrist',u.Vector(140,-110,-26),u.Vector(22,-29,-42))]:
+            center = eye+target
+            loc = center+offset
+            cam.set_actor_location_and_rotation(loc,u.MathLibrary.find_look_at_rotation(loc,center),False,True)
+            yield from play_time(.28)
+            def palm(side):
+                return (body.get_bone_location_by_name('hand_'+side,u.BoneSpaces.WORLD_SPACE)
+                        +body.get_bone_location_by_name('middle_01_'+side,u.BoneSpaces.WORLD_SPACE))*.5
+            left = (palm('l')-mesh().get_socket_location('hand_r')).length()
+            right = (palm('r')-mesh().get_socket_location('calf_r')).length()
+            check(name+' both hands on sentry',pc.get_view_target()==cam and stance()=='CARRY'
+                  and left<12 and right<17,[left,right])
+            yield from shot(name)
+    finally:
+        pc.set_view_target_with_blend(pawn,0)
+        cam.set_actor_transform(saved,False,True)
+        cam.camera_component.set_field_of_view(fov)
+    yield from play_time(.25)
+    check('Return from observer keeps carry',pc.get_view_target()==pawn and stance()=='CARRY')
+    contact('Returning to player',[support()])
     down('Tab',True)
     yield from play_time(.38)
     down('Tab',False)
@@ -143,8 +195,7 @@ def run():
     yield from shot('shoulder-contact')
     pc.set_control_rotation(u.Rotator(0,-52,90))
     yield from play_time(.25)
-    check('Aim down and turn leaves torso upright',abs(hip().z-start.z-76)<20 and
-          22<hip().x-start.x<57,str(hip()-start))
+    across_shoulders('Turn and look down')
     contact('Turn and look down',[support()])
     yield from shot('look-down')
     samples = []
@@ -172,6 +223,7 @@ def run():
     yield from play_time(.35)
     yield from tap('LeftControl',.34)
     check('Can sneak with body',pawn.is_crouched and stance()=='CARRY' and 88<hip().z<124,str(hip()))
+    across_shoulders('Crouching')
     contact('Crouching',[support()])
     yield from shot('sneak')
     yield from tap('LeftControl',.34)

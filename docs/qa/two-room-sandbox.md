@@ -1,5 +1,11 @@
 # 双房间改图副本
 
+## 2026-12-18 · 双肩横扛守卫
+
+- 仅限 3C 沙盒。按参考姿势将守卫横放肩背，左手握腕，右臂托腿。用[独立动画](../../Content/OFFAIR/MotionLab/AS_LabFiremanCarry.uasset)和[双臂定位](../../Script/OFFAIR/MotionLabCarry.cs)处理抬起、肩扛与放下。保留原动画、按键和复活规则，地图未修改。
+- Windows UE 5.8.3 托管编译通过。40 fps 离屏 PIE [搬运专项](../../Tools/unreal/validate_lab_carry.py) 100/100，[世界模型](../../Tools/unreal/validate_lab_world.py) 32/32。连续转头 33 帧、步行 46 帧，另测蹲行、抬头、低头、再次抬起、手枪恢复、重试、死亡及目标失效。按第一人称渲染比例换算后，两套骨架在双肘、腕及中指根部的最大位置差小于 0.09 cm。稳定肩扛采样的腕部最大弯折约为左 12.9°、右 22.4°。
+- 受控站位和引擎输入，测试中临时切换外部镜头检查承重姿势并恢复视角。截图见 `Saved/LabCarryPIE/` 下的 `carry-front.png`、`carry-wrist.png`、`carry-knee.png` 和 `look-down.png`。接触面按护甲形状近似，未逐帧检测所有穿插。未用实体键鼠、打包版或 macOS 复测。既有启动日志的两条 `LogAutomationTest` 条件错误和编译时的 CS8604 仍在。
+
 ## 2026-12-18 · 搬运时左手扶住守卫上臂
 
 - 仅涉及 3C 沙盒。[托扶动作](../../Script/OFFAIR/MotionLabCarry.cs)改为在当帧搬运姿态完成后计算左手与上臂的接触。使用现有骨骼和动画。未改搬运按键、复活规则或地图。

@@ -1,4 +1,4 @@
-"""UE Python. Bake a limp sentry draped over the left shoulder. Origin at pelvis."""
+"""UE Python. Bake a limp sentry across both shoulders, head to the carrier's left. Origin at pelvis."""
 import math
 from pathlib import Path
 import sys
@@ -7,7 +7,7 @@ import unreal as u
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_lab_knee_buckle import V, FPS, FOLDER, axis, aim, ramp
 
-NAME = 'AS_LabShoulderCarry'
+NAME = 'AS_LabFiremanCarry'
 FRAMES = round(.6*FPS)
 
 
@@ -29,13 +29,15 @@ def tracks(idle):
             rot = model[bone].rotation
             turns[bone] = local[bone].rotation*rot.inversed()*delta*rot
 
-        hip = axis(1,0,0,-math.pi/2+(math.pi/2-1.18)*fold)
-        belly = axis(1,0,0,-.48*fold)
-        chest = axis(1,0,0,-.47*fold+.24*sway)
+        hip = axis(1,0,0,-math.pi/2+(math.pi/2-1.17)*fold)
+        # Arc the chest around the back of the neck, keeping the near shoulder
+        # forward and the far arm free to hang behind the carrier.
+        belly = axis(0,0,1,.31*fold)*axis(1,0,0,-.26*fold)
+        chest = axis(0,0,1,.26*fold)*axis(1,0,0,-.53*fold+.24*sway)
         rotate('pelvis',hip)
         rotate('spine_01',belly)
         rotate('spine_03',chest)
-        rotate('neck_01',axis(1,0,0,-.38*fold+sway)*axis(0,0,1,.31))
+        rotate('neck_01',axis(1,0,0,-.45*fold+sway)*axis(0,0,1,.62*fold))
 
         # Keep the rib cage supported and let the elbows and knees hang under gravity.
         for suffix,side in (('_l',1),('_r',-1)):
@@ -48,9 +50,22 @@ def tracks(idle):
                 # Start nearly horizontal on the mat. Feet and hands hang only
                 # once the pelvis has cleared the floor.
                 if top=='upperarm':
+                    if suffix=='_r':
+                        upper = V(-.63,.04+sway,-1)
+                        lower = V(-.25,.04+sway,-1)
+                    else:
+                        upper = V(.22,.35+sway,-1)
+                        lower = V(-.19,.16+sway,-1)
                     upper = V(side*.8,.48,-.04)*(1-fold)+upper*fold
                     lower = V(side*.08,1,-.04)*(1-fold)+lower*fold
                 else:
+                    if suffix=='_r':
+                        # Near knee crosses the right shoulder, boot below the knee.
+                        upper = V(-1.31,-.54+sway,-1)
+                        lower = V(.18,-.58-sway,-1)
+                    else:
+                        upper = V(-.2,-.86+sway,-1)
+                        lower = V(.08,-.1-sway,-1)
                     upper = V(side*.23,-1,-.08)*(1-fold)+upper*fold
                     lower = V(side*.12,-1,.05)*(1-fold)+lower*fold
                 first = aim(model[b].translation-model[a].translation,upper)
@@ -97,12 +112,14 @@ def build():
         def point(bone):
             p = sample.get_bone_pose(bone,u.AnimPoseSpaces.WORLD).translation
             return [round(x,1) for x in (p.x,p.y,p.z)]
-        u.log('Carry '+str((t,[point(b) for b in ('head','spine_04','pelvis','hand_l','hand_r','foot_l')])))
+        u.log('Carry '+str((t,[point(b) for b in ('head','spine_04','pelvis','hand_l','upperarm_r','lowerarm_r','hand_r','thigh_r','calf_r','foot_r','foot_l')])))
         assert abs(point('pelvis')[2])<2 and point('head')[1]>34
         if t<=.1:
             assert point('hand_r')[2]>-16 and point('foot_l')[2]>-16
         if t>=.45:
             assert point('hand_r')[2]<-38 and point('foot_l')[2]<-48
+            assert point('lowerarm_r')[2]-point('hand_r')[2]>21
+            assert point('thigh_r')[0]-point('calf_r')[0]>22
     assert lib.save_loaded_asset(anim,False)
     u.log('Baked '+path)
 

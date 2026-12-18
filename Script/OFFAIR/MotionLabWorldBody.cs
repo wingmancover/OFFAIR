@@ -209,12 +209,14 @@ public partial class ARegionLoopDirector
                 forward+right*.36,rightShoe);
         }
         double pitch = Math.Clamp(Math.IEEERemainder(look.Pitch,360),-82,82);
-        double lean = 32*crouch-45*slide+(labStepOver ? 10 : 17)*vault;
+        // Keep the loaded shoulder level as the head turns to look up or down.
+        double spinePitch = pitch*(1-.84*LabShoulderGrip);
+        double lean = 32*crouch*(1-.62*LabShoulderGrip)-45*slide+(labStepOver ? 10 : 17)*vault;
         void Tilt(FName bone,double degrees) =>
             Rotate(bone,FQuat.CreateFromAxisAngle(right,degrees*Math.PI/180)*Rotation(bone));
-        Tilt("spine_01",lean-.27*pitch);
-        Tilt("spine_04",-.19*pitch);
-        Tilt("neck_01",-.54*pitch-lean*.88);
+        Tilt("spine_01",lean-.27*spinePitch);
+        Tilt("spine_04",-.19*spinePitch);
+        Tilt("neck_01",-.54*pitch-.22*(pitch-spinePitch)-lean*.88);
 
         if (labClimbing)
         {

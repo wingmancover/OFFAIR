@@ -123,8 +123,8 @@ public partial class ARegionLoopDirector
     }
 
     private bool LabPress(string name) => controller!.WasInputKeyJustPressed(new FKey(name));
-    private bool LabSprintHeld => controller!.IsInputKeyDown(new FKey("LeftShift"))
-        || controller.IsInputKeyDown(new FKey("RightShift"));
+    private bool LabSprintHeld => !LabCarryBusy && (controller!.IsInputKeyDown(new FKey("LeftShift"))
+        || controller.IsInputKeyDown(new FKey("RightShift")));
 
     private void StepMotionLab(float delta)
     {
@@ -140,6 +140,7 @@ public partial class ARegionLoopDirector
             CancelLabSignal();
             EndLabTakedown();
             StopBodyMotion();
+            ClearLabCarry();
             ReleaseLabWorldBody();
             return;
         }
@@ -182,12 +183,19 @@ public partial class ARegionLoopDirector
             slideTime = Math.Min(1,slideTime + delta / .85f);
             TutorialGate.SetActorLocation(closedGateLocation + new FVector(0,0,440 * SmoothLab(slideTime)),false,out _,true);
         }
-        if (RemoteActive) LabRemote(interact, LabReturnPressed(delta,link));
+        if (selecting || RemoteActive || labTakeTarget is not null) labHoldTime = 0;
+        if (CarryingLabSentry)
+        {
+            if (!selecting && labCarry==CarryPhase.Shoulder) UpdateLabTraversal(delta,ctrl || otherCtrl);
+            AdvanceLabCarry(delta,interact && !selecting);
+        }
+        else if (RemoteActive) LabRemote(interact, LabReturnPressed(delta,link));
         else if (labTakeTarget is not null) AdvanceLabTakedown(delta);
         else if (!selecting)
         {
             UpdateLabTraversal(delta, ctrl || otherCtrl);
-            if (labClimbing || LabSliding) CancelLabSignal();
+            if (labClimbing || LabSliding) { labHoldTime = 0; CancelLabSignal(); }
+            else if (TryLabLift(delta,interact)) CancelLabSignal();
             else if (!TickLabSignal(link))
             {
                 if (toggle) ToggleLabSupply();
@@ -199,12 +207,17 @@ public partial class ARegionLoopDirector
         bool mouseGuard = LabFistsEquipped && !labWaitForAimUp;
         bool guardPressed = labBlockButton.Sample(labFGuardHeld || (mouseGuard && labGuardHeld),
             keyGuardPressed || (mouseGuard && mouseGuardPressed));
-        TickLabFight(delta,guardPressed,usePressed,selecting);
+        TickLabFight(delta,guardPressed,usePressed,selecting || LabCarryBusy);
         TickLabStun(delta,interact,!selecting);
-        TickLabReload(delta,reload,selecting);
+        TickLabReload(delta,reload,selecting || LabCarryBusy);
         PoseLabProps(delta);
         PoseLabCells();
         TickBodyMotion(delta);
+        if (CarryingLabSentry)
+        {
+            player.CharacterMovement.MaxWalkSpeed = 295;
+            PoseLabCarry();
+        }
         if (GroundExtraction && posingArms)
         {
             SeatLabGrip(GroundGrip(-1));
@@ -215,7 +228,7 @@ public partial class ARegionLoopDirector
         AlignLabHushLight();
         PoseLabWorldBody();
         if (labClimbing && !labStepOver) PlantLabPalms();
-        LabStance = LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
+        LabStance = LabCarryStance ?? LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
             : labClimbing ? (labVault ? "VAULT" : "CLIMB")
             : LabSliding ? "SLIDE" : labLow ? "SNEAK" : player.CharacterMovement.IsFalling() ? "AIR"
             : bodyMotion?.Run > .35 ? "SPRINT" : LabSpeed > 8 ? "WALK" : "STAND");
@@ -257,6 +270,7 @@ public partial class ARegionLoopDirector
             offset.Z -= 7 * Math.Sin(Math.PI * labSlideTime / .58);
             bodyEye!.FieldOfView += (float)(3 * Math.Sin(Math.PI * labSlideTime / .58));
         }
+        if (CarryingLabSentry) offset.Z -= LabCarryDip;
         if (labClimbing) ApplyLabRimView(ref offset);
         if (labGuard>0) ApplyLabFightView(ref offset);
         if (labImpact!=LabImpact.None) ApplyLabImpact(ref offset);
@@ -303,7 +317,7 @@ public partial class ARegionLoopDirector
             if (LabSliding) movement.Velocity = labSlideAxis * movement.MaxWalkSpeedCrouched;
         }
         labLow = body.IsCrouched || movement.WantsToCrouch;
-        if (!labLow && (!movement.IsFalling() || (LabPress("SpaceBar") && movement.Velocity.Z > 0)))
+        if (!LabCarryBusy && !labLow && (!movement.IsFalling() || (LabPress("SpaceBar") && movement.Velocity.Z > 0)))
         {
             foreach (var obstacle in LabObstacles)
                 if (CanClimb(obstacle)) break;

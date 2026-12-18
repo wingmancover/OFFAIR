@@ -15,7 +15,7 @@ public partial class ARegionLoopDirector
     private double labTakeTime;
     private double LabTakeLength => labStabbing ? StabSeconds : GroundExtraction ? GroundSeconds : labPinning ? PinSeconds : ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
     private double LabTakePhase => labTakeTime / LabTakeLength;
-    private bool LabWantsFocus => !LabSettingsOpen && !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
+    private bool LabWantsFocus => !LabCarryBusy && !LabSettingsOpen && !LabSwitching && !LabScanning && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
         && (LabTool == 3 || (LabBladeEquipped && !labWaitForAimUp && !labFGuardHeld && !LabPerfect && labStrikeSide==0
             && labBlockBeat<=0 && !LabControls))
         && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
@@ -221,7 +221,8 @@ public partial class ARegionLoopDirector
     private bool LabPickup(AActor item, string label, bool pressed)
     {
         if (!Alive(item) || item.ActorHiddenInGame || !AimAt(item,295,.95)) return false;
-        PromptText = "[E]  " + label;
+        // Keep the combined tap / hold hint when a blade overlaps the ragdoll.
+        if (item!=LabDisc || PromptText.Length==0) PromptText = "[E]  " + label;
         if (!pressed) return false;
         item.ActorHiddenInGame = true;
         item.ActorEnableCollision = false;
@@ -285,7 +286,7 @@ public partial class ARegionHUD
         }
         bool remote = stage.RemoteActive;
         var tint = remote ? amber : mint;
-        bool hush = !remote && !stage.LabSwitching && !stage.LabScanning && stage.LabTool==3 && stage.HasGun;
+        bool hush = !stage.CarryingLabSentry && !remote && !stage.LabSwitching && !stage.LabScanning && stage.LabTool==3 && stage.HasGun;
         float shade = Math.Max(stage.LabShade,stage.LabScanning ? .34f : hush ? .24f*stage.LabAim : 0);
         if (shade>0 && stage.LabEdge is { } edge)
             DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,shade));
@@ -314,6 +315,10 @@ public partial class ARegionHUD
         {
             Outline(28,24,viewW-56,viewH-48,amber,16);
             Center(stage.SecurityDisabled ? "GATE OPEN" : "REMOTE",viewH-60,24,amber);
+        }
+        else if (stage.CarryingLabSentry)
+        {
+            if (stage.LabStance=="CARRY") Key("E","Put down sentry",46,viewH-56);
         }
         else
         {
@@ -354,10 +359,11 @@ public partial class ARegionHUD
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
         if (!stage.LabSignalLocked && !string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,viewH*.63f,27,white);
-        if (stage.LabPinFraction>0)
+        float progress = Math.Max(stage.LabPinFraction,stage.LabCarryFraction);
+        if (progress>0)
         {
             Box(cx-104,viewH*.63f+35,208,4,shadow);
-            Box(cx-104,viewH*.63f+35,208*stage.LabPinFraction,4,amber);
+            Box(cx-104,viewH*.63f+35,208*progress,4,amber);
         }
         if (stage.LabToast.Length>0 && !stage.LabReloading) Center(stage.LabToast,viewH-123,24,mint);
         if (stage.LabControls)
@@ -369,8 +375,9 @@ public partial class ARegionHUD
                 "1 / 2  Melee    3  HUSH    LMB  Slash / jab",
                 "F  Guard / parry    RMB  Guard with fists",
                 "RMB + LMB  Throw    E  Recover blade",
+                "HOLD E  Carry sentry    E  Put down",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};
-            for (int row=0;row<lines.Length;row++) Center(lines[row],cy-213+42*row,24,row==0 ? mint : white);
+            for (int row=0;row<lines.Length;row++) Center(lines[row],cy-213+38*row,24,row==0 ? mint : white);
         }
     }
 }

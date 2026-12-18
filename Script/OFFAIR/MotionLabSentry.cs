@@ -20,7 +20,7 @@ public partial class ARegionLoopDirector
     private bool labSentryDown;
     private const double SentryDelay = 5;
     private double labReturnTime;
-    internal int LabSentryCountdown => labSentryDown ? (int)Math.Ceiling(labReturnTime) : -1;
+    internal int LabSentryCountdown => labSentryDown && !LabCarryBusy ? (int)Math.Ceiling(labReturnTime) : -1;
     private double labPunchTime, labFlinch;
     private bool labFollowUp;
     private int labSentryHits;
@@ -41,6 +41,13 @@ public partial class ARegionLoopDirector
     private void TickLabRespawn(float delta)
     {
         if (!labSentryDown) return;
+        if (!Alive(labSentry) || labManny is null || !SystemLibrary.IsValid(labManny))
+        {
+            FreeLabCarriedKnife();
+            ResetLabSentry(respawning:true);
+            return;
+        }
+        if (LabCarryBusy) return;
         labReturnTime = Math.Max(0,labReturnTime-delta);
         if (labReturnTime>0 || ExecutingSentry) return;
         var offset = player!.ActorLocation-labSentryPost;
@@ -55,8 +62,16 @@ public partial class ARegionLoopDirector
             double distance = spot.Length();
             if (distance<1) spot = new FVector(0,1,0);
             spot = FVector.Normalize(spot)*Math.Clamp(distance,105,175);
+            var rest = labSentryPost+spot;
+            if (labMovedSentry && distance>175)
+            {
+                var from = labManny!.GetSocketLocation("pelvis")+new FVector(0,0,48);
+                if (SystemLibrary.LineTraceByChannel(from,from-new FVector(0,0,240),
+                    ETraceTypeQuery.TraceTypeQuery1,false,new List<AActor>{player!,labSentry!,LabDisc},
+                    EDrawDebugTrace.None,out var ground,true)) rest = ground.ImpactPoint;
+            }
             ReleaseLabDisc();
-            LabDisc.SetActorLocationAndRotation(labSentryPost+spot+new FVector(0,0,4),
+            LabDisc.SetActorLocationAndRotation(rest+new FVector(0,0,4),
                 new FRotator(-80,0,0),false,out _,true);
         }
         ResetLabSentry(respawning:true);
@@ -64,6 +79,7 @@ public partial class ARegionLoopDirector
 
     private void ResetLabSentry(bool respawning = false)
     {
+        ClearLabCarry();
         if (Alive(labSentry)) labSentry!.DestroyActor();
         labPunchSide = 0;
         labSentryDown = labFollowUp = false;

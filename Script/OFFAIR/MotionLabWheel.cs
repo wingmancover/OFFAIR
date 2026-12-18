@@ -34,6 +34,7 @@ public partial class ARegionLoopDirector
         bool down = controller!.IsInputKeyDown(new FKey("Tab"));
         bool pressed = !labTabHeld && (down || LabPress("Tab"));
         labTabHeld = down;
+        if (CarryingLabSentry) { CloseLabWheel(); return false; }
         if (!down)
         {
             bool wasOpen = LabWheelOpen;

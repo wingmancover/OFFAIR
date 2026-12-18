@@ -269,6 +269,11 @@ public partial class ARegionLoopDirector
                     wrist += (UGameplayStatics.TransformWorldToFirstPerson(camera,wrist,false)-wrist)*seated;
                 }
             }
+            if (side<0 && LabShoulderGrip>0)
+            {
+                var support = LabCarryContact()-forward*10-right*3;
+                wrist += (support-wrist)*LabShoulderGrip;
+            }
             Limb(top,mid,hand,wrist,right*(side*.7)-up,orientation);
         }
         Arm(-1,"upperarm_l","lowerarm_l","hand_l");

@@ -213,7 +213,7 @@ public partial class ARegionLoopDirector
         if (RemoteActive || labReaderView is null) { HideLabProps(); return; }
         labTime += delta;
         labInspect = Math.Max(0,labInspect - delta);
-        bool busy = labClimbing || labTakeTarget is not null || LabSliding;
+        bool busy = CarryingLabSentry || labClimbing || labTakeTarget is not null || LabSliding;
         if (LabThrowing && (busy || !LabMeleeEquipped)) CancelLabThrow();
         bool showReader = LabLinked && (labInspect > 0 || LabScanning) && !busy && !LabThrowing;
         labRaise = Math.Clamp(labRaise + (showReader ? 1 : -1)*delta*5,0,1);
@@ -224,11 +224,11 @@ public partial class ARegionLoopDirector
             ResetLabSwitch();
         }
         else TickLabSwitch(delta);
-        bool showTool = (!busy || labStepOver || labStabbing) && LabHandHasProp;
+        bool showTool = (!busy || labStepOver || labStabbing) && LabHandHasProp && labHoldTime<.23;
         labEquip = Math.Clamp(labEquip + (showTool ? 1 : -1)*delta*6,0,1);
         if (LabTool != 3 || !showTool) labPistolFeedback = 0;
         labReaderView.SetVisibility(labRaise > .12 && movingArms is not null,true);
-        bool visible = labDraw > .08 && labEquip > .12 && movingArms is not null;
+        bool visible = !CarryingLabSentry && labDraw > .08 && labEquip > .12 && movingArms is not null;
         labRangeView!.SetVisibility(labHandTool==3 && HasGun && visible,true);
         labTokenView!.SetVisibility(labHandTool==2 && LabDiscReady && visible,true);
     }
@@ -282,6 +282,7 @@ public partial class ARegionLoopDirector
 
     private LabHand LabArmPose(FirstPersonMotion motion, int side)
     {
+        if (CarryingLabSentry) return PoseLabCarryArm(side);
         var pose = LabBaseArmPose(motion,side);
         if (labStepOver)
         {

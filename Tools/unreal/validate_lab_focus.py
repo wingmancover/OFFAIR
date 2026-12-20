@@ -129,7 +129,7 @@ def run():
     for fists in (False,True):
         yield from reset('plain',150,fists)
         check('Plain jab', (yield from attack())=='plain',info())
-        yield from play_time(.37)
+        yield from play_time(.535)
         view(180)
         yield from tap('RightMouseButton' if fists else 'RightAlt',.03)
         yield from stage.until(lambda:mode()=='PERFECT',.3)
@@ -181,7 +181,7 @@ def run():
     yield from play_time(.225)
     down('LeftAlt',True)
     try:
-        yield from stage.until(lambda:mode()=='BLOCK',.4)
+        yield from stage.until(lambda:mode()=='BLOCK',.5)
         check('Early plain guard has no counter',rate()==1 and hp()==100,info())
     finally:
         down('LeftAlt',False)
@@ -197,9 +197,61 @@ def run():
         yield from tap('MiddleMouseButton',.01)
         yield from attack()
     moves=('Quick punch','Right punch','Left punch')
-    timed_frames=(23,16,26)
-    for beat,frames,perfect in ((0,19,False),(0,23,True),(1,12,False),
-                                (1,16,True),(2,22,False),(2,26,True)):
+    # Sample the guard itself during each wind-up at full speed. Holding
+    # block across the entire string must still protect against all three.
+    yield from start_string()
+    mesh=sentry().get_component_by_class(u.SkeletalMeshComponent)
+    clock=lambda:u.GameplayStatics.get_time_seconds(stage.w)
+    down('LeftAlt',True)
+    try:
+        for i,move in enumerate(moves):
+            yield from stage.until(lambda:move in hint(),.45)
+            start=clock()
+            yield from play_time(.27)
+            pose=mesh.get_position()-i
+            check('Loaded before release '+move,.36<pose<.46 and hp()==100 and move in hint(),
+                  [pose,info()])
+            yield from shot('plain-load-'+str(i+1))
+            yield from stage.until(lambda:move not in hint(),.56)
+            elapsed=clock()-start
+            check('Readable lead '+move,abs(elapsed-(.60,.50,.66)[i])<.045
+                  and hp()==100 and mode()=='BLOCK' and rate()==1,[elapsed,info()])
+    finally:
+        down('LeftAlt',False)
+
+    # Withdraw on the shoulder cue, with no guard at contact. For a follow-up,
+    # stay close and block only until the next punch actually starts.
+    for i,move in enumerate(moves):
+        if i==0:
+            yield from reset('plain')
+            yield from attack()
+        else:
+            yield from start_string()
+            down('LeftAlt',True)
+            try:
+                yield from stage.until(lambda:move in hint(),1.8)
+            finally:
+                down('LeftAlt',False)
+        yield from play_time(.27)
+        mesh=sentry().get_component_by_class(u.SkeletalMeshComponent)
+        check('Backstep starts on load '+move,.36<mesh.get_position()-i<.46
+              and hp()==100 and move in hint(),info())
+        down('S',True)
+        try:
+            yield from shot('plain-retreat-'+str(i+1))
+            yield from stage.until(lambda:move not in hint(),.55)
+            d=here()-stage.p.get_actor_location()
+            gap=(d.x*d.x+d.y*d.y)**.5
+            check('Backstep avoids '+move,gap>132 and hp()==100 and rate()==1
+                  and mode() not in ('BLOCK','DEFLECT','PERFECT'),[gap,info()])
+        finally:
+            down('S',False)
+        yield from stage.until(lambda:tactic()=='Recover',.8)
+        check('Whiff ends exchange '+move,hp()==100,info())
+
+    timed_frames=(32,26,33)
+    for beat,frames,perfect in ((0,27,False),(0,32,True),(1,22,False),
+                                (1,26,True),(2,29,False),(2,33,True)):
         yield from start_string()
         for i,move in enumerate(moves):
             yield from stage.until(lambda:move in hint(),.74)
@@ -230,7 +282,7 @@ def run():
                 break
             down('LeftAlt',True)
             try:
-                yield from stage.until(lambda:move not in hint(),.55)
+                yield from stage.until(lambda:move not in hint(),.72)
                 check('Earlier beat blocked '+str(i+1),mode()=='BLOCK' and hp()==100 and rate()==1,info())
             finally:
                 down('LeftAlt',False)
@@ -275,7 +327,7 @@ def run():
             down('LeftMouseButton',True)
         else:
             # At 60 Hz these inputs are about .04 and .19 s before contact.
-            yield from play_time(.37 if colour=='plain' else .69)
+            yield from play_time(.535 if colour=='plain' else .69)
             down('LeftAlt',True)
         try:
             yield from stage.until(lambda:mode()=='PERFECT',.35)

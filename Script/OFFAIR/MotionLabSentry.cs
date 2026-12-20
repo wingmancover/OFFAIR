@@ -196,7 +196,7 @@ public partial class ARegionLoopDirector
     {
         LoadLabSteps();
         labPlainClip=new(StaticLoadObject<UAnimSequence>(
-            "/Game/OFFAIR/MotionLab/AS_LabFlowJab_Straight_LeftHook.AS_LabFlowJab_Straight_LeftHook"));
+            "/Game/OFFAIR/MotionLab/AS_LabFlowProbe_Straight_LeftHook.AS_LabFlowProbe_Straight_LeftHook"));
         labWindups=new(StaticLoadObject<UAnimSequence>(
             "/Game/OFFAIR/MotionLab/AS_LabWindups.AS_LabWindups"));
         for (int i=0;i<GuardChains.Length;i++)
@@ -232,7 +232,7 @@ public partial class ARegionLoopDirector
         AttachLabPlate();
         if (labBeat==0)
         {
-            labManny!.PlayAnimation(LabPlainString ? labPlainClip!.Value! : labGuardClips[labChain].Value!,false);
+            labManny!.PlayAnimation(LabPlainAttack ? labPlainClip!.Value! : labGuardClips[labChain].Value!,false);
             labManny.Stop();
         }
         // A link stays on the same sequence. Its first key is the outgoing
@@ -241,6 +241,8 @@ public partial class ARegionLoopDirector
         if (beat.Heavy && labServoCue?.Value is { } servo)
             UGameplayStatics.SpawnSound2D(servo,labPunch==LabPunch.Red ? .44f : .55f,
                 labPunch==LabPunch.Red ? .74f : beat.Move==GuardMove.PlantedHeel ? 1.18f : .91f);
+        else if (LabPlainAttack && labServoCue?.Value is { } prepare)
+            UGameplayStatics.SpawnSound2D(prepare,.32f,labBeat==2 ? .84f : 1.1f);
     }
 
     private void TickLabSentry(double delta,bool exposed,bool facing,bool guardPressed,FVector toBody)

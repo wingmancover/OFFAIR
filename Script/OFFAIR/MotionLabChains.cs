@@ -55,14 +55,15 @@ public partial class ARegionLoopDirector
     private GuardBeat CurrentBeat => GuardChains[labChain][labBeat];
     // The adaptive clip reuses drill 3's hand order, sockets and recovery.
     // The original training strings and coloured wind-up bank stay unchanged.
-    private bool LabPlainString => AdaptiveGuard && labChain==PlainCombination && labPunch==LabPunch.Plain;
+    private bool LabPlainAttack => AdaptiveGuard && labPunch==LabPunch.Plain;
+    private bool LabPlainString => LabPlainAttack && labChain==PlainCombination;
     private bool LabCanDeflect => LabPlainString && labBeat<2;
     private const double DeflectHold=.042;
     private double PunchContact => labPunch switch
     {
         LabPunch.Blue => .75,
         LabPunch.Red => .90,
-        LabPunch.Plain when LabPlainString => labBeat switch { 0 => .46, 1 => .32, _ => .55 },
+        LabPunch.Plain when AdaptiveGuard => labBeat switch { 0 => .60, 1 => .50, _ => .66 },
         _ => CurrentBeat.Contact
     };
     private bool LabOpening => labPunchSide!=0 && labPunchTime>=PunchContact
@@ -158,6 +159,14 @@ public partial class ARegionLoopDirector
                 sample=.2*(t-loadAt)/(releaseAt-loadAt);
             else if (coloured)
                 sample=(28.0/60)*RampLab(t,0,loadAt);
+            else if (LabPlainAttack)
+            {
+                // Clear the previous strike early, then show the loaded shoulder
+                // through frames 23–27. The final 160 ms still drive the fist.
+                double readyAt=releaseAt*.58;
+                sample=t<readyAt ? 23*RampLab(t,0,readyAt)/60
+                    : (23+4*RampLab(t,readyAt,releaseAt))/60;
+            }
             else
                 sample=.45*RampLab(t,0,releaseAt);
         }
@@ -173,7 +182,7 @@ public partial class ARegionLoopDirector
             double age=t-hit;
             if (LabPlainString && labContact is GuardContact.Deflected or GuardContact.Parried)
             {
-                // Fourth second of AS_LabFlowJab_Straight_LeftHook. Hold the
+                // Fourth second of AS_LabFlowProbe_Straight_LeftHook. Hold the
                 // contact pose locally, then sweep to the next join or recoil.
                 double slotFrame=180+20*labBeat;
                 double phase=labContact==GuardContact.Deflected

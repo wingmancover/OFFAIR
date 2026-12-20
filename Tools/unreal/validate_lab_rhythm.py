@@ -123,7 +123,7 @@ def run():
     face()
     yield from stage.until(lambda:'Quick punch' in hint(),.15)
     check('Plain opener after guard release',armor()==68 and hp()==100,detail())
-    yield from play_time(.37)
+    yield from play_time(.535)
     yield from tap('LeftAlt',.01)
     check('First clean parry opens the short window',prop('LabStance')=='PERFECT' and hp()==100,detail())
     yield from tap('LeftMouseButton',1.09)

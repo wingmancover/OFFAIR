@@ -99,14 +99,14 @@ def run():
             yield 0
         check('Reached straight after two blocks','Right punch' in hint() and hp()==100,info())
         down('LeftAlt',False)
-        for _ in range(10):
+        for _ in range(17):
             yield 0
         down('LeftAlt',True)
         yield from stage.until(lambda:mode()=='DEFLECT' or hp()<100,.23)
         check('Redirect without a counter',rate()==1 and hp()==100 and
               prop('LabSentryHealth')==100 and tactic()=='Attack',info())
         yield from stage.until(lambda:'Left punch' in hint(),.36)
-        yield from stage.until(lambda:mode()=='BLOCK',.66)
+        yield from stage.until(lambda:mode()=='BLOCK',.78)
         start=pawn.get_actor_location()
         yield from play_time(.16)
         travel=(pawn.get_actor_location()-start).length()
@@ -179,7 +179,7 @@ def run():
               and prop('LabSentryHealth')==remaining and hp()==100,info())
         down('LeftAlt',True)
         try:
-            yield from stage.until(lambda:mode()=='BLOCK',.6)
+            yield from stage.until(lambda:mode()=='BLOCK',.72)
             check('Backing off the attack to block works',hp()==100 and rate()==1 and
                   prop('LabSentryHealth')==remaining and not pc.is_move_input_ignored(),info())
         finally:
@@ -194,7 +194,7 @@ def run():
         wall.set_actor_location(base+u.Vector(-62,0,196),False,True)
         yield from wait('Attack')
         down('LeftAlt',True)
-        yield from stage.until(lambda:mode()=='BLOCK',.65)
+        yield from stage.until(lambda:mode()=='BLOCK',.75)
         down('LeftAlt',False)
         yield from wait('Break')
         yield from wait('Brace')

@@ -19,8 +19,10 @@ from build_lab_knee_buckle import axis
 # Hip travel and striking-arm targets are independent of guard distance.
 # name: side, torso yaw at load and impact, five wrist targets
 ARMS = {
-    'Straight': ('r', .24,-.71, [
-        (-22,28,146),(-19,23,144),(-13,53,147),(-5,81,147),(-8,57,144)]),
+    'Probe': ('l',-.32,.62, [
+        (26,19,143),(31,9,151),(18,49,150),(7,78,148),(13,54,145)]),
+    'Straight': ('r', .40,-.71, [
+        (-26,19,144),(-31,8,147),(-13,53,147),(-5,81,147),(-8,57,144)]),
     'LeftHook': ('l',-.42,1.05, [
         (32,25,132),(54,23,138),(47,52,146),(5,76,148),(-26,62,141)]),
     'Fan': ('r', .48,-.91, [
@@ -204,8 +206,8 @@ def joined(route,sources,bones,anchor):
     return curves
 
 
-PLAIN=['Jab','Straight','LeftHook']
-LEFT={'LeftHook','Jab','Lift','Whip','Brush','Elbow','Split','Thrust'}
+PLAIN=['Probe','Straight','LeftHook']
+LEFT={'LeftHook','Probe','Jab','Lift','Whip','Brush','Elbow','Split','Thrust'}
 
 
 def add_parry_poses(curves):
@@ -256,6 +258,10 @@ def build(plain_only=False):
                   'FrontKick':'foot_r','PlantedHeel':'foot_r'}.get(m,'hand_l' if m in LEFT else 'hand_r')
             v=world(p,limb).translation
             u.log(f'LAB_CONTACT {i} {m} {v.x:.1f} {v.y:.1f} {v.z:.1f}')
+            if route==PLAIN:
+                loaded=world(pose(anim,(j*60+23)/FPS),limb).translation
+                u.log(f'LAB_LOAD {m} {loaded.x:.1f} {loaded.y:.1f} {loaded.z:.1f} travel={v.y-loaded.y:.1f}')
+                assert v.y-loaded.y>32,(m,loaded,v)
             if j:
                 old=pose(anim,(j*60-18)/FPS)
                 new=pose(anim,j*60/FPS)

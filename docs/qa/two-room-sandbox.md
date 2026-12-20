@@ -1,5 +1,11 @@
 # 双房间改图副本
 
+## 2026-12-20 · 无光攻击起手与后退避让
+
+- 仅调整 `Lvl_3C_Test` 自动单守卫。单发与三连首拳共用 0.60 秒左刺拳，右直拳从 0.32 秒调至 0.50 秒，左摆拳从 0.55 秒调至 0.66 秒。放慢蓄力，保留最后 0.16 秒的出拳速度。原无光动作被打开的编辑器占用，改用[独立动画](../../Content/OFFAIR/MotionLab/AS_LabFlowProbe_Straight_LeftHook.uasset)，保留旧包。用[作者脚本](../../Tools/unreal/build_lab_flows.py)的 `-LabPlainOnly` 生成，检查各拳蓄力、接触、接招和拨开动作的衔接。地图、共享骨架与正式双房间未改。
+- [单守卫测试](../../Tools/unreal/validate_lab_focus.py)在 60 Hz 下记录三拳起手，并检查持续格挡全程无伤。另从约 112 cm 的受控站位开始，测试单发刺拳及先挡前拳后松开格挡的两次接招。每次在目标拳起手约 0.27 秒后用 S 后退，判定时与守卫间距分别为 203.5、162.7、236.5 cm，均超过 132 cm。玩家保持 100 生命，守卫打空后收招。前两拳 0.06 秒化解、末拳 0.12 秒招架与单发 0.06 秒招架规则不变。
+- Windows UE 5.8.3 托管编译成功。离屏 PIE 通过单守卫 186、单挑 107、节奏 45、红蓝预警 20、连招 341，共 699 项检查。既有的 `RegionLoopDirector.cs` 第 812 行 CS8604 警告和每次启动两条 `LogAutomationTest: Error: Condition failed` 仍在，原因未查明。验证使用固定帧率和脚本输入，未做人手试玩、听感、双房间全流程、打包或 macOS 验证。
+
 ## 2026-12-20 · 无光三连拳的化解和末击招架
 
 - 本节替代下方“无光每拳都开启反击”的旧记录。仅改隔离测试场的单守卫交锋。用 [UE 作者脚本](../../Tools/unreal/build_lab_flows.py)的 `-LabPlainOnly` 选项新增一条[独立动画](../../Content/OFFAIR/MotionLab/AS_LabFlowJab_Straight_LeftHook.uasset)。检查了三拳接触、两次接招、三段拨开或回弹的接合位置。未保存地图、共享骨架和原训练动作。

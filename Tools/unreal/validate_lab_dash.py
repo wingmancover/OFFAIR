@@ -1,0 +1,206 @@
+"""Directional dash and sprint handoff. Real UE key edges with controlled starting marks."""
+from pathlib import Path
+import sys
+import unreal as u
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from validate_motion_lab import (stage,check,prop,down,tap,play_time,position,action_frame,
+                                 first_person_arms,throw_for_fists)
+
+stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabDashPIE'
+stage.report['input']='Engine WASD and both Shift keys, controlled positions, actual blade throw'
+
+
+def run():
+    assert stage.L.load_level('/Game/OFFAIR/Levels/Lvl_3C_Test')
+    stage.L.editor_request_begin_play()
+    yield 3
+    stage.setup()
+    pawn,pc=stage.p,stage.pc
+    move=pawn.character_movement
+    lens=pawn.get_component_by_class(u.CameraComponent)
+    arms=first_person_arms(pawn)
+    mode=lambda:prop('LabStance')
+    pos=pawn.get_actor_location
+    speed=lambda:pawn.get_velocity().length()
+    def stats():
+        return [mode(),round(speed()),move.max_walk_speed,move.ground_friction,
+                move.max_acceleration,move.braking_deceleration_walking,round(lens.field_of_view,2)]
+    def curl(side):
+        def joint(bone):
+            return arms.get_bone_location_by_name(bone+'_'+side,u.BoneSpaces.WORLD_SPACE)
+        axis=joint('middle_01')-joint('hand')
+        return [round((joint(d+'_03')-joint(d+'_01')).dot(axis)/axis.length(),2)
+                for d in ('index','middle','ring','pinky')]
+    def keys(names,held):
+        for name in names:
+            down(name,held)
+    def mark(yaw=0):
+        yield from position(540,0)
+        pc.set_control_rotation(u.Rotator(yaw=yaw))
+        yield from play_time(.1)
+
+    yield from play_time(.25)
+    check('Test map starts in 3C on solid ground',prop('MotionLab') and prop('Initialized')
+          and not move.is_falling() and 85<pos().z<110,stats())
+    yield from tap('BackSpace',.42)
+    normal=stats()[2:6]
+    grip=curl('r')
+    lengths=[]
+    for i,(buttons,angle) in enumerate([('W',0),('WD',45),('D',90),('SD',135),
+                                         ('S',180),('SA',225),('A',270),('WA',315)]):
+        yaw=0 if i<4 else 65
+        yield from mark(yaw)
+        origin=pos()
+        aim=u.Rotator(yaw=yaw+angle).get_forward_vector()
+        shift='LeftShift' if i%2==0 else 'RightShift'
+        keys(buttons,True)
+        down(shift,True)
+        try:
+            yield from play_time(.075)
+            check(buttons+' burst on press',mode()=='DASH' and speed()>600,stats())
+            down(shift,False)
+            keys(buttons,False)
+            yield from play_time(.056)
+            check(buttons+' tap completes after release',mode()=='DASH' and speed()>790,stats())
+            check(buttons+' free hand open, blade held',min(curl('l'))>1 and
+                  max(abs(a-b) for a,b in zip(curl('r'),grip))<.28,[curl('l'),curl('r')])
+            yield from stage.until(lambda:mode()!='DASH',.36)
+            delta=pos()-origin
+            length=delta.dot(aim)
+            lengths.append(round(length,2))
+            check(buttons+' camera-relative displacement',155<length<260 and (delta-aim*length).length()<12
+                  and abs(pc.get_control_rotation().yaw-yaw)<.1,[str(delta),length,stats()])
+            yield from play_time(.2)
+            check(buttons+' no held sprint or movement override',stats()[2:6]==normal and speed()<5,stats())
+        finally:
+            down(shift,False)
+            keys(buttons,False)
+    check('Diagonal travel normalized',max(lengths)-min(lengths)<10,lengths)
+
+    yield from mark()
+    down('LeftShift',True)
+    try:
+        yield from play_time(.28)
+        check('No drift while waiting for input',speed()<1 and mode()=='STAND',stats())
+        down('D',True)
+        yield from play_time(.1)
+        check('First direction consumes armed Shift',mode()=='DASH' and pawn.get_velocity().y>800,stats())
+        yield from action_frame('blade-right')
+        yield from play_time(.44)
+        check('Held side input continues sprint',mode()=='SPRINT' and pawn.get_velocity().y>710,stats())
+        down('RightShift',True)
+        down('LeftShift',False)
+        yield from play_time(.12)
+        check('Second Shift does not repeat dash',mode()=='SPRINT' and speed()<=745,stats())
+        down('D',False)
+        yield from play_time(.35)
+        down('S',True)
+        yield from play_time(.14)
+        check('Restarting movement while held does not dash',mode()!='DASH' and speed()<750,stats())
+        yield from play_time(.32)
+        check('Backwards sprint',mode()=='SPRINT' and pawn.get_velocity().x<-710,stats())
+        down('RightShift',False)
+        yield from play_time(.3)
+        check('Sprint release keeps walk',mode()=='WALK' and abs(speed()-420)<6,stats())
+    finally:
+        keys(['D','S','LeftShift','RightShift'],False)
+
+    yield from mark()
+    down('W',True)
+    yield from play_time(.22)
+    down('W',False)
+    down('A',True)
+    yield from tap('LeftShift',.02)
+    check('New input beats forward momentum',pawn.get_velocity().y<-780 and abs(pawn.get_velocity().x)<20,stats())
+    pc.set_control_rotation(u.Rotator(yaw=90))
+    yield from play_time(.06)
+    check('Turning does not steer a committed dodge',pawn.get_velocity().y<-720 and abs(pawn.get_velocity().x)<20,stats())
+    down('A',False)
+    yield from play_time(.4)
+
+    yield from mark()
+    keys(['A','LeftShift'],True)
+    try:
+        yield from play_time(.10)
+        yield from action_frame('blade-left')
+        yield from play_time(.33)
+        yield from tap('LeftControl',.07)
+        velocity=pawn.get_velocity()
+        check('Slide follows lateral sprint',prop('LabSliding') and velocity.y<-500 and abs(velocity.x)<20,stats())
+    finally:
+        keys(['A','LeftShift'],False)
+    yield from tap('BackSpace',.35)
+    yield from position(845,0)
+    down('W',True)
+    yield from tap('LeftShift',.35)
+    down('W',False)
+    check('Vault blocks the capsule',840<pos().x<980 and mode()!='DASH' and stats()[2:6]==normal,str(pos()))
+
+    yield from mark()
+    yield from tap('LeftControl',.22)
+    keys(['W','LeftShift'],True)
+    yield from play_time(.17)
+    check('Crouch stays quiet',mode()=='SNEAK' and 230<speed()<270,stats())
+    keys(['W','LeftShift'],False)
+    yield from tap('LeftControl',.3)
+    yield from mark()
+    down('SpaceBar',True)
+    yield from play_time(.13)
+    keys(['D','LeftShift'],True)
+    yield from play_time(.12)
+    check('No aerial dash',move.is_falling() and mode()!='DASH' and stats()[2:6]==normal,stats())
+    keys(['SpaceBar','D','LeftShift'],False)
+    yield from play_time(.85)
+
+    yield from mark()
+    yield from throw_for_fists()
+    keys(['W','LeftShift'],True)
+    try:
+        yield from play_time(.11)
+        check('Open palms through the burst',mode()=='DASH' and min(curl('l')+curl('r'))>1,
+              [stats(),curl('l'),curl('r')])
+        yield from action_frame('unarmed-forward')
+        yield from play_time(.38)
+        check('Sprint fists only after dash',mode()=='SPRINT' and max(curl('l')+curl('r'))<-1,
+              [stats(),curl('l'),curl('r')])
+    finally:
+        keys(['W','LeftShift'],False)
+    yield from play_time(.35)
+    yield from mark()
+    keys(['S','RightShift'],True)
+    yield from play_time(.10)
+    yield from action_frame('unarmed-back')
+    keys(['S','RightShift'],False)
+    yield from play_time(.34)
+    yield from mark()
+    keys(['A','LeftShift'],True)
+    yield from play_time(.10)
+    yield from action_frame('unarmed-left')
+    keys(['A','LeftShift'],False)
+    yield from play_time(.38)
+
+    for event in ('BackSpace','death','O'):
+        yield from mark()
+        keys(['W','LeftShift'],True)
+        yield from play_time(.09)
+        check(event+' starts mid-dash',mode()=='DASH',stats())
+        down('W',False)
+        if event=='death':
+            stage.call('RequestRegionDeath',prop('AttemptId'))
+            yield from play_time(.13)
+        else:
+            yield from tap(event,.04)
+        check(event+' restores movement',mode()!='DASH' and stats()[2:6]==normal,stats())
+        if event=='O':
+            yield from tap('O',.14)
+        down('W',True)
+        yield from play_time(.11)
+        check(event+' no latent dash',mode()!='DASH' and speed()<750,stats())
+        keys(['W','LeftShift'],False)
+        yield from play_time(.27)
+
+
+if __name__=='__main__':
+    stage.run=run
+    stage.start()

@@ -433,15 +433,16 @@ public partial class ARegionLoopDirector
             return;
         }
         var yaw = new FRotator(0, player.ActorRotation.Yaw, 0);
-        var velocity = movement.Velocity;
         var ahead = MathLibrary.GetForwardVector(yaw);
         var right = MathLibrary.GetRightVector(yaw);
-        if (MotionLab) SprintEnabled = LabSprintHeld && !labLow && !labClimbing;
+        if (MotionLab) TickLabDash(delta,ahead,right);
         else if (leftPressed || rightPressed) SprintEnabled = !SprintEnabled;
+        var velocity = movement.Velocity;
         var frame = bodyMotion.Step(delta, velocity.X * ahead.X + velocity.Y * ahead.Y,
             velocity.X * right.X + velocity.Y * right.Y, velocity.Z, movement.IsFalling(), SprintEnabled);
         movement.MaxWalkSpeed = frame.SpeedLimit;
-        PlayMotionCues(bodyMotion);
+        if (MotionLab && labDashing) DriveLabDash();
+        else PlayMotionCues(bodyMotion);
         if (!MotionLab) SwingArms(bodyMotion, right);
         bodyEye.FieldOfView = restingFov + frame.FovOffset;
         var offset = ahead * frame.Forward + right * frame.Side + new FVector(0, 0, frame.Height);
@@ -456,6 +457,7 @@ public partial class ARegionLoopDirector
     private void StopBodyMotion()
     {
         SprintEnabled = false;
+        if (MotionLab) ResetLabDash();
         if (bodyMotion is null) return;
         EndArmPose();
         soleIndex = 0;

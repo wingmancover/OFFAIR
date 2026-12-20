@@ -52,7 +52,13 @@ def run():
     down('LeftShift',True)
     down('W',True)
     try:
-        yield from play_time(.35)
+        yield from play_time(.10)
+        reach = bone('hand_l')
+        wrist = arms.get_bone_location_by_name('hand_l',u.BoneSpaces.WORLD_SPACE)
+        check('Dash reaches forward with the same free wrist in the shadow',prop('LabStance')=='DASH'
+              and reach.x>pawn.get_actor_location().x+15 and (reach-wrist).length()<8,
+              [round(reach.x-pawn.get_actor_location().x,2),round((reach-wrist).length(),2)])
+        yield from play_time(.25)
         feet,wrists = [],[]
         for _ in range(24):
             feet.append((bone('foot_r')-bone('foot_l')).x)
@@ -74,6 +80,8 @@ def run():
     pc.set_control_rotation(u.Rotator(yaw=38,pitch=-41))
     yield from play_time(.42)
     yield from shot('shadow')
+    # HighResShot can add a 400 ms frame. Let that frame finish before timing input.
+    yield from play_time(.12)
     idle = snapshot()
     down('F',True)
     try:
@@ -81,6 +89,7 @@ def run():
         raised = displacement(idle)
         check('Guard reaches world arms',prop('LabStance')=='GUARD' and max(raised[1:3])>8,raised)
         yield from shot('shadow-guard')
+        yield from play_time(.12)
         start = snapshot()
         yield from tap('LeftMouseButton',.055)
         cut = displacement(start)

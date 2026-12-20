@@ -533,7 +533,8 @@ def run():
         yield from action_frame('walk')
     finally:
         down('W',False)
-    yield from position(255,820)
+    # Two launches now reach the jump block at X=1497.5. Use the clear strip between lanes.
+    yield from position(255,420)
     down('W',True)
     try:
         yield from tap('LeftShift',.46)
@@ -557,7 +558,7 @@ def run():
         down('LeftShift',False)
         down('RightShift',False)
         down('W',False)
-    yield from position(255,820)
+    yield from position(255,420)
     down('LeftShift',True)
     yield from play_time(.15)
     down('W',True)

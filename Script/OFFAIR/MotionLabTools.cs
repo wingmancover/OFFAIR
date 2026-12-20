@@ -387,7 +387,7 @@ public partial class ARegionHUD
         if (stage.LabControls)
         {
             Box(cx-365,cy-246,730,492,shadow);
-            string[] lines = {"HOLD TAB   /   GEAR      RMB   /   ABILITIES","WASD    Move       SHIFT    Hold to sprint",
+            string[] lines = {"HOLD TAB   /   GEAR      RMB   /   ABILITIES","WASD + SHIFT    Dodge    /    Hold to sprint",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "HOLD E   Recover nearby pocket cam",

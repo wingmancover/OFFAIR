@@ -10,7 +10,7 @@ public partial class ARegionLoopDirector
 {
 
     private static readonly MotionProfile LabProfile = new(CruiseSpeed: 420, RunSpeed: 740, Acceleration: 2850,
-        RunRamp: .17, RunKick: 1.12, RunFootfall: .54, StrideLength: 356, ExtraFov: 8.5);
+        RunRamp: .17, RunKick: 1.12, RunFootfall: .54, StrideLength: 356, ExtraFov: 8.5, RunAnyDirection: true);
     private const float LabSneakSpeed = 260;
     private const double LabDuckSeconds = .15;
     private bool labLow, labClimbing, labVault, labTerminal, labControl, labOtherControl, labUseHeld, labRestartHeld;
@@ -124,8 +124,8 @@ public partial class ARegionLoopDirector
     }
 
     private bool LabPress(string name) => controller!.WasInputKeyJustPressed(new FKey(name));
-    private bool LabSprintHeld => !LabCarryBusy && (controller!.IsInputKeyDown(new FKey("LeftShift"))
-        || controller.IsInputKeyDown(new FKey("RightShift")));
+    private bool ShiftDown => controller!.IsInputKeyDown(new FKey("LeftShift"))
+        || controller.IsInputKeyDown(new FKey("RightShift"));
 
     private void StepMotionLab(float delta)
     {
@@ -251,7 +251,7 @@ public partial class ARegionLoopDirector
         PoseLabWorldBody();
         if (CarryingLabSentry) PlantLabCarryHand();
         if (labClimbing && !labStepOver) PlantLabPalms();
-        LabStance = LabCarryStance ?? LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
+        LabStance = labDashing ? "DASH" : LabCarryStance ?? LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
             : labClimbing ? (labVault ? "VAULT" : "CLIMB")
             : LabSliding ? "SLIDE" : labLow ? "SNEAK" : player.CharacterMovement.IsFalling() ? "AIR"
             : bodyMotion?.Run > .35 ? "SPRINT" : LabSpeed > 8 ? "WALK" : "STAND");
@@ -293,6 +293,7 @@ public partial class ARegionLoopDirector
             offset.Z -= 7 * Math.Sin(Math.PI * labSlideTime / .58);
             bodyEye!.FieldOfView += (float)(3 * Math.Sin(Math.PI * labSlideTime / .58));
         }
+        if (labDashing) ApplyLabDashView(ref offset);
         if (CarryingLabSentry) offset.Z -= LabCarryDip;
         if (labClimbing) ApplyLabRimView(ref offset);
         if (labGuard>0) ApplyLabFightView(ref offset);
@@ -322,8 +323,8 @@ public partial class ARegionLoopDirector
             }
             else
             {
-                LabSliding = movement.Velocity.Length() > 550 && SprintEnabled && LabSprintHeld;
-                labSlideAxis = MathLibrary.GetForwardVector(new FRotator(0,body.ActorRotation.Yaw,0));
+                LabSliding = !labDashing && !LabCarryBusy && movement.Velocity.Length() > 550 && SprintEnabled && ShiftDown;
+                if (LabSliding) labSlideAxis = FVector.Normalize(new FVector(movement.Velocity.X,movement.Velocity.Y,0));
                 labSlideTime = 0;
                 body.Crouch();
                 labLow = true;

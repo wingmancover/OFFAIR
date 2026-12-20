@@ -70,8 +70,8 @@ public partial class ARegionLoopDirector
     private void LabInteract(int slot, bool interact, bool usePressed)
     {
         SelectLabTool(slot);
-        // An E tap on the staggered robot takes priority over a pickup at its feet.
-        if (interact && labStun>0 && CanPinLabSentry()) return;
+        // An E tap on an executable robot takes priority over a pickup at its feet.
+        if (interact && LabGuardFinishable && CanPinLabSentry()) return;
 
         if (!LabLinked && LabPickup(LabReceiver,"Take earpiece + signal key",interact))
         {

@@ -192,6 +192,52 @@ def run():
     finally:
         down('RightMouseButton',False)
 
+    # One blue plus two unlit contacts leave three charges. After a red swing
+    # the next ordinary block should feel like the second, not the first or fourth.
+    for event in ('miss','parry','break'):
+        yield from start('blue',3,True)
+        tune('plain')
+        down('F',True)
+        try:
+            mixed=[]
+            for _ in range(3):
+                mixed.append((yield from measure())[0])
+            check('Blue and ordinary blocks share pressure',
+                  all(abs(d-s[0])<.3 for d,s in zip(mixed,steps)),mixed)
+            tune('red')
+            yield from stage.until(lambda:'RED' in hint(),1.65)
+            tune('plain')
+            if event=='break':
+                yield from stage.until(lambda:mode()=='STUNNED',.65)
+                down('F',False)
+                yield from stage.until(lambda:mode()!='STUNNED',.7)
+                guard=sentry().get_actor_location()
+                stage.pos(guard.x+112,guard.y)
+                pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
+                down('F',True)
+            elif event=='parry':
+                yield from stage.until(lambda:'Parry now' in hint(),.6)
+                down('F',False)
+                yield from play_time(.05)
+                down('F',True)
+                yield from stage.until(lambda:mode()=='PERFECT',.32)
+                yield from stage.until(lambda:rate()==1,.7)
+            else:
+                stage.pos(base.x+310,base.y)
+                yield from play_time(.63)
+                stage.pos(base.x+112,base.y)
+                pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
+            result=yield from measure()
+            if event=='break':
+                # Lowered arms also passively unload during the stagger.
+                check('Red guard break releases pressure despite taking damage',
+                      health()==70 and mixed[0]-.1<=result[0]<=mixed[1]+.1,[result,mixed,info()])
+            else:
+                check(('Red parry' if event=='parry' else 'Missed red')+' releases pressure exactly once',
+                      abs(result[0]-mixed[1])<.65 and health()==100,[result,mixed,info()])
+        finally:
+            down('F',False)
+
     yield from start('red',6,True)
     down('F',True)
     try:

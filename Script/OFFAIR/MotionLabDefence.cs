@@ -18,6 +18,9 @@ public partial class ARegionLoopDirector
     {
         labPressure=Math.Min(4,labPressure+1);
         labPressureRest=.55;
+        // Finish this beat's recovery, then telegraph the breaker instead of
+        // continuing a long string. Fixed practice drills keep their sequence.
+        if (AdaptiveGuard && WantsLabBreaker) chainLimit=labBeat+1;
         labCompression=(labPressure-1)/3;
         // Centimetres of swept, horizontal displacement. Do not carry blocked
         // displacement past a wall, or add to launch velocity on a later frame.
@@ -29,7 +32,6 @@ public partial class ARegionLoopDirector
     {
         labPressure=Math.Max(0,labPressure-2);
         labYield=labCompression=0;
-        playerBraceTime=0;
     }
 
     private void TickLabPressure(double dt)

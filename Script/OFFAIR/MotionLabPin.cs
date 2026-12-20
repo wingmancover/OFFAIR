@@ -52,7 +52,7 @@ public partial class ARegionLoopDirector
         if (SystemLibrary.LineTraceByChannel(eye,body,ETraceTypeQuery.TraceTypeQuery1,
             false,ignore,EDrawDebugTrace.None,out _,true)) return false;
         return labStunLift ? HasLabFallSpace(labStunOrigin,GroundForward,ignore,GroundTravel)
-            : HasLabFallSpace(labStunOrigin,FVector.Normalize(to),ignore);
+            : HasLabFallSpace(labSentry.ActorLocation,FVector.Normalize(to),ignore);
     }
 
     private bool HasLabFallSpace(FVector origin,FVector direction,List<AActor> ignore,double travel=0)
@@ -66,7 +66,18 @@ public partial class ARegionLoopDirector
     private void TickLabStun(double delta,bool pressed,bool available)
     {
         LabPinFraction = 0;
-        if (labStun<=0) return;
+        if (labStun<=0)
+        {
+            // The last point is a standing opportunity, not an indefinite stun.
+            if (!LabGuardFinishable || !available || LabSettingsOpen || !CanPinLabSentry())
+            {
+                labPinQueued = false;
+                return;
+            }
+            labStunOrigin = labSentry!.ActorLocation;
+            OfferLabPin(labSentry,pressed,true);
+            return;
+        }
         if (!Alive(labSentry))
         {
             labStun = 0;
@@ -134,13 +145,21 @@ public partial class ARegionLoopDirector
             }
         }
         LabPinFraction = (float)((labStun-recovery)/StunSeconds);
-        PromptText = labStunLift ? "[E]  Execute   /   Roll over and tear out core"
+        OfferLabPin(guard,pressed && age>0,!labStunLift || age>=GroundRest);
+    }
+
+    private void OfferLabPin(ASkeletalMeshActor guard,bool pressed,bool ready)
+    {
+        // A standing guard can still attack. Keep the live tell alongside E.
+        bool incoming = LabPerfect || labPunchSide!=0 && labPunchTime<PunchContact;
+        PromptText = labStun<=0 && incoming && LabMeleeEquipped && !string.IsNullOrEmpty(PromptText)
+            ? "[E]  Execute   /   "+PromptText
+            : labStunLift ? "[E]  Execute   /   Roll over and tear out core"
             : LabKnifeFinish ? "[E]  Execute   /   Stomp knee and stab core"
             : "[E]  Execute   /   Kneel and tear out core";
         // Accept a fresh tap during hit recovery, rechecking the target until landing.
-        if (age>0) labPinQueued |= pressed;
-        if (!labPinQueued || labStrikeSide!=0 || player!.CharacterMovement.IsFalling()) return;
-        if (labStunLift && age<GroundRest) return;
+        labPinQueued |= pressed;
+        if (!ready || !labPinQueued || labStrikeSide!=0 || player!.CharacterMovement.IsFalling()) return;
         var direction = labStunOrigin-player.ActorLocation;
         direction.Z = 0;
         labStun = LabPinFraction = 0;

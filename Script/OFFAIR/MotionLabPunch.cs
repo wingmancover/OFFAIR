@@ -142,15 +142,17 @@ public partial class ARegionLoopDirector
     {
         bool parry = labParryArmed && facing && labPunch!=LabPunch.Blue;
         labParryArmed=false;
+        bool red=labPunch==LabPunch.Red;
+        // Settle once on the contact frame, even if the red swing misses.
+        // A cancelled wind-up spends nothing and a red parry never pays twice.
+        if (red || (exposed && parry)) EaseLabPressure();
         if (!exposed) return;
         bool high=facing && labBlockButton.Held;
-        bool red=labPunch==LabPunch.Red;
         bool block=high && !parry && !red;
         bool broken=red && !parry;
         int side=CurrentBeat.Move==GuardMove.Press ? 0 : labPunchSide;
         labContact=parry ? GuardContact.Parried : block ? GuardContact.Block
             : broken ? GuardContact.Broken : GuardContact.Hit;
-        labBlocks=block ? labBlocks+1 : 0;
         if (parry || high)
         {
             CatchLabStrike(parry,broken);
@@ -158,7 +160,6 @@ public partial class ARegionLoopDirector
         }
         if (parry)
         {
-            EaseLabPressure();
             StartLabImpact(LabImpact.Parry,side);
             if (labPunch==LabPunch.Red) BeginLabCounter();
             else TurnLabBlow();

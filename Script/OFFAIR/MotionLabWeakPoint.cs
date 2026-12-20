@@ -54,7 +54,6 @@ public partial class ARegionLoopDirector
         labContact=GuardContact.Parried;
         labStepTaken=labStepDistance=0;
         labClosing=pressureFinish=answering=jabProbe=false;
-        labBlocks=0;
         labPunchSide=0;
         labPunchTime=0;
         if (AdaptiveGuard) Tactic(Duel.Recover,.08);

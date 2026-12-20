@@ -171,6 +171,8 @@ public partial class ARegionLoopDirector
         bool ctrl = FreshPress("LeftControl", ref labControl);
         bool otherCtrl = FreshPress("RightControl", ref labOtherControl);
         bool interact = FreshPress("E", ref interactHeld);
+        // An E already down on the impact frame cannot claim a new opening.
+        bool finishPressed = interact && LabGuardFinishable;
         bool throwOrReturn = FreshPress("Q", ref labTerminal);
         // Consume the edge even while the tool is unavailable or the camera owns input.
         bool usePressed = FreshPress("LeftMouseButton", ref labUseHeld);
@@ -263,7 +265,7 @@ public partial class ARegionLoopDirector
         TickLabFight(delta,guardPressed,usePressed,selecting || LabCarryBusy);
         UpdateLabWarning();
         if (AttemptId!=attempt) return;
-        TickLabStun(delta,interact,!selecting && !LabDazed && !labCasting);
+        TickLabStun(delta,finishPressed,!selecting && !LabDazed && !labCasting && !LabCarryBusy);
         TickLabReload(delta,reload,selecting || LabCarryBusy || labCasting);
         PoseLabProps(delta);
         PoseLabCells();

@@ -51,15 +51,17 @@ def run():
     def counter():
         yield from block()
         yield from tap('LeftMouseButton',.29)
-    # A 36 HP guard takes a 40-point counter and stays active, even though this is below the mark.
+    # A counter from above the notch can still reach the standing melee floor.
     yield from reset()
     for i in range(4):
         yield from tap('LeftMouseButton',.38)
     check('Above threshold',hp()==36 and not can_finish(),details())
     yield from counter()
-    check('Crossing threshold needs another counter',hp()==1 and free() and not can_finish(),details())
+    check('Counter crossing to one opens standing E',hp()==1 and free() and can_finish(),details())
     yield from tap('E',.36)
-    check('No instant execution',hp()==1 and free() and not can_finish(),details())
+    check('Standing execution from counter',not free() and state()=='RIPOSTE',details())
+    yield from reset()
+    yield from wear_down()
     yield from shot('weak')
     yield from block()
     down('E',True)
@@ -81,11 +83,45 @@ def run():
     for fists in (False,True):
         yield from reset(fists)
         yield from wear_down()
-        for _ in range(3):
-            yield from tap('LeftMouseButton',.38 if not fists else .27)
-        check('Normal melee never goes below one',hp()==1 and free() and not can_finish(),details())
+        yield from tap('LeftMouseButton',.38 if not fists else .27)
         yield from tap('E',.06)
-        check('Low HP by itself grants nothing',hp()==1 and free() and not can_finish(),details())
+        check('Four HP still needs a counter',hp()==4 and free() and not can_finish(),details())
+        down('E',True)
+        try:
+            yield from tap('LeftMouseButton',.46)
+            check('Last point permits E, never claims held E',hp()==1 and free() and can_finish(),details())
+        finally:
+            down('E',False)
+        yield from play_time(.06)
+        if not fists:
+            # Wait for a committed swing so the live guard cannot close the gap
+            # during the tap. Measure the separation again after the release.
+            yield from stage.until(lambda:can_finish() and ' punch' in hint(),1.5)
+            origin=sentry().get_actor_location()
+            stage.pos(origin.x+260,origin.y)
+            yield from tap('E',.05)
+            gap=stage.p.get_actor_location().x-sentry().get_actor_location().x
+            check('No remote last-point execution',gap>165 and hp()==1 and free() and not can_finish(),
+                  [gap,details()])
+            stage.pos(origin.x+112,origin.y)
+            gate=prop('TutorialGate')
+            saved=gate.get_actor_transform()
+            try:
+                gate.set_actor_location(origin+u.Vector(55,0,195),False,True)
+                yield from tap('E',.05)
+                check('No last-point execution through cover',hp()==1 and free() and not can_finish(),details())
+            finally:
+                gate.set_actor_transform(saved,False,True)
+            yield from stage.until(lambda:can_finish() and ' punch' in hint(),1.5)
+            check('Standing guard can attack while E is available',free() and hp()==1,details())
+        yield from shot('direct-fists' if fists else 'direct-blade')
+        yield from tap('E',.22)
+        check('Direct manual execution without a counter',not free()
+              and state()==('TAKEDOWN' if fists else 'RIPOSTE'),details())
+        yield from stage.until(lambda:hp()==0,5.5)
+        check('Standing extraction cuts power',prop('LabAlert')=='Offline',details())
+        yield from reset(fists)
+        yield from wear_down()
         yield from counter()
         yield from play_time(.64)
         check('Fresh low counter opens E',can_finish() and free() and hp()==1,details())
@@ -96,9 +132,9 @@ def run():
             check('Ground extraction cuts power',prop('LabAlert')=='Offline',details())
         else:
             yield from play_time(2.75)
-            check('Expired opening cannot be claimed',not can_finish() and hp()==1 and free(),details())
-            yield from tap('E',.06)
-            check('Late E ignored',free() and not can_finish(),details())
+            check('Last point remains executable after stun',can_finish() and hp()==1 and free(),details())
+            yield from tap('E',.19)
+            check('Fresh E after stun starts execution',not free() and state()=='RIPOSTE',details())
     yield from reset()
     yield from wear_down()
     yield from counter()

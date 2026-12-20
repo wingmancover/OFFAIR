@@ -51,7 +51,7 @@ public partial class ARegionLoopDirector
 
     private enum GuardContact { Miss, Hit, Block, Broken, Parried }
     private GuardContact labContact;
-    private int labChain, labBeat, labLastChain, labBlocks;
+    private int labChain, labBeat, labLastChain;
     private GuardBeat CurrentBeat => GuardChains[labChain][labBeat];
     private double PunchContact => labPunch==LabPunch.Blue ? Math.Max(.75,CurrentBeat.Contact) : CurrentBeat.Contact;
     private bool LabOpening => labPunchSide!=0 && labPunchTime>=PunchContact
@@ -70,7 +70,7 @@ public partial class ARegionLoopDirector
             Tactic(Duel.Attack);
             guardPose=null;
         }
-        labBeat=labBlocks=0;
+        labBeat=0;
         StartLabPunch();
     }
 

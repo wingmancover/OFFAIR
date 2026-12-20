@@ -80,7 +80,7 @@ public partial class ARegionLoopDirector
         if (Alive(labSentry)) labSentry!.DestroyActor();
         labPunchSide = 0;
         labSentryDown = false;
-        labChain = labBeat = labLastChain = labBlocks = 0;
+        labChain = labBeat = labLastChain = 0;
         labContact = GuardContact.Miss;
         labStunLift = labPinning = labPinQueued = false;
         labStun = LabPinFraction = 0;
@@ -141,7 +141,8 @@ public partial class ARegionLoopDirector
     {
         if (labSentryDown || (melee && labStun>0)) return;
         bool counter=melee && (labCounterStrike || labBlueStrike);
-        // Check before applying damage. Crossing the mark arms the NEXT counter.
+        // A counter must start below the notch to stun. Reaching the melee
+        // floor also allows a standing execution without forcing a stun.
         bool finish=counter && LabWeak;
         int damage=!melee ? 34 : labBlueStrike ? LabBreakDamage : counter ? LabCounterDamage : LabBladeEquipped ? 16 : 12;
         DamageLabSentry(damage,melee);
@@ -177,7 +178,6 @@ public partial class ARegionLoopDirector
             labPunchTime=-.55;
             if (AdaptiveGuard) Tactic(Duel.Recover,.45);
         }
-        labBlocks = 0;
         bool right = FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0;
         var clip = right ? "MM_Death_Left_01" : "MM_Death_Right_01";
         PlayLabRecoil(clip,labFlinchDuration);

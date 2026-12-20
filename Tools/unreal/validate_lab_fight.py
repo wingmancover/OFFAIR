@@ -36,7 +36,7 @@ def run():
     stance=lambda:prop('LabStance')
     prompt=lambda:prop('PromptText')
     falling=lambda:sentry().skeletal_mesh_component.is_simulating_physics('pelvis')
-    stunned=lambda:'[E]  Execute' in prompt()
+    can_execute=lambda:'[E]  Execute' in prompt()
     gap=lambda:pawn.get_actor_location().x-base.x
     free=lambda:pc.get_view_target()==pawn and not pc.is_look_input_ignored() and not pc.is_move_input_ignored()
 
@@ -230,11 +230,11 @@ def run():
         check(mode+' counter on LMB',rate()==1 and stance()==('COUNTER CUT' if armed else first[0]+' UPPER')
               and (not armed or held_blade()),report())
         if not armed:
-            yield from stage.until(stunned,.45)
+            yield from stage.until(can_execute,.45)
             check('Uppercut leaves live execution target',not falling() and not prop('LabDiscReady'),report())
         else:
             yield from play_time(.55)
-            check('Counter stops before execution',free() and stunned() and prop('LabSentryHealth')==1,report())
+            check('Counter stops before execution',free() and can_execute() and prop('LabSentryHealth')==1,report())
             yield from tap('E',0)
             check('Only E starts knee execution',stance()=='RIPOSTE' and not free(),report())
             core=next(b for b in sentry().get_components_by_class(u.BoxComponent) if b.get_unscaled_box_extent().z==12)
@@ -403,7 +403,7 @@ def run():
             yield from stage.until(free,1)
             yield from play_time(.38)
             check('Left chain restored after grip',abs(joint('hand_l')[0])<55 and abs(joint('middle_01_l')[0])<68,wrist('l'))
-            check('Powerless sentry on floor after E',held_blade() and falling() and not stunned()
+            check('Powerless sentry on floor after E',held_blade() and falling() and not can_execute()
                   and blade.get_material(0)==blade.static_mesh.get_material(0)
                   and height('head')<54 and panel.is_visible() and powered()==0 and blade.get_forward_vector().z>.55
                   and abs(roll())<.05 and abs(lens.field_of_view-95)<.2,[height('head'),report()])
@@ -423,7 +423,7 @@ def run():
         yield from tap(LMB,.56)
         yield from tap('E',.12)
         check('No room to fall keeps control and blade',free() and held_blade() and not falling()
-              and not stunned() and prop('LabSentryHealth')==1,report())
+              and not can_execute() and prop('LabSentryHealth')==1,report())
     finally:
         shutter.set_actor_transform(saved,False,True)
     yield from reset()
@@ -466,7 +466,7 @@ def run():
                 yield from play_time(.08)
             yield from tap(LMB,.14)
             check(('Mixed' if mixed else 'Blade')+' melee contact '+str(hit),not falling()
-                  and not stunned() and (stance()=='R JAB' if mixed and hit==3 else
+                  and not can_execute() and (stance()=='R JAB' if mixed and hit==3 else
                   held_blade() and stance()==('L CUT' if hit==2 else 'R CUT')),report())
             yield from play_time(.245)
         yield from reset()
@@ -614,7 +614,7 @@ def run():
               [before,now,playing('Jab'),playing('JabCrack')])
         contact_depths.append(wrist(hand.lower())[0])
         check('Jab contact kicks then releases '+hand,lean(hand,.45),[roll(),wrist(hand.lower())])
-        check('Sentry takes jab '+str(hit),not falling() and not stunned() and prop('LabSentryHealth')==100-12*hit
+        check('Sentry takes jab '+str(hit),not falling() and not can_execute() and prop('LabSentryHealth')==100-12*hit
               and abs(gap()-112)<2 and abs(sentry().get_actor_location().z-base.z)<1,report())
         if hit==1:
             yield from shot('jab-hit')
@@ -625,7 +625,7 @@ def run():
         check('Settled between jabs',abs(roll())<.01,roll())
     check('Quick follow-up reaches slightly farther',.15<contact_depths[2]-contact_depths[0]<1,contact_depths)
     yield from tap('E',.06)
-    check('Third jab grants no execution',free() and not falling() and not stunned()
+    check('Third jab grants no execution',free() and not falling() and not can_execute()
           and prop('LabSentryHealth')==64,report())
     yield from reset_fists()
 
@@ -650,7 +650,7 @@ def run():
         check('Miss by '+cancel,not falling() and free(),report())
     yield from approach(unlit=True)
     yield from tap(LMB,.27)
-    check('Missed strikes add no hits',not falling() and not stunned() and free(),report())
+    check('Missed strikes add no hits',not falling() and not can_execute() and free(),report())
     yield from reset_fists()
     yield from face(disc)
     yield from tap(LMB,0)
@@ -697,7 +697,7 @@ def run():
             yield from shot('load-'+name)
             check(side+' fist loads below guard',low[2]<-15 and low[2]<wrist(other)[2]-8,
                   [low,wrist(other)])
-            yield from stage.until(stunned,.28)
+            yield from stage.until(can_execute,.28)
             high=wrist(hand)
             yield from play_time(.023)
             check(side+' uppercut catches at contact',abs(wrist(hand)[2]-high[2])<1.8 and lean(side,.75)
@@ -722,7 +722,7 @@ def run():
         finally:
             set_rate(1)
         yield from play_time(1.03)
-        check(side+' uppercut leaves a live stunned guard',stunned() and not falling() and free() and stance()=='STAND'
+        check(side+' uppercut leaves a live stunned guard',can_execute() and not falling() and free() and stance()=='STAND'
               and abs(lens.field_of_view-95)<.2 and abs(pawn.get_actor_location().z-ground)<2,report())
         guard=sentry()
         core,=guard.get_components_by_class(u.BoxComponent)
@@ -754,7 +754,7 @@ def run():
         if side=='Left':
             pc.set_control_rotation(u.Rotator(yaw=180,pitch=-39))
             yield from play_time(.12)
-            check('E also targets the grounded torso',stunned(),report())
+            check('E also targets the grounded torso',can_execute(),report())
         yield from shot('stun-'+name)
         before=pc.get_control_rotation()
         clock=lambda:u.GameplayStatics.get_time_seconds(stage.w)
@@ -819,11 +819,11 @@ def run():
         yield from stage.until(free,1)
         check('Single extraction returns control and view',falling() and not core.get_attach_parent().is_visible()
               and max(map(abs,delta(before,pc.get_control_rotation())))<.2
-              and abs(lens.field_of_view-95)<.3 and not stunned() and rate()==1,
+              and abs(lens.field_of_view-95)<.3 and not can_execute() and rate()==1,
               report()+[delta(before,pc.get_control_rotation()),falling(),core.get_attach_parent().is_visible()])
         if side=='Right':
             yield from stage.until(lambda:sentry()!=guard,5.5)
-            check('Pin respawns one live guard',not falling() and free() and not stunned()
+            check('Pin respawns one live guard',not falling() and free() and not can_execute()
                   and (sentry().get_actor_location()-base).length()<1,report())
         yield from reset_fists()
 
@@ -893,7 +893,7 @@ def run():
         down(LMB,False)
         check(side+' late counter uses original side',stance()==side[0]+' UPPER' and rate()==1,report())
         yield from play_time(.27)
-        check('Late counter stuns',stunned() and not falling() and free(),report())
+        check('Late counter stuns',can_execute() and not falling() and free(),report())
         if side=='Left':
             yield from tap('E',.09)
             check('Tap during ascent waits for landing',free() and not falling(),report())
@@ -904,12 +904,12 @@ def run():
             stage.call('RequestRegionDeath',attempt)
             yield from play_time(.4)
             check('Death cancels pin and pending core removal',free() and prop('AttemptId')==attempt+1
-                  and not stunned() and not falling() and abs(lens.field_of_view-95)<.2,report())
+                  and not can_execute() and not falling() and abs(lens.field_of_view-95)<.2,report())
         else:
             yield from tap('E',.015)
             pc.set_control_rotation(u.Rotator(yaw=45))
             yield from play_time(.8)
-            check('Turning away drops buffered pin',not stunned() and free() and not falling(),report())
+            check('Turning away drops buffered pin',not can_execute() and free() and not falling(),report())
         yield from reset_fists()
         check('Retry cancels ascent',abs(pawn.get_actor_location().z-98)<4 and not heartbeat(),report())
 
@@ -918,26 +918,27 @@ def run():
     down('E',True)
     try:
         yield from tap(LMB,1.04)
-        check('Pre-held E never executes',free() and stunned() and not falling(),report())
+        check('Pre-held E never executes',free() and can_execute() and not falling(),report())
     finally:
         down('E',False)
     yield from tap('F',.06)
-    check('F cannot take over a frontal stun',stunned() and free(),report())
+    check('F cannot take over a frontal stun',can_execute() and free(),report())
     stage.pos(base.x+210,base.y)
     yield from tap('E',.07)
-    check('No distant pin',free() and not stunned(),report())
+    check('No distant pin',free() and not can_execute(),report())
     stage.pos(base.x+112,base.y)
     gate=prop('TutorialGate')
     saved=gate.get_actor_transform()
     try:
         gate.set_actor_location(base+u.Vector(55,0,195),False,True)
         yield from tap('E',.08)
-        check('Cover blocks pin',free() and not stunned(),report())
+        check('Cover blocks pin',free() and not can_execute(),report())
     finally:
         gate.set_actor_transform(saved,False,True)
-    yield from stage.until(stunned,.5)
+    yield from stage.until(can_execute,.5)
     yield from stage.until(lambda:' punch' in prompt(),3.4)
-    check('Expired stun resumes attack without respawning',free() and not falling() and not stunned()
+    check('Recovered guard resumes attacks and retains last-point execution',free() and not falling() and can_execute()
+          and prop('LabSentryHealth')==1
           and (sentry().get_actor_location()-base).length()<2,report())
     yield from reset_fists()
     yield from timed(weak=True)
@@ -948,7 +949,8 @@ def run():
                   for a in (pawn,sentry()))
     separation=pawn.get_actor_location().x-sentry().get_actor_location().x
     check('Standing up never pushes the approaching player',abs(gap()-65)<2 and free() and not falling()
-          and clearance<separation<clearance+5 and not stunned(),report()+[separation,clearance])
+          and clearance<separation<clearance+5 and prop('LabSentryHealth')==1
+          and 'Roll over' not in prompt(),report()+[separation,clearance])
     yield from reset_fists()
     yield from timed(weak=True)
     yield from tap(LMB,1.03)
@@ -956,7 +958,7 @@ def run():
     check('Pin starts before target loss',not free() and not falling(),report())
     sentry().destroy_actor()
     yield from play_time(.35)
-    check('Lost pin target restores input',free() and rate()==1 and not stunned()
+    check('Lost pin target restores input',free() and rate()==1 and not can_execute()
           and abs(lens.field_of_view-95)<.2,report())
     yield from reset_fists()
 

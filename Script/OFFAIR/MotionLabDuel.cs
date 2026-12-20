@@ -15,7 +15,7 @@ public partial class ARegionLoopDirector
     private readonly Dictionary<Footwork,TStrongObjectPtr<UAnimSequence>> labSteps = new();
     private Duel duel;
     private Footwork? guardPose;
-    private double duelAge, duelDuration, guardTravel, playerBraceTime, gunTime, openingTime;
+    private double duelAge, duelDuration, guardTravel, gunTime, openingTime;
     private int circleSide, exchange, caughtBlows, chainLimit;
     private bool pressureFinish, answering, jabProbe;
     private const double DuelRange = 285, StandOff = 208, PostRadius = 1150;
@@ -41,8 +41,8 @@ public partial class ARegionLoopDirector
     {
         Tactic(Duel.None);
         guardPose=null;
-        circleSide=exchange=caughtBlows=labBlocks=0;
-        playerBraceTime=gunTime=openingTime=0;
+        circleSide=exchange=caughtBlows=0;
+        gunTime=openingTime=0;
         pressureFinish=answering=jabProbe=false;
         labStepDistance=labStepTaken=0;
     }
@@ -91,7 +91,6 @@ public partial class ARegionLoopDirector
     // or trigger a defence on the frame an unseen strike starts.
     private void ObserveOpponent(double dt)
     {
-        playerBraceTime=labHighGuard>.66 ? playerBraceTime+dt : 0;
         gunTime=LabTool==3 && HasGun && LabReloading ? gunTime+dt : 0;
         openingTime=Math.Max(0,openingTime-dt);
     }
@@ -147,15 +146,19 @@ public partial class ARegionLoopDirector
         caughtBlows=0;
         exchange++;
         openingTime=0;
+        if (labContact==GuardContact.Block && WantsLabBreaker)
+        {
+            Tactic(Duel.Feint,.43);
+            labPunchTime=0;
+            return;
+        }
         bool whiff=labContact==GuardContact.Miss;
         Tactic(Duel.Recover,whiff && CurrentBeat.Heavy ? .52 : .27);
         labPunchTime=-duelDuration;
     }
 
-    // A prolonged visible guard or successive impacts invite a feint. Do
-    // not serve the same heavy again just because the player remains braced.
-    private bool WantsLabBreaker => labLastChain!=6 &&
-        (playerBraceTime>.60 || labPressure>=2 || labBlocks>=2);
+    // Only absorbed impacts build pressure. Holding a guard alone costs nothing.
+    private bool WantsLabBreaker => labPressure>=2;
 
     private void GuardDecision(double gap,FVector flank)
     {
@@ -198,7 +201,7 @@ public partial class ARegionLoopDirector
         bool due=duelAge>=duelDuration;
         double phase=duelDuration>0 ? duelAge/duelDuration : 0;
         double toward=FVector.Dot(player!.CharacterMovement.Velocity,forward);
-        if (duel is Duel.Watch or Duel.Circle or Duel.Feint or Duel.Brace
+        if (duel is Duel.Watch or Duel.Circle or Duel.Brace
             && (gunTime>.22 || openingTime is >0 and <.40))
         {
             openingTime=0;

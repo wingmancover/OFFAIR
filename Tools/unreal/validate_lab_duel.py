@@ -86,13 +86,21 @@ def run():
     finally:
         down('F',False)
 
-    # An early hold invites an empty shoulder feint and then a committed red strike.
+    # A held guard only invites the breaker after two actual blocks.
     for parry in (False,True):
         yield from reset(112)
         down('F',True)
         try:
-            # Keep holding for a full exchange, even if the opening was a probe.
-            yield from wait('Feint',4.5)
+            blocks=0
+            previous=''
+            deadline=now()+7
+            while tactic()!='Feint' and now()<deadline:
+                face()
+                if mode()=='BLOCK' and previous!='BLOCK':
+                    blocks+=1
+                previous=mode()
+                yield 0
+            check('Exactly two contacts before feint',tactic()=='Feint' and blocks==2,[blocks,info()])
             face()
             yield from play_time(.18)
             check('Feint has no warning or damage',tactic()=='Feint' and hp()==100

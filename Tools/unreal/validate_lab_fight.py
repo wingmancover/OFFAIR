@@ -101,7 +101,8 @@ def run():
     original=grade()
     openings=[]
 
-    def approach(distance=112):
+    def approach(distance=112,unlit=False):
+        stage.d.set_editor_property('LabAttackWeights',u.Vector(int(unlit),int(not unlit),0))
         # Isolate the punch choreography from patrol phase. The player and guard
         # start at the same marks for each exchange. Detection and attacks run normally.
         sentry().set_actor_location_and_rotation(base,u.Rotator(yaw=-90),False,True)
@@ -116,7 +117,7 @@ def run():
         if prop('LabDiscReady'):
             yield from throw_for_fists()
         if weak:
-            yield from approach()
+            yield from approach(unlit=True)
             yield from wear_down()
         first=yield from approach()
         if side is None:
@@ -215,7 +216,7 @@ def run():
         yield from reset()
         if not armed:
             yield from throw_for_fists()
-        yield from approach()
+        yield from approach(unlit=True)
         yield from wear_down()
         first=yield from approach()
         yield from play_time(.445)
@@ -407,7 +408,7 @@ def run():
         yield from reset()
 
     # A shutter behind the target must block the fall, without locking the player.
-    yield from approach()
+    yield from approach(unlit=True)
     yield from wear_down()
     yield from approach()
     yield from play_time(.445)
@@ -426,7 +427,7 @@ def run():
     yield from reset()
 
     for interrupted,delay in (('retry',2.05),('loss',2.05),('twist',2.79),('withdrawal',3.57)):
-        yield from approach()
+        yield from approach(unlit=True)
         yield from wear_down()
         yield from approach()
         yield from play_time(.445)
@@ -450,7 +451,7 @@ def run():
 
     for mixed in (False,True):
         yield from tap('Two',.44)
-        yield from approach()
+        yield from approach(unlit=True)
         for hit in (1,2,3):
             if mixed and hit==3:
                 # Throw clear of the sentry, then return for the third melee contact.
@@ -480,7 +481,8 @@ def run():
         yield from tap(LMB,0)
         check('Fresh attack jabs during rebound',stance()=='R JAB' and not prop('LabDiscReady'),report())
         yield from play_time(.56)
-        check('No guard inherited from aim',stance()=='STAND' and not prop('LabDiscReady'),report())
+        check('No guard inherited from aim',stance() in ('STAND','READY') and not prop('LabDiscReady')
+              and all(wrist(side)[2]<-9 for side in 'lr'),report())
     finally:
         down(RMB,False)
     yield from play_time(.15)
@@ -589,7 +591,7 @@ def run():
     check('Ready stance alone does not block',gap()>124 and rate()==1,report())
     yield from reset_fists()
 
-    yield from approach()
+    yield from approach(unlit=True)
     game_time=lambda:u.GameplayStatics.get_time_seconds(stage.w)
     contact_depths=[]
     for hit,hand in enumerate(('R','L','R'),1):

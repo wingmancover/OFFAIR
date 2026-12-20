@@ -72,12 +72,13 @@ def run():
     while tactic()=='Close' and now()<deadline:
         face()
         yield 0
-    check('Closes to test range',tactic()=='Attack' and gap()<=125 and hp()==100,info())
+    check('Starts a step before contact',tactic()=='Attack' and 133<gap()<=165.1 and hp()==100,info())
     down('F',True)
     try:
         yield from stage.until(lambda:'Quick punch' in hint(),.28)
         check('Range check is unlit','BLUE' not in hint() and 'RED' not in hint(),info())
         yield from stage.until(lambda:mode()=='BLOCK',.7)
+        check('Probe actually advances before impact',103<=gap()<125 and hp()==100,info())
         yield from wait('Break')
         start=gap()
         yield from play_time(.26)
@@ -159,7 +160,7 @@ def run():
     yield from wait('Reply',.4)
     yield from wait('Attack')
     yield from stage.until(lambda:'BLUE' in hint(),.2)
-    check('Closes on the whiff',gap()<125 and lights()==3,info())
+    check('Closes on the whiff',gap()<=165.1 and lights()==3,info())
     place(230)
     yield from wait('Recover')
     check('Backing out clears a committed swing',hp()==100 and rate()==1,info())
@@ -201,7 +202,9 @@ def run():
     yield from wait('Reply',.48)
     check('Waits for visible reload',.2<now()-start<.52 and prop('Ammo')==0,info())
     yield from wait('Attack',.94)
-    check('Steps into the reload',gap()<125 and prop('Ammo')==0 and hp()==100,info())
+    check('Steps into the reload',gap()<=165.1 and prop('Ammo')==0 and hp()==100,info())
+    yield from stage.until(lambda:gap()<125,.56)
+    check('Steps within reach before hitting',hp()==100 and 101<gap()<125,info())
 
     yield from reset(205)
     place(1380)

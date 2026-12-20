@@ -1,5 +1,12 @@
 # 双房间改图副本
 
+## 2026-12-20 · 3C 近战打断、接刀与头顶血条
+
+- 仅沙盒 `Lvl_3C_Test`。无光、红光可以提前用普通拳刀打断，最后 0.16 秒可能换血。蓝光保留出招，普通拳刀仍能削血。守卫挡住正面追击会让攻击手回弹，再尝试蓝光还击。血条与盾牌跟随守卫。背后 F 暗杀、核心一击停机和正面低血反击再按 E 的条件保留。规则与重置见[近战说明](../engineering/first-person-motion.md)。
+- [接触测试](../../Tools/unreal/validate_lab_contact.py) 55 项通过。第一人称空手备战时双腕比主动格挡低约 7.6 cm，离开后放下。固定 161 和 200 cm 起手，守卫进至约 112 cm 才命中，提前后撤都能避开。拳刀各测提前命中、晚出手、蓝光换血。正面连砍被接住后守卫剩 84 点，绕背第二刀命中后剩 68 点。守卫失去视线会走向最后所见位置，背后测试为该步留出了距离。
+- Windows UE 5.8.3 带渲染离屏 PIE。60 FPS [默认 AI](../../Tools/unreal/validate_lab_duel.py) 101 项。40 FPS 除接触测试外，[连招](../../Tools/unreal/validate_lab_chains.py) 341 项、[守卫与核心](../../Tools/unreal/validate_lab_sentry.py) 97 项、[预警与破防](../../Tools/unreal/validate_lab_punches.py) 70 项、[低血反击](../../Tools/unreal/validate_lab_vitality.py) 45 项、[跪姿拔芯](../../Tools/unreal/validate_lab_pin.py) 65 项、[格斗与处决](../../Tools/unreal/validate_lab_fight.py) 486 项。八组共 1,260 项通过，含重复过程检查。低血测试改用可打断的无光训练招削血，再切蓝光反击。巡逻背射一次未通过，改为等待新一轮到站并在开镜后重新瞄准移动核心，保留真实开火、耗弹和停机判定。
+- 本机 `Saved/LabContactShow/Offair-Contact.gif` 是 UE 输入事件、固定站位的无声实机预览，前两段用默认 AI，最后一段指定踏步重拳。锁定 SDK 托管构建和编辑器最终热重载成功。仍有既有 CS8604 警告及启动时两条 `LogAutomationTest: Error: Condition failed`。未验证真人键鼠手感、音效听感、手柄、打包、macOS 或双房间全流程。未改本体仓库、地图、蓝图、骨架或插件。以下为历史记录。
+
 ## 2026-12-20 · 3C 守卫血条与低血处决
 
 - 只调整沙盒 `Lvl_3C_Test` 的守卫。维持背后蹲伏暗杀和枪、飞刀命中核心的一击停机。正面近战先把 100 点血量削到 25 或以下，再反击命中，3.2 秒内对准新按 E 处决。数值供试玩调整。无光防住即可，蓝光在最后 0.16 秒新按，红光提前架防至少 0.18 秒后在最后 0.16 秒松开。详见[操作与伤害](../engineering/first-person-motion.md)。

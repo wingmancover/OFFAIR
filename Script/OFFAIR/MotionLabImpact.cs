@@ -26,7 +26,7 @@ public partial class ARegionLoopDirector
 
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue, labBlockCue;
     private TStrongObjectPtr<USoundBase>? labClashCue, labStepCue, labServoCue;
-    private enum LabImpact { None, Jab, Upper, Cut, Block, Parry, Hurt }
+    private enum LabImpact { None, Jab, Upper, Cut, Block, Parry, Hurt, Rebound }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
     private int labImpactSide;
@@ -94,6 +94,7 @@ public partial class ARegionLoopDirector
             LabImpact.Jab   => (.165,labJabCue,.91f,.92f),
             LabImpact.Upper => (.26,labUpperCue,1f,.91f),
             LabImpact.Cut => (.19,labJabCrack,.87f,1.21f),
+            LabImpact.Rebound => (.16,labBlockCue,.9f,.80f),
             LabImpact.Block => (.25,labBlockCue,.80f,.94f),
             LabImpact.Parry => (.48,labBlockCue,.82f,1.18f),
             _               => (.34,labJabCue,.94f,.72f)
@@ -140,6 +141,7 @@ public partial class ARegionLoopDirector
             LabImpact.Jab   => (0.0, .42, 1.35, 3.35, .55, 3.35),
             LabImpact.Upper => (3.20, .62, 2.05, 3.4, .85, 4.6),
             LabImpact.Cut => (-.80, 1.3, 2.2, 2.1, .85, 1.9),
+            LabImpact.Rebound => (1.35, -1.1, -1.85, 2.8, -1.25, -.8),
             LabImpact.Block => (-1.8, 1.2, 4.15, 1.3, 3.2, .0),
             LabImpact.Parry => (-1.3, .95, 4.6, 1.4, 3.0, .0),
             _               => (4.15, 3.1, 6.25, 5.2, 4.4, -4.2)

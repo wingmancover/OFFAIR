@@ -42,43 +42,66 @@ public partial class ARegionLoopDirector
     internal double LabTrailHealth => LabSentryHealth+
         (labHealthBeforeHit-LabSentryHealth)*(1-RampLab(labDamageAge,.13,.54));
     internal bool LabGuardFinishable => labStun>(labStunLift ? GroundRecovery : 0);
-    internal bool ShowLabHealth()
+    internal bool LabHealthAnchor(out FVector anchor)
     {
+        anchor=default;
         if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || ExecutingSentry
             || RemoteActive || !Alive(controller) || labManny is null
             || (!LabGuardAggressive && labDamageAge>2.6 && labStun<=0 && !LabPerfect)) return false;
         controller!.GetPlayerViewPoint(out var eye,out var view);
+        // Neck sensor takes over when the shell is gone. On the ground use
+        // the higher of head and shoulders to keep the strip off the body.
+        var head=LabGuardHead;
         var chest=labManny.GetSocketLocation("spine_04");
-        var delta=chest-eye;
-        return delta.Length()<950 && FVector.Dot(delta,MathLibrary.GetForwardVector(view))>delta.Length()*.46
-            && (ClearLabSight(eye,chest) || ClearLabSight(eye,LabGuardHead));
+        var delta=head-eye;
+        if (delta.Length()>950 || FVector.Dot(delta,MathLibrary.GetForwardVector(view))<=0 ||
+            !(ClearLabSight(eye,head) || ClearLabSight(eye,chest))) return false;
+        anchor=head;
+        anchor.Z=Math.Max(head.Z,chest.Z)+13;
+        return true;
     }
 }
 
 public partial class ARegionHUD
 {
-    // Fixed position keeps the threshold legible when a fist or a kick
-    // crosses the face. Never give away the guard behind a wall.
-    private void DrawLabHealth(ARegionLoopDirector stage)
+    private bool DrawLabHealth(ARegionLoopDirector stage)
     {
+        if (!stage.LabHealthAnchor(out var anchor)) return false;
+        var point=Project(anchor,true);
+        float cx=(float)point.X/unit, y=(float)point.Y/unit-21;
+        if (cx<0 || cx>viewW || y<3 || y>viewH-16) return false;
+        float w=Math.Min(192,viewW*.21f), left=cx-w*.5f;
         const float max=ARegionLoopDirector.LabMaxIntegrity;
-        float cx=viewW*.5f, y=58, w=Math.Min(380,viewW*.31f), left=cx-w*.5f;
         float notch=w*ARegionLoopDirector.LabFinishThreshold/max;
         int hp=stage.LabSentryHealth;
         bool weak=hp<=ARegionLoopDirector.LabFinishThreshold;
         var ink=stage.LabGuardFinishable ? amber : weak ? coral : white;
         var dark=new FLinearColor(.008f,.014f,.021f,.88f);
-        Label("SENTRY   /   01",left,y-11,19,white);
-        var value=hp.ToString("D3");
-        Label(value,left+w-WidthOf(value,19),y-11,19,ink);
-        Box(left-3,y-3,w+6,16,dark);
-        Box(left,y,w,10,new FLinearColor(.085f,.115f,.125f,.94f));
-        Box(left,y,notch,10,new FLinearColor(.30f,.045f,.025f,1));
-        Box(left,y,w*(float)stage.LabTrailHealth/max,10,amber);
-        Box(left,y,w*hp/max,10,ink);
-        Box(left+notch-2,y-2,4,14,dark);
-        Box(left+notch-1,y-3,2,16,coral);
-        if (weak)
-            Center(stage.LabGuardFinishable ? "EXPOSED" : "LAND A COUNTER",y+31,18,ink);
+        Box(left-3,y-3,w+6,15,dark);
+        Box(left,y,w,9,new FLinearColor(.085f,.115f,.125f,.94f));
+        Box(left,y,notch,9,new FLinearColor(.30f,.045f,.025f,1));
+        Box(left,y,w*(float)stage.LabTrailHealth/max,9,amber);
+        Box(left,y,w*hp/max,9,ink);
+        Box(left+notch-2,y-2,4,13,dark);
+        Box(left+notch-1,y-3,2,15,coral);
+        Label(hp.ToString(),left+w+10,y+10,18,ink);
+        if (weak && y>30)
+            Label(stage.LabGuardFinishable ? "EXPOSED" : "LAND A COUNTER",cx,y-11,17,ink,true);
+        if (stage.LabSentryGuarding)
+        {
+            float shield=left-20;
+            for (int pass=0;pass<2;pass++)
+            {
+                float pen=pass==0 ? 6 : 2.6f;
+                var color=pass==0 ? dark : mint;
+                Stroke(shield-8,y-4,shield+8,y-4,color,pen);
+                for (int s=-1;s<=1;s+=2)
+                {
+                    Stroke(shield+8*s,y-4,shield+7*s,y+7,color,pen);
+                    Stroke(shield+7*s,y+7,shield,y+14,color,pen);
+                }
+            }
+        }
+        return true;
     }
 }

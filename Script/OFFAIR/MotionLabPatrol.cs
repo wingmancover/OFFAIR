@@ -202,7 +202,10 @@ public partial class ARegionLoopDirector
                 double speed=AdaptiveGuard
                     ? WalkSpeed+(ChaseSpeed-WalkSpeed)*RampLab(gap,DuelRange,DuelRange+155)
                     : ChaseSpeed;
-                Approach(labLastSeen,AdaptiveGuard ? StandOff : 112,speed);
+                // A scripted drill at a valid mark should spend its approach
+                // during the attack, not sneak in a frame of sprint beforehand.
+                double stop=AdaptiveGuard ? StandOff : CanStartLabStep(offset) ? gap : 112;
+                Approach(labLastSeen,stop,speed);
                 break;
             case WatchMode.Investigate:
                 labSearchAge += delta;

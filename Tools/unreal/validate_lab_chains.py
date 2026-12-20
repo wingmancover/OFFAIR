@@ -226,7 +226,10 @@ def run():
         gate.set_actor_transform(saved,False,True)
     yield from approach(4)
     yield from tap('LeftMouseButton',.22)
-    check('Hit interrupts tell and follow-up',not active() and not kind() and health()==100,info())
+    check('Blue windup takes damage without losing the attack',active() and prop('LabSentryHealth')==84
+          and health()==100,info())
+    yield from stage.until(lambda:health()<100,.42)
+    check('Blue opener still connects',health()==80,info())
     yield from approach(0)
     check('Weight override on adaptive probe',kind()=='Quick punch' and active()
           and prop('LabAlert')=='Chase',info())

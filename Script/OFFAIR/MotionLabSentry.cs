@@ -21,7 +21,7 @@ public partial class ARegionLoopDirector
     private const double SentryDelay = 5;
     private double labReturnTime;
     internal int LabSentryCountdown => labSentryDown && !LabCarryBusy ? (int)Math.Ceiling(labReturnTime) : -1;
-    private double labPunchTime, labFlinch;
+    private double labPunchTime, labFlinch, labFlinchDuration;
     private USceneComponent? labCoreMount;
     private UBoxComponent? labCoreHit;
     internal bool ExecutingSentry => labTakeTarget is not null && labTakeTarget == labSentry;
@@ -127,9 +127,17 @@ public partial class ARegionLoopDirector
     private void IdleLabSentry() => labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
         "/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"),true);
 
-    // Use only the initial lateral recoil. The rifle hit reactions are additive and
-    // cannot be played directly on this single-animation unarmed mesh.
-    private void HitLabSentry(FVector forward,FVector across,bool melee)
+    // Include the part of the frame before contact. A late strike can trade damage.
+    private bool MaintainsAttack(double at)
+    {
+        if (labPunchSide==0 || LabPerfect) return false;
+        if (labPunchTime>=PunchContact)
+            return labBeat+1<chainLimit && labPunch==LabPunch.Blue &&
+                labContact is GuardContact.Hit or GuardContact.Block;
+        return labPunch==LabPunch.Blue || at>=PunchContact-ParryLead;
+    }
+
+    private void HitLabSentry(FVector forward,FVector across,bool melee,double withinTick=0)
     {
         if (labSentryDown || (melee && labStun>0)) return;
         bool counter=melee && labCounterStrike;
@@ -143,6 +151,12 @@ public partial class ARegionLoopDirector
             LabMessage("Sentry offline");
             return;
         }
+        if (melee && !counter && MaintainsAttack(labPunchTime+withinTick))
+        {
+            // Preserve the moving joint, telegraph and the queued next beat.
+            LabMessage("Armored",.30f);
+            return;
+        }
         if (finish)
         {
             StunLabSentry(uppercut:!LabBladeEquipped);
@@ -154,7 +168,7 @@ public partial class ARegionLoopDirector
         labPunchSide = 0;
         labPunchTime = -.15;
         labClosing = false;
-        labFlinch = .31;
+        labFlinch = labFlinchDuration = .31;
         GuardWasHit(melee && !counter,forward);
         if (counter)
         {
@@ -191,6 +205,7 @@ public partial class ARegionLoopDirector
         labClosing = false;
         labPunchSide = side;
         labPunch = RollLabPunch();
+        PlanLabStep();
         if (labPunch!=LabPunch.Plain)
         {
             var light = labPunchLight!;
@@ -220,8 +235,9 @@ public partial class ARegionLoopDirector
         if (labFlinch>0)
         {
             labFlinch = Math.Max(0,labFlinch-delta);
-            double elapsed = .31-labFlinch;
-            labManny!.SetPosition((float)(.148*(RampLab(elapsed,0,.071)-RampLab(elapsed,.13,.31))),false);
+            // Short reactions before a brace still start on the hit frame.
+            double phase=1-labFlinch/labFlinchDuration;
+            labManny!.SetPosition((float)(.148*(RampLab(phase,0,.23)-RampLab(phase,.42,1))),false);
             if (labFlinch<=0) IdleLabSentry();
             return;
         }
@@ -229,7 +245,7 @@ public partial class ARegionLoopDirector
         {
             labPunchTime = Math.Min(0,labPunchTime+delta);
             if (!CanCommit || labPunchTime<0 || (!exposed && !CanStartLabStep(toBody))) return;
-            ChooseLabChain(!exposed);
+            ChooseLabChain(toBody.Length()>StepReach);
             if (!facing && labStrikeSide==0 && !LookingAtLabAttack(toBody))
                 LabMessage("Sentry   /   Face the attack",.54f);
         }
@@ -359,6 +375,7 @@ public partial class ARegionLoopDirector
         if (SystemLibrary.LineTraceByChannel(eye,point,ETraceTypeQuery.TraceTypeQuery1,false,
             labDiscIgnore,EDrawDebugTrace.None,out var hit,true) && hit.Actor!=guard) return false;
         bool behind = FVector.Dot(local,dir) <= -.68*distance;
+        if (!behind && LabGuardAggressive) return false;
         bool ready = labLow && player.IsCrouched && !player.CharacterMovement.IsFalling();
         PromptText = !behind ? "Sentry   /   Get behind" : !ready ? "[CTRL]  Sneak behind sentry" : "[F]  Execute sentry   /   Tear out core";
         if (!behind || !ready || !LabPress("F")) return false;

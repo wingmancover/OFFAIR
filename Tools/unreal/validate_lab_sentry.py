@@ -346,14 +346,23 @@ def run():
     yield from face(prop('LabCells')[0])
     yield from tap('E')
     yield from stage.until(lambda:prop('Ammo')==3,2)
+    # Take the shot on arrival at the far post. If we entered mid-pause,
+    # wait for the next approach instead of aiming through a turn.
+    stage.pos(218,0)
+    yield from stage.until(lambda:sentry().get_actor_location().x<post.x+615,42)
     yield from behind_patrol(post)
     stage.look(core().get_world_location())
     yield from play_time(.12)
     down('RightMouseButton',True)
     try:
         yield from play_time(.29)
+        # Reacquire the moving socket once the sight has come up.
+        stage.look(core().get_world_location())
+        before=[str(sentry().get_actor_rotation()),str(core().get_world_location()),
+                str(pawn.get_actor_location()),prop('LabAlert')]
         yield from tap('LeftMouseButton',.35)
-        check('One round through the exposed rear module',falling() and prop('Ammo')==2)
+        check('One round through the exposed rear module',falling() and prop('Ammo')==2,
+              before+[prop('LabStance'),prop('Ammo'),prop('LabSentryHealth')])
     finally:
         down('RightMouseButton',False)
     old=sentry()

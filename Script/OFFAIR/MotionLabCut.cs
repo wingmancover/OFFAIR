@@ -17,7 +17,7 @@ public partial class ARegionLoopDirector
     {
         double guard = SmoothLab(labHighGuard);
         double load = LabGuardLoad;
-        var ready = BladeRestWrist+new FVector(0,0,.25*Math.Sin(labTime*3));
+        var ready = BladeRestWrist+new FVector(0,0,2.25+.25*Math.Sin(labTime*3));
         var cover = new FVector(24,13,-7)+new FVector(-2,-2,-3)*load;
         var wrist = ready+(cover-ready)*guard;
         var palm = FQuat.Slerp(BladeRestPalm,new FRotator(18,-28,16).ToQuaternion,guard);
@@ -26,7 +26,7 @@ public partial class ARegionLoopDirector
         double carry = labStrikeSide==0 ? (labNextCut<0 ? RampLab(labReadyTime,0,.19) : 0)
             : labStrikeSide>0 ? RampLab(labStrikeAge,.25,CutLength)
             : labJabFlow*(1-RampLab(labStrikeAge,0,.10));
-        carry *= 1-guard;
+        carry *= labRebounded && labStrikeSide>0 ? 0 : 1-guard;
         wrist += (new FVector(33,-6,-26)-wrist)*carry;
         palm = FQuat.Slerp(palm,new FRotator(0,-19,-14).ToQuaternion,carry);
         if (labStrikeSide!=0)
@@ -43,6 +43,10 @@ public partial class ARegionLoopDirector
             double end = hit+(right ? .095 : .088);
             double weight = RampLab(t,0,wind)-RampLab(t,end,LabStrikeLength);
             double sweep = RampLab(t,wind,end);
+            // The guard arrests the diagonal. Recoil towards the striking
+            // shoulder instead of letting the knife pass through both forearms.
+            bool caught=labRebounded && t>=hit;
+            if (caught) sweep=RampLab(hit,wind,end)*(1-.66*RampLab(t,hit+.028,hit+.116));
             double drive = 4*sweep*(1-sweep);
             var from = right ? new FVector(25,34,2) : new FVector(42,-10,7);
             var to = right ? new FVector(32,-15,-32) : new FVector(31,34,-23);
@@ -53,6 +57,7 @@ public partial class ARegionLoopDirector
             }
             var arc = from+(to-from)*sweep+new FVector(11,right ? -4 : 3,right ? 2 : 4)*drive;
             if (labCounterStrike) arc.X+=6*drive;
+            if (caught) arc.X-=8*RampLab(t,hit,hit+.09);
             wrist += (arc-wrist)*weight;
             var startPalm = right ? new FRotator(17,7,11) : new FRotator(39,-34,-75);
             var endPalm = right ? new FRotator(-8,-30,4) : new FRotator(-8,-8,-42);

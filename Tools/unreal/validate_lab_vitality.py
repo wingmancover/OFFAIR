@@ -9,7 +9,7 @@ from validate_motion_lab import stage,check,prop,down,tap,play_time,shot,throw_f
 
 
 def wear_down():
-    # After a drill starts, real contacts interrupt it. No health writes or GM.
+    # Here the fixture has chosen unlit strikes. Every point comes from real inputs.
     blade=prop('LabDiscReady')
     loss=16 if blade else 12
     for i in range(1,6 if blade else 8):
@@ -25,7 +25,6 @@ def run():
     yield 3
     stage.setup()
     stage.d.set_editor_property('LabAttackDrill',1)
-    stage.d.set_editor_property('LabAttackWeights',u.Vector(0,1,0))
     pc=stage.pc
     hp=lambda:prop('LabSentryHealth')
     state=lambda:prop('LabStance')
@@ -34,6 +33,7 @@ def run():
     free=lambda:not pc.is_look_input_ignored() and not pc.is_move_input_ignored()
     details=lambda:[hp(),prop('Health'),state(),hint(),free(),prop('LabAlert')]
     def reset(fists=False):
+        stage.d.set_editor_property('LabAttackWeights',u.Vector(1,0,0))
         yield from tap('BackSpace',.27)
         check('Fresh sentry',free() and hp()==100 and prop('Health')==100 and not can_finish(),details())
         base=sentry().get_actor_location()
@@ -42,8 +42,9 @@ def run():
         sentry().set_actor_location_and_rotation(base,u.Rotator(yaw=-90),False,True)
         stage.pos(base.x+112,base.y)
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
-        yield from stage.until(lambda:'BLUE' in hint(),1.4)
+        yield from stage.until(lambda:' punch' in hint(),1.4)
     def block():
+        stage.d.set_editor_property('LabAttackWeights',u.Vector(0,1,0))
         yield from stage.until(lambda:'Parry now' in hint(),2.6)
         yield from tap('F',.12)
         check('Parry alone never opens E',state()=='PERFECT' and not can_finish() and free(),details())

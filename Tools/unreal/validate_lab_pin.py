@@ -58,10 +58,12 @@ def run():
             yield from stage.until(lambda:clock()-start>=t,t+1)
         def snap(name):
             yield from shot(mode+'-'+name)
+        stage.d.set_editor_property('LabAttackWeights',u.Vector(1,0,0))
         stage.pos(base.x+112,base.y)
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
         yield from stage.until(lambda:' punch' in prop('PromptText'),1)
         yield from wear_down()
+        stage.d.set_editor_property('LabAttackWeights',u.Vector(0,1,0))
         yield from stage.until(lambda:'Parry now' in prop('PromptText'),1.7)
         yield from tap('F',.14)
         yield from tap('LeftMouseButton',.61)

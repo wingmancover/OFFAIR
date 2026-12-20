@@ -74,34 +74,55 @@ public partial class ARegionLoopDirector
         StartLabPunch();
     }
 
+    // Metres on the engagement line are spent as real footwork. The short
+    // contact test is separate, so leaving the lane can still make a fist miss.
+    private const double StepReach=165, HeavyStepReach=205, StrikeReach=132;
+    private double labStepDistance, labStepTaken;
+
     private bool CanStartLabStep(FVector offset)
     {
-        if (AdaptiveGuard ? !pressureFinish : LabAttackDrill!=6) return false;
+        bool longStep=AdaptiveGuard ? pressureFinish : LabAttackDrill==6;
         double gap=offset.Length();
         double height=player!.ActorLocation.Z-labSentry!.ActorLocation.Z;
-        return LabGuardAggressive && gap>=125 && gap<=184 && height>35 && height<145
-            && FVector.Dot(offset,MathLibrary.GetRightVector(labSentry.ActorRotation))>gap*.965;
+        return LabGuardAggressive && gap>=StrikeReach && gap<=(longStep ? HeavyStepReach : StepReach)
+            && height>35 && height<145
+            && FVector.Dot(offset,MathLibrary.GetRightVector(labSentry.ActorRotation))>gap*.965
+            && ClearLabSight(labSentry.ActorLocation+new FVector(0,0,136),player.ActorLocation);
     }
 
-    // No homing. Move along the committed line, then plant before the cue.
-    private void StepLabHeavy(double delta)
+    private void PlanLabStep()
     {
-        if (labPunchSide==0 || CurrentBeat.Move!=GuardMove.Hammer || !LabGuardAggressive
-            || labPunchTime>=PunchContact-ParryLead || labPunchTime<.22 || LabPerfect || labStun>0) return;
+        var delta=player!.ActorLocation-labSentry!.ActorLocation;
+        delta.Z=0;
+        var axis=MathLibrary.GetRightVector(labSentry.ActorRotation);
+        double lane=FVector.Dot(delta,axis);
+        // Do not re-acquire a retreating player between links in one chain.
+        labStepDistance=labBeat==0 && lane>119 && lane>delta.Length()*.96
+            ? Math.Clamp(lane-112,0,(CurrentBeat.Move==GuardMove.Hammer ? HeavyStepReach : StepReach)-112)
+            : 0;
+        labStepTaken=0;
+    }
+
+    private void AdvanceLabStep(double delta)
+    {
+        if (labPunchSide==0 || labStepTaken>=labStepDistance || LabPerfect || labStun>0) return;
+        if (!LabGuardAggressive) { labStepDistance=0; return; }
         var guard=labSentry!;
         var start=guard.ActorLocation;
         var axis=MathLibrary.GetRightVector(guard.ActorRotation);
-        var offset=player!.ActorLocation-start;
-        offset.Z=0;
-        double lane=FVector.Dot(offset,axis);
-        if (lane<=104 || lane<offset.Length()*.94) return;
-        double drive=RampLab(labPunchTime,.22,.33)*(1-RampLab(labPunchTime,PunchContact-.28,PunchContact-ParryLead));
-        var next=start+axis*Math.Min(lane-104,delta*216*drive);
-        if (CanStepLabGuard(start,next) && (!AdaptiveGuard || (next-labSentryPost).Length()<=PostRadius))
+        double lane=FVector.Dot(player!.ActorLocation-start,axis);
+        double phase=RampLab(labPunchTime+delta,PunchContact*.14,PunchContact-.105);
+        double travel=Math.Min(labStepDistance*phase-labStepTaken,lane-103);
+        if (travel<=0) return;
+        var next=start+axis*travel;
+        if (!CanStepLabGuard(start,next) || AdaptiveGuard && (next-labSentryPost).Length()>PostRadius)
         {
-            RememberLabStep(start);
-            guard.SetActorLocation(next,false,out _,false);
+            labStepDistance=0;
+            return;
         }
+        RememberLabStep(start);
+        guard.SetActorLocation(next,false,out _,false);
+        labStepTaken+=travel;
     }
 
     // The colour reads first. The last 160 ms remain the only counter window.

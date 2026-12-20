@@ -44,6 +44,7 @@ public partial class ARegionLoopDirector
         circleSide=exchange=caughtBlows=labBlocks=0;
         playerBraceTime=gunTime=openingTime=0;
         pressureFinish=answering=jabProbe=false;
+        labStepDistance=labStepTaken=0;
     }
 
     private void ShowStep(Footwork pose,double phase)
@@ -106,19 +107,25 @@ public partial class ARegionLoopDirector
     private bool FrontOfGuard(FVector incoming) =>
         LabGuardAggressive && FVector.Dot(incoming,MathLibrary.GetRightVector(labSentry!.ActorRotation))<-.7;
 
-    private bool GuardCatches(FVector forward)
+    // Test the approach from the player position, independent of camera yaw.
+    internal bool LabSentryGuarding => AdaptiveGuard && labFlinch<=0 && labPunchSide==0 &&
+        labStun<=0 && LabGuardAggressive && (duel==Duel.Brace && duelAge>=.105 || duel==Duel.Catch);
+
+    private bool GuardCatches(FVector forward,FVector toBody)
     {
-        if (!AdaptiveGuard || labPunchSide!=0 || labStun>0 || !FrontOfGuard(forward)
-            || !(duel==Duel.Brace && duelAge>=.105 || duel==Duel.Catch)) return false;
-        if (caughtBlows>=2) return false;
+        if (!LabSentryGuarding || !FrontOfGuard(-FVector.Normalize(toBody)) || caughtBlows>=2) return false;
         caughtBlows++;
-        Tactic(Duel.Catch,.24);
+        Tactic(Duel.Catch,.30);
         ShowStep(Footwork.Catch,0);
-        var point=labManny!.GetSocketLocation(labStrikeSide>0 ? "lowerarm_l" : "lowerarm_r");
+        // The lowerarm socket is at the elbow. Meet the incoming blade near
+        // the wrist, on the forearm covering that side.
+        var wrist=labManny!.GetSocketLocation(labStrikeSide>0 ? "hand_l" : "hand_r");
+        var elbow=labManny.GetSocketLocation(labStrikeSide>0 ? "lowerarm_l" : "lowerarm_r");
+        var point=wrist+(elbow-wrist)*.14-forward*4;
         StartLabSparks(point,forward);
-        if (labBlockCue?.Value is { } cue) UGameplayStatics.SpawnSound2D(cue,.88f,.84f);
+        if (LabBladeEquipped && labClashCue?.Value is { } ring) UGameplayStatics.SpawnSound2D(ring,.72f,1.08f);
         bodyMotion?.Impulse(.47);
-        LabMessage("Guarded",.28f);
+        LabMessage("Guarded",.34f);
         return true;
     }
 
@@ -130,7 +137,7 @@ public partial class ARegionLoopDirector
         Tactic(defend ? Duel.Brace : Duel.Recover,defend ? .54 : .33);
         // The recoil plays first. The arms can rise in time for the next blow,
         // but a player can delay it, change angle or step away.
-        if (defend) labFlinch=.145;
+        if (defend) labFlinch=labFlinchDuration=.145;
         pressureFinish=answering=jabProbe=false;
     }
 
@@ -246,14 +253,15 @@ public partial class ARegionLoopDirector
             case Duel.Reply:
                 // A step punch is only selected for a real opportunity. The
                 // actual lunge owns its travel once committed, with no steering.
-                if (gap<125 || gap<=180 && (pressureFinish || duel==Duel.Close && toward>105 && labLastChain!=6))
+                bool rush=pressureFinish || duel==Duel.Close && toward>105 && labLastChain!=6;
+                if (gap<=StepReach || gap<=HeavyStepReach && rush)
                 {
-                    if (gap>=125) pressureFinish=true;
+                    if (gap>StepReach) pressureFinish=true;
                     ShowStep(Footwork.Ready,0);
                     if (duelAge>1.65) Tactic(Duel.Watch,.35);
                     break;
                 }
-                if (!StepOnDeck(forward,Math.Min(gap-114,dt*(duel==Duel.Reply ? 224 : 167)),Footwork.In))
+                if (!StepOnDeck(forward,Math.Min(gap-StepReach+1,dt*(duel==Duel.Reply ? 224 : 167)),Footwork.In))
                 {
                     if (duelAge>.18) PickFlank(flank);
                 }

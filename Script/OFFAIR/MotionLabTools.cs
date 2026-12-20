@@ -311,7 +311,7 @@ public partial class ARegionHUD
         if (counter>0)
         {
             DrawLabCounter(stage,counter);
-            if (stage.ShowLabHealth()) DrawLabHealth(stage);
+            DrawLabHealth(stage);
             return;
         }
         ShadeEdge(false);
@@ -341,12 +341,11 @@ public partial class ARegionHUD
                 Box(viewW*.5f-72,viewH*.65f+18,144*stage.LabStagger,4,coral);
             }
         }
-        bool showHealth=stage.ShowLabHealth();
-        bool inFight=showHealth && stage.LabTool==2 && !stage.LabScanning;
-        if (showHealth) DrawLabHealth(stage);
+        bool showHealth=DrawLabHealth(stage);
+        bool inFight=showHealth && stage.LabTool==2 && !stage.LabScanning && !stage.LabSwitching;
         if (!inFight)
         {
-            DrawLabEye(stage);
+            if (!showHealth) DrawLabEye(stage);
             Stroke(46,36,46,110,tint,3);
             Label(remote ? (stage.LabPuckRemote ? "POCKET CAM    /    LIVE" : "CAM  01    /    LIVE") : stage.LabScanning ? "SIGNAL KEY    /    SCAN" : "STAGE  03    /    MOVEMENT",66,50,22,tint);
             Label(remote ? "Mouse to pan    /    Q to disconnect" : stage.LabScanning ? (stage.LabPuckScan ? "Pocket camera" : "Overhead camera") : stage.LabObjective,66,90,29,white);
@@ -409,7 +408,8 @@ public partial class ARegionHUD
             Box(cx-104,promptY+35,208,4,shadow);
             Box(cx-104,promptY+35,208*progress,4,amber);
         }
-        if (stage.LabToast.Length>0 && !stage.LabReloading) Center(stage.LabToast,viewH-123,24,mint);
+        if (stage.LabToast.Length>0 && !stage.LabReloading && (!inFight || stage.LabToast!="STAGE  03   /   motion test"))
+            Center(stage.LabToast,viewH-123,24,mint);
         if (stage.LabControls)
         {
             Box(cx-365,cy-246,730,492,shadow);

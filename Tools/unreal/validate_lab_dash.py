@@ -48,6 +48,11 @@ def run():
     yield from tap('BackSpace',.42)
     normal=stats()[2:6]
     grip=curl('r')
+    blades=[c for c in pawn.get_components_by_class(u.StaticMeshComponent)
+            if c.static_mesh and c.static_mesh.get_name()=='SM_LabBayonet']
+    def blade_state():
+        return [c.is_visible() for c in blades]
+    check('Bayonet visible in hand and world',blade_state()==[True,True],blade_state())
     lengths=[]
     for i,(buttons,angle) in enumerate([('W',0),('WD',45),('D',90),('SD',135),
                                          ('S',180),('SA',225),('A',270),('WA',315)]):
@@ -69,15 +74,20 @@ def run():
             check(buttons+' camera trails movement',lag<-7 and abs(pc.get_control_rotation().yaw-yaw)<.1,round(lag,2))
             yield from play_time(.026)
             check(buttons+' tap completes after release',mode()=='DASH' and speed()>790,stats())
-            check(buttons+' free hand open, blade held',min(curl('l'))>1 and
-                  max(abs(a-b) for a,b in zip(curl('r'),grip))<.28,[curl('l'),curl('r')])
+            check(buttons+' both hands open with blade stowed',min(curl('l')+curl('r'))>1
+                  and not any(blade_state()) and prop('LabDiscReady') and prop('LabTool')==2,
+                  [curl('l'),curl('r'),blade_state()])
             yield from stage.until(lambda:mode()!='DASH',.36)
             delta=pos()-origin
             length=delta.dot(aim)
             lengths.append(round(length,2))
             check(buttons+' camera-relative displacement',155<length<260 and (delta-aim*length).length()<12
                   and abs(pc.get_control_rotation().yaw-yaw)<.1,[str(delta),length,stats()])
+            check(buttons+' follow-through outlasts travel',not any(blade_state()),blade_state())
             yield from play_time(.2)
+            check(buttons+' same blade and grip restored',all(blade_state()) and prop('LabDiscReady')
+                  and prop('LabTool')==2 and max(abs(a-b) for a,b in zip(curl('r'),grip))<.28,
+                  [curl('r'),grip,blade_state()])
             gap=(lens.get_world_location()-pos()-rest).dot(aim)
             check(buttons+' camera recentered',abs(gap)<3,round(gap,2))
             check(buttons+' no held sprint or movement override',stats()[2:6]==normal and speed()<5,stats())
@@ -92,7 +102,7 @@ def run():
         yield from play_time(.28)
         check('No drift while waiting for input',speed()<1 and mode()=='STAND',stats())
         down('D',True)
-        yield from play_time(.1)
+        yield from play_time(.145)
         check('First direction consumes armed Shift',mode()=='DASH' and pawn.get_velocity().y>800,stats())
         yield from action_frame('blade-right')
         yield from play_time(.44)
@@ -120,7 +130,7 @@ def run():
         keys(buttons,True)
         down('LeftShift',True)
         try:
-            yield from play_time(.11)
+            yield from play_time(.145)
             check(buttons+' held starts with a dodge',mode()=='DASH',stats())
             if 'S' in buttons:
                 yield from action_frame('blade-'+buttons)
@@ -185,7 +195,7 @@ def run():
     yield from mark()
     keys(['A','LeftShift'],True)
     try:
-        yield from play_time(.10)
+        yield from play_time(.145)
         yield from action_frame('blade-left')
         yield from play_time(.33)
         yield from tap('LeftControl',.07)
@@ -216,14 +226,28 @@ def run():
     keys(['SpaceBar','D','LeftShift'],False)
     yield from play_time(.85)
 
+    yield from mark()
+    keys(['W','LeftShift'],True)
+    try:
+        yield from play_time(.14)
+        check('Hidden before guard',mode()=='DASH' and not any(blade_state()),blade_state())
+        down('F',True)
+        yield from play_time(.07)
+        check('Guard takes the blade back during travel',mode()=='DASH' and all(blade_state()),stats())
+        yield from play_time(.16)
+        check('Guard keeps priority on landing',mode()=='GUARD' and all(blade_state()),stats())
+    finally:
+        keys(['W','LeftShift','F'],False)
     yield from mark(y=420)
     yield from throw_for_fists()
     keys(['W','LeftShift'],True)
     try:
-        yield from play_time(.11)
+        yield from play_time(.16)
         check('Open palms through the burst',mode()=='DASH' and min(curl('l')+curl('r'))>1,
               [stats(),curl('l'),curl('r')])
         check('Reach with left hand',wrist('l').x>wrist('r').x+9,[str(wrist('l')),str(wrist('r'))])
+        tip=arms.get_bone_location_by_name('middle_03_l',u.BoneSpaces.WORLD_SPACE)-lens.get_world_location()
+        check('Left fingers point up',tip.z-wrist('l').z>7,str(tip-wrist('l')))
         yield from action_frame('unarmed-forward')
         yield from play_time(.38)
         check('Sprint fists only after dash',mode()=='SPRINT' and max(curl('l')+curl('r'))<-1,
@@ -236,14 +260,15 @@ def run():
         keys(buttons,True)
         down('RightShift',True)
         try:
-            yield from play_time(.13)
+            yield from play_time(.18)
             left,right=wrist('l'),wrist('r')
             check('Open hands on '+name,mode()=='DASH' and min(curl('l')+curl('r'))>1,[curl('l'),curl('r')])
             if buttons=='S':
-                check('Left forearm folds across chest',abs(left.y)<7 and left.z<0 and left.x<30,str(left))
+                check('Left forearm crosses above right',left.y>7 and right.y<-7 and left.z>right.z+5,
+                      [str(left),str(right)])
             else:
                 direction=1 if 'A' in buttons else -1
-                check('Hands swing opposite '+name,(left.y+right.y)*direction>12,[str(left),str(right)])
+                check('Hands swing opposite '+name,min(left.y*direction,right.y*direction)>5,[str(left),str(right)])
                 check('Sweeping hand clears the trailing hand '+name,(left.z-right.z)*direction>2,
                       [round(left.z,2),round(right.z,2)])
             yield from action_frame('unarmed-'+name)
@@ -268,6 +293,7 @@ def run():
         down('W',True)
         yield from play_time(.11)
         check(event+' no latent dash',mode()!='DASH' and speed()<750,stats())
+        check(event+' releases temporary stow',prop('LabDiscReady') and all(blade_state()),blade_state())
         keys(['W','LeftShift'],False)
         yield from play_time(.12)
         keys(['D','RightShift'],True)

@@ -237,6 +237,7 @@ public partial class ARegionLoopDirector
         PoseLabProps(delta);
         PoseLabCells();
         TickBodyMotion(delta);
+        ShowLabHandProps();
         if (CarryingLabSentry)
         {
             player.CharacterMovement.MaxWalkSpeed = 295;

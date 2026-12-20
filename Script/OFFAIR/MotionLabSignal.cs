@@ -178,7 +178,7 @@ public partial class ARegionLoopDirector
     internal bool LabSignalEndpoints(out FVector tip, out FVector lens, out FVector rim)
     {
         tip = lens = rim = default;
-        if (!LabSignalLocked || labRaise < .55f || !(LabPuckScan ? LabPuckLive : LabCameraAvailable) || bodyEye is null || labSignalTip is null
+        if (labDashHands || !LabSignalLocked || labRaise < .55f || !(LabPuckScan ? LabPuckLive : LabCameraAvailable) || bodyEye is null || labSignalTip is null
             || !SystemLibrary.IsValid(labSignalTip)) return false;
         bodyEye.GetCameraView(0,out var camera);
         tip = UGameplayStatics.TransformWorldToFirstPerson(camera,labSignalTip.GetSocketLocation(default),false);

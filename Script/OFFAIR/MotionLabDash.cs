@@ -9,6 +9,10 @@ public partial class ARegionLoopDirector
     private const double DashDuration = .24, DashCooldown = 1.0;
     private double labDashCooldown, labRunHold;
     internal float LabDashRecovery => (float)(labDashCooldown/DashCooldown);
+    // The hands follow through after movement ends. A real hand action can take over early.
+    private const double DashHandDuration = .40;
+    private double DashHandTime => DashCooldown-labDashCooldown;
+    private bool labDashHands;
     private FightButton labShiftButton;
     private bool labDashArmed, labDashing;
     private double labDashAge;
@@ -43,9 +47,12 @@ public partial class ARegionLoopDirector
         var input = held || pressed ? LabMoveIntent() : default;
         // Only straight ahead qualifies. A little stick drift is tolerated.
         bool forwardHeld = held && input.X>.985;
+        bool freeHands = !LabReloading && !LabThrowing && !LabSwitching && !labCasting
+            && labGuard<=0 && labPistolFeedback<=0;
+        if (!freeHands || DashHandTime>=DashHandDuration) labDashHands = false;
         if (blocked || movement.IsFalling())
         {
-            labDashArmed = false;
+            labDashArmed = labDashHands = false;
             EndLabDash(LabProfile.CruiseSpeed);
             SprintEnabled = !blocked && forwardHeld && SprintEnabled;
             if (!SprintEnabled) labRunHold = 0;
@@ -68,6 +75,7 @@ public partial class ARegionLoopDirector
         if (!labDashArmed || input.Length()<.5) return;
         labDashArmed = false;
         labDashing = true;
+        labDashHands = freeHands;
         labDashCooldown = DashCooldown;
         labDashAge = 0;
         labDashLocal = input;
@@ -98,7 +106,7 @@ public partial class ARegionLoopDirector
         if (!labDashing) return;
         labDashing = false;
         labDashAge = 0;
-        labDashAxis = labDashLocal = default;
+        labDashAxis = default; // The settling arms still use the original local direction.
         if (!Alive(player)) return;
         var movement = player!.CharacterMovement;
         movement.GroundFriction = labDashFriction;
@@ -112,7 +120,8 @@ public partial class ARegionLoopDirector
     private void ResetLabDash()
     {
         EndLabDash(LabProfile.CruiseSpeed);
-        labDashArmed = false;
+        labDashArmed = labDashHands = false;
+        labDashLocal = default;
         labRunHold = 0;
         // A reset can run between input ticks. Preserve the debounced hold until release.
         if (Alive(controller) && ShiftDown) labShiftButton.Sample(true,true);
@@ -131,53 +140,84 @@ public partial class ARegionLoopDirector
         bodyEye!.FieldOfView += (float)(6.5*drive*(1-LabAim)*(1-bodyMotion!.Run));
     }
 
-    private LabHand PoseLabDash(LabHand pose, int side)
+    // Y is outward from each shoulder. Negative Y reaches across the chest.
+    private readonly record struct DashHand(FVector Wrist,FVector Fingers,FVector Thumb,double Open,double Weight)
     {
-        // Let a live grip travel with the wrist. Keep sight alignment and two-hand actions intact.
-        if (LabReloading || LabThrowing || LabSwitching || labCasting || labGuard>0) return pose;
-        double t = DashPhase, weight = DashWeight;
-        // Y is measured outwards for each arm. Move both wrists against the step.
-        double lateral = labDashLocal.Y;
-        double sweep = RampLab(t,.08,.55);
-        double across = -side*lateral;
-        if (pose.Token>0 || pose.Reader>0)
+        public LabHand Blend(LabHand pose)
         {
-            var tuck = new FVector(-2.8,1.2+across*5*sweep,-3.6);
-            return pose with { Wrist=pose.Wrist+tuck*(weight*(1-LabAim)) };
+            double keep = 1-Weight;
+            return pose with
+            {
+                Wrist=pose.Wrist*keep+Wrist*Weight, Open=pose.Open*keep+Open*Weight,
+                Brace=pose.Brace*keep+.72*Weight, Fist=pose.Fist*keep,
+                Reader=pose.Reader*keep, Token=pose.Token*keep, Gesture=pose.Gesture*keep
+            };
         }
+    }
 
-        var trailing = new FVector(25-5*sweep,23+3*sweep,-14-6*sweep);
-        var reach = new FVector(31+8*sweep,16-5*sweep,-8-1.5*sweep);
-        var target = side<0 ? reach : trailing;
-        double fold = 0;
-        if (labDashLocal.X<-.985)
+    private DashHand PoseLabDash(int side)
+    {
+        double t = DashHandTime;
+        double weight = RampLab(t,0,.065)*(1-RampLab(t,.235,DashHandDuration));
+        double load = RampLab(t,0,.065);
+        double sweep = RampLab(t,.045,.155);
+        double recoil = RampLab(t,.17,.255);
+        var ready = new FVector(26+4*load,21+3*load,-17+8*load);
+        FVector end, fingers, thumb;
+        double open = .83;
+        if (labDashLocal.X>.985)
         {
-            // Lead with the left elbow and fold an open hand in front of the chest.
+            // Drive an upright left palm forward and pull the other elbow behind the ribs.
             if (side<0)
             {
-                target = new FVector(29-6*sweep,14-13*sweep,-10.5+3.4*sweep);
-                fold = sweep;
-            }
-        }
-        else if (Math.Abs(lateral)>.2)
-        {
-            double retreat = Math.Max(0,-labDashLocal.X);
-            if (across<0)
-            {
-                // The inside arm sweeps across the body, underneath the sightline.
-                target = new FVector(31+3*sweep-7*retreat,16-(17+4*retreat)*sweep,-11+3.6*sweep);
-                fold = .82*sweep;
+                end = new FVector(42-4*recoil,14+2*recoil,-5.8-1.6*recoil);
+                fingers = new FVector(.32,-.08,.95);
+                thumb = new FVector(0,-1,.06);
+                open = 1;
             }
             else
             {
-                target = new FVector(30-2*sweep,18+8*sweep,-10-4*sweep);
+                end = new FVector(12,29,-23);
+                fingers = new FVector(1,-.1,-.2);
+                thumb = new FVector(0,-.65,.7);
             }
         }
-        return pose with {
-            Wrist=pose.Wrist+(target-pose.Wrist)*weight,
-            Open=pose.Open+(.84-.19*fold-pose.Open)*weight,
-            Pitch=pose.Pitch+(.16-.12*sweep-pose.Pitch)*weight,
-            Brace=(.57+.3*fold)*weight, Gesture=fold*weight, Fist=pose.Fist*(1-weight)
-        };
+        else if (labDashLocal.X<-.985)
+        {
+            // Spread, then cross the forearms on two different planes, left above right.
+            bool high = side<0;
+            ready.Y += 5*load;
+            ready.Z += high ? 3 : -3;
+            sweep = high ? RampLab(t,.035,.128) : RampLab(t,.049,.139);
+            end = new FVector(high ? 29 : 34,-8.8+2*recoil,(high ? -1.4 : -9.5)-1.2*recoil);
+            fingers = new FVector(.34,-.9,high ? .2 : -.1);
+            thumb = new FVector(-.72,-.32,.62);
+            open = .79;
+        }
+        else
+        {
+            // The outside hand reaches first. The other follows over that forearm.
+            bool across = side*labDashLocal.Y>0;
+            double diagonal = labDashLocal.X;
+            if (across)
+            {
+                sweep = RampLab(t,.043,.144);
+                end = new FVector(32+3*diagonal,-10+3*recoil,-3.7-1.6*recoil);
+                fingers = new FVector(.52,-.8,.32);
+                thumb = new FVector(-.73,-.42,.59);
+            }
+            else
+            {
+                sweep = RampLab(t,.025,.135);
+                end = new FVector(40+3*diagonal,21-2*recoil,-8.5-2*recoil);
+                fingers = new FVector(.71,.62,.33);
+                thumb = new FVector(.68,-.72,.18);
+                open = .94;
+            }
+        }
+        var tips = new FVector(1,-.18,.15);
+        var edge = new FVector(0,-.82,.52);
+        return new DashHand(ready+(end-ready)*sweep,tips+(fingers-tips)*sweep,
+            edge+(thumb-edge)*sweep,open,weight);
     }
 }

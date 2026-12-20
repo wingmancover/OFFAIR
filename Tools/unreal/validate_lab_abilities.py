@@ -79,6 +79,8 @@ def run():
             yield from play_time(.16)
             mouse(0,0)
             yield from shot(name)
+            # As in wheel_select, let HighResShot finish before timing the two Tab-up samples.
+            yield from play_time(.10)
             if name=='ability-equip':
                 check_grip('Left hand previews a closed camera grip before releasing Tab')
             if name=='ability-stow':
@@ -90,10 +92,37 @@ def run():
             try:
                 yield from play_time(.40)
                 check(name+' restores look with no aim or guard',not pc.is_look_input_ignored()
-                      and abs(lens.field_of_view-95)<.3 and prop('LabStance')!='GUARD',prop('LabStance'))
+                      and abs(lens.field_of_view-95)<.3 and prop('LabStance')!='GUARD',
+                      [prop('LabStance'),lens.field_of_view,pc.is_look_input_ignored()])
             finally:
                 down('RightMouseButton',False)
         yield from play_time(.18)
+
+    def dodge_with_camera(mesh):
+        # Use the open start lane, clear of the patrol, relay and overhead scanner.
+        yield from position(540,0)
+        yield from play_time(.72)
+        parts = [c for c in pawn.get_components_by_class(u.StaticMeshComponent)
+                 if c.static_mesh and c.static_mesh.get_name()==mesh]
+        gear = [pocket,shadow]+parts
+        def inventory():
+            return (prop('LabTool'),prop('Ammo'),prop('LabDiscReady'))
+        before = inventory()
+        check(mesh+' equipped with camera',len(parts)==2 and all(c.is_visible() for c in gear))
+        down('D',True)
+        down('LeftShift',True)
+        try:
+            yield from play_time(.15)
+            check(mesh+' and camera stowed in both views',prop('LabStance')=='DASH'
+                  and not any(c.is_visible() for c in gear+[reader,key]) and inventory()==before,
+                  [prop('LabStance'),str(pawn.get_actor_location()),[c.is_visible() for c in gear]])
+        finally:
+            down('LeftShift',False)
+            down('D',False)
+        yield from play_time(.42)
+        check(mesh+' and camera return without inventory change',
+              all(c.is_visible() for c in gear) and inventory()==before,inventory())
+        check_grip(mesh+' restores finger contact')
 
     yield from position(2070,0)
     yield from choose('ability-locked',-1)
@@ -106,6 +135,8 @@ def run():
           and prop('LabDiscReady') and prop('LabTool')==2)
     yield from shot('pocket-blade')
     check_grip('Five fingers stay around the camera after equipping')
+    yield from dodge_with_camera('SM_LabBayonet')
+    yield from position(2640,0)
     for pitch in (-68,65):
         pc.set_control_rotation(u.Rotator(pitch=pitch))
         yield from play_time(.24)
@@ -139,6 +170,8 @@ def run():
     yield from stage.until(lambda: prop('Ammo')==3,2)
     yield from position(4430,50)
     check('Auto reload restores camera beside HUSH',holding() and prop('LabTool')==3)
+    yield from dodge_with_camera('SM_LabHush')
+    yield from position(4430,50)
     yield from tap('LeftMouseButton',.02)
     check('HUSH fires while left camera stays raised',prop('Ammo')==2 and holding())
     check_grip('Pistol recoil preserves camera contact')

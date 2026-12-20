@@ -182,6 +182,8 @@ public partial class ARegionLoopDirector
             var wrist = eye + ahead * (22 + lead * 13) + outside * (27 - lead * 8)
                 - up * (25 - 13 * lead - 3 * motion.Run);
             var pose = MotionLab ? LabArmPose(motion,side) : default;
+            var dash = MotionLab && labDashHands ? PoseLabDash(side) : default;
+            if (dash.Weight>0) pose = dash.Blend(pose);
             if (MotionLab)
                 wrist = eye + ahead * pose.Wrist.X + outside * pose.Wrist.Y + up * pose.Wrist.Z;
             double frame = Math.Max(pose.Token,pose.Gesture);
@@ -211,10 +213,26 @@ public partial class ARegionLoopDirector
                 forearmAxis = FVector.Normalize(ahead-outside*(turning ? .48+.08*ShoulderPull(labTakeTime)+.08*acrossBody : .23)
                     +up*(turning ? .12+.29*acrossBody : .39));
             }
+            // Guide the elbow from the same side of the screen as its shoulder.
+            // A low elbow pole alone would push the whole forearm across the lens.
+            double sweep = dash.Weight*RampLab(-dash.Wrist.Y,-12,6);
+            if (sweep>0)
+            {
+                bool lowerArm = labDashLocal.X<-.985 && side>0;
+                var reachAxis = InView(new FVector(.51,-.8,lowerArm ? -.05 : .42));
+                forearmAxis += (FVector.Normalize(reachAxis)-forearmAxis)*sweep;
+                forearmAxis = FVector.Normalize(forearmAxis);
+                guideWeight = Math.Max(guideWeight,sweep);
+            }
             var elbowGuide = wrist - forearmAxis*forearm;
             if (MotionLab)
             {
                 var rest = eye - ahead*17.5 + outside*19 - up*23.5;
+                // Let the shoulder travel with a long reach, keeping both arm segments at rest length.
+                if (dash.Weight>0)
+                {
+                    rest += (ahead*7 + up*3)*dash.Weight;
+                }
                 // Give the elbow room when reaching across the opponent's chest.
                 if (hook && turning)
                     rest += (outside*23+up*11)*RampLab(labTakeTime,0,GrabAt)*(1-RampLab(labTakeTime,ShoveAt,TurnEnd));
@@ -260,6 +278,7 @@ public partial class ARegionLoopDirector
             }
             if (hook)
                 fingers += (FVector.Normalize(forearmAxis-up*.045)-fingers)*guideWeight;
+            if (dash.Weight>0) fingers += (InView(dash.Fingers)-fingers)*dash.Weight;
             AimJoint(hand, knuckle, Joint(hand) + fingers);
             var palm = FVector.Normalize(Joint(knuckle) - Joint(hand));
             var edge = side < 0 ? Joint("index_01_l") - Joint("pinky_01_l")
@@ -274,6 +293,7 @@ public partial class ARegionLoopDirector
                 var press = -outside-up*(.28-.14*acrossBody);
                 thumbUp += (press-thumbUp)*guideWeight;
             }
+            if (dash.Weight>0) thumbUp += (InView(dash.Thumb)-thumbUp)*dash.Weight;
             edge -= palm * FVector.Dot(palm, edge);
             thumbUp -= palm * FVector.Dot(palm, thumbUp);
             double roll = Math.Atan2(FVector.Dot(palm, FVector.Cross(edge, thumbUp)), FVector.Dot(edge, thumbUp));
@@ -282,6 +302,7 @@ public partial class ARegionLoopDirector
             var rotation = new FQuat(movingArms.GetBoneRotationByName(hand, space));
             double gripRoll = hook ? guideWeight : guided ? pose.Token
                 : MotionLab && side < 0 ? LabReloadSupport : 0;
+            gripRoll += (1-gripRoll)*dash.Weight;
             if (gripRoll > 0)
             {
                 // Rotate about the elbow-wrist line, then restore the solved hand orientation

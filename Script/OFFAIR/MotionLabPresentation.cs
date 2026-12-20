@@ -229,8 +229,6 @@ public partial class ARegionLoopDirector
             bool ready = LabHoldingCamera && free && !showReader && labRaise<=.12;
             labPuckRaise = ready ? Math.Min(1,labPuckRaise+delta*7) : 0;
         }
-        labPuckPalm?.SetVisibility(movingArms is not null &&
-            (labCasting ? labCastTime<PuckRelease : labPuckRaise>.08),true);
         // The signal key only occupies the left hand.
         if (busy)
         {
@@ -241,8 +239,17 @@ public partial class ARegionLoopDirector
         bool showTool = (!busy || labStepOver || labStabbing) && LabHandHasProp && labHoldTime<.23;
         labEquip = Math.Clamp(labEquip + (showTool ? 1 : -1)*delta*6,0,1);
         if (LabTool != 3 || !showTool) labPistolFeedback = 0;
-        labReaderView.SetVisibility(labRaise > .12 && movingArms is not null,true);
-        bool visible = !CarryingLabSentry && labDraw > .08 && labEquip > .12 && movingArms is not null;
+    }
+
+    // Update once after this frame's dash decision, before the shadow copies the sockets.
+    // HideLabProps also resets the loadout animation, so never use it to stow gear briefly.
+    private void ShowLabHandProps()
+    {
+        if (RemoteActive || labReaderView is null) return;
+        bool draw = movingArms is not null && !labDashHands;
+        labPuckPalm?.SetVisibility(draw && (labCasting ? labCastTime<PuckRelease : labPuckRaise>.08),true);
+        labReaderView.SetVisibility(draw && labRaise>.12,true);
+        bool visible = draw && !CarryingLabSentry && labDraw > .08 && labEquip > .12;
         labRangeView!.SetVisibility(labHandTool==3 && HasGun && visible,true);
         labTokenView!.SetVisibility(labHandTool==2 && LabDiscReady && visible,true);
     }
@@ -327,7 +334,6 @@ public partial class ARegionLoopDirector
             double carry = side>0 && LabHandHasProp ? .5 : 1;
             pose = pose with { Wrist=pose.Wrist+new FVector(7*reach,3*lift,5*reach-2*lift)*carry };
         }
-        if (labDashing) pose = PoseLabDash(pose,side);
         if (labGuard>0) return PoseLabFight(pose,side);
         return side > 0 ? PoseLabSwitch(pose) : pose;
     }

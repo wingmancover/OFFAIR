@@ -87,6 +87,34 @@ def run():
     finally:
         down('LeftAlt',False)
 
+    # 40 Hz. Block a solo jab and the next opener, deflect the straight,
+    # then keep Alt down for the hook. Its recoil should be block two
+    # (3.8 cm), not block one (1.2) or three (6.4).
+    yield from reset(112)
+    down('LeftAlt',True)
+    try:
+        deadline=now()+7
+        while 'Right punch' not in hint() and now()<deadline:
+            face()
+            yield 0
+        check('Reached straight after two blocks','Right punch' in hint() and hp()==100,info())
+        down('LeftAlt',False)
+        for _ in range(10):
+            yield 0
+        down('LeftAlt',True)
+        yield from stage.until(lambda:mode()=='DEFLECT' or hp()<100,.23)
+        check('Redirect without a counter',rate()==1 and hp()==100 and
+              prop('LabSentryHealth')==100 and tactic()=='Attack',info())
+        yield from stage.until(lambda:'Left punch' in hint(),.36)
+        yield from stage.until(lambda:mode()=='BLOCK',.66)
+        start=pawn.get_actor_location()
+        yield from play_time(.16)
+        travel=(pawn.get_actor_location()-start).length()
+        check('Deflection removes one pressure step',abs(travel-3.8)<.4 and
+              rate()==1 and hp()==100,[travel,info()])
+    finally:
+        down('LeftAlt',False)
+
     # The solo jab and the first jab of the string queue the breaker.
     # The two remaining punches must still land before the feint.
     for parry in (False,True):

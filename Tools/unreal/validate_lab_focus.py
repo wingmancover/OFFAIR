@@ -5,7 +5,7 @@ import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_lab_sentry import sentry
-from validate_motion_lab import stage,check,prop,down,tap,play_time,action_frame,throw_for_fists,mouse
+from validate_motion_lab import stage,check,prop,down,tap,play_time,action_frame,shot,throw_for_fists,mouse
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabFocusPIE'
 stage.report['input']='One adaptive sentry. Controlled locations, key edges and attack weights.'
@@ -174,7 +174,7 @@ def run():
     check('Pressure breaker is parryable',hp()==100 and rate()==.25,info())
 
     # A single timed plain guard earns the shorter window. Too early is
-    # just a block. The jab-cross-lift string stays unlit on all beats.
+    # just a block. The jab-straight-hook string stays unlit on all beats.
     real=lambda:u.GameplayStatics.get_real_time_seconds(stage.w)
     yield from reset('plain')
     yield from attack()
@@ -188,16 +188,20 @@ def run():
     # Fixed 60 Hz. Probe both sides of each window. Measure the actual
     # gap to the impact frame, including dispatch of the injected key.
     # Block earlier beats normally, including both hits before the finisher.
-    for beat,frames,perfect in ((0,19,False),(0,23,True),(1,18,False),
-                                (1,22,True),(2,26,False),(2,30,True)):
-        yield from reset('plain')
+    def start_string(fists=False):
+        yield from reset('plain',180,fists)
         yield from attack()
         stage.pos(here().x+236,here().y)
         yield from stage.until(lambda:tactic()=='Recover',1)
         stage.pos(here().x+112,here().y)
         yield from tap('MiddleMouseButton',.01)
         yield from attack()
-        for i,move in enumerate(('Quick punch','Right punch','Left punch')):
+    moves=('Quick punch','Right punch','Left punch')
+    timed_frames=(23,16,26)
+    for beat,frames,perfect in ((0,19,False),(0,23,True),(1,12,False),
+                                (1,16,True),(2,22,False),(2,26,True)):
+        yield from start_string()
+        for i,move in enumerate(moves):
             yield from stage.until(lambda:move in hint(),.74)
             check('Plain combination beat '+str(i+1),'RED' not in hint() and 'BLUE' not in hint()
                   and tactic()=='Attack' and pc.is_look_input_ignored(),info())
@@ -207,15 +211,19 @@ def run():
                 pressed=u.GameplayStatics.get_time_seconds(stage.w)
                 down('LeftAlt',True)
                 try:
-                    yield from stage.until(lambda:mode() in ('BLOCK','PERFECT') or hp()<100,.28)
+                    yield from stage.until(lambda:move not in hint() or hp()<100,.28)
                     elapsed=u.GameplayStatics.get_time_seconds(stage.w)-pressed
                     limit=.12 if beat==2 else .06
+                    expected=('PERFECT' if beat==2 else 'DEFLECT') if perfect else 'BLOCK'
                     check('Guard timing '+str((beat+1,frames,perfect)),hp()==100 and
-                          mode()==('PERFECT' if perfect else 'BLOCK') and rate()==(.25 if perfect else 1)
+                          mode()==expected and rate()==(.25 if expected=='PERFECT' else 1)
                           and (0<elapsed<=limit+2/60 if perfect else elapsed>limit),
                           [round(elapsed,4),info()])
                 finally:
                     down('LeftAlt',False)
+                if perfect and beat<2:
+                    yield from stage.until(lambda:moves[beat+1] in hint(),.32)
+                    check('Deflected blow links without slow motion',rate()==1 and hp()==100,info())
                 if beat==2 and not perfect:
                     yield from stage.until(lambda:tactic()!='Attack',1)
                     check('Pressure queues red after the whole string',(yield from attack())=='red',info())
@@ -226,6 +234,38 @@ def run():
                 check('Earlier beat blocked '+str(i+1),mode()=='BLOCK' and hp()==100 and rate()==1,info())
             finally:
                 down('LeftAlt',False)
+
+    # Follow a live unlit chain without teleporting, injecting damage or
+    # changing world speed. Read the authored reaction from the guard mesh.
+    for fists in (False,True):
+        yield from start_string(fists)
+        mesh=sentry().get_component_by_class(u.SkeletalMeshComponent)
+        key='RightMouseButton' if fists else 'LeftAlt'
+        for i,move in enumerate(moves):
+            yield from stage.until(lambda:move in hint(),.45)
+            for _ in range(timed_frames[i]):
+                yield 0
+            down(key,True)
+            try:
+                yield from stage.until(lambda:move not in hint(),.23)
+            finally:
+                down(key,False)
+            check('Clean string '+key+' '+move,hp()==100 and prop('LabSentryHealth')==100 and
+                  mode()==('DEFLECT' if i<2 else 'PERFECT') and rate()==(1 if i<2 else .25),info())
+            if i<2:
+                slot=3+i/3
+                yield 0
+                initial=mesh.get_position()
+                check('Local hold '+move,abs(initial-slot)<.015 and rate()==1,initial)
+                yield from play_time(.049)
+                later=mesh.get_position()
+                check('Hand redirected '+move,slot+.02<later<slot+.27 and
+                      rate()==1 and pc.is_look_input_ignored(),[initial,later,info()])
+                if not fists:
+                    yield from shot('deflect-'+str(i+1))
+        yield from tap('LeftMouseButton',1.04)
+        check('Only hook unlocks three hits '+key,prop('LabSentryHealth')==60 and
+              hp()==100 and rate()==1,info())
 
     def open_window(colour,fists=False):
         yield from reset(colour,180,fists)

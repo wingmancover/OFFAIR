@@ -83,7 +83,7 @@ public partial class ARegionLoopDirector
             var turn = FQuat.Slerp(startPalm.ToQuaternion,endPalm.ToQuaternion,sweep);
             palm = FQuat.Slerp(palm,turn,weight);
         }
-        wrist+=LabBrokenWrist(1);
+        wrist+=LabDeflectWrist(1)+LabBrokenWrist(1);
         double amount = SmoothLab(labGuard);
         return pose with {
             Wrist = pose.Wrist+(wrist-pose.Wrist)*amount,

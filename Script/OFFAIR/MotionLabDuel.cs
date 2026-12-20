@@ -337,7 +337,7 @@ public partial class ARegionLoopDirector
         }
     }
 
-    // Alternate the solo jab with the authored jab-cross-lift combination.
+    // Alternate the solo jab with the jab, straight and left hook.
     // Both open with a plain jab. Coloured attacks retain their unique clips.
     private const int PlainJab=2, PlainCombination=3, BlueBackfist=10, RedHammer=6;
     private int PickDuelChain(bool step)

@@ -27,7 +27,7 @@ public partial class ARegionLoopDirector
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue, labBlockCue;
     private TStrongObjectPtr<USoundBase>? labClashCue, labStepCue, labServoCue;
     private TStrongObjectPtr<USoundBase>? labChargeCue, labLoadCue, labSnapCue;
-    private enum LabImpact { None, Jab, Upper, Cut, Block, Parry, Hurt, Break, Rebound }
+    private enum LabImpact { None, Jab, Upper, Cut, Block, Deflect, Parry, Hurt, Break, Rebound }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
     private int labImpactSide;
@@ -54,10 +54,12 @@ public partial class ARegionLoopDirector
     private void CatchLabStrike(bool parry,bool broken)
     {
         // Sample the actual hand or boot after the mesh evaluates the contact pose.
-        labClashPower=parry ? 1 : broken ? .76f : LabBladeEquipped ? .42f : 0;
+        bool deflect=labContact==GuardContact.Deflected;
+        labClashPower=deflect ? .53f : parry ? 1 : broken ? .76f : LabBladeEquipped ? .42f : 0;
         if (parry && labClashCue?.Value is { } ring)
         {
-            UGameplayStatics.SpawnSound2D(ring,.82f,LabHeavyDeflect ? .74f : 1.12f+labPunchSide*.035f);
+            UGameplayStatics.SpawnSound2D(ring,deflect ? .55f : .82f,
+                deflect ? 1.42f+labPunchSide*.065f : LabHeavyDeflect ? .74f : 1.12f+labPunchSide*.035f);
             if (LabHeavyDeflect && labUpperCue?.Value is { } bass)
                 UGameplayStatics.SpawnSound2D(bass,.78f,.72f);
         }
@@ -67,7 +69,7 @@ public partial class ARegionLoopDirector
 
     private void CaptureLabClash()
     {
-        if (labImpactAge!=0 || labImpact is not (LabImpact.Block or LabImpact.Parry or LabImpact.Break) || labClashPower<=0) return;
+        if (labImpactAge!=0 || labImpact is not (LabImpact.Block or LabImpact.Deflect or LabImpact.Parry or LabImpact.Break) || labClashPower<=0) return;
         if (!Alive(labSentry) || labManny is null) { labClashPower=0; return; }
         labClashPoint=labManny.GetSocketLocation(CurrentBeat.Socket);
     }
@@ -78,7 +80,7 @@ public partial class ARegionLoopDirector
     {
         point=labClashPoint;
         power=labClashPower;
-        if (labImpact is not (LabImpact.Parry or LabImpact.Block or LabImpact.Break) || power<=0 || labImpactAge<=0
+        if (labImpact is not (LabImpact.Parry or LabImpact.Deflect or LabImpact.Block or LabImpact.Break) || power<=0 || labImpactAge<=0
             || !Alive(controller)) return 0;
         controller!.GetPlayerViewPoint(out var eye,out var view);
         if (FVector.Dot(point-eye,MathLibrary.GetForwardVector(view))<8) return 0;
@@ -101,6 +103,7 @@ public partial class ARegionLoopDirector
             LabImpact.Break => (GuardStunTime,labUpperCue,1.12f,.65f),
             LabImpact.Rebound => (.16,labBlockCue,.9f,.80f),
             LabImpact.Block => (.25,labBlockCue,.80f,.94f),
+            LabImpact.Deflect => (.22,labBlockCue,.38f,1.38f),
             LabImpact.Parry => (.48,labBlockCue,.82f,1.18f),
             _               => (.34,labJabCue,.94f,.72f)
         };
@@ -134,7 +137,18 @@ public partial class ARegionLoopDirector
     // draw out the compression and release. Both phases use scaled world seconds.
     private double LabParryLoad => RampLab(labImpactAge,0,.105)-RampLab(labImpactAge,.17,.48);
     private double LabGuardLoad => labImpact==LabImpact.Parry
-        ? LabParryLoad : Math.Sin(Math.PI*labBlockBeat/.22)*(1+.55*labCompression);
+        ? LabParryLoad : labImpact==LabImpact.Deflect ? 0 : Math.Sin(Math.PI*labBlockBeat/.22)*(1+.55*labCompression);
+
+    // Local wrist space is mirrored by the hand solver. Meet the incoming
+    // hand, hold for the clash, guide it outside the face, then recover.
+    private FVector LabDeflectWrist(int side)
+    {
+        if (labImpact!=LabImpact.Deflect || side!=-labImpactSide) return default;
+        double t=labImpactAge;
+        double touch=1-RampLab(t,DeflectHold,.13);
+        double sweep=RampLab(t,DeflectHold,.102)-RampLab(t,.102,.22);
+        return new FVector(4.6,-4.8,2.1)*touch+new FVector(2.5,6.4,.7)*sweep;
+    }
 
     private FVector LabBrokenWrist(int side)
     {
@@ -162,6 +176,7 @@ public partial class ARegionLoopDirector
             LabImpact.Break => (7.8, 4.4, 8.6, 8.4, 5.5, -6.0),
             LabImpact.Rebound => (1.35, -1.1, -1.85, 2.8, -1.25, -.8),
             LabImpact.Block => (-1.8, 1.2, 4.15, 1.3, 3.2, .0),
+            LabImpact.Deflect => (-.32,.46,1.05,.14,.48,.18),
             LabImpact.Parry => (-1.3, .95, 4.6, 1.4, 3.0, .0),
             _               => (4.15, 3.1, 6.25, 5.2, 4.4, -4.2)
         };

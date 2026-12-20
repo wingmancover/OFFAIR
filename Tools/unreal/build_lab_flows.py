@@ -1,5 +1,6 @@
 """Bake Motion Lab attack strings in UE Python. No map or skeleton changes.
 
+Pass -LabPlainOnly to write only the isolated unlit combination.
 Frames 0..59 make one strike with an optional exit. A link takes the pose
 at frame 42 into the next slot, then overlaps the old return and new attack.
 """
@@ -18,6 +19,10 @@ from build_lab_knee_buckle import axis
 # Hip travel and striking-arm targets are independent of guard distance.
 # name: side, torso yaw at load and impact, five wrist targets
 ARMS = {
+    'Straight': ('r', .24,-.71, [
+        (-22,28,146),(-19,23,144),(-13,53,147),(-5,81,147),(-8,57,144)]),
+    'LeftHook': ('l',-.42,1.05, [
+        (32,25,132),(54,23,138),(47,52,146),(5,76,148),(-26,62,141)]),
     'Fan': ('r', .48,-.91, [
         (0,27,137),(29,29,152),(19,52,151),(-6,77,149),(-39,60,143)]),
     'Hook': ('r', .32,-1.10, [
@@ -111,6 +116,8 @@ def power_tracks(ready,move,bones):
                 goal=target(f,path)
                 if move=='Elbow':
                     pole=V(1,2,-.6)
+                elif move=='LeftHook':
+                    pole=V(1,.29,-.29)
                 elif move in ('Fan','Hook'):
                     pole=V(-1,.28,-.34 if move=='Hook' else -.67)
             plant(curves,arm,goal,pole,w)
@@ -197,22 +204,52 @@ def joined(route,sources,bones,anchor):
     return curves
 
 
-LEFT={'Jab','Lift','Whip','Brush','Elbow','Split','Thrust'}
+PLAIN=['Jab','Straight','LeftHook']
+LEFT={'LeftHook','Jab','Lift','Whip','Brush','Elbow','Split','Thrust'}
 
 
-def build():
+def add_parry_poses(curves):
+    """One optional second. Slots start at frames 180, 200 and 220.
+    Each entry matches contact. Deflections rejoin frame 42 of the same
+    punch, while the hook recoils to the open, twisted shoulder pose.
+    """
+    for channels in curves.values():
+        for track in channels:
+            track.pop()  # replace the final neutral key with the first contact
+    for beat,side in enumerate(('l','r','l')):
+        d=1 if side=='l' else -1
+        arm=BONES+[part+'_'+side for part in ('clavicle','upperarm','lowerarm','hand')]
+        for k in range(21 if beat==2 else 20):
+            start=beat*60+36
+            at=start+(-9 if beat==2 else 6)*ramp(k,0,16)
+            i=int(at)
+            for ps,rs,ss in curves.values():
+                ps.append(mix(ps[i],ps[i+1],at-i))
+                rs.append(rs[i].slerp_quat(rs[i+1],at-i))
+                ss.append(ss[i])
+            weight=ramp(k,0,8)
+            if beat<2:
+                weight-=ramp(k,8,16)
+            if weight>0:
+                goal=V(d*38,64,148) if beat<2 else V(62,15,158)
+                plant(curves,arm,goal,V(d,.28,-.42),weight)
+
+
+def build(plain_only=False):
     clip=u.load_asset('/Game/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_01')
     ready=pose(clip,0.)
     anchor=world(ready,'foot_l')
     bones=[str(b) for b in ready.get_bone_names()
            if not str(b).startswith(('ik_', 'VB ', 'weapon_', 'interaction', 'center_of_mass'))]
-    routes=plans()
+    routes=[PLAIN] if plain_only else plans()+[PLAIN]
     sources={m:power_tracks(ready,m,bones) if m in ARMS or m in LEGS else sequence(m,bones)
              for m in sorted({m for route in routes for m in route})}
     for i,route in enumerate(routes):
         name='AS_LabFlow'+'_'.join(route)
         curves=joined(route,sources,bones,anchor)
-        anim=write_clip(name,clip,curves,len(route)*60)
+        if route==PLAIN:
+            add_parry_poses(curves)
+        anim=write_clip(name,clip,curves,(len(route)+int(route==PLAIN))*60)
         for j,m in enumerate(route):
             p=pose(anim,(j*60+36)/FPS)
             limb={'Knee':'calf_r','Elbow':'lowerarm_l','Wheel':'foot_r',
@@ -224,9 +261,22 @@ def build():
                 new=pose(anim,j*60/FPS)
                 for b in ('hand_l','hand_r','head','pelvis','foot_l','foot_r'):
                     assert (world(old,b).translation-world(new,b).translation).length()<1,(name,b)
+        if route==PLAIN:
+            for j,side in enumerate(('l','r','l')):
+                hand='hand_'+side
+                def point(frame):
+                    return world(pose(anim,frame/FPS),hand).translation
+                slot=180+20*j
+                contact=point(j*60+36)
+                assert (contact-point(slot)).length()<1,(name,j,'contact')
+                if j<2:
+                    assert (point(slot+16)-point(j*60+42)).length()<1,(name,j,'join')
+                travel=(point(slot+(8 if j<2 else 16))-contact).length()
+                assert travel>14,(name,j,travel)
+                u.log(f'LAB_PARRY {j} {travel:.2f} cm')
         assert u.EditorAssetLibrary.save_loaded_asset(anim,False)
         u.log('LAB_BAKE '+name)
 
 
 if __name__=='__main__':
-    build()
+    build(plain_only='-LabPlainOnly' in u.SystemLibrary.get_command_line())

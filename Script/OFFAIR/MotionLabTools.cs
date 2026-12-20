@@ -436,7 +436,7 @@ public partial class ARegionHUD
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "HOLD E   Recover cam     H   Attack prompts",
                 "1 / 2  Melee    3  HUSH    LMB  Slash / jab",
-                "ALT  Guard     Timed block  Counter",
+                "ALT  Guard     Parry the last hit to counter",
                 "BLUE  Attack or guard    RED  Time your guard",
                 "RMB + LMB  Throw    E  Recover blade",
                 "HOLD E  Carry    E  Drop    MMB  Target lock",

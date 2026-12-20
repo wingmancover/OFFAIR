@@ -33,9 +33,9 @@ public partial class ARegionLoopDirector
         labYieldAxis=FVector.Normalize(away);
     }
 
-    private void EaseLabPressure()
+    private void EaseLabPressure(int amount=2)
     {
-        labPressure=Math.Max(0,labPressure-2);
+        labPressure=Math.Max(0,labPressure-amount);
         labYield=labCompression=0;
     }
 

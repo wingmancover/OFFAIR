@@ -174,18 +174,26 @@ public partial class ARegionLoopDirector
         bool red=labPunch==LabPunch.Red;
         // Settle once on the contact frame, even if the red swing misses.
         // A cancelled wind-up spends nothing and a red parry never pays twice.
-        if (red || (exposed && parry)) EaseLabPressure();
+        bool deflect=parry && LabCanDeflect;
+        if (red || (exposed && parry)) EaseLabPressure(deflect ? 1 : 2);
         if (!exposed) return;
         bool high=facing && labBlockButton.Held;
         bool block=high && !parry && !red;
         bool broken=red && !parry;
         int side=CurrentBeat.Move==GuardMove.Press ? 0 : labPunchSide;
-        labContact=parry ? GuardContact.Parried : block ? GuardContact.Block
+        labContact=deflect ? GuardContact.Deflected : parry ? GuardContact.Parried : block ? GuardContact.Block
             : broken ? GuardContact.Broken : GuardContact.Hit;
         if (parry || high)
         {
             CatchLabStrike(parry,broken);
             labBlockBeat=.22;
+        }
+        if (deflect)
+        {
+            // Contact is settled once. Keep this punch and the next link alive.
+            StartLabImpact(LabImpact.Deflect,side);
+            bodyMotion?.Impulse(.21);
+            return;
         }
         if (parry)
         {

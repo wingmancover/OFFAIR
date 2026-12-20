@@ -191,10 +191,12 @@ public partial class ARegionLoopDirector
 
     private readonly Dictionary<int,TStrongObjectPtr<UAnimSequence>> labGuardClips = new();
 
-    private TStrongObjectPtr<UAnimSequence>? labWindups;
+    private TStrongObjectPtr<UAnimSequence>? labWindups, labPlainClip;
     private void LoadLabGuardClips()
     {
         LoadLabSteps();
+        labPlainClip=new(StaticLoadObject<UAnimSequence>(
+            "/Game/OFFAIR/MotionLab/AS_LabFlowJab_Straight_LeftHook.AS_LabFlowJab_Straight_LeftHook"));
         labWindups=new(StaticLoadObject<UAnimSequence>(
             "/Game/OFFAIR/MotionLab/AS_LabWindups.AS_LabWindups"));
         for (int i=0;i<GuardChains.Length;i++)
@@ -230,7 +232,7 @@ public partial class ARegionLoopDirector
         AttachLabPlate();
         if (labBeat==0)
         {
-            labManny!.PlayAnimation(labGuardClips[labChain].Value!,false);
+            labManny!.PlayAnimation(LabPlainString ? labPlainClip!.Value! : labGuardClips[labChain].Value!,false);
             labManny.Stop();
         }
         // A link stays on the same sequence. Its first key is the outgoing
@@ -294,7 +296,7 @@ public partial class ARegionLoopDirector
             }
         }
         if (!LabPerfect && t>=PunchContact+CurrentBeat.Join && labBeat+1<chainLimit
-            && labContact is GuardContact.Block or GuardContact.Hit)
+            && labContact is GuardContact.Block or GuardContact.Hit or GuardContact.Deflected)
         {
             if (exposed)
             {

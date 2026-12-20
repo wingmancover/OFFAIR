@@ -63,7 +63,9 @@ public partial class ARegionLoopDirector
     private string? LabFightStance => LabDazed ? "STUNNED" : labStabbing ? "RIPOSTE" : labStrikeSide!=0
         ? LabCounterJab ? "L JAB" : LabBlueKick ? "LOW KICK" : LabBladeEquipped ? labCounterStrike ? "COUNTER CUT" : labStrikeSide>0 ? "R CUT" : "L CUT"
             : labCounterStrike ? "R UPPER" : (labStrikeSide>0 ? "R JAB" : "L JAB")
-        : LabPerfect ? "PERFECT" : labBlockBeat>0 ? labContact==GuardContact.Parried ? "DEFLECT" : "BLOCK"
+        : LabPerfect ? "PERFECT"
+        : labBlockBeat>0 && (labImpact==LabImpact.Deflect || labContact==GuardContact.Parried) ? "DEFLECT"
+        : labBlockBeat>0 ? "BLOCK"
         : labHighGuard>.5 ? "GUARD" : labGuard>.5 ? "READY" : null;
 
     private void StopLabCounter()
@@ -294,7 +296,7 @@ public partial class ARegionLoopDirector
             labParryArmed = false;
             labStrikeAge = 0;
             labBlockBeat = 0;
-            if (labCounterStrike || labImpact is LabImpact.Block or LabImpact.Parry) ClearLabImpact();
+            if (labCounterStrike || labImpact is LabImpact.Block or LabImpact.Parry or LabImpact.Deflect) ClearLabImpact();
             if (labCounterStrike) StartCounterBeat();
             else if (LabBladeEquipped && labJabAir?.Value is { } swish)
                 UGameplayStatics.SpawnSound2D(swish,.59f,1.13f+.08f*labStrikeSide);
@@ -641,7 +643,7 @@ public partial class ARegionLoopDirector
             wrist += (chin+new FVector(0,.85-.75*labJabFlow,.6+.55*labJabFlow)-wrist)*tuck;
             brace += (-1.38-brace)*tuck;
         }
-        wrist+=LabBrokenWrist(side);
+        wrist+=LabDeflectWrist(side)+LabBrokenWrist(side);
         return pose with {
             Wrist=pose.Wrist+(wrist-pose.Wrist)*amount, Open=pose.Open*(1-amount),
             Brace=pose.Brace+(brace-pose.Brace)*amount, Fist=pose.Fist+(1-pose.Fist)*amount

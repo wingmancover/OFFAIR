@@ -49,14 +49,20 @@ public partial class ARegionLoopDirector
         new GuardBeat[] { new(GuardMove.Whip,.54,.20), new(GuardMove.FrontKick,.67,.52) }
     };
 
-    private enum GuardContact { Miss, Hit, Block, Broken, Parried }
+    private enum GuardContact { Miss, Hit, Block, Broken, Deflected, Parried }
     private GuardContact labContact;
     private int labChain, labBeat, labLastChain;
     private GuardBeat CurrentBeat => GuardChains[labChain][labBeat];
+    // The adaptive clip reuses drill 3's hand order, sockets and recovery.
+    // The original training strings and coloured wind-up bank stay unchanged.
+    private bool LabPlainString => AdaptiveGuard && labChain==PlainCombination && labPunch==LabPunch.Plain;
+    private bool LabCanDeflect => LabPlainString && labBeat<2;
+    private const double DeflectHold=.042;
     private double PunchContact => labPunch switch
     {
         LabPunch.Blue => .75,
         LabPunch.Red => .90,
+        LabPunch.Plain when LabPlainString => labBeat switch { 0 => .46, 1 => .32, _ => .55 },
         _ => CurrentBeat.Contact
     };
     private bool LabOpening => labPunchSide!=0 && labPunchTime>=PunchContact
@@ -165,6 +171,16 @@ public partial class ARegionLoopDirector
         else
         {
             double age=t-hit;
+            if (LabPlainString && labContact is GuardContact.Deflected or GuardContact.Parried)
+            {
+                // Fourth second of AS_LabFlowJab_Straight_LeftHook. Hold the
+                // contact pose locally, then sweep to the next join or recoil.
+                double slotFrame=180+20*labBeat;
+                double phase=labContact==GuardContact.Deflected
+                    ? RampLab(age,DeflectHold,CurrentBeat.Join) : RampLab(age,.018,.12);
+                labManny!.SetPosition((float)((slotFrame+16*phase)/60),false);
+                return;
+            }
             double hold=labContact switch
             {
                 GuardContact.Broken => .092,

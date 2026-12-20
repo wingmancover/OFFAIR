@@ -153,6 +153,7 @@ public partial class ARegionLoopDirector
         labPunchTime = -.15;
         labClosing = false;
         labFlinch = .31;
+        GuardWasHit(melee,forward);
         labBlocks = 0;
         bool right = FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0;
         var clip = right ? "MM_Death_Left_01" : "MM_Death_Right_01";
@@ -165,6 +166,7 @@ public partial class ARegionLoopDirector
 
     private void LoadLabGuardClips()
     {
+        LoadLabSteps();
         for (int i=0;i<GuardChains.Length;i++)
         {
             var clip = "AS_LabFlow"+string.Join("_",Array.ConvertAll(GuardChains[i],b=>b.Move.ToString()));
@@ -181,7 +183,6 @@ public partial class ARegionLoopDirector
         labClosing = false;
         labPunchSide = side;
         labPunch = RollLabPunch();
-        labSlipping = labSlipReady = false;
         if (labPunch!=LabPunch.Plain)
         {
             var light = labPunchLight!;
@@ -219,9 +220,10 @@ public partial class ARegionLoopDirector
         if (labPunchSide==0)
         {
             labPunchTime = Math.Min(0,labPunchTime+delta);
-            if (labPunchTime<0 || (!exposed && !CanStartLabStep(toBody))) return;
+            if (!CanCommit || labPunchTime<0 || (!exposed && !CanStartLabStep(toBody))) return;
             ChooseLabChain(!exposed);
-            if (!facing && labStrikeSide==0) LabMessage("Sentry   /   Dodge",.54f);
+            if (!facing && labStrikeSide==0 && !LookingAtLabAttack(toBody))
+                LabMessage("Sentry   /   Face the attack",.54f);
         }
 
         double previous = labPunchTime;
@@ -232,10 +234,8 @@ public partial class ARegionLoopDirector
             UGameplayStatics.SpawnSound2D(air,CurrentBeat.Heavy ? .66f : .38f,CurrentBeat.Heavy ? .72f : 1.18f);
         if (previous<PunchContact)
         {
-            if (labPunch==LabPunch.Blue && guardPressed && facing && exposed && t>=PunchContact-ParryLead)
+            if (labPunch!=LabPunch.Plain && guardPressed && facing && exposed && t>=PunchContact-ParryLead)
                 labParryArmed = true;
-            labSlipReady = labPunch==LabPunch.Red && exposed && facing && t>=PunchContact-ParryLead
-                && t<PunchContact && !labDashing;
             if (t>=PunchContact)
             {
                 int attempt = AttemptId;
@@ -243,7 +243,7 @@ public partial class ARegionLoopDirector
                 if (AttemptId!=attempt) return;
             }
         }
-        if (!LabPerfect && t>=PunchContact+CurrentBeat.Join && labBeat+1<GuardChains[labChain].Length
+        if (!LabPerfect && t>=PunchContact+CurrentBeat.Join && labBeat+1<chainLimit
             && labContact is GuardContact.Block or GuardContact.Hit or GuardContact.Broken)
         {
             if (exposed)
@@ -260,7 +260,8 @@ public partial class ARegionLoopDirector
         if (LabPerfect || t<PunchContact+CurrentBeat.Recover) return;
         // Hold the ready frame until the patrol or next exchange takes over.
         labPunchSide = 0;
-        labPunchTime = -(.43+.32*Random.Shared.NextDouble()+(CurrentBeat.Heavy ? .22 : 0));
+        if (AdaptiveGuard) EndExchange();
+        else labPunchTime = -(.43+.32*Random.Shared.NextDouble()+(CurrentBeat.Heavy ? .22 : 0));
     }
 
     private void BuildLabFuse(ASkeletalMeshActor guard)
@@ -361,6 +362,7 @@ public partial class ARegionLoopDirector
 
     private void BeginLabExecution(ASkeletalMeshActor guard,FVector dir)
     {
+        ClearDuel();
         if (!labStabbing && (labPunchTime>0 || labFlinch>0 || labClosing)) IdleLabSentry();
         labClosing = false;
         labFlinch = 0;
@@ -391,6 +393,7 @@ public partial class ARegionLoopDirector
     private void DropLabSentry(FVector forward)
     {
         if (labSentryDown || !Alive(labSentry)) return;
+        ClearDuel();
         labSentryDown = true;
         LabDetection = 0;
         labHasSight = false;

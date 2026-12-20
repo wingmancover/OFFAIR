@@ -30,6 +30,7 @@ public partial class ARegionLoopDirector
 
     private void ResetLabPatrol()
     {
+        ClearDuel();
         labGuardTrail.Clear();
         labSightIgnore.Clear();
         labSightIgnore.Add(labSentry!);
@@ -87,6 +88,15 @@ public partial class ARegionLoopDirector
         Watch(WatchMode.Investigate);
     }
 
+    private void RememberLabStep(FVector start)
+    {
+        if (labGuardTrail.Count>0 && (labGuardTrail[^1]-start).Length()<=85) return;
+        // Closing a loop around the player should not make the return trip retrace every lap.
+        int revisit = labGuardTrail.FindIndex(p => (p-start).Length()<36);
+        if (revisit>=0) labGuardTrail.RemoveRange(revisit,labGuardTrail.Count-revisit);
+        labGuardTrail.Add(start);
+    }
+
     private void TickLabPatrol(double delta)
     {
         if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || ExecutingSentry
@@ -94,6 +104,11 @@ public partial class ARegionLoopDirector
         var guard = labSentry!;
         var body = player!.ActorLocation;
         double exposure = LabExposure(body,out double distance);
+        // A sentry protects the deck. Beyond its post it searches the last
+        // confirmed point instead of following the player across the level.
+        var fromPost=body-labSentryPost;
+        fromPost.Z=0;
+        if (AdaptiveGuard && fromPost.Length()>PostRadius) exposure=0;
         labHasSight = exposure>0;
         if (labHasSight)
         {
@@ -116,8 +131,14 @@ public partial class ARegionLoopDirector
                 LabDetection = (float)Math.Max(0,LabDetection-delta*decay);
             }
         }
+        if (AdaptiveGuard && LabGuardAggressive) ObserveOpponent(delta);
         // Attack and hit clips own the mesh until they finish.
         if (labFlinch>0 || labPunchSide!=0) return;
+        if (duel!=Duel.None && (!AdaptiveGuard || !LabGuardAggressive))
+        {
+            ClearDuel();
+            IdleLabSentry();
+        }
         var start = guard.ActorLocation;
         bool moving = false, running = false;
         void Turn(double yaw,double speed)
@@ -145,14 +166,7 @@ public partial class ARegionLoopDirector
                 labBlocked += delta;
                 return false;
             }
-            if ((labWatch is WatchMode.Chase or WatchMode.Investigate) &&
-                (labGuardTrail.Count==0 || (labGuardTrail[^1]-start).Length()>85))
-            {
-                // Closing a loop around the player should not make the return trip retrace every lap.
-                int revisit = labGuardTrail.FindIndex(p => (p-start).Length()<36);
-                if (revisit>=0) labGuardTrail.RemoveRange(revisit,labGuardTrail.Count-revisit);
-                labGuardTrail.Add(start);
-            }
+            if (labWatch is WatchMode.Chase or WatchMode.Investigate) RememberLabStep(start);
             guard.SetActorLocation(next,false,out _,true);
             labBlocked = 0;
             moving = true;
@@ -176,7 +190,19 @@ public partial class ARegionLoopDirector
                 Approach(labLastSeen,0,0);
                 break;
             case WatchMode.Chase:
-                Approach(labLastSeen,112,ChaseSpeed);
+                var offset=labLastSeen-start;
+                double gap=offset.Length();
+                if (AdaptiveGuard && gap>1 && gap<=DuelRange)
+                {
+                    Turn(MathLibrary.MakeRotFromX(offset).Yaw-90,duel==Duel.Recover ? 68 : 164);
+                    TickDuel(delta,offset,gap);
+                    return;
+                }
+                if (duel!=Duel.None) ClearDuel();
+                double speed=AdaptiveGuard
+                    ? WalkSpeed+(ChaseSpeed-WalkSpeed)*RampLab(gap,DuelRange,DuelRange+155)
+                    : ChaseSpeed;
+                Approach(labLastSeen,AdaptiveGuard ? StandOff : 112,speed);
                 break;
             case WatchMode.Investigate:
                 labSearchAge += delta;

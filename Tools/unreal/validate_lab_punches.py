@@ -63,10 +63,10 @@ def run():
 
     for kind in ('plain','blue','red'):
         yield from approach(kind)
-        if kind!='blue':
+        if kind=='plain':
             yield from play_time(.445)
         down('F',True)
-        yield from play_time(.19 if kind!='blue' else .64)
+        yield from play_time(.19 if kind=='plain' else .64)
         down('F',False)
         if kind=='red':
             check('Red guard chips and stuns',hp()==92 and mode()=='STUNNED'
@@ -75,7 +75,7 @@ def run():
             down('A',True)
             down('LeftShift',True)
             yield from tap('LeftMouseButton',.015)
-            check('Stun blocks dodge and attack',mode()=='STUNNED' and hp()==92,info())
+            check('Stun blocks movement and attack',mode()=='STUNNED' and hp()==92,info())
             down('A',False)
             down('LeftShift',False)
             yield from play_time(.30)
@@ -106,60 +106,33 @@ def run():
     down('F',False)
     check('Follow-up rolls its own colour',len(lights())==1,info())
 
-    yield from approach('red')
-    yield from play_time(.16)
-    down('A',True)
-    yield from tap('LeftShift',.065)
-    down('A',False)
-    yield from play_time(.40)
-    check('Early escape avoids red without counter',hp()==100 and rate()==1 and mode()!='PERFECT',info())
-
-    yield from approach('red')
-    yield from play_time(.44)
-    down('A',True)
-    yield from tap('LeftShift',.06)
-    down('A',False)
-    yield from play_time(.14)
-    check('Close dodge begins focus',hp()==100 and rate()==.5 and mode()=='PERFECT',info())
-    pc.set_control_rotation(u.Rotator(yaw=0))
-    yield from play_time(.15)
-    check('Turning away cancels dodge counter',rate()==1 and mode()!='PERFECT',info())
-
-    yield from approach('red')
-    yield from play_time(.44)
-    for key in ('W','S','A','LeftShift'):
-        down(key,True)
-    yield from play_time(.075)
-    check('Even cancelled W input vetoes a red dodge',mode()!='DASH',info())
-    for key in ('W','S','A','LeftShift'):
-        down(key,False)
-    yield from play_time(.16)
-    check('No counter for a rejected dash',hp()==70 and rate()==1 and mode()!='PERFECT',info())
-
-    for interrupt in ('cover','timeout','loss'):
+    # Shift never converts a red hit into an escape, counter or speed burst.
+    for key in ('A','D','S'):
         yield from approach('red')
-        yield from play_time(.44)
-        down('S',True)
-        yield from tap('LeftShift',.07)
-        down('S',False)
-        yield from play_time(.26)
-        check('Dodge before '+interrupt,mode()=='PERFECT' and rate()==.5,info())
-        if interrupt=='cover':
-            shutter=prop('TutorialGate')
-            saved=shutter.get_actor_transform()
-            try:
-                shutter.set_actor_location(base+u.Vector(135,0,195),False,True)
-                yield from tap('LeftMouseButton',.2)
-                check('Dodge counter stops at cover',pawn.get_actor_location().x-base.x>190,info())
-            finally:
-                shutter.set_actor_transform(saved,False,True)
-        elif interrupt=='loss':
-            sentry().destroy_actor()
-            yield from play_time(.16)
+        yield from play_time(.465)
+        down(key,True)
+        down('LeftShift',True)
+        yield from play_time(.07)
+        check('No burst on '+key,pawn.get_velocity().length()<=425 and mode()!='DASH',info())
+        down('LeftShift',False)
+        down(key,False)
+        yield from play_time(.17)
+        check('Shift cannot parry '+key,hp()==70 and rate()==1 and mode()!='PERFECT',info())
+
+    for interrupt in ('turn','reset','death'):
+        yield from approach('red')
+        yield from stage.until(lambda:'Parry now' in prompt(),.7)
+        yield from tap('F',.13)
+        check('Parry before '+interrupt,mode()=='PERFECT' and rate()==.5 and hp()==100,info())
+        if interrupt=='turn':
+            pc.set_control_rotation(u.Rotator(yaw=0))
+        elif interrupt=='death':
+            stage.call('RequestRegionDeath',prop('AttemptId'))
         else:
-            yield from play_time(1.65)
-        check('Dodge counter clears on '+interrupt,rate()==1 and mode() not in ('PERFECT','RIPOSTE')
-              and hp()==100 and not pc.is_move_input_ignored(),info())
+            yield from tap('BackSpace')
+        yield from play_time(.42)
+        check('Parry clears on '+interrupt,rate()==1 and mode() not in ('PERFECT','RIPOSTE')
+              and not pc.is_move_input_ignored(),info())
 
     yield from approach('plain')
     attempt=prop('AttemptId')
@@ -168,36 +141,23 @@ def run():
     check('Lethal punch resets attempt once',prop('AttemptId')==attempt+1 and hp()==100
           and rate()==1 and not lights() and not pc.is_move_input_ignored(),info())
 
-    for kind,key,fists in [('plain','A',False),('blue','D',False),('red','S',False),
-                           ('red','A',True),('red','D',False),('red','D',True),
-                           ('red','S',True),('red','A',False)]:
-        side=yield from approach(kind,fists)
-        yield from play_time(.44)
-        down(key,True)
-        down('LeftShift',True)
-        yield from play_time(.076)
-        check(kind+' actual dodge '+key,mode()=='DASH',info())
-        down(key,False)
-        down('LeftShift',False)
-        yield from play_time(.135)
-        if kind!='red':
-            check(kind+' dodge has no counter',hp()==100 and rate()==1 and mode()!='PERFECT',info())
-            continue
-        check('Red dodge offers counter '+key,hp()==100 and rate()==.5 and mode()=='PERFECT'
-              and not lights() and '[LMB]' in prompt(),info())
-        yield from play_time(.20)
-        if key=='S':
-            yield from shot('dodge-counter')
+    for fists,key in [(False,'F'),(True,'F'),(True,'RightMouseButton')]:
+        side=yield from approach('red',fists)
+        yield from stage.until(lambda:'Parry now' in prompt(),.7)
+        yield from tap(key,.14)
+        check('Red perfect '+key,mode()=='PERFECT' and hp()==100 and rate()==.5
+              and not lights() and not pc.is_move_input_ignored(),info())
+        if not fists:
+            yield from shot('red-parried')
         yield from tap('LeftMouseButton',.15)
-        check('Red counter reaches target '+key,mode()==(side[0]+' UPPER' if fists else 'RIPOSTE')
+        check('Red counter '+key,mode()==(side[0]+' UPPER' if fists else 'RIPOSTE')
               and rate()==1 and hp()==100,info())
         if fists:
             yield from play_time(.48)
-            check('Uppercut lands after dodge',mode().endswith('UPPER') and pawn.character_movement.is_falling(),info())
+            check('Uppercut lands after parry',mode().endswith('UPPER') and pawn.character_movement.is_falling(),info())
     yield from approach('red')
-    yield from play_time(.44)
     down('F',True)
-    yield from play_time(.20)
+    yield from play_time(.64)
     down('F',False)
     check('Reset starts in stun',mode()=='STUNNED',info())
     yield from tap('BackSpace',.22)

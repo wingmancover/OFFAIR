@@ -38,7 +38,7 @@ public partial class ARegionLoopDirector
     {
         labEdge = new TStrongObjectPtr<UTexture2D>(MakeLabEdge());
         labSignalBand = new TStrongObjectPtr<UTexture2D>(MakeSignalBand());
-        labDashStreak = new TStrongObjectPtr<UTexture2D>(MakeDashStreak());
+        labClashRay = new TStrongObjectPtr<UTexture2D>(MakeClashRay());
         labWheelSheet = new TStrongObjectPtr<UTexture2D>(MakeLabWheel());
         var ball = ((AStaticMeshActor)LabDrones[0]).StaticMeshComponent.StaticMesh;
         var dark = ((AStaticMeshActor)LabReceiver).StaticMeshComponent.GetMaterial(0);
@@ -243,12 +243,11 @@ public partial class ARegionLoopDirector
         if (LabTool != 3 || !showTool) labPistolFeedback = 0;
     }
 
-    // Update once after this frame's dash decision, before the shadow copies the sockets.
     // HideLabProps also resets the loadout animation, so never use it to stow gear briefly.
     private void ShowLabHandProps()
     {
         if (RemoteActive || labReaderView is null) return;
-        bool draw = movingArms is not null && !labDashHands;
+        bool draw = movingArms is not null;
         labPuckPalm?.SetVisibility(draw && (labCasting ? labCastTime<PuckRelease : labPuckRaise>.08),true);
         labReaderView.SetVisibility(draw && labRaise>.12,true);
         bool visible = draw && !CarryingLabSentry && labDraw > .08 && labEquip > .12;

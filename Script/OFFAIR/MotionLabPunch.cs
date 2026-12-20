@@ -10,19 +10,17 @@ public partial class ARegionLoopDirector
     private enum LabPunch { Plain, Blue, Red }
     private LabPunch labPunch;
     private UPointLightComponent? labPunchLight;
-    private bool labSlipReady, labSlipping;
-    private double labGuardStun, labReturnStep;
+    private double labGuardStun;
     private const double GuardStunTime = .35;
     private const float PunchDamage = 20, RedDamage = 30, RedChip = 8;
     private bool LabDazed => labGuardStun>0;
-    internal bool LabDodgeCounter => LabPerfect && labPunch==LabPunch.Red;
     internal float LabStagger => (float)(labGuardStun/GuardStunTime);
 
     private LabPunch RollLabPunch()
     {
         var weights = LabAttackWeights;
         double plain = Math.Max(0,weights.X), blue = Math.Max(0,weights.Y), red = Math.Max(0,weights.Z);
-        if (plain+blue+red<=0) (plain,blue,red) = (2,1,1);
+        if (plain+blue+red<=0) return DuelColour();
         double roll = Random.Shared.NextDouble()*(plain+blue+red);
         return roll<plain ? LabPunch.Plain : roll<plain+blue ? LabPunch.Blue : LabPunch.Red;
     }
@@ -30,7 +28,6 @@ public partial class ARegionLoopDirector
     private void BuildLabWarning(ASkeletalMeshActor guard)
     {
         labPunch = LabPunch.Plain;
-        labSlipReady = labSlipping = false;
         labPunchGlow ??= new TStrongObjectPtr<UTexture2D>(MakePunchGlow());
         labPunchLight = guard.AddComponentByClass<UPointLightComponent>(true,FTransform.Identity,c =>
         {
@@ -123,7 +120,7 @@ public partial class ARegionLoopDirector
         return labPunch switch
         {
             LabPunch.Blue => $"{side}   /   BLUE   {block}  "+(now ? "Parry now" : "Time your block"),
-            LabPunch.Red => $"{side}   /   RED   [SHIFT]  "+(now ? "Dodge now" : "Dodge"),
+            LabPunch.Red => $"{side}   /   RED   {block}  "+(now ? "Parry now" : "Guard break"),
             _ => $"{side}   /   {block}  Guard"
         };
     }
@@ -143,25 +140,13 @@ public partial class ARegionLoopDirector
 
     private void ResolveLabPunch(bool exposed,bool facing,FVector toBody)
     {
-        // The player may already have moved out of the cone at contact. Only an
-        // actual dash launched while threatened in the late red window qualifies.
-        bool evade = labPunch==LabPunch.Red && labSlipping && labDashing;
-        labSlipping = labSlipReady = false;
-        bool parry = labPunch==LabPunch.Blue && labParryArmed && facing;
+        bool parry = labPunch!=LabPunch.Plain && labParryArmed && facing;
         labParryArmed = false;
-        if (evade)
-        {
-            labContact = GuardContact.Evaded;
-            labBlocks = 0;
-            if (labSlipCue?.Value is { } slip) UGameplayStatics.SpawnSound2D(slip,.90f,.95f);
-            BeginLabCounter();
-            return;
-        }
         if (!exposed) return;
         bool block = facing && (labBlockButton.Held || parry);
-        bool red = labPunch==LabPunch.Red;
-        labContact = !block ? GuardContact.Hit : red ? GuardContact.Broken
-            : parry ? GuardContact.Parried : GuardContact.Block;
+        bool red = !parry && labPunch==LabPunch.Red;
+        labContact = !block ? GuardContact.Hit : parry ? GuardContact.Parried
+            : red ? GuardContact.Broken : GuardContact.Block;
         labBlocks = labContact==GuardContact.Block ? labBlocks+1 : 0;
         if (block)
         {
@@ -178,47 +163,28 @@ public partial class ARegionLoopDirector
         else ApplyRegionDamage(block ? RedChip : red ? RedDamage : PunchDamage,AttemptId);
     }
 
-    // A full dodge can put the target beyond jab range. Close only on a fresh
-    // counter click, sweeping the actual capsule and rechecking sight every tick.
-    private bool CanReturnToLabSentry(FVector chest,double distance,double height)
-    {
-        if (distance<1 || distance>380 || height<=35 || height>=145
-            || player!.CharacterMovement.IsFalling()) return false;
-        var eye = bodyEye!.GetSocketLocation(default);
-        return FVector.Dot(MathLibrary.GetForwardVector(controller!.ControlRotation),chest-eye)>0
-            && ClearLabSight(eye,chest);
-    }
+    private TStrongObjectPtr<UTexture2D>? labClashRay;
+    internal UTexture2D? LabClashRay => labClashRay?.Value;
 
-    private bool StepToLabSentry(FVector chest,FVector toBody,double dt)
+    // One tapered, soft alpha mask for all streaks. HUD lines render opaque on this path.
+    private static UTexture2D MakeClashRay()
     {
-        labReturnStep += dt;
-        if (labReturnStep>.32) { StopLabCounter(); return false; }
-        var body = player!;
-        body.CharacterMovement.StopMovementImmediately();
-        double advance = Math.Min(Math.Max(0,toBody.Length()-106),dt*1350);
-        if (advance>0)
+        const int width=128, height=32;
+        var pixels=new byte[18+width*height*4];
+        pixels[2]=2; pixels[12]=width; pixels[14]=height; pixels[16]=32; pixels[17]=40;
+        for (int x=0;x<width;x++)
         {
-            var goal = body.ActorLocation-FVector.Normalize(toBody)*advance;
-            body.SetActorLocation(goal,true,out _,false);
-            if ((body.ActorLocation-goal).Length()>3) { StopLabCounter(); return false; }
+            double u=(x+.5)/width;
+            double fade=RampLab(u,0,.76)*(1-RampLab(u,.76,1));
+            for (int y=0;y<height;y++)
+            {
+                double v=(2*(y+.5)/height-1)/(.45+.55*fade);
+                int p=18+4*(y*width+x);
+                pixels[p]=pixels[p+1]=pixels[p+2]=255;
+                pixels[p+3]=(byte)(255*fade*(.77*Math.Exp(-56*v*v)+.23*Math.Exp(-5*v*v)));
+            }
         }
-        var look = MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),chest);
-        var view = controller!.ControlRotation;
-        double amount = Math.Min(1,dt/Math.Max(dt,.11-labReturnStep));
-        view.Yaw += Math.IEEERemainder(look.Yaw-view.Yaw,360)*amount;
-        view.Pitch += Math.IEEERemainder(look.Pitch-view.Pitch,360)*amount;
-        controller.ControlRotation = view;
-        var guard = labSentry!;
-        var turn = guard.ActorRotation;
-        turn.Yaw += Math.IEEERemainder(MathLibrary.MakeRotFromX(toBody).Yaw-90-turn.Yaw,360)*amount;
-        guard.SetActorRotation(turn,false);
-        if (labReturnStep<.1 || toBody.Length()-advance>112) return false;
-        // Start measuring mouse pull-away from the committed view. Camera motion
-        // during the step is not a player turn and must not cancel the uppercut.
-        labAssistedView = view;
-        labAssisting = true;
-        labAssistDelay = labReturnStep = 0;
-        return true;
+        return RenderingLibrary.ImportBufferAsTexture2D(pixels);
     }
 }
 
@@ -229,7 +195,7 @@ public partial class ARegionHUD
     private void DrawLabClash(ARegionLoopDirector stage)
     {
         float fade=stage.LabClash(out var point,out float power);
-        if (fade<=0 || stage.LabDashStreak is not { } streak || stage.LabClashGlow is not { } glow) return;
+        if (fade<=0 || stage.LabClashRay is not { } streak || stage.LabClashGlow is not { } glow) return;
         var p=Project(point,true);
         float x=(float)p.X, y=(float)p.Y, age=1-fade;
         float r=unit*(44+125*power)*fade;

@@ -27,7 +27,8 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial string LabStance { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial float LabDetection { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial string LabAlert { get; set; }
-    // Motion Lab only. X = plain, Y = blue, Z = red. All zeros use 2:1:1.
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial string LabTactic { get; set; }
+    // Motion Lab only. X = plain, Y = blue, Z = red. Zero uses attack-specific tells.
     [UProperty(PropertyFlags.EditAnywhere)] public partial FVector LabAttackWeights { get; set; }
     // 0 adapts to the exchange. 1..17 select a training pattern without changing colours.
     [UProperty(PropertyFlags.EditAnywhere)] public partial int LabAttackDrill { get; set; }

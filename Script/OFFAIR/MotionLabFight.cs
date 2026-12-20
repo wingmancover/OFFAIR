@@ -61,7 +61,7 @@ public partial class ARegionLoopDirector
         if (Math.Abs(UGameplayStatics.GlobalTimeDilation-labSlowRate)<.0001f)
             UGameplayStatics.SetGlobalTimeDilation(labNormalRate);
         labNormalRate = labSlowRate = 0;
-        labCounterEnd = labReturnStep = 0;
+        labCounterEnd = 0;
     }
 
     public override void EndPlay(EEndPlayReason endPlayReason)
@@ -83,7 +83,6 @@ public partial class ARegionLoopDirector
     private void ClearLabFight(bool keepHurt = false)
     {
         StopLabCounter();
-        labSlipReady = labSlipping = false;
         if (!keepHurt || labImpact!=LabImpact.Hurt) ClearLabImpact();
         labParryArmed = labAssisting = false;
         labGuard = labHighGuard = labReadyTime = labJabFlow = labBlockBeat = labAssistDelay = labStrikeAge = 0;
@@ -97,7 +96,7 @@ public partial class ARegionLoopDirector
         UGameplayStatics.SetGlobalTimeDilation(labNormalRate*CounterRate);
         labSlowRate = UGameplayStatics.GlobalTimeDilation;
         labCounterEnd = UGameplayStatics.RealTimeSeconds+CounterSeconds;
-        if (!LabDodgeCounter) labGuard = labHighGuard = 1;
+        labGuard = labHighGuard = 1;
         BeginLabFocus();
     }
 
@@ -143,6 +142,10 @@ public partial class ARegionLoopDirector
         labOriginalGrade = default;
     }
 
+    // A stepping heavy can start outside the range of melee aim assist.
+    private bool LookingAtLabAttack(FVector toBody) =>
+        FVector.Dot(MathLibrary.GetForwardVector(controller!.ControlRotation),-toBody)>toBody.Length()*.78;
+
     // Follow upper chest with a small, rate-limited correction. Never lock look or move input.
     private bool FaceLabSentry(FVector point, double dt)
     {
@@ -176,7 +179,6 @@ public partial class ARegionLoopDirector
     {
         usePressed = labJabButton.Sample(labUseHeld,usePressed);
         if (LabThrowing && !LabDiscReady && (guardPressed || usePressed)) CancelLabThrow();
-        labSlipReady = false;
         bool melee = !LabDazed && LabMeleeEquipped && !LabWantsFocus && !LabThrowing
             && !LabSwitching && !LabControls && !selecting
             && (labAction<=0 || labInspect>0) && !RemoteActive && !labClimbing
@@ -219,27 +221,14 @@ public partial class ARegionLoopDirector
             front = reachable && FVector.Dot(MathLibrary.GetRightVector(guard.ActorRotation),toBody)>.72*distance;
         }
         bool exposed = LabGuardAggressive && front && distance<125;
-        bool facing = melee && front && labStun<=0 && !LabDodgeCounter && FaceLabSentry(chest,dt);
+        bool facing = melee && front && labStun<=0 && FaceLabSentry(chest,dt);
         if (!melee || !front) labAssisting = false;
         if (!facing || !exposed) labParryArmed = false;
-        bool canCounter = LabDodgeCounter
-            ? melee && present && !labSentryDown && labStun<=0 && CanReturnToLabSentry(chest,distance,
-                player!.ActorLocation.Z-labSentry!.ActorLocation.Z)
-            : facing;
-        bool lostCounter = LabPerfect && (!canCounter || (labReturnStep==0 && LabCounterFraction<=0));
+        bool lostCounter = LabPerfect && (!facing || LabCounterFraction<=0);
         if (lostCounter)
         {
             StopLabCounter();
             if (labImpact==LabImpact.Parry) ClearLabImpact();
-        }
-        if (LabDodgeCounter && (usePressed || labReturnStep>0))
-        {
-            if (!StepToLabSentry(chest,toBody,dt))
-            {
-                PromptText = LabDodgeCounter ? "Counter" : "Path blocked";
-                return;
-            }
-            usePressed = true;
         }
         if (labStrikeSide!=0)
         {
@@ -293,7 +282,7 @@ public partial class ARegionLoopDirector
         // A jab, cut or counter consumes the combined F / RMB guard.
         // A held input cannot defend during the strike or re-arm on recovery.
         if (striking) labBlockButton.ConsumeHold();
-        bool high = melee && (labBlockButton.Held || labParryArmed || (LabPerfect && !LabDodgeCounter) || labBlockBeat>0);
+        bool high = melee && (labBlockButton.Held || labParryArmed || LabPerfect || labBlockBeat>0);
         // Keep both fists up briefly between clicks. Only a real block defends against damage.
         labReadyTime = !melee || high ? 0 : striking ? .22 : Math.Max(0,labReadyTime-dt);
         labHighGuard = Math.Clamp(labHighGuard+(high ? 10 : striking ? -18 : -9)*dt,0,1);
@@ -309,7 +298,7 @@ public partial class ARegionLoopDirector
                 labPunchSide>0 ? "[LMB]   Right uppercut" : "[LMB]   Left uppercut";
         else if (melee && LabGuardAggressive && labPunchSide!=0 && labPunchTime>0
             && labPunchTime<PunchContact && CurrentBeat.Move==GuardMove.Hammer && !exposed
-            && FVector.Dot(MathLibrary.GetForwardVector(controller!.ControlRotation),-toBody)>distance*.78)
+            && LookingAtLabAttack(toBody))
             PromptText = LabPunchHint(LabBladeEquipped ? "[F]" : "[RMB / F]");
         else if (facing && LabGuardAggressive)
         {
@@ -336,7 +325,10 @@ public partial class ARegionLoopDirector
                 var forward = MathLibrary.GetForwardVector(view);
                 var across = MathLibrary.GetRightVector(view)*-labStrikeSide;
                 bool landed = labCounterStrike || (reachable && CanLandLabMelee(forward));
-                if (landed)
+                if (!landed) NoteMissedSwing();
+                else if (!labCounterStrike && GuardCatches(forward))
+                    StartLabImpact(LabBladeEquipped ? LabImpact.Cut : LabImpact.Jab,labStrikeSide);
+                else
                 {
                     bool blade = LabBladeEquipped;
                     if (labCounterStrike)

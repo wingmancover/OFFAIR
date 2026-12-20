@@ -214,12 +214,9 @@ public partial class ARegionLoopDirector
         // Keep the loaded shoulder level as the head turns to look up or down.
         double spinePitch = pitch*(1-.84*LabShoulderGrip);
         double lean = 32*crouch*(1-.62*LabShoulderGrip)-45*slide+(labStepOver ? 10 : 17)*vault;
-        if (labDashing) lean += (7+9*labDashLocal.X)*DashWeight;
         void Tilt(FName bone,double degrees) =>
             Rotate(bone,FQuat.CreateFromAxisAngle(right,degrees*Math.PI/180)*Rotation(bone));
         Tilt("spine_01",lean-.27*spinePitch);
-        if (labDashing) Rotate("spine_01",FQuat.CreateFromAxisAngle(forward,
-            -.20*labDashLocal.Y*DashWeight)*Rotation("spine_01"));
         Tilt("spine_04",-.19*spinePitch);
         Tilt("neck_01",-.54*pitch-.22*(pitch-spinePitch)-lean*.88);
 

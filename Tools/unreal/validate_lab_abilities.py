@@ -98,7 +98,7 @@ def run():
                 down('RightMouseButton',False)
         yield from play_time(.18)
 
-    def dodge_with_camera(mesh):
+    def strafe_with_camera(mesh):
         # Use the open start lane, clear of the patrol, relay and overhead scanner.
         yield from position(540,0)
         yield from play_time(.72)
@@ -113,14 +113,14 @@ def run():
         down('LeftShift',True)
         try:
             yield from play_time(.15)
-            check(mesh+' and camera stowed in both views',prop('LabStance')=='DASH'
-                  and not any(c.is_visible() for c in gear+[reader,key]) and inventory()==before,
+            check(mesh+' and camera stay visible in both views',prop('LabStance')=='WALK'
+                  and all(c.is_visible() for c in gear) and not any(c.is_visible() for c in [reader,key]) and inventory()==before,
                   [prop('LabStance'),str(pawn.get_actor_location()),[c.is_visible() for c in gear]])
         finally:
             down('LeftShift',False)
             down('D',False)
         yield from play_time(.42)
-        check(mesh+' and camera return without inventory change',
+        check(mesh+' and camera retain inventory',
               all(c.is_visible() for c in gear) and inventory()==before,inventory())
         check_grip(mesh+' restores finger contact')
 
@@ -135,7 +135,7 @@ def run():
           and prop('LabDiscReady') and prop('LabTool')==2)
     yield from shot('pocket-blade')
     check_grip('Five fingers stay around the camera after equipping')
-    yield from dodge_with_camera('SM_LabBayonet')
+    yield from strafe_with_camera('SM_LabBayonet')
     yield from position(2640,0)
     for pitch in (-68,65):
         pc.set_control_rotation(u.Rotator(pitch=pitch))
@@ -170,7 +170,7 @@ def run():
     yield from stage.until(lambda: prop('Ammo')==3,2)
     yield from position(4430,50)
     check('Auto reload restores camera beside HUSH',holding() and prop('LabTool')==3)
-    yield from dodge_with_camera('SM_LabHush')
+    yield from strafe_with_camera('SM_LabHush')
     yield from position(4430,50)
     yield from tap('LeftMouseButton',.02)
     check('HUSH fires while left camera stays raised',prop('Ammo')==2 and holding())

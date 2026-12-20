@@ -49,43 +49,34 @@ public partial class ARegionLoopDirector
         new GuardBeat[] { new(GuardMove.Whip,.54,.20), new(GuardMove.FrontKick,.67,.52) }
     };
 
-    private enum GuardContact { Miss, Hit, Block, Broken, Parried, Evaded }
+    private enum GuardContact { Miss, Hit, Block, Broken, Parried }
     private GuardContact labContact;
     private int labChain, labBeat, labLastChain, labBlocks;
     private GuardBeat CurrentBeat => GuardChains[labChain][labBeat];
     private double PunchContact => CurrentBeat.Contact;
     private bool LabOpening => labPunchSide!=0 && labPunchTime>=PunchContact
-        && !LabPerfect && (labBeat+1==GuardChains[labChain].Length || labContact==GuardContact.Miss);
+        && !LabPerfect && (labBeat+1>=chainLimit || labContact==GuardContact.Miss);
 
     private void ChooseLabChain(bool step)
     {
-        int chain=LabAttackDrill;
-        if (chain<1 || chain>=GuardChains.Length)
-        {
-            // A retreat opens a lane for a committed step. Repeated guards
-            // invite a delayed finish. Never repeat the last full pattern.
-            if (step) chain=6;
-            else if (labBlocks>=2) chain=labLastChain switch { 4 => 13, 13 => 12, 12 => 9, _ => 4 };
-            else
-            {
-                // Prefer mixed strings. Avoid repeating the same opening move
-                // even when two routes share it.
-                int first=labLastChain>=7 && Random.Shared.Next(4)==0 ? 1 : 7;
-                int end=first==1 ? 6 : GuardChains.Length;
-                chain=Random.Shared.Next(first,end);
-                while (labLastChain>0 && GuardChains[chain][0].Move==GuardChains[labLastChain][0].Move)
-                    chain=chain+1==end ? first : chain+1;
-            }
-        }
+        int chain=AdaptiveGuard ? PickDuelChain(step) : LabAttackDrill;
         labLastChain=chain;
         labChain=chain==1 ? Random.Shared.Next(2) : chain;
+        chainLimit=GuardChains[labChain].Length;
+        if (AdaptiveGuard)
+        {
+            if (jabProbe || answering) chainLimit=1;
+            pressureFinish=false;
+            Tactic(Duel.Attack);
+            guardPose=null;
+        }
         labBeat=labBlocks=0;
         StartLabPunch();
     }
 
     private bool CanStartLabStep(FVector offset)
     {
-        if (LabAttackDrill!=6 && (LabAttackDrill!=0 || labLastChain is 0 or 6)) return false;
+        if (AdaptiveGuard ? !pressureFinish : LabAttackDrill!=6) return false;
         double gap=offset.Length();
         double height=player!.ActorLocation.Z-labSentry!.ActorLocation.Z;
         return LabGuardAggressive && gap>=125 && gap<=184 && height>35 && height<145
@@ -106,7 +97,11 @@ public partial class ARegionLoopDirector
         if (lane<=104 || lane<offset.Length()*.94) return;
         double drive=RampLab(labPunchTime,.22,.33)*(1-RampLab(labPunchTime,PunchContact-.28,PunchContact-ParryLead));
         var next=start+axis*Math.Min(lane-104,delta*216*drive);
-        if (CanStepLabGuard(start,next)) guard.SetActorLocation(next,false,out _,false);
+        if (CanStepLabGuard(start,next) && (!AdaptiveGuard || (next-labSentryPost).Length()<=PostRadius))
+        {
+            RememberLabStep(start);
+            guard.SetActorLocation(next,false,out _,false);
+        }
     }
 
     // The colour reads first. The last 160 ms remain the only counter window.

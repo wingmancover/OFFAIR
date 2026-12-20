@@ -1,4 +1,4 @@
-"""Rendered PIE for Motion Lab attack cadence, deflections and late evasions."""
+"""Rendered PIE for Motion Lab attack cadence and blue and red deflections."""
 from pathlib import Path
 import sys
 import unreal as u
@@ -161,8 +161,9 @@ def run():
     down('F',True)
     try:
         yield from stage.until(lambda:kind()=='Right punch',1)
-        yield from stage.until(lambda:kind()=='Quick punch',2.3)
-        yield from stage.until(lambda:kind()=='Heavy punch',1.1)
+        yield from stage.until(lambda:prop('LabTactic')=='Feint',2.9)
+        check('Feint is not a damage event',not active() and health()==100,info())
+        yield from stage.until(lambda:kind()=='Heavy punch',1.4)
         check('Two guards draw out a delayed heavy',playing('Servo') and health()==100,info())
     finally:
         down('F',False)
@@ -184,17 +185,14 @@ def run():
     colour(True)
     yield from stage.until(lambda:kind()=='High kick',1.4)
     down('F',False)
-    yield from stage.until(lambda:'Dodge now' in prompt(),1)
+    yield from stage.until(lambda:'Parry now' in prompt(),1)
     check('Red finisher on boot',active()==['foot_r'] and 'RED' in prompt(),info())
-    down('D',True)
-    down('LeftShift',True)
-    yield from play_time(.08)
-    down('D',False)
-    down('LeftShift',False)
+    down('F',True)
     yield from stage.until(lambda:mode()=='PERFECT',.26)
-    check('Boot dodge with near miss cue',playing('Slip') and health()==100 and rate()==.5,info())
+    down('F',False)
+    check('Boot parry with clash cue',playing('Clash') and health()==100 and rate()==.5,info())
     yield from tap('LeftMouseButton',.27)
-    check('Return after heel',mode()=='RIPOSTE' and rate()==1,info())
+    check('Riposte after heel',mode()=='RIPOSTE' and rate()==1,info())
 
     yield from approach(9)
     down('F',True)
@@ -209,14 +207,11 @@ def run():
     finally:
         down('F',False)
     yield from approach(9,red=True)
-    yield from stage.until(lambda:'Dodge now' in prompt(),1)
-    down('A',True)
-    down('LeftShift',True)
-    yield from play_time(.08)
-    down('A',False)
-    down('LeftShift',False)
+    yield from stage.until(lambda:'Parry now' in prompt(),1)
+    down('F',True)
     yield from stage.until(lambda:mode()=='PERFECT',.26)
-    check('Red whip evaded before press',health()==100 and not active() and rate()==.5,info())
+    down('F',False)
+    check('Red whip parried before press',health()==100 and not active() and rate()==.5,info())
     yield from approach(3)
     place(380)
     yield from play_time(.89)
@@ -234,7 +229,8 @@ def run():
     yield from tap('LeftMouseButton',.22)
     check('Hit interrupts tell and follow-up',not active() and not kind() and health()==100,info())
     yield from approach(0)
-    check('Default mixed opener',kind() in ('Whip punch','Rising punch','Quick punch','Backfist punch','Hook punch') and active() and prop('LabAlert')=='Chase',info())
+    check('Weight override on adaptive probe',kind()=='Quick punch' and active()
+          and prop('LabAlert')=='Chase',info())
     attempt=prop('AttemptId')
     stage.call('RequestRegionDeath',attempt)
     yield from play_time(.71)

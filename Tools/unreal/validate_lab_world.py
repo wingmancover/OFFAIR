@@ -4,6 +4,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+from validate_lab_sentry import sentry
 from validate_motion_lab import (stage, check, prop, down, play_time, tap, position, face,
                                  shot, first_person_arms, link_camera, mouse_aim, throw_for_fists)
 
@@ -16,6 +17,10 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    # Keep the AI active but off the test deck for this static pose comparison.
+    # In melee range a hit before camera entry can displace the whole pawn.
+    guard = sentry()
+    guard.set_actor_location(guard.get_actor_location()+u.Vector(0,0,-600),False,True)
     pawn,pc = stage.p,stage.pc
     cam,target = prop('TutorialCamera'),prop('TutorialCameraTarget')
     lens = target.static_mesh_component
@@ -55,9 +60,9 @@ def run():
         yield from play_time(.18)
         left,right = bone('hand_l'),bone('hand_r')
         wrist = arms.get_bone_location_by_name('hand_l',u.BoneSpaces.WORLD_SPACE)
-        check('Left dodge mirrors the sweeping wrist and lowers the right hand in the shadow',
-              prop('LabStance')=='DASH' and not blade.is_visible() and (left-wrist).length()<8
-              and left.z>right.z+15,[str(left),str(right),str(wrist)])
+        check('Strafing keeps the visible weapon and tracks the shadow wrist',
+              prop('LabStance')=='WALK' and blade.is_visible() and (left-wrist).length()<8,
+              [str(left),str(right),str(wrist)])
     finally:
         down('A',False)
         down('LeftShift',False)
@@ -128,6 +133,7 @@ def run():
     yield from face(target)
     yield from play_time(.33)
     low = snapshot()
+    origin = pawn.get_actor_location()
     drop = [round(a.z-b.z,2) for a,b in zip(upright,low)]
     check('Crouch lowers head and wrists while both feet stay planted',
           all(40<x<80 for x in drop[:3]) and max(map(abs,drop[3:]))<3,drop)
@@ -137,6 +143,7 @@ def run():
           and gear()==[True,False,True],gear())
     yield from observe('self')
     drift = displacement(low)
+    check('No external displacement during camera pan',(pawn.get_actor_location()-origin).length()<1 and prop('Health')==100)
     check('Camera pan keeps crouch and entry pose',max(drift)<6,drift)
     yield from tap('Q',.48)
     check('Q restores lens and first person',not prop('RemoteActive') and arms.is_visible()

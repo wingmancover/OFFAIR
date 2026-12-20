@@ -91,7 +91,6 @@ public partial class ARegionLoopDirector
         EndLabTakedown(resetting:true);
         if (labClimbing) EndClimb();
         StopBodyMotion();
-        labDashCooldown = 0;
         if (died) DeathCount++;
         AttemptId++;
         Health = 100;
@@ -128,6 +127,23 @@ public partial class ARegionLoopDirector
     private bool LabPress(string name) => controller!.WasInputKeyJustPressed(new FKey(name));
     private bool ShiftDown => controller!.IsInputKeyDown(new FKey("LeftShift"))
         || controller.IsInputKeyDown(new FKey("RightShift"));
+
+    private FVector LabMoveIntent()
+    {
+        double Key(string name) => controller!.IsInputKeyDown(new FKey(name)) ? 1 : 0;
+        var keys = new FVector(Key("W")-Key("S"),Key("D")-Key("A"),0);
+        if (keys.Length()>.01) return FVector.Normalize(keys);
+        var stick = new FVector(controller!.GetInputAnalogKeyState(new FKey("Gamepad_LeftY")),
+            controller.GetInputAnalogKeyState(new FKey("Gamepad_LeftX")),0);
+        return stick.Length()>.22 ? FVector.Normalize(stick) : default;
+    }
+
+    // Only straight forward input can sprint. No impulse on either Shift edge.
+    private bool LabSprintHeld => ShiftDown && !LabDazed && !LabCarryBusy && !LabSettingsOpen
+        && !LabWheelOpen && !RemoteActive && labTakeTarget is null && !labClimbing && !LabSliding
+        && !labLow && !player!.IsCrouched && !LabPerfect && labImpact!=LabImpact.Hurt
+        && !(labCounterStrike && labStrikeSide!=0) && LabMoveIntent().X>.985
+        && (!player.CharacterMovement.IsFalling() || SprintEnabled);
 
     private void StepMotionLab(float delta)
     {
@@ -178,8 +194,6 @@ public partial class ARegionLoopDirector
         // Tab still opens in 0.2 real seconds while the sentry is slowed.
         bool menu = TickLabSettings(usePressed);
         bool selecting = menu || LabDazed || TickLabWheel(LabPerfect ? delta/labSlowRate : delta,alternatePressed);
-        // The cooldown continues while using the wheel or a remote camera.
-        labDashCooldown = Math.Max(0,labDashCooldown-delta);
         TickLabRespawn(delta);
         TickShotFeedback(delta);
         TickLabEquipment(delta);
@@ -265,7 +279,7 @@ public partial class ARegionLoopDirector
         PoseLabWorldBody();
         if (CarryingLabSentry) PlantLabCarryHand();
         if (labClimbing && !labStepOver) PlantLabPalms();
-        LabStance = LabDodgeCounter ? "PERFECT" : labDashing ? "DASH" : LabCarryStance ?? LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
+        LabStance = LabCarryStance ?? LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
             : labClimbing ? (labVault ? "VAULT" : "CLIMB")
             : LabSliding ? "SLIDE" : labLow ? "SNEAK" : player.CharacterMovement.IsFalling() ? "AIR"
             : bodyMotion?.Run > .35 ? "SPRINT" : LabSpeed > 8 ? "WALK" : "STAND");
@@ -307,7 +321,6 @@ public partial class ARegionLoopDirector
             offset.Z -= 7 * Math.Sin(Math.PI * labSlideTime / .58);
             bodyEye!.FieldOfView += (float)(3 * Math.Sin(Math.PI * labSlideTime / .58));
         }
-        if (labDashing) ApplyLabDashView(ref offset);
         if (CarryingLabSentry) offset.Z -= LabCarryDip;
         if (labClimbing) ApplyLabRimView(ref offset);
         if (labGuard>0) ApplyLabFightView(ref offset);
@@ -337,7 +350,7 @@ public partial class ARegionLoopDirector
             }
             else
             {
-                LabSliding = !labDashing && !LabCarryBusy && movement.Velocity.Length() > 550 && SprintEnabled && ShiftDown;
+                LabSliding = !LabCarryBusy && movement.Velocity.Length() > 550 && SprintEnabled && ShiftDown;
                 if (LabSliding) labSlideAxis = FVector.Normalize(new FVector(movement.Velocity.X,movement.Velocity.Y,0));
                 labSlideTime = 0;
                 body.Crouch();

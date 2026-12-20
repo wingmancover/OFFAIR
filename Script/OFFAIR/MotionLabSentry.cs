@@ -22,7 +22,6 @@ public partial class ARegionLoopDirector
     private double labReturnTime;
     internal int LabSentryCountdown => labSentryDown && !LabCarryBusy ? (int)Math.Ceiling(labReturnTime) : -1;
     private double labPunchTime, labFlinch;
-    private int labSentryHits;
     private USceneComponent? labCoreMount;
     private UBoxComponent? labCoreHit;
     internal bool ExecutingSentry => labTakeTarget is not null && labTakeTarget == labSentry;
@@ -87,7 +86,7 @@ public partial class ARegionLoopDirector
         labStun = LabPinFraction = 0;
         labReturnTime = 0;
         if (!respawning) labNextJab = 1;
-        labSentryHits = 0;
+        ResetLabIntegrity();
         labHeadless = labClosing = false;
         labShellAge = labSparkAge = -1;
         labShell = null;
@@ -132,28 +131,36 @@ public partial class ARegionLoopDirector
     // cannot be played directly on this single-animation unarmed mesh.
     private void HitLabSentry(FVector forward,FVector across,bool melee)
     {
-        // A melee hit can expose the last fuse for E, never break it or extend an active stun.
-        if (melee && labStun>0) return;
-        if (labSentryHits>=2)
+        if (labSentryDown || (melee && labStun>0)) return;
+        bool counter=melee && labCounterStrike;
+        // Check before applying damage. Crossing the mark arms the NEXT counter.
+        bool finish=counter && LabWeak;
+        int damage=!melee ? 34 : counter ? LabCounterDamage : LabBladeEquipped ? 16 : 12;
+        DamageLabSentry(damage,melee);
+        if (LabSentryHealth<=0)
         {
-            if (melee)
-            {
-                StunLabSentry(uppercut:false);
-                return;
-            }
             DropLabSentry(forward+across*.38);
             LabMessage("Sentry offline");
             return;
         }
+        if (finish)
+        {
+            StunLabSentry(uppercut:!LabBladeEquipped);
+            return;
+        }
         AlertLabImpact(forward);
-        labFuseBars[labSentryHits++].SetVisibility(false);
         if (labStun>0) return;
         AttachLabPlate();
         labPunchSide = 0;
         labPunchTime = -.15;
         labClosing = false;
         labFlinch = .31;
-        GuardWasHit(melee,forward);
+        GuardWasHit(melee && !counter,forward);
+        if (counter)
+        {
+            labPunchTime=-.55;
+            if (AdaptiveGuard) Tactic(Duel.Recover,.45);
+        }
         labBlocks = 0;
         bool right = FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0;
         var clip = right ? "MM_Death_Left_01" : "MM_Death_Right_01";
@@ -180,6 +187,7 @@ public partial class ARegionLoopDirector
         var beat = CurrentBeat;
         int side = beat.Side;
         labContact = GuardContact.Miss;
+        labRedHold=0;
         labClosing = false;
         labPunchSide = side;
         labPunch = RollLabPunch();
@@ -234,8 +242,7 @@ public partial class ARegionLoopDirector
             UGameplayStatics.SpawnSound2D(air,CurrentBeat.Heavy ? .66f : .38f,CurrentBeat.Heavy ? .72f : 1.18f);
         if (previous<PunchContact)
         {
-            if (labPunch!=LabPunch.Plain && guardPressed && facing && exposed && t>=PunchContact-ParryLead)
-                labParryArmed = true;
+            ReadLabDefence(delta,guardPressed,facing,exposed,toBody,t);
             if (t>=PunchContact)
             {
                 int attempt = AttemptId;
@@ -395,6 +402,8 @@ public partial class ARegionLoopDirector
         if (labSentryDown || !Alive(labSentry)) return;
         ClearDuel();
         labSentryDown = true;
+        LabSentryHealth = labHealthBeforeHit = 0;
+        labRedHold=0;
         LabDetection = 0;
         labHasSight = false;
         LabAlert = "Offline";

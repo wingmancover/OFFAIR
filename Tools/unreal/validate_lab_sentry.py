@@ -278,14 +278,21 @@ def run():
         yield from play_time(.86)
         blade=disc.get_actor_location()
         yield from play_time(.15)
-        check(part+' lands flat without damaging guard',not falling() and lights()==3 and
+        check(part+' lands flat without damaging guard',not falling() and lights()==3 and prop('LabSentryHealth')==100 and
               not disc.get_attach_parent_actor() and not prop('LabDiscReady') and
               (disc.get_actor_location()-blade).length()<.1 and abs(disc.get_actor_forward_vector().z)<.05
               and abs(blade.z-post.z)<6 and 80<(blade-post).length()<245,str(blade))
-        yield from position(blade.x+125,blade.y)
-        yield from face(disc)
+        # Approach from the blade's free side. The guard can now circle
+        # across the old fixed pickup ray between positioning and pressing E.
+        gap=blade-sentry().get_actor_location()
+        direction=1 if gap.x>0 else -1
+        stage.pos(blade.x+direction*94,blade.y)
+        yield from play_time(.07)
+        stage.look(disc)
+        yield from play_time(.09)
         yield from tap('E',.34)
-        check(part+' blade recovered',prop('LabDiscReady') and disc.get_editor_property('hidden'))
+        check(part+' blade recovered',prop('LabDiscReady') and disc.get_editor_property('hidden'),
+              [prop('PromptText'),str(pawn.get_actor_location()),str(sentry().get_actor_location())])
         yield from reset()
 
     for recover in (True,False):
@@ -387,7 +394,8 @@ def run():
         yield from tap('LeftMouseButton',delay)
 
     def damage(n):
-        return (falling()==(n==3) and prop('Ammo')==3-n and lights()==3-n)
+        return (falling()==(n==3) and prop('Ammo')==3-n and lights()==3-n
+                and prop('LabSentryHealth')==max(0,100-34*n))
 
     def head():
         return mesh().get_socket_location('head')+u.Vector(0,0,5)
@@ -411,8 +419,10 @@ def run():
         yield from fire_at(head,.05)
         check('Head ejected, core alive',damage(1) and len(boxes())==2)
         yield from action_frame('head-hit')
-        yield from play_time(.65)
-        check('Headless pursuit',sentry().get_actor_location().x>post.x+35 and not falling())
+        # The sentry can probe from mid-range before closing for a strike.
+        yield from stage.until(lambda:sentry().get_actor_location().x>post.x+35,2.6)
+        check('Headless pursuit',sentry().get_actor_location().x>post.x+35 and not falling()
+              and prop('LabSentryHealth')==66,[prop('LabAlert'),str(sentry().get_actor_location())])
         yield from shot('pursuit')
         above=sensor().get_world_location()+u.Vector(0,0,13)
         axis=u.Vector(44,0,0)

@@ -10,7 +10,11 @@ public partial class ARegionLoopDirector
     private enum LabPunch { Plain, Blue, Red }
     private LabPunch labPunch;
     private UPointLightComponent? labPunchLight;
-    private double labGuardStun;
+    private double labGuardStun,labRedHold;
+    private const double BraceSeconds=.18;
+    internal bool LabHeavyDeflect => labPunch==LabPunch.Red;
+    internal float LabBraceFraction => (float)Math.Min(1,labRedHold/BraceSeconds);
+    internal bool LabReleaseNow => labPunchTime>=PunchContact-ParryLead && LabBraceFraction>=1;
     private const double GuardStunTime = .35;
     private const float PunchDamage = 20, RedDamage = 30, RedChip = 8;
     private bool LabDazed => labGuardStun>0;
@@ -120,9 +124,32 @@ public partial class ARegionLoopDirector
         return labPunch switch
         {
             LabPunch.Blue => $"{side}   /   BLUE   {block}  "+(now ? "Parry now" : "Time your block"),
-            LabPunch.Red => $"{side}   /   RED   {block}  "+(now ? "Parry now" : "Guard break"),
+            LabPunch.Red => $"{side}   /   RED   {block}  "+(labParryArmed ? "Deflect"
+                : LabReleaseNow ? "Release now" : "Hold, then release"),
             _ => $"{side}   /   {block}  Guard"
         };
+    }
+
+    // Blue catches a new press. Red stores tension during the visible
+    // wind-up of this strike only. Release both guard keys at contact.
+    private void ReadLabDefence(double dt,bool pressed,bool facing,bool exposed,FVector toBody,double t)
+    {
+        bool window=t>=PunchContact-ParryLead;
+        if (labPunch==LabPunch.Blue)
+        {
+            if (pressed && window && facing && exposed) labParryArmed=true;
+            return;
+        }
+        if (labPunch!=LabPunch.Red || labParryArmed) return;
+        // A step punch starts outside melee assist. Allow the player to brace
+        // on the approach, but resolve only at a real, unobstructed contact.
+        bool tracking=LabGuardAggressive && LabMeleeEquipped && !LabDazed && labStrikeSide==0
+            && LookingAtLabAttack(toBody) && (facing || (!exposed && CurrentBeat.Move==GuardMove.Hammer));
+        if (tracking && labBlockButton.Released && window && labRedHold>=BraceSeconds && facing && exposed)
+            labParryArmed=true;
+        if (tracking && labBlockButton.Held && !labBlockButton.Released)
+            labRedHold+=dt;
+        else if (!labParryArmed) labRedHold=0;
     }
 
     // Own one move lock only. Looking around and resetting remain available.
@@ -142,6 +169,7 @@ public partial class ARegionLoopDirector
     {
         bool parry = labPunch!=LabPunch.Plain && labParryArmed && facing;
         labParryArmed = false;
+        labRedHold=0;
         if (!exposed) return;
         bool block = facing && (labBlockButton.Held || parry);
         bool red = !parry && labPunch==LabPunch.Red;
@@ -225,5 +253,26 @@ public partial class ARegionHUD
         DrawTexture(glow,x-r,y-r,r*2,r*2,0,0,1,1,ink);
         DrawTexture(glow,x-r*.63f,y-r*.10f,r*1.26f,r*.20f,0,0,1,1,
             new FLinearColor(1,1,1,.5f+.42f*beat));
+
+        // Project and DrawTexture use pixels. Stroke uses virtual HUD units.
+        x/=unit;
+        y/=unit;
+        float d=red ? 42-17*stage.LabBraceFraction : 26-8*beat;
+        var accent=red ? stage.LabReleaseNow ? white : coral : new FLinearColor(.36f,.81f,1,1);
+        for (int i=-1;i<=1;i+=2)
+        {
+            float a=x+i*d;
+            float b=red ? a-i*10 : x;
+            float start=red ? 11 : 0, end=red ? 17 : d;
+            if (red) Mark(a,y-start,a,y+start);
+            Mark(a,y-start,b,y-end);
+            Mark(a,y+start,b,y+end);
+        }
+
+        void Mark(float ax,float ay,float bx,float by)
+        {
+            Stroke(ax,ay,bx,by,shadow,5);
+            Stroke(ax,ay,bx,by,accent,2.5f);
+        }
     }
 }

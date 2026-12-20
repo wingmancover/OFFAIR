@@ -88,7 +88,7 @@ def run():
     yield from tap('F',.11)
     check('Blue timed parry',mode()=='PERFECT' and hp()==100 and rate()==.5 and not lights(),info())
     yield from tap('LeftMouseButton',.04)
-    check('Blue riposte',mode()=='RIPOSTE' and rate()==1,info())
+    check('Blue counter without execution',mode()=='COUNTER CUT' and rate()==1,info())
 
     side=yield from approach('blue',True)
     yield from play_time(.445)
@@ -119,10 +119,39 @@ def run():
         yield from play_time(.17)
         check('Shift cannot parry '+key,hp()==70 and rate()==1 and mode()!='PERFECT',info())
 
+    # The blue input cannot deflect red. Neither can an early release.
+    yield from approach('red')
+    yield from play_time(.46)
+    down('F',True)
+    yield from play_time(.17)
+    down('F',False)
+    check('Late press fails against heavy',hp()==92 and rate()==1 and mode()=='STUNNED',info())
+    yield from approach('red')
+    down('F',True)
+    yield from play_time(.31)
+    down('F',False)
+    yield from play_time(.34)
+    check('Early release takes full damage',hp()==70 and rate()==1,info())
+    yield from approach('red',True)
+    down('F',True)
+    down('RightMouseButton',True)
+    yield from stage.until(lambda:'Release now' in prompt(),.72)
+    down('F',False)
+    yield from play_time(.22)
+    down('RightMouseButton',False)
+    check('Both guard keys must release',hp()==92 and mode()=='STUNNED' and rate()==1,info())
+
+    def release(key):
+        down(key,True)
+        try:
+            yield from stage.until(lambda:'Release now' in prompt(),.72)
+        finally:
+            down(key,False)
+        yield from play_time(.21)
+
     for interrupt in ('turn','reset','death'):
         yield from approach('red')
-        yield from stage.until(lambda:'Parry now' in prompt(),.7)
-        yield from tap('F',.13)
+        yield from release('F')
         check('Parry before '+interrupt,mode()=='PERFECT' and rate()==.5 and hp()==100,info())
         if interrupt=='turn':
             pc.set_control_rotation(u.Rotator(yaw=0))
@@ -143,14 +172,13 @@ def run():
 
     for fists,key in [(False,'F'),(True,'F'),(True,'RightMouseButton')]:
         side=yield from approach('red',fists)
-        yield from stage.until(lambda:'Parry now' in prompt(),.7)
-        yield from tap(key,.14)
+        yield from release(key)
         check('Red perfect '+key,mode()=='PERFECT' and hp()==100 and rate()==.5
               and not lights() and not pc.is_move_input_ignored(),info())
         if not fists:
             yield from shot('red-parried')
         yield from tap('LeftMouseButton',.15)
-        check('Red counter '+key,mode()==(side[0]+' UPPER' if fists else 'RIPOSTE')
+        check('Red counter '+key,mode()==(side[0]+' UPPER' if fists else 'COUNTER CUT')
               and rate()==1 and hp()==100,info())
         if fists:
             yield from play_time(.48)

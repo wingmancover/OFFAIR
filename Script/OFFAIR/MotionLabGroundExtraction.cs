@@ -148,7 +148,7 @@ public partial class ARegionLoopDirector
         labPlate!.SetWorldTransform(new FTransform(rotation,center),false,out _,true);
         PoseLabLeads(t/1.6);
         for (int i=0;i<labFuseBars.Count;i++)
-            labFuseBars[i].SetVisibility((!KneelingExtraction || i>=labSentryHits) && t<.81+.12*i);
+            labFuseBars[i].SetVisibility(i>=labFuseBars.Count-CoreLamps && t<.81+.12*i);
     }
 
     private static double CoreRelease(int side,double t) =>

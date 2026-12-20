@@ -11,6 +11,8 @@ public partial class ARegionLoopDirector
     private double labStun;
     private FVector labStunOrigin;
     private bool labPinQueued, labPinning, labStunLift;
+    private bool LabKnifeFinish => !labStunLift && LabBladeEquipped &&
+        FVector.Dot(player!.ActorLocation-labSentry!.ActorLocation,MathLibrary.GetRightVector(labSentry.ActorRotation))>0;
     internal float LabPinFraction { get; private set; }
 
     private void StunLabSentry(bool uppercut)
@@ -32,7 +34,7 @@ public partial class ARegionLoopDirector
 
     private bool CanPinLabSentry()
     {
-        if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || labTakeTarget is not null
+        if (!LabWeak || !Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || labTakeTarget is not null
             || RemoteActive || LabScanning || LabSwitching || LabReloading || LabThrowing || LabInFlight
             || labClimbing || LabSliding || labInspect>0 || labAction>0) return false;
         var to = labSentry.ActorLocation-player!.ActorLocation;
@@ -133,16 +135,22 @@ public partial class ARegionLoopDirector
         }
         LabPinFraction = (float)((labStun-recovery)/StunSeconds);
         PromptText = labStunLift ? "[E]  Execute   /   Roll over and tear out core"
+            : LabKnifeFinish ? "[E]  Execute   /   Stomp knee and stab core"
             : "[E]  Execute   /   Kneel and tear out core";
         // Accept a fresh tap during hit recovery, rechecking the target until landing.
-        labPinQueued |= pressed;
+        if (age>0) labPinQueued |= pressed;
         if (!labPinQueued || labStrikeSide!=0 || player!.CharacterMovement.IsFalling()) return;
         if (labStunLift && age<GroundRest) return;
         var direction = labStunOrigin-player.ActorLocation;
         direction.Z = 0;
-        ClearLabFight();
         labStun = LabPinFraction = 0;
         labPinQueued = false;
+        if (LabKnifeFinish)
+        {
+            BeginLabRiposte(FVector.Normalize(direction));
+            return;
+        }
+        ClearLabFight();
         labPinning = true;
         labSentryBody!.CollisionEnabled = ECollisionEnabled.NoCollision;
         BeginLabExecution(guard,labStunLift ? GroundForward : FVector.Normalize(direction));
@@ -155,6 +163,7 @@ public partial class ARegionLoopDirector
             labPlate!.SetRelativeTransform(FTransform.Identity,false,out _,true);
             foreach (var lead in labLeads) lead.SetVisibility(false);
         }
+        ShowLabLamps();
         labSentry!.SetActorTransform(labTakePose,false,out _,true);
         labSentryBody!.CollisionEnabled = ECollisionEnabled.QueryOnly;
         IdleLabSentry();

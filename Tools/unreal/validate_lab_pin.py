@@ -6,6 +6,7 @@ import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_lab_sentry import sentry
+from validate_lab_vitality import wear_down
 from validate_motion_lab import stage,check,prop,play_time,tap,shot,first_person_arms,throw_for_fists
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabPinPIE'
@@ -16,6 +17,8 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    stage.d.set_editor_property('LabAttackDrill',1)
+    stage.d.set_editor_property('LabAttackWeights',u.Vector(0,1,0))
     # Sample the post before the first patrol leg, independent of PIE startup time.
     yield from tap('BackSpace',.18)
     pawn,pc=stage.p,stage.pc
@@ -39,9 +42,8 @@ def run():
     for mode in ('front','rear','restart','death','loss'):
         if mode!='front':
             yield from tap('BackSpace',.4)
-        if mode=='front':
-            yield from throw_for_fists()
         guard=sentry()
+        guard_path=guard.get_path_name()
         mesh=guard.skeletal_mesh_component
         box,=guard.get_components_by_class(u.BoxComponent)
         panel=box.get_attach_parent()
@@ -59,9 +61,16 @@ def run():
         stage.pos(base.x+112,base.y)
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
         yield from stage.until(lambda:' punch' in prop('PromptText'),1)
-        for hit in range(3):
-            yield from tap('LeftMouseButton',.31 if mode=='front' else .41)
-        check(mode+' three hits stun the target','[E]  Execute' in prop('PromptText'),prop('PromptText'))
+        yield from wear_down()
+        yield from stage.until(lambda:'Parry now' in prop('PromptText'),1.7)
+        yield from tap('F',.14)
+        yield from tap('LeftMouseButton',.61)
+        check(mode+' weak counter opens standing finish','[E]  Execute' in prop('PromptText')
+              and prop('LabSentryHealth')==1 and free(),prop('PromptText'))
+        if mode=='front':
+            # A free second hand selects the standing, two-handed extraction.
+            yield from throw_for_fists()
+            yield from play_time(.10)
         if mode=='rear':
             stage.pos(base.x-112,base.y)
             pc.set_control_rotation(u.Rotator(yaw=0,pitch=-10))
@@ -80,10 +89,13 @@ def run():
             else:
                 guard.destroy_actor()
                 yield from play_time(.38)
+            # Python cannot pass a collected actor wrapper back into IsValid.
+            present=any(a.get_path_name()==guard_path for a in
+                        u.GameplayStatics.get_all_actors_of_class(stage.w,u.SkeletalMeshActor))
             state=[free(),blade.is_visible(),lens.field_of_view,prop('AttemptId')-attempt,
-                   u.SystemLibrary.is_valid(guard),prop('LabStance')]
+                   present,prop('LabStance')]
             check(mode+' clears pin and both hands',free() and blade.is_visible() and abs(lens.field_of_view-95)<.3
-                  and not u.SystemLibrary.is_valid(guard) and (mode=='loss' or prop('AttemptId')==attempt+1),state)
+                  and not present and (mode=='loss' or prop('AttemptId')==attempt+1),state)
             continue
         yield from at(.61)
         cap=(joint('middle_01_l')-mesh.get_socket_location('upperarm_l')).length()

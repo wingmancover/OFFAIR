@@ -5,7 +5,8 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    private const double CutContact = .175, CutLength = .425;
+    private double CutContact => labCounterStrike ? .235 : .175;
+    private double CutLength => labCounterStrike ? .56 : .425;
     private int labNextCut = 1;
     private static readonly FVector BladeRestWrist = new(35,21.5,-14.5);
     private static readonly FQuat BladeRestPalm = new FRotator(6,-13,-20).ToQuaternion;
@@ -38,14 +39,20 @@ public partial class ARegionLoopDirector
             bool right = labStrikeSide>0;
             // The basic cuts both travel down. Lift the forearm on the starting
             // side, drive through the centre and finish below the opposite corner.
-            double wind = right ? .085 : .10;
+            double wind = labCounterStrike ? .142 : right ? .085 : .10;
             double end = hit+(right ? .095 : .088);
             double weight = RampLab(t,0,wind)-RampLab(t,end,LabStrikeLength);
             double sweep = RampLab(t,wind,end);
             double drive = 4*sweep*(1-sweep);
             var from = right ? new FVector(25,34,2) : new FVector(42,-10,7);
             var to = right ? new FVector(32,-15,-32) : new FVector(31,34,-23);
+            if (labCounterStrike)
+            {
+                from=new FVector(21,32,9);
+                to=new FVector(34,-20,-21);
+            }
             var arc = from+(to-from)*sweep+new FVector(11,right ? -4 : 3,right ? 2 : 4)*drive;
+            if (labCounterStrike) arc.X+=6*drive;
             wrist += (arc-wrist)*weight;
             var startPalm = right ? new FRotator(17,7,11) : new FRotator(39,-34,-75);
             var endPalm = right ? new FRotator(-8,-30,4) : new FRotator(-8,-8,-42);

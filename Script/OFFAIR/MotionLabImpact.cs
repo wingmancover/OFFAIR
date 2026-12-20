@@ -52,7 +52,11 @@ public partial class ARegionLoopDirector
         // Sample the actual hand or boot after the mesh evaluates the contact pose.
         labClashPower=parry ? 1 : broken ? .76f : LabBladeEquipped ? .42f : 0;
         if (parry && labClashCue?.Value is { } ring)
-            UGameplayStatics.SpawnSound2D(ring,.82f,1.04f+labPunchSide*.035f);
+        {
+            UGameplayStatics.SpawnSound2D(ring,.82f,LabHeavyDeflect ? .74f : 1.12f+labPunchSide*.035f);
+            if (LabHeavyDeflect && labUpperCue?.Value is { } bass)
+                UGameplayStatics.SpawnSound2D(bass,.78f,.72f);
+        }
         else if ((broken || CurrentBeat.Heavy) && labUpperCue?.Value is { } thump)
             UGameplayStatics.SpawnSound2D(thump,.62f,.71f);
     }
@@ -80,7 +84,8 @@ public partial class ARegionLoopDirector
     // Facing the sentry, its right fist arrives from screen left. Positive roll leans right.
     private void StartLabImpact(LabImpact hit,int side)
     {
-        labHeavyImpact = CurrentBeat.Heavy && (hit is LabImpact.Block or LabImpact.Hurt);
+        labHeavyImpact = (CurrentBeat.Heavy && (hit is LabImpact.Block or LabImpact.Hurt))
+            || (hit==LabImpact.Parry && LabHeavyDeflect) || (hit==LabImpact.Cut && labCounterStrike);
         labImpact = hit;
         labImpactSide = side;
         labImpactAge = 0;

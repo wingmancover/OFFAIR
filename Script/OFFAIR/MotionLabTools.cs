@@ -278,7 +278,7 @@ public partial class ARegionHUD
         float width = 160*fraction;
         var copper = new FLinearColor(1,.71f,.35f,1);
         DrawLabClash(stage);
-        Center("PERFECT BLOCK",y-39,22,copper);
+        Center(stage.LabHeavyDeflect ? "HEAVY DEFLECT" : "PERFECT BLOCK",y-39,22,copper);
         Center(stage.PromptText,y,32,white);
         Box(x-160,y+28,320,5,shadow);
         Box(x-width,y+28,2*width,5,copper);
@@ -311,6 +311,7 @@ public partial class ARegionHUD
         if (counter>0)
         {
             DrawLabCounter(stage,counter);
+            if (stage.ShowLabHealth()) DrawLabHealth(stage);
             return;
         }
         ShadeEdge(false);
@@ -340,12 +341,18 @@ public partial class ARegionHUD
                 Box(viewW*.5f-72,viewH*.65f+18,144*stage.LabStagger,4,coral);
             }
         }
-        DrawLabEye(stage);
-        Stroke(46,36,46,110,tint,3);
-        Label(remote ? (stage.LabPuckRemote ? "POCKET CAM    /    LIVE" : "CAM  01    /    LIVE") : stage.LabScanning ? "SIGNAL KEY    /    SCAN" : "STAGE  03    /    MOVEMENT",66,50,22,tint);
-        Label(remote ? "Mouse to pan    /    Q to disconnect" : stage.LabScanning ? (stage.LabPuckScan ? "Pocket camera" : "Overhead camera") : stage.LabObjective,66,90,29,white);
-        string state = remote ? "LINKED" : $"{stage.LabStance}    {stage.LabSpeed / 100:0.0} m/s";
-        Label(state,viewW-48-WidthOf(state,25),52,25,tint);
+        bool showHealth=stage.ShowLabHealth();
+        bool inFight=showHealth && stage.LabTool==2 && !stage.LabScanning;
+        if (showHealth) DrawLabHealth(stage);
+        if (!inFight)
+        {
+            DrawLabEye(stage);
+            Stroke(46,36,46,110,tint,3);
+            Label(remote ? (stage.LabPuckRemote ? "POCKET CAM    /    LIVE" : "CAM  01    /    LIVE") : stage.LabScanning ? "SIGNAL KEY    /    SCAN" : "STAGE  03    /    MOVEMENT",66,50,22,tint);
+            Label(remote ? "Mouse to pan    /    Q to disconnect" : stage.LabScanning ? (stage.LabPuckScan ? "Pocket camera" : "Overhead camera") : stage.LabObjective,66,90,29,white);
+            string state = remote ? "LINKED" : $"{stage.LabStance}    {stage.LabSpeed / 100:0.0} m/s";
+            Label(state,viewW-48-WidthOf(state,25),52,25,tint);
+        }
         if (remote)
         {
             Outline(28,24,viewW-56,viewH-48,amber,16);
@@ -355,7 +362,7 @@ public partial class ARegionHUD
         {
             if (stage.LabStance=="CARRY") Key("E","Put down sentry",46,viewH-56);
         }
-        else
+        else if (!inFight)
         {
             string melee = stage.LabDiscReady ? "Blade  1" : stage.LabInFlight ? "Fists  /  Blade in flight" : "Fists  /  Recover blade";
             string rounds = stage.HasGun ? stage.LabAmmoReadout : "LOCKED";
@@ -394,12 +401,13 @@ public partial class ARegionHUD
             if (stage.LabPulse > 0 || stage.LabPanelInSight)
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
-        if (!stage.LabSignalLocked && !string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,viewH*.63f,27,white);
+        float promptY=viewH*(inFight ? .78f : .63f);
+        if (!stage.LabSignalLocked && !string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,promptY,27,white);
         float progress = Math.Max(stage.LabPinFraction,stage.LabCarryFraction);
         if (progress>0)
         {
-            Box(cx-104,viewH*.63f+35,208,4,shadow);
-            Box(cx-104,viewH*.63f+35,208*progress,4,amber);
+            Box(cx-104,promptY+35,208,4,shadow);
+            Box(cx-104,promptY+35,208*progress,4,amber);
         }
         if (stage.LabToast.Length>0 && !stage.LabReloading) Center(stage.LabToast,viewH-123,24,mint);
         if (stage.LabControls)
@@ -410,7 +418,7 @@ public partial class ARegionHUD
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "HOLD E   Recover nearby pocket cam",
                 "1 / 2  Melee    3  HUSH    LMB  Slash / jab",
-                "F  Guard / parry    RMB  Guard with fists",
+                "F or unarmed RMB   /   Blue tap   Red hold & release",
                 "RMB + LMB  Throw    E  Recover blade",
                 "HOLD E  Carry sentry    E  Put down",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};

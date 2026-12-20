@@ -13,7 +13,7 @@ public partial class ARegionLoopDirector
     private const double TorqueOne = CoreAt+.34, TorqueTwo = CoreAt+.78;
     private const double PullAt = CoreAt+1.045, KnifeOutAt = PullAt+.09, CollapseAt = KnifeOutAt+.16;
     private const double StabSeconds = CollapseAt+.81;
-    private bool labStabbing, labCaughtRight;
+    private bool labStabbing;
     private UStaticMeshComponent? labHeldBlade;
     private TStrongObjectPtr<UMaterialInterface>? labInsertionFinish;
     private UMaterialInstanceDynamic? labInsertion;
@@ -38,7 +38,6 @@ public partial class ARegionLoopDirector
     {
         ClearLabFight();
         labBlockButton.ConsumeHold();
-        labCaughtRight = labPunchSide>0;
         labStabbing = true;
         if (labInsertionFinish?.Value is { } finish)
             labInsertion = labHeldBlade!.CreateDynamicMaterialInstance(0,finish);
@@ -63,7 +62,7 @@ public partial class ARegionLoopDirector
         if (labHeldBlade is { } blade && SystemLibrary.IsValid(blade))
             blade.SetMaterial(0,blade.StaticMesh.GetMaterial(0));
         labInsertion = null;
-        labStabbing = labCaughtRight = false;
+        labStabbing = false;
     }
 
     private FVector LabFuseFace => MathLibrary.TransformLocation(labPlate!.GetSocketTransform(default),new FVector(0,-5.85,0));
@@ -72,14 +71,9 @@ public partial class ARegionLoopDirector
     {
         bool Crossed(double mark) => previous<mark && t>=mark;
         var mesh = labManny!;
-        // Let the blocked fist recoil before pushing the lens past it.
-        if (KneelingExtraction && t<GrabAt)
+        // Both standing executions start from the same staggered pose.
+        if (t<GrabAt)
             mesh.SetPosition((float)(.17*(1-RampLab(t,0,GrabAt))),false);
-        else if (t<GrabAt)
-        {
-            double release = RampLab(t,-.022,GrabAt);
-            mesh.SetPosition((float)(labCaughtRight ? .405+.095*release : .5+.42*release),false);
-        }
         if (Crossed(GrabAt) || Crossed(BootAt))
         {
             var clip = t<BootAt ? "AS_LabLeftShoulderTurn" : "AS_LabKneeBuckle";

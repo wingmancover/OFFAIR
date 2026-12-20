@@ -6,6 +6,7 @@ import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_lab_sentry import sentry
+from validate_lab_vitality import wear_down
 from validate_motion_lab import (first_person_arms,stage, check, prop, down, play_time, tap, position, shot, mouse, delta,
                                  throw_for_fists, face, link_camera, mouse_aim)
 
@@ -111,9 +112,12 @@ def run():
         openings.append(opening)
         return opening
 
-    def timed(side=None):
+    def timed(side=None,weak=False):
         if prop('LabDiscReady'):
             yield from throw_for_fists()
+        if weak:
+            yield from approach()
+            yield from wear_down()
         first=yield from approach()
         if side is None:
             side=first
@@ -211,19 +215,25 @@ def run():
         yield from reset()
         if not armed:
             yield from throw_for_fists()
+        yield from approach()
+        yield from wear_down()
         first=yield from approach()
         yield from play_time(.445)
         yield from tap('F',0)
         yield from stage.until(lambda:stance()=='PERFECT' or gap()>122,.31)
         check(mode+' timed F parries',stance()=='PERFECT' and .49<rate()<.51 and heartbeat()
-              and ('Stomp knee and stab core' if armed else first+' uppercut') in prompt(),report())
+              and ('Counter slash' if armed else first+' uppercut') in prompt(),report())
         yield from tap(LMB,0)
-        check(mode+' counter on LMB',rate()==1 and stance()==('RIPOSTE' if armed else first[0]+' UPPER')
+        check(mode+' counter on LMB',rate()==1 and stance()==('COUNTER CUT' if armed else first[0]+' UPPER')
               and (not armed or held_blade()),report())
         if not armed:
             yield from stage.until(stunned,.45)
             check('Uppercut leaves live execution target',not falling() and not prop('LabDiscReady'),report())
         else:
+            yield from play_time(.55)
+            check('Counter stops before execution',free() and stunned() and prop('LabSentryHealth')==1,report())
+            yield from tap('E',0)
+            check('Only E starts knee execution',stance()=='RIPOSTE' and not free(),report())
             core=next(b for b in sentry().get_components_by_class(u.BoxComponent) if b.get_unscaled_box_extent().z==12)
             panel=core.get_attach_parent()
             def powered():
@@ -282,7 +292,7 @@ def run():
                 across=arms.get_bone_location_by_name('index_01_r',u.BoneSpaces.WORLD_SPACE)-arms.get_bone_location_by_name('pinky_01_r',u.BoneSpaces.WORLD_SPACE)
                 return blade.get_forward_vector().dot(across)/across.length()
             check('Catch frontal punch with a live target',sentry().get_actor_right_vector().x>.96
-                  and not free() and held_blade() and powered()==3 and not heartbeat(),report())
+                  and not free() and held_blade() and powered()==1 and not heartbeat(),report())
             clearance=[]
             while u.GameplayStatics.get_time_seconds(stage.w)-started<.20:
                 eye=camera.get_camera_location()
@@ -329,7 +339,7 @@ def run():
             yield from capture('kneel')
             heights=[height(b) for b in ('calf_r','calf_l','pelvis','head')]
             check('Kneeling on both knees, torso upright',all(3<h<16 for h in heights[:2])
-                  and 42<heights[2]<56 and heights[3]>98 and powered()==3 and not falling(),heights)
+                  and 42<heights[2]<56 and heights[3]>98 and powered()==1 and not falling(),heights)
             def eye_z():
                 return camera.get_camera_location().z-base.z
             check('Follow knees by looking down at standing height',
@@ -352,7 +362,7 @@ def run():
             check_grip('Thrust')
             clearances=[core_clearance()]
             check('Forward grip enters panel, no collapse during thrust',error<.032 and insertion()>7.5 and held_blade()
-                  and forward_grip()>.75 and not falling() and not free() and powered()==3 and height('head')>98,
+                  and forward_grip()>.75 and not falling() and not free() and powered()==1 and height('head')>98,
                   [error,forward_grip(),height('head'),report()])
             check('Drive wrist forward at constant eye height and lens',
                   high_view() and wrist('r')[0]-wound[0]>20 and on_shoulder()<.115,
@@ -375,7 +385,7 @@ def run():
                 check(label+' rotates around blade at standing height',
                       direction*angle>21 and axis.dot(in_view(blade.get_forward_vector()))>.985
                       and insertion()>8.5 and entry_error(0)>.05 and error<.035 and forward_grip()>.75 and high_view() and on_shoulder()<.115
-                      and held_blade() and powered()==3 and not falling() and not free(),
+                      and held_blade() and powered()==1 and not falling() and not free(),
                       [angle,error,eye_z(),wrist('r'),insertion(),entry_error(0)])
             check('Support hand clears the entry throughout the strike and twists',min(clearances)>.085,clearances)
             yield from stage.until(lambda:powered()==0,.46)
@@ -390,13 +400,15 @@ def run():
             yield from stage.until(free,1)
             yield from play_time(.38)
             check('Left chain restored after grip',abs(joint('hand_l')[0])<55 and abs(joint('middle_01_l')[0])<68,wrist('l'))
-            check('Powerless sentry on floor without E',held_blade() and falling() and not stunned()
+            check('Powerless sentry on floor after E',held_blade() and falling() and not stunned()
                   and blade.get_material(0)==blade.static_mesh.get_material(0)
                   and height('head')<54 and panel.is_visible() and powered()==0 and blade.get_forward_vector().z>.55
                   and abs(roll())<.05 and abs(lens.field_of_view-95)<.2,[height('head'),report()])
         yield from reset()
 
     # A shutter behind the target must block the fall, without locking the player.
+    yield from approach()
+    yield from wear_down()
     yield from approach()
     yield from play_time(.445)
     yield from tap('F',0)
@@ -405,19 +417,23 @@ def run():
     saved=shutter.get_actor_transform()
     try:
         shutter.set_actor_location(base+u.Vector(-90,0,195),False,True)
-        yield from tap(LMB,.14)
+        yield from tap(LMB,.56)
+        yield from tap('E',.12)
         check('No room to fall keeps control and blade',free() and held_blade() and not falling()
-              and stance()=='PERFECT',report())
+              and not stunned() and prop('LabSentryHealth')==1,report())
     finally:
         shutter.set_actor_transform(saved,False,True)
     yield from reset()
 
     for interrupted,delay in (('retry',2.05),('loss',2.05),('twist',2.79),('withdrawal',3.57)):
         yield from approach()
+        yield from wear_down()
+        yield from approach()
         yield from play_time(.445)
         yield from tap('F',0)
         yield from stage.until(lambda:stance()=='PERFECT',.32)
-        yield from tap(LMB,delay)
+        yield from tap(LMB,.57)
+        yield from tap('E',delay)
         check(interrupted+' during kneeling execution',not free() and held_blade() and not falling(),report())
         attempt=prop('AttemptId')
         if interrupted!='loss':
@@ -447,7 +463,7 @@ def run():
                 yield from play_time(.08)
             yield from tap(LMB,.14)
             check(('Mixed' if mixed else 'Blade')+' melee contact '+str(hit),not falling()
-                  and stunned()==(hit==3) and (stance()=='R JAB' if mixed and hit==3 else
+                  and not stunned() and (stance()=='R JAB' if mixed and hit==3 else
                   held_blade() and stance()==('L CUT' if hit==2 else 'R CUT')),report())
             yield from play_time(.245)
         yield from reset()
@@ -594,7 +610,7 @@ def run():
               [before,now,playing('Jab'),playing('JabCrack')])
         contact_depths.append(wrist(hand.lower())[0])
         check('Jab contact kicks then releases '+hand,lean(hand,.45),[roll(),wrist(hand.lower())])
-        check('Sentry takes jab '+str(hit),not falling() and stunned()==(hit==3)
+        check('Sentry takes jab '+str(hit),not falling() and not stunned() and prop('LabSentryHealth')==100-12*hit
               and abs(gap()-112)<2 and abs(sentry().get_actor_location().z-base.z)<1,report())
         if hit==1:
             yield from shot('jab-hit')
@@ -604,35 +620,9 @@ def run():
         yield from play_time(.045)
         check('Settled between jabs',abs(roll())<.01,roll())
     check('Quick follow-up reaches slightly farther',.15<contact_depths[2]-contact_depths[0]<1,contact_depths)
-    old=sentry()
-    attempt=prop('AttemptId')
-    yield from tap('E',2.28)
-    core,=old.get_components_by_class(u.BoxComponent)
-    head=old.skeletal_mesh_component.get_socket_location('head')
-    check('Third jab permits a live kneeling extraction',not falling() and not free() and
-          65<core.get_world_location().z<head.z<150 and lens.get_world_location().z>162
-          and stance()=='TAKEDOWN',report())
-    yield from stage.until(falling,2.5)
-    down_at=game_time()
-    yield from stage.until(free,2.1)
-    check('Jab extraction removes the core',not core.get_attach_parent().is_visible() and not stunned(),report())
-    yield from stage.until(lambda:sentry()!=old,5.5)
-    elapsed=game_time()-down_at
-    check('Jab execution respawns in five seconds',4.92<elapsed<5.12 and not falling()
-          and prop('AttemptId')==attempt and free(),[elapsed,report()])
-    for hit in range(1,4):
-        yield from tap(LMB,.31)
-        check('Next guard takes three hits '+str(hit),not falling() and stunned()==(hit==3),report())
-    guard=sentry()
-    start=game_time()
-    yield from play_time(.58)
-    yield from tap(LMB,.31)
-    check('Jabs during stun cannot finish',not falling() and stunned(),report())
-    yield from stage.until(lambda:' punch' in prompt(),2.9)
-    check('Extra jab does not refresh stun',sentry()==guard and not falling() and not stunned()
-          and 2.8<game_time()-start<3.6,report())
-    yield from tap(LMB,.31)
-    check('Recovered guard can be stunned again',stunned() and not falling(),report())
+    yield from tap('E',.06)
+    check('Third jab grants no execution',free() and not falling() and not stunned()
+          and prop('LabSentryHealth')==64,report())
     yield from reset_fists()
 
     # Start three strikes but cancel each before impact. No accumulated strikes on the next hit.
@@ -665,7 +655,7 @@ def run():
     yield from reset_fists()
 
     for side in ('Right','Left'):
-        yield from timed(side)
+        yield from timed(side,weak=True)
         name=side.lower()
         hand,other=('r','l') if side=='Right' else ('l','r')
         def reach(s):
@@ -891,7 +881,7 @@ def run():
 
     # Hold off until the old opening has elapsed. The parried arm must still own the response.
     for side in ('Left','Right'):
-        yield from timed(side)
+        yield from timed(side,weak=True)
         start=real()
         yield from stage.until(lambda:real()-start>=1.42,1)
         check(side+' counter is available late',stance()=='PERFECT' and side+' uppercut' in prompt()
@@ -922,7 +912,7 @@ def run():
         check('Retry cancels ascent',abs(pawn.get_actor_location().z-98)<4 and not heartbeat(),report())
 
     # E must be pressed after contact. A held key, distance and occlusion cannot pull a target in.
-    yield from timed()
+    yield from timed(weak=True)
     down('E',True)
     try:
         yield from tap(LMB,1.04)
@@ -948,7 +938,7 @@ def run():
     check('Expired stun resumes attack without respawning',free() and not falling() and not stunned()
           and (sentry().get_actor_location()-base).length()<2,report())
     yield from reset_fists()
-    yield from timed()
+    yield from timed(weak=True)
     yield from tap(LMB,1.25)
     stage.pos(base.x+65,base.y)
     yield from play_time(3.26)
@@ -958,7 +948,7 @@ def run():
     check('Standing up never pushes the approaching player',abs(gap()-65)<2 and free() and not falling()
           and clearance<separation<clearance+5 and not stunned(),report()+[separation,clearance])
     yield from reset_fists()
-    yield from timed()
+    yield from timed(weak=True)
     yield from tap(LMB,1.03)
     yield from tap('E',.37)
     check('Pin starts before target loss',not free() and not falling(),report())

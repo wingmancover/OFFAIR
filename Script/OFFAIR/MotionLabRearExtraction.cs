@@ -103,7 +103,7 @@ public partial class ARegionLoopDirector
         labPlate!.SetWorldTransform(new FTransform(rotation,center),false,out _,true);
         PoseLabLeads((t-TearAt)/1.65);
         for (int i=0;i<labFuseBars.Count;i++)
-            labFuseBars[i].SetVisibility(t<3.06+.13*i);
+            labFuseBars[i].SetVisibility(i>=labFuseBars.Count-CoreLamps && t<3.06+.13*i);
     }
 
     private LabHand PoseRearHands(LabHand pose,int side)

@@ -102,11 +102,10 @@ def run():
             yield from stage.until(lambda:'RED' in hint(),.4)
             check('Readable breaker with guard prompt','[F]' in hint() and 'SHIFT' not in hint(),info())
             if parry:
+                yield from stage.until(lambda:'Release now' in hint(),1.1)
                 down('F',False)
-                yield from stage.until(lambda:'Parry now' in hint(),1.1)
-                down('F',True)
                 yield from stage.until(lambda:mode()=='PERFECT',.28)
-                check('Timed F stops breaker',hp()==100 and rate()==.5,info())
+                check('Braced release stops breaker',hp()==100 and rate()==.5,info())
             else:
                 yield from stage.until(lambda:hp()<100,1.12)
                 check('Holding guard costs chip and stun',hp()==92 and mode()=='STUNNED',info())
@@ -116,19 +115,23 @@ def run():
     for fists in (False,True):
         yield from reset(112,fists)
         yield from tap('LeftMouseButton',.235 if fists else .37)
-        check('First clean hit costs one lamp',lights()==2 and tactic()=='Brace',info())
+        remaining=88 if fists else 84
+        check('First clean hit takes HP',prop('LabSentryHealth')==remaining and lights()==3 and tactic()=='Brace',info())
         yield from tap('LeftMouseButton',.085 if fists else .14)
         yield from wait('Catch',.19)
-        check('Forearms stop the repeat hit',lights()==2 and hp()==100,info())
+        check('Forearms stop the repeat hit',prop('LabSentryHealth')==remaining and hp()==100,info())
         yield from shot('guard-'+('fist' if fists else 'blade'))
         yield from wait('Attack')
         yield from stage.until(lambda:'BLUE' in hint(),.25)
-        check('Counter has a real tell',lights()==2 and hp()==100,info())
+        check('Counter has a real tell',prop('LabSentryHealth')==remaining and hp()==100,info())
         yield from stage.until(lambda:'Parry now' in hint(),.9)
         yield from tap('F',.16)
         check('Can parry the reply',mode()=='PERFECT' and rate()==.5 and hp()==100,info())
         yield from tap('LeftMouseButton',.06)
-        check('Counter choice follows loadout',mode().endswith('UPPER') if fists else mode()=='RIPOSTE',info())
+        check('Counter choice follows loadout',mode().endswith('UPPER') if fists else mode()=='COUNTER CUT',info())
+        yield from play_time(.32)
+        check('Counter damages without executing',prop('LabSentryHealth')==remaining-26
+              and '[E]  Execute' not in hint() and not pc.is_move_input_ignored(),info())
 
     # Block a probe with a wall immediately behind the guard. He must
     # re-engage, not retreat through it or cycle between brace and retreat.

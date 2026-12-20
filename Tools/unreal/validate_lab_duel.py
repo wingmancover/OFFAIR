@@ -125,15 +125,22 @@ def run():
     for fists in (False,True):
         yield from reset(112,fists)
         yield from tap('LeftMouseButton',.235 if fists else .37)
-        remaining=88 if fists else 84
-        check('First clean hit takes HP',prop('LabSentryHealth')==remaining and lights()==3 and tactic()=='Brace',info())
-        yield from tap('LeftMouseButton',.085 if fists else .14)
-        yield from wait('Catch',.19)
-        check('Forearms stop the repeat hit',prop('LabSentryHealth')==remaining and hp()==100,info())
+        loss=12 if fists else 16
+        remaining=100-2*loss
+        check('One hit does not arm the shield',prop('LabSentryHealth')==100-loss and tactic()=='Watch',info())
+        yield from tap('LeftMouseButton',.235 if fists else .37)
+        check('Both hit points count before the guard',prop('LabSentryHealth')==remaining
+              and lights()==3 and tactic()=='Guard',info())
         yield from shot('guard-'+('fist' if fists else 'blade'))
-        yield from wait('Attack')
+        yield from tap('LeftMouseButton',.235 if fists else .37)
+        check('Third strike hits the forearms',prop('LabSentryHealth')==remaining and hp()==100
+              and tactic()=='Catch',info())
+        yield from play_time(.48)
+        check('No return during the hold',tactic()=='Catch' and hp()==100,info())
+        yield from wait('StepOut',.4)
+        yield from wait('Attack',.48)
         yield from stage.until(lambda:'Quick punch' in hint(),.18)
-        check('First return is a readable plain jab','BLUE' not in hint() and 'RED' not in hint()
+        check('Return only after spacing out',gap()>125 and 'BLUE' not in hint() and 'RED' not in hint()
               and prop('LabSentryHealth')==remaining and hp()==100,info())
         down('F',True)
         try:

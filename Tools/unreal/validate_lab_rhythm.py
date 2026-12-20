@@ -34,6 +34,13 @@ def run():
         stage.pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
         yield from stage.until(lambda:tactic()=='Watch',1.8)
 
+    def gap():
+        offset=stage.p.get_actor_location()-sentry().get_actor_location()
+        return (offset.x**2+offset.y**2)**.5
+
+    def detail():
+        return [hp(),armor(),tactic(),round(gap(),1),hint()]
+
     for fists in (False,True):
         for interval in (.14,.34 if fists else .475,.57,.82):
             yield from reset(fists)
@@ -41,8 +48,10 @@ def run():
             events=[]
             last=None
             pressed=False
+            held=True
+            left=76 if fists else 68
             try:
-                while now()-start<5.5 and hp()==100 and armor()>1:
+                while now()-start<4.5 and hp()==100 and armor()>=left:
                     elapsed=now()-start
                     click=elapsed%interval<.07
                     if click!=pressed:
@@ -50,17 +59,54 @@ def run():
                         pressed=click
                     current=(tactic(),armor())
                     if current!=last:
-                        events.append([round(elapsed,2),*current,hint() if tactic()=='Attack' else ''])
+                        events.append([round(elapsed,2),*current])
                         last=current
+                    if armor()==left and tactic() not in ('Guard','Catch'):
+                        held=False
                     yield 0
             finally:
                 down('LeftMouseButton',False)
             label=('Fist' if fists else 'Blade')+' cadence '+str(interval)
-            check(label+' returns damage before a third clean hit',
-                  hp()==80 and armor()>=(76 if fists else 68) and now()-start<2.9,[hp(),armor(),events])
-            if interval<=.57:
-                check(label+' protects the whole reply',armor()==(88 if fists else 84)
-                      and sum(e[1]=='Catch' for e in events)==1,[hp(),armor(),events])
+            check(label+' takes exactly two clean hits',armor()==left and
+                  any(e[1]=='Guard' for e in events) and any(e[1]=='Catch' for e in events),[detail(),events])
+            check(label+' holds until attacks stop',held and hp()==100 and
+                  tactic()=='Catch' and now()-start>=4.5,[detail(),events])
+            yield from stage.until(lambda:tactic()=='StepOut',1.35)
+            check(label+' releases after silence',hp()==100 and armor()==left,detail())
+            yield from tap('LeftMouseButton',.105 if fists else .16)
+            check(label+' immediate stationary restart whiffs',
+                  armor()==left and gap()>125 and hp()==100,detail())
+
+    # An attacker who actually follows the retreat can interrupt the return.
+    yield from reset(False)
+    yield from tap('LeftMouseButton',.37)
+    yield from tap('LeftMouseButton',.37)
+    yield from stage.until(lambda:tactic()=='Attack',1)
+    guard=sentry().get_actor_location()
+    stage.pos(guard.x+105,guard.y)
+    yield from tap('LeftMouseButton',.14)
+    check('Pursuit punishes the unprotected return',
+          armor()==52 and hp()==100 and tactic()=='Watch',detail())
+
+    # With a wall at its back the guard must still drop its shield and
+    # sidestep without clipping through the test gate.
+    yield from reset(False)
+    wall=prop('TutorialGate')
+    saved=wall.get_actor_transform()
+    try:
+        # Leave room for the 36 cm collision radius, but not the retreat.
+        extent=wall.get_actor_bounds(False)[1].x
+        wall.set_actor_location(base+u.Vector(-50-extent,0,196),False,True)
+        yield from tap('LeftMouseButton',.37)
+        yield from tap('LeftMouseButton',.37)
+        check('Two contacts also raise guard at a wall',armor()==68 and tactic()=='Guard',[extent,detail()])
+        yield from stage.until(lambda:tactic()=='StepOut',.91)
+        yield from stage.until(lambda:tactic()=='Attack',.62)
+        step=sentry().get_actor_location()-base
+        check('Guard chooses a clear side at a wall',step.x>-23 and abs(step.y)>20
+              and armor()==68 and hp()==100,[str(step),detail()])
+    finally:
+        wall.set_actor_transform(saved,False,True)
 
     # Interrupt on purpose rather than mashing. Three uninterrupted returns
     # are all deflectable, with different timing and attack animations.
@@ -72,14 +118,15 @@ def run():
     for n,delay in enumerate((.29,.40,.41)):
         face()
         yield from tap('LeftMouseButton',.37)
-        yield from tap('LeftMouseButton',.13)
-        yield from stage.until(lambda:tactic()=='Catch',.18)
-        yield from stage.until(lambda:tactic()=='Attack',.6)
+        yield from tap('LeftMouseButton',.37)
+        yield from stage.until(lambda:tactic()=='Guard',.18)
+        yield from stage.until(lambda:tactic()=='Attack',1.2)
+        face()
         started=now()
         yield from stage.until(lambda:' punch' in hint(),.15)
         observed.append(hint().split('   /')[0])
-        check('Covered return '+str(n+1),'BLUE' not in hint() and 'RED' not in hint()
-              and armor()==100-16*(n+1),[hint(),hp(),armor()])
+        check('Return after guard release '+str(n+1),'BLUE' not in hint() and 'RED' not in hint()
+              and armor()==100-32*(n+1),[hint(),hp(),armor()])
         yield from stage.until(lambda:now()-started>=delay,.5)
         yield from tap('F',.10)
         yield from stage.until(lambda:prop('LabStance')=='DEFLECT',.32)
@@ -97,30 +144,33 @@ def run():
     yield from tap('LeftMouseButton',.12)
     yield from stage.until(lambda:tactic()=='Reply',.5)
     yield from stage.until(lambda:'BLUE' in hint(),.65)
-    check('A committed whiff draws a spaced blue reply',hp()==100 and armor()==52,hint())
+    check('A committed whiff draws a spaced blue reply',hp()==100 and armor()==4,hint())
     face()
     yield from tap('LeftMouseButton',.28)
-    check('Blue remains interruptible',hp()==100 and armor()==24,[hint(),hp(),armor()])
+    check('Blue remains interruptible',hp()==100 and armor()==1 and '[E]  Execute' in hint(),[hint(),hp(),armor()])
 
     # Change the distance on the second return. Guard both beats and
     # confirm that the usual two-block red breaker still follows.
     yield from reset(False)
     for n in (1,2):
-        if n==2:
-            pos=sentry().get_actor_location()
-            stage.pos(pos.x+98,pos.y)
         face()
         yield from tap('LeftMouseButton',.37)
-        yield from tap('LeftMouseButton',.13)
-        yield from stage.until(lambda:tactic()=='Catch',.2)
-        yield from stage.until(lambda:tactic()=='Attack',.6)
+        yield from tap('LeftMouseButton',.37)
+        yield from stage.until(lambda:tactic()=='StepOut',1)
+        if n==2:
+            # Follow the exit before the next attack is chosen.
+            yield from play_time(.115)
+            pos=sentry().get_actor_location()
+            stage.pos(pos.x+90,pos.y)
+        yield from stage.until(lambda:tactic()=='Attack',.55)
+        face()
         if n==1:
             yield from play_time(.29)
             yield from tap('F',.10)
             yield from stage.until(lambda:prop('LabStance')=='DEFLECT',.32)
             yield from play_time(.1)
     yield from stage.until(lambda:'Backfist punch' in hint(),.14)
-    check('Second answer changes at close range',hp()==100 and armor()==68 and 'BLUE' not in hint(),hint())
+    check('Second answer changes at close range',hp()==100 and armor()==36 and 'BLUE' not in hint(),hint())
     down('F',True)
     try:
         yield from stage.until(lambda:prop('LabStance')=='BLOCK',.65)
@@ -128,7 +178,7 @@ def run():
         check('Backfist goes into the elbow','BLUE' not in hint() and hp()==100,hint())
         yield from stage.until(lambda:tactic()=='Feint',1.2)
         yield from stage.until(lambda:'RED' in hint(),.7)
-        check('Blocking both beats invites red',hp()==100 and armor()==68,hint())
+        check('Blocking both beats invites red',hp()==100 and armor()==36,hint())
     finally:
         down('F',False)
 

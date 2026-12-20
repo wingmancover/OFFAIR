@@ -172,7 +172,7 @@ public partial class ARegionLoopDirector
         labPunchTime = -.15;
         labClosing = false;
         labFlinch = labFlinchDuration = .31;
-        GuardWasHit(melee && !counter,forward);
+        GuardWasHit(melee && !counter);
         if (counter)
         {
             labPunchTime=-.55;

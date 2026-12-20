@@ -10,7 +10,7 @@ public partial class ARegionLoopDirector
     // Patrol owns perception. A positive drill still plays the fixed choreography
     // from a marked distance, without the opponent choosing a different move.
     private bool AdaptiveGuard => LabAttackDrill<=0 || LabAttackDrill>=GuardChains.Length;
-    private enum Duel { None, Watch, Circle, Feint, Close, Brace, Catch, Reply, Break, Attack, Recover }
+    private enum Duel { None, Watch, Circle, Feint, Close, Brace, Guard, Catch, StepOut, Reply, Break, Attack, Recover }
     private enum Footwork { Ready, Left, Right, In, Out, Feint, Brace, Catch }
     private readonly Dictionary<Footwork,TStrongObjectPtr<UAnimSequence>> labSteps = new();
     private Duel duel;
@@ -19,8 +19,10 @@ public partial class ARegionLoopDirector
     private int circleSide, exchange, chainLimit;
     private const int PlainBeforeBlue=3;
     private int plainBeats, lastReply;
+    private const double GuardQuietTime=.90;
     private double recentHit;
-    private bool coveredReply, answerOnRise;
+    private bool replyAfterGuard;
+    private FVector exitDirection;
     private bool pressureFinish, answering, jabProbe;
     private const double DuelRange = 285, StandOff = 208, PostRadius = 1150;
 
@@ -36,8 +38,7 @@ public partial class ARegionLoopDirector
     private void Tactic(Duel next,double duration=0)
     {
         if (next!=Duel.Attack)
-            coveredReply=next==Duel.Reply && (duel==Duel.Catch || duel==Duel.Brace && answerOnRise);
-        answerOnRise=false;
+            replyAfterGuard=next==Duel.Reply && duel==Duel.StepOut;
         duel = next;
         duelAge = guardTravel = 0;
         duelDuration = duration;
@@ -50,6 +51,7 @@ public partial class ARegionLoopDirector
         guardPose=null;
         circleSide=exchange=plainBeats=lastReply=0;
         recentHit=0;
+        exitDirection=default;
         gunTime=openingTime=0;
         pressureFinish=answering=jabProbe=false;
         labStepDistance=labStepTaken=0;
@@ -110,30 +112,22 @@ public partial class ARegionLoopDirector
         openingTime=.58;
     }
 
-    // The guard has to see the first blow land. During a riposte, flank,
-    // recovery or missed heavy there is deliberately no automatic protection.
-    private bool FrontOfGuard(FVector incoming) =>
-        LabGuardAggressive && FVector.Dot(incoming,MathLibrary.GetRightVector(labSentry!.ActorRotation))<-.7;
+    private bool InGuardArc(FVector toBody) =>
+        FVector.Dot(toBody,MathLibrary.GetRightVector(labSentry!.ActorRotation))>.7*toBody.Length();
 
-    // Cover only the first returning blow. Deflecting another strike must
-    // neither restart its animation nor push its contact frame back.
-    private bool ReturningBehindGuard => coveredReply && (duel==Duel.Reply ||
-        duel==Duel.Attack && labBeat==0 && labPunchSide!=0 &&
-        labPunch==LabPunch.Plain && labPunchTime<PunchContact);
-    internal bool LabSentryGuarding => AdaptiveGuard && labFlinch<=0 &&
-        labStun<=0 && LabGuardAggressive && (ReturningBehindGuard ||
-        labPunchSide==0 && (duel==Duel.Brace && duelAge>=.085 || duel==Duel.Catch));
+    // A defensive hold and its impact animation share one uninterrupted guard.
+    private bool HoldingGuard => duel is Duel.Guard or Duel.Catch;
+    internal bool LabSentryGuarding => AdaptiveGuard && labStun<=0 && labPunchSide==0 &&
+        LabGuardAggressive && (HoldingGuard || duel==Duel.Brace && duelAge>=.085);
 
     private bool GuardCatches(FVector forward,FVector toBody)
     {
-        if (!LabSentryGuarding || !FrontOfGuard(-FVector.Normalize(toBody))) return false;
-        if (duel==Duel.Brace)
-        {
-            Tactic(Duel.Catch,lastReply==2 ? .34 : .22);
-            ShowStep(Footwork.Catch,0);
-        }
-        // During the return the free forearm handles the interception.
-        bool left=duel==Duel.Attack ? labPunchSide>0 : labStrikeSide>0;
+        if (!LabSentryGuarding || !InGuardArc(toBody)) return false;
+        recentHit=GuardQuietTime;
+        labFlinch=0;
+        Tactic(Duel.Catch);
+        ShowStep(Footwork.Catch,0);
+        bool left=labStrikeSide>0;
         var wrist=labManny!.GetSocketLocation(left ? "hand_l" : "hand_r");
         var elbow=labManny.GetSocketLocation(left ? "lowerarm_l" : "lowerarm_r");
         var point=wrist+(elbow-wrist)*.14-forward*4;
@@ -144,19 +138,43 @@ public partial class ARegionLoopDirector
         return true;
     }
 
-    private void GuardWasHit(bool melee,FVector incoming)
+    private void GuardWasHit(bool melee)
     {
         if (!AdaptiveGuard) return;
         guardPose=null;
-        bool defend=melee && FrontOfGuard(incoming);
-        // A delayed second hit still earns full damage. If it catches the
-        // next wind-up, answer out of a shorter brace after the recoil.
-        bool repeat=defend && recentHit>0;
-        Tactic(defend ? Duel.Brace : Duel.Recover,repeat ? .24 : defend ? .54 : .33);
-        answerOnRise=repeat;
-        recentHit=defend ? 1.1 : 0;
-        if (defend) labFlinch=labFlinchDuration=.145;
+        var toBody=player!.ActorLocation-labSentry!.ActorLocation;
+        toBody.Z=0;
+        bool frontal=melee && labHasSight && InGuardArc(toBody);
+        if (frontal)
+        {
+            // Both contacts deal damage. Only the second raises the shield.
+            labFlinch=labFlinchDuration=.145;
+            if (recentHit>0) Tactic(Duel.Guard);
+            else Tactic(Duel.Watch,GuardQuietTime-labFlinchDuration);
+            openingTime=0;
+        }
+        else Tactic(Duel.Recover,.33);
+        recentHit=frontal ? GuardQuietTime : 0;
         pressureFinish=answering=jabProbe=false;
+    }
+
+    private void LeaveGuard(FVector forward,FVector flank,double gap)
+    {
+        // Choose once, without tracking the player's next input. A clear step
+        // puts the guard outside a stationary jab but within its own step-in.
+        double travel=Math.Clamp(158-gap,0,74);
+        var start=labSentry!.ActorLocation;
+        circleSide=circleSide==0 ? (Random.Shared.Next(2)==0 ? -1 : 1) : -circleSide;
+        var side=flank*circleSide;
+        exitDirection=-forward*.96+side*.28;
+        if (travel>0 && !CanStepLabGuard(start,start+exitDirection*travel))
+        {
+            // A wall can deny the retreat. Try the open shoulder without
+            // crossing a blocker or stepping off the deck.
+            exitDirection=CanStepLabGuard(start,start+side*travel) ? side : -side;
+        }
+        recentHit=openingTime=0;
+        Tactic(Duel.StepOut,travel/300);
     }
 
     private void EndExchange()
@@ -198,8 +216,8 @@ public partial class ARegionLoopDirector
         if (AdaptiveGuard)
         {
             if (CurrentBeat.Move is GuardMove.Hammer or GuardMove.PlantedHeel) return LabPunch.Red;
-            if (coveredReply && labBeat==0 || jabProbe) return LabPunch.Plain;
-            bool opening=answering && !coveredReply || CurrentBeat.Move is GuardMove.FrontKick
+            if (replyAfterGuard && labBeat==0 || jabProbe) return LabPunch.Plain;
+            bool opening=answering && !replyAfterGuard || CurrentBeat.Move is GuardMove.FrontKick
                 or GuardMove.Wheel or GuardMove.Knee or GuardMove.Thrust or GuardMove.Press or GuardMove.Elbow;
             if (opening && plainBeats>=PlainBeforeBlue)
             {
@@ -275,14 +293,22 @@ public partial class ARegionLoopDirector
                 // repeatedly trying to retreat into the same obstruction.
                 if (due)
                 {
-                    if (answerOnRise) Tactic(Duel.Reply);
-                    else if (gap<125) Tactic(Duel.Close);
+                    if (gap<125) Tactic(Duel.Close);
                     else Tactic(Duel.Break,.29);
                 }
                 break;
+            case Duel.Guard:
             case Duel.Catch:
-                ShowStep(Footwork.Catch,phase);
-                if (due) Tactic(Duel.Reply);
+                ShowStep(duel==Duel.Guard ? Footwork.Brace : Footwork.Catch,duelAge/.26);
+                // Finish judging a swing already in motion at the timeout.
+                if (recentHit>0 || labStrikeSide!=0 && labStrikeAge<LabStrikeContact) break;
+                LeaveGuard(forward,flank,gap);
+                goto case Duel.StepOut;
+            case Duel.StepOut:
+                double travel=Math.Min(dt,Math.Max(0,duelDuration-duelAge))*300;
+                if (travel>0 && StepOnDeck(exitDirection,travel,Footwork.Out)) break;
+                if (WantsLabBreaker) Tactic(Duel.Feint,.43);
+                else Tactic(Duel.Reply);
                 break;
             case Duel.Recover:
                 ShowStep(Footwork.Ready,phase);
@@ -323,9 +349,9 @@ public partial class ARegionLoopDirector
         var offset=labSentry!.ActorLocation-player!.ActorLocation;
         offset.Z=0;
         double gap=offset.Length();
-        if (coveredReply)
+        if (replyAfterGuard)
         {
-            // A check jab, then a delayed return from a different line.
+            // Vary the next approach after a pause. None of it is guarded.
             // Close range favours the backfist and elbow over a long swing.
             lastReply=lastReply switch
             {

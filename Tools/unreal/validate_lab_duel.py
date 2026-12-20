@@ -132,12 +132,16 @@ def run():
         check('Forearms stop the repeat hit',prop('LabSentryHealth')==remaining and hp()==100,info())
         yield from shot('guard-'+('fist' if fists else 'blade'))
         yield from wait('Attack')
-        yield from stage.until(lambda:'BLUE' in hint(),.25)
-        check('Counter has a real tell',prop('LabSentryHealth')==remaining and hp()==100,info())
-        yield from tap('LeftMouseButton',.26)
-        check('Attack to break the blue reply',hp()==100 and rate()==1 and
-              prop('LabSentryHealth')==remaining-28 and '[E]  Execute' not in hint()
-              and not pc.is_move_input_ignored(),info())
+        yield from stage.until(lambda:'Quick punch' in hint(),.18)
+        check('First return is a readable plain jab','BLUE' not in hint() and 'RED' not in hint()
+              and prop('LabSentryHealth')==remaining and hp()==100,info())
+        down('F',True)
+        try:
+            yield from stage.until(lambda:mode()=='BLOCK',.6)
+            check('Backing off the attack to block works',hp()==100 and rate()==1 and
+                  prop('LabSentryHealth')==remaining and not pc.is_move_input_ignored(),info())
+        finally:
+            down('F',False)
 
     # Block a probe with a wall immediately behind the guard. He must
     # re-engage, not retreat through it or cycle between brace and retreat.
@@ -164,8 +168,8 @@ def run():
     check('Miss does not cause an instant answer',tactic()=='Watch' and lights()==3,info())
     yield from wait('Reply',.4)
     yield from wait('Attack')
-    yield from stage.until(lambda:'BLUE' in hint(),.2)
-    check('Closes on the whiff',gap()<=165.1 and lights()==3,info())
+    yield from stage.until(lambda:'Quick punch' in hint(),.2)
+    check('Closes on a fresh whiff without blue',gap()<=165.1 and 'BLUE' not in hint() and lights()==3,info())
     place(230)
     yield from wait('Recover')
     check('Backing out clears a committed swing',hp()==100 and rate()==1,info())

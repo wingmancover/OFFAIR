@@ -65,7 +65,8 @@ public partial class ARegionLoopDirector
         chainLimit=GuardChains[labChain].Length;
         if (AdaptiveGuard)
         {
-            if (jabProbe || answering) chainLimit=1;
+            if (coveredReply) chainLimit=Math.Min(chainLimit,chain==2 ? 1 : 2);
+            else if (jabProbe || answering) chainLimit=1;
             pressureFinish=false;
             Tactic(Duel.Attack);
             guardPose=null;

@@ -142,6 +142,8 @@ public partial class ARegionLoopDirector
     {
         bool parry = labParryArmed && facing && labPunch!=LabPunch.Blue;
         labParryArmed=false;
+        if (AdaptiveGuard && labPunch==LabPunch.Plain)
+            plainBeats=Math.Min(PlainBeforeBlue,plainBeats+1);
         bool red=labPunch==LabPunch.Red;
         // Settle once on the contact frame, even if the red swing misses.
         // A cancelled wind-up spends nothing and a red parry never pays twice.

@@ -18,7 +18,7 @@ def run():
     yield 3
     stage.setup()
     stage.d.set_editor_property('LabAttackDrill',1)
-    stage.d.set_editor_property('LabAttackWeights',u.Vector(0,1,0))
+    stage.d.set_editor_property('LabAttackWeights',u.Vector(0,0,1))
     # Sample the post before the first patrol leg, independent of PIE startup time.
     yield from tap('BackSpace',.18)
     pawn,pc=stage.p,stage.pc
@@ -63,7 +63,7 @@ def run():
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
         yield from stage.until(lambda:' punch' in prop('PromptText'),1)
         yield from wear_down()
-        stage.d.set_editor_property('LabAttackWeights',u.Vector(0,1,0))
+        stage.d.set_editor_property('LabAttackWeights',u.Vector(0,0,1))
         yield from stage.until(lambda:'Parry now' in prop('PromptText'),1.7)
         yield from tap('F',.14)
         yield from tap('LeftMouseButton',.61)

@@ -278,7 +278,7 @@ public partial class ARegionHUD
         float width = 160*fraction;
         var copper = new FLinearColor(1,.71f,.35f,1);
         DrawLabClash(stage);
-        Center(stage.LabHeavyDeflect ? "HEAVY DEFLECT" : "PERFECT BLOCK",y-39,22,copper);
+        Center("PERFECT BLOCK",y-39,22,copper);
         Center(stage.PromptText,y,32,white);
         Box(x-160,y+28,320,5,shadow);
         Box(x-width,y+28,2*width,5,copper);
@@ -327,6 +327,7 @@ public partial class ARegionHUD
         if (!remote)
         {
             DrawLabPunch(stage);
+            DrawLabBreakArc(stage);
             DrawLabClash(stage);
             if (stage.Health<100)
             {
@@ -418,7 +419,7 @@ public partial class ARegionHUD
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "HOLD E   Recover nearby pocket cam",
                 "1 / 2  Melee    3  HUSH    LMB  Slash / jab",
-                "F or unarmed RMB   /   Blue tap   Red hold & release",
+                "BLUE  Aim + LMB    RED  Tap F / unarmed RMB",
                 "RMB + LMB  Throw    E  Recover blade",
                 "HOLD E  Carry sentry    E  Put down",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};

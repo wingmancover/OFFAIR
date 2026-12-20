@@ -103,13 +103,14 @@ def run():
             yield from stage.until(lambda:'RED' in hint(),.4)
             check('Readable breaker with guard prompt','[F]' in hint() and 'SHIFT' not in hint(),info())
             if parry:
-                yield from stage.until(lambda:'Release now' in hint(),1.1)
                 down('F',False)
+                yield from stage.until(lambda:'Parry now' in hint(),1.1)
+                yield from tap('F',.10)
                 yield from stage.until(lambda:mode()=='PERFECT',.28)
-                check('Braced release stops breaker',hp()==100 and rate()==.5,info())
+                check('Fresh guard stops breaker',hp()==100 and rate()==.25,info())
             else:
                 yield from stage.until(lambda:hp()<100,1.12)
-                check('Holding guard costs chip and stun',hp()==92 and mode()=='STUNNED',info())
+                check('Holding guard takes full damage and stun',hp()==70 and mode()=='STUNNED',info())
         finally:
             down('F',False)
 
@@ -125,14 +126,13 @@ def run():
         yield from wait('Attack')
         yield from stage.until(lambda:'BLUE' in hint(),.25)
         check('Counter has a real tell',prop('LabSentryHealth')==remaining and hp()==100,info())
-        yield from stage.until(lambda:'Parry now' in hint(),.9)
-        yield from tap('F',.16)
-        check('Can parry the reply',mode()=='PERFECT' and rate()==.5 and hp()==100,info())
-        yield from tap('LeftMouseButton',.06)
-        check('Counter choice follows loadout',mode().endswith('UPPER') if fists else mode()=='COUNTER CUT',info())
-        yield from play_time(.32)
-        check('Counter damages without executing',prop('LabSentryHealth')==remaining-26
-              and '[E]  Execute' not in hint() and not pc.is_move_input_ignored(),info())
+        bone='upperarm_r' if hint().startswith('Rising') else 'upperarm_l'
+        stage.look(sentry().skeletal_mesh_component.get_socket_location(bone))
+        yield from stage.until(lambda:'Strike now' in hint(),.28)
+        yield from tap('LeftMouseButton',.26)
+        check('Aim at the blue shoulder to break the reply',hp()==100 and rate()==1 and
+              prop('LabSentryHealth')==remaining-28 and '[E]  Execute' not in hint()
+              and not pc.is_move_input_ignored(),info())
 
     # Block a probe with a wall immediately behind the guard. He must
     # re-engage, not retreat through it or cycle between brace and retreat.

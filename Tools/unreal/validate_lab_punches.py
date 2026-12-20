@@ -49,7 +49,7 @@ def run():
         yield from play_time(.24)
         active=lights()
         if kind=='plain':
-            check('Plain punch has no light or parry',not active and 'Parry' not in prompt(),info())
+            check('Plain punch has no light or parry prompt',not active and 'Parry' not in prompt(),info())
         else:
             light,=active
             color=light.get_editor_property('light_color')
@@ -57,53 +57,68 @@ def run():
                   and str(light.get_attach_socket_name())==('hand_r' if prompt().startswith('Right') else 'hand_l')
                   and (color.b>color.r if kind=='blue' else color.r>color.b),[str(color),prompt()])
         yield from action_frame('windup-'+kind)
-        yield from play_time(.36)
+        yield from stage.until(lambda:hp()<100,.86)
         check(kind+' direct damage once',hp()==(70 if kind=='red' else 80)
               and not lights() and rate()==1,info())
 
     for kind in ('plain','blue','red'):
         yield from approach(kind)
-        if kind=='plain':
-            yield from play_time(.445)
         down('F',True)
-        yield from play_time(.19 if kind=='plain' else .64)
-        down('F',False)
-        if kind=='red':
-            check('Red guard chips and stuns',hp()==92 and mode()=='STUNNED'
+        try:
+            yield from stage.until(lambda:mode() in ('STUNNED','BLOCK'),.95)
+            if kind=='plain':
+                check('Early guard blocks only plain',mode()=='BLOCK' and hp()==100 and rate()==1,info())
+                continue
+            damage=30 if kind=='red' else 20
+            check(kind+' breaks held guard',hp()==100-damage and mode()=='STUNNED'
                   and pc.is_move_input_ignored() and rate()==1,info())
-            yield from shot('guard-broken')
+            yield from shot('guard-broken-'+kind)
             down('A',True)
             down('LeftShift',True)
             yield from tap('LeftMouseButton',.015)
-            check('Stun blocks movement and attack',mode()=='STUNNED' and hp()==92,info())
+            check('Stun blocks movement and attack',mode()=='STUNNED' and hp()==100-damage,info())
             down('A',False)
             down('LeftShift',False)
             yield from play_time(.30)
             check('Stun releases move lock',mode()!='STUNNED' and not pc.is_move_input_ignored(),info())
-        else:
-            check(kind+' guard prevents damage without counter',mode()=='BLOCK' and hp()==100 and rate()==1,info())
+        finally:
+            down('F',False)
 
-    yield from approach('blue')
-    yield from play_time(.445)
-    yield from tap('F',.11)
-    check('Blue timed parry',mode()=='PERFECT' and hp()==100 and rate()==.5 and not lights(),info())
-    yield from tap('LeftMouseButton',.04)
-    check('Blue counter without execution',mode()=='COUNTER CUT' and rate()==1,info())
+    for fists in (False,True):
+        key='RightMouseButton' if fists else 'F'
+        yield from approach('plain',fists)
+        yield from play_time(.445)
+        yield from tap(key,.09)
+        check('Unlit deflection has no time change',hp()==100 and rate()==1 and mode()=='DEFLECT',info())
+        yield from tap('LeftMouseButton',.23)
+        check('Ordinary follow-up only',prop('LabSentryHealth')==(88 if fists else 84) and
+              hp()==100 and rate()==1 and 'Execute' not in prompt(),info())
 
-    side=yield from approach('blue',True)
-    yield from play_time(.445)
-    yield from tap('RightMouseButton',.11)
-    check('Fists timed right click against blue',mode()=='PERFECT' and hp()==100 and rate()==.5,info())
-    yield from tap('LeftMouseButton',.04)
-    check('Blue counter uppercut',mode()==side[0]+' UPPER' and rate()==1,info())
+        side=yield from approach('blue',fists)
+        bone='upperarm_r' if side=='Right' else 'upperarm_l'
+        def aim():
+            stage.look(sentry().skeletal_mesh_component.get_socket_location(bone))
+        yield from play_time(.14)
+        aim()
+        yield from stage.until(lambda:'Strike now' in prompt(),.23)
+        yield from shot('aim-'+('fists' if fists else 'blade'))
+        down('LeftMouseButton',True)
+        yield 0
+        yield 0
+        down('LeftMouseButton',False)
+        pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
+        yield from play_time(.32)
+        check('Blue click commits before the hit frame',prop('LabSentryHealth')==72 and hp()==100
+              and rate()==1 and not lights() and 'Execute' not in prompt(),info())
+        yield from play_time(.72)
+        check('Broken joint cannot complete the strike',hp()==100 and not lights() and rate()==1,info())
 
     yield from approach('blue')
     weights('red')
-    down('F',True)
-    yield from play_time(.64)
-    check('Attack colour locked until hit',hp()==100 and mode()=='BLOCK',info())
-    yield from stage.until(lambda:'RED' in prompt(),1)
-    down('F',False)
+    yield from play_time(.625)
+    yield from tap('F',.10)
+    check('Blue cannot be parried, colour locked until hit',hp()==80 and rate()==1,info())
+    yield from stage.until(lambda:'RED' in prompt(),1.5)
     check('Follow-up rolls its own colour',len(lights())==1,info())
 
     # Shift never converts a red hit into an escape, counter or speed burst.
@@ -119,13 +134,6 @@ def run():
         yield from play_time(.17)
         check('Shift cannot parry '+key,hp()==70 and rate()==1 and mode()!='PERFECT',info())
 
-    # The blue input cannot deflect red. Neither can an early release.
-    yield from approach('red')
-    yield from play_time(.46)
-    down('F',True)
-    yield from play_time(.17)
-    down('F',False)
-    check('Late press fails against heavy',hp()==92 and rate()==1 and mode()=='STUNNED',info())
     yield from approach('red')
     down('F',True)
     yield from play_time(.31)
@@ -134,25 +142,25 @@ def run():
     check('Early release takes full damage',hp()==70 and rate()==1,info())
     yield from approach('red',True)
     down('F',True)
+    yield from stage.until(lambda:'Parry now' in prompt(),.72)
     down('RightMouseButton',True)
-    yield from stage.until(lambda:'Release now' in prompt(),.72)
     down('F',False)
     yield from play_time(.22)
     down('RightMouseButton',False)
-    check('Both guard keys must release',hp()==92 and mode()=='STUNNED' and rate()==1,info())
+    check('Overlapping guard keys cannot fake a press',hp()==70 and mode()=='STUNNED' and rate()==1,info())
 
-    def release(key):
+    def parry(key):
+        yield from stage.until(lambda:'Parry now' in prompt(),.72)
         down(key,True)
         try:
-            yield from stage.until(lambda:'Release now' in prompt(),.72)
+            yield from stage.until(lambda:mode()=='PERFECT',.3)
         finally:
             down(key,False)
-        yield from play_time(.21)
 
     for interrupt in ('turn','reset','death'):
         yield from approach('red')
-        yield from release('F')
-        check('Parry before '+interrupt,mode()=='PERFECT' and rate()==.5 and hp()==100,info())
+        yield from parry('F')
+        check('Parry before '+interrupt,mode()=='PERFECT' and rate()==.25 and hp()==100,info())
         if interrupt=='turn':
             pc.set_control_rotation(u.Rotator(yaw=0))
         elif interrupt=='death':
@@ -172,8 +180,8 @@ def run():
 
     for fists,key in [(False,'F'),(True,'F'),(True,'RightMouseButton')]:
         side=yield from approach('red',fists)
-        yield from release(key)
-        check('Red perfect '+key,mode()=='PERFECT' and hp()==100 and rate()==.5
+        yield from parry(key)
+        check('Red perfect '+key,mode()=='PERFECT' and hp()==100 and rate()==.25
               and not lights() and not pc.is_move_input_ignored(),info())
         if not fists:
             yield from shot('red-parried')

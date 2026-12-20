@@ -194,6 +194,8 @@ public partial class ARegionLoopDirector
         // Tab still opens in 0.2 real seconds while the sentry is slowed.
         bool menu = TickLabSettings(usePressed);
         bool selecting = menu || LabDazed || TickLabWheel(LabPerfect ? delta/labSlowRate : delta,alternatePressed);
+        TickLabPressure(delta);
+        labBlueArc=Math.Max(0,labBlueArc-delta);
         labDamageAge=Math.Min(3,labDamageAge+delta);
         TickLabRespawn(delta);
         TickShotFeedback(delta);
@@ -273,7 +275,7 @@ public partial class ARegionLoopDirector
             SeatLabGrip(ExtractionGrip(-1));
             SeatLabGrip(ExtractionGrip(1),true);
         }
-        if (ExecutingSentry) PoseLabStomp();
+        if (ExecutingSentry || LabBlueKick) PoseLabStomp();
         FinishLabBoxingPose();
         SeatLabPuckGrip();
         AlignLabHushLight();

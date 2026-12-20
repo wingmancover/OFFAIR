@@ -152,9 +152,14 @@ public partial class ARegionLoopDirector
         labPunchTime=-duelDuration;
     }
 
+    // A prolonged visible guard or successive impacts invite a feint. Do
+    // not serve the same heavy again just because the player remains braced.
+    private bool WantsLabBreaker => labLastChain!=6 &&
+        (playerBraceTime>.60 || labPressure>=2 || labBlocks>=2);
+
     private void GuardDecision(double gap,FVector flank)
     {
-        if (playerBraceTime>.36 || labBlocks>=2)
+        if (WantsLabBreaker)
             Tactic(Duel.Feint,.43);
         else if (gap>146 || LabTool==3 && HasGun)
             PickFlank(flank);
@@ -167,6 +172,10 @@ public partial class ARegionLoopDirector
     private bool CanCommit => !AdaptiveGuard || duel is Duel.Close or Duel.Reply;
     private LabPunch DuelColour()
     {
+        // Give a combination a readable rhythm between special attacks.
+        if (labBeat>0 && labPunch!=LabPunch.Plain) return LabPunch.Plain;
+        if (CurrentBeat.Move is GuardMove.FrontKick or GuardMove.Wheel or GuardMove.Knee
+            or GuardMove.Thrust or GuardMove.Press) return LabPunch.Blue;
         if (CurrentBeat.Heavy) return LabPunch.Red;
         if (jabProbe) return LabPunch.Plain;
         if (answering || CurrentBeat.Move is GuardMove.Hook or GuardMove.Elbow
@@ -205,7 +214,7 @@ public partial class ARegionLoopDirector
             case Duel.Circle:
                 if (due || gap<135)
                 {
-                    if (playerBraceTime>.38 || labBlocks>=2) Tactic(Duel.Feint,.43);
+                    if (WantsLabBreaker) Tactic(Duel.Feint,.43);
                     else Tactic(Duel.Close);
                     break;
                 }

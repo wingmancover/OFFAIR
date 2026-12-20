@@ -13,13 +13,14 @@ public partial class ARegionLoopDirector
     private int labHealthBeforeHit;
     private bool LabWeak => LabSentryHealth is >0 and <=LabFinishThreshold;
     private int CoreLamps => (LabSentryHealth*3+LabMaxIntegrity-1)/LabMaxIntegrity;
-    private int LabCounterDamage => labPunch==LabPunch.Red ? 34 : 26;
+    private const int LabCounterDamage = 40, LabBreakDamage = 28;
 
     private void ResetLabIntegrity()
     {
         LabSentryHealth=labHealthBeforeHit=LabMaxIntegrity;
         labDamageAge=3;
-        labRedHold=0;
+        ResetLabPressure();
+        labBlueArc=0;
     }
 
     private void ShowLabLamps()

@@ -261,7 +261,7 @@ public partial class ARegionLoopDirector
         var mesh = movingArms;
         double t = labTakeTime;
         bool brace = RearExtraction || GroundExtraction;
-        if (mesh is null || !posingArms || (GroundExtraction ? GroundBoot<=0 :
+        if (mesh is null || !posingArms || !LabBlueKick && (GroundExtraction ? GroundBoot<=0 :
             RearExtraction ? t<=.53 || t>=1.97 : t<=TurnEnd || t>=KneelAt+.07)) return;
         const EBoneSpaces space = EBoneSpaces.WorldSpace;
         FVector Joint(FName bone) => mesh.GetBoneLocationByName(bone,space);
@@ -277,7 +277,12 @@ public partial class ARegionLoopDirector
 
         double raise = RampLab(t,TurnEnd,BootAt-.13)-RampLab(t,BootAt+.12,KneelAt+.07);
         double extend = RampLab(t,BootAt-.15,BootAt);
-        if (GroundExtraction)
+        if (LabBlueKick)
+        {
+            raise=LabKickWeight;
+            extend=RampLab(labStrikeAge,.06,.19)-RampLab(labStrikeAge,.24,.41);
+        }
+        else if (GroundExtraction)
         {
             raise = GroundBoot;
             extend = GroundBoot;
@@ -295,9 +300,17 @@ public partial class ARegionLoopDirector
         var view = controller!.ControlRotation;
         var toe = FVector.Normalize(Joint("ball_r")-foot);
         var original = new FQuat(mesh.GetBoneRotationByName("foot_r",space));
-        var load = hip+labCutRight*22+labCutForward*39+new FVector(0,0,10);
+        var drive=LabBlueKick ? MathLibrary.GetRightVector(labSentry!.ActorRotation)*-1 : labCutForward;
+        var right=LabBlueKick ? FVector.Cross(new FVector(0,0,1),drive) : labCutRight;
+        var load = hip+right*22+drive*39+new FVector(0,0,10);
         FVector planted, boot;
-        if (brace)
+        if (LabBlueKick)
+        {
+            boot=FVector.Normalize(drive-right*.52+new FVector(0,0,.18));
+            var point=labStrikeAge<.19 ? LabJointPoint : labSparkOrigin;
+            planted=bodyEye!.GetSocketLocation(default)+view.ToQuaternion.RotateVector(LabRipostePoint(point,90))-boot*11;
+        }
+        else if (brace)
         {
             load += new FVector(0,0,19);
             var targets = GroundExtraction ? GroundBootTargets() : RearBootTargets();
@@ -329,7 +342,7 @@ public partial class ARegionLoopDirector
         double along = (upper*upper-lower*lower+length*length)/(2*length);
         var pole = GroundExtraction ? labCutRight*.32-labCutForward*1.12-new FVector(0,0,.35)
             : brace ? labCutRight+new FVector(0,0,.35)
-            : labCutForward+labCutRight*(.49-.2*extend)+new FVector(0,0,1);
+            : drive+right*(.49-.2*extend)+new FVector(0,0,1);
         var bend = FVector.Normalize(pole-axis*FVector.Dot(pole,axis));
         var thigh = axis*along+bend*Math.Sqrt(Math.Max(0,upper*upper-along*along));
         Aim("thigh_r","calf_r",thigh);

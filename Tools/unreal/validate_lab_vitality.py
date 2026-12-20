@@ -44,22 +44,22 @@ def run():
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
         yield from stage.until(lambda:' punch' in hint(),1.4)
     def block():
-        stage.d.set_editor_property('LabAttackWeights',u.Vector(0,1,0))
+        stage.d.set_editor_property('LabAttackWeights',u.Vector(0,0,1))
         yield from stage.until(lambda:'Parry now' in hint(),2.6)
         yield from tap('F',.12)
         check('Parry alone never opens E',state()=='PERFECT' and not can_finish() and free(),details())
     def counter():
         yield from block()
         yield from tap('LeftMouseButton',.29)
-    # A 36 HP guard takes 26 damage and stays active, even though this is below the mark.
+    # A 36 HP guard takes a 40-point counter and stays active, even though this is below the mark.
     yield from reset()
     for i in range(4):
         yield from tap('LeftMouseButton',.38)
     check('Above threshold',hp()==36 and not can_finish(),details())
     yield from counter()
-    check('Crossing threshold needs another counter',hp()==10 and free() and not can_finish(),details())
+    check('Crossing threshold needs another counter',hp()==1 and free() and not can_finish(),details())
     yield from tap('E',.36)
-    check('No instant execution',hp()==10 and free() and not can_finish(),details())
+    check('No instant execution',hp()==1 and free() and not can_finish(),details())
     yield from shot('weak')
     yield from block()
     down('E',True)

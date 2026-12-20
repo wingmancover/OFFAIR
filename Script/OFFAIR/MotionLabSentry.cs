@@ -134,16 +134,16 @@ public partial class ARegionLoopDirector
         if (labPunchTime>=PunchContact)
             return labBeat+1<chainLimit && labPunch==LabPunch.Blue &&
                 labContact is GuardContact.Hit or GuardContact.Block;
-        return labPunch==LabPunch.Blue || at>=PunchContact-ParryLead;
+        return labPunch!=LabPunch.Plain || at>=PunchContact-ParryLead;
     }
 
     private void HitLabSentry(FVector forward,FVector across,bool melee,double withinTick=0)
     {
         if (labSentryDown || (melee && labStun>0)) return;
-        bool counter=melee && labCounterStrike;
+        bool counter=melee && (labCounterStrike || labBlueStrike);
         // Check before applying damage. Crossing the mark arms the NEXT counter.
         bool finish=counter && LabWeak;
-        int damage=!melee ? 34 : counter ? LabCounterDamage : LabBladeEquipped ? 16 : 12;
+        int damage=!melee ? 34 : labBlueStrike ? LabBreakDamage : counter ? LabCounterDamage : LabBladeEquipped ? 16 : 12;
         DamageLabSentry(damage,melee);
         if (LabSentryHealth<=0)
         {
@@ -159,9 +159,11 @@ public partial class ARegionLoopDirector
         }
         if (finish)
         {
-            StunLabSentry(uppercut:!LabBladeEquipped);
+            if (labBlueStrike) BreakLabGuard(forward);
+            StunLabSentry(uppercut:!labBlueStrike && !LabBladeEquipped);
             return;
         }
+        if (melee && labBlueStrike) { BreakLabGuard(forward); return; }
         AlertLabImpact(forward);
         if (labStun>0) return;
         AttachLabPlate();
@@ -178,9 +180,7 @@ public partial class ARegionLoopDirector
         labBlocks = 0;
         bool right = FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0;
         var clip = right ? "MM_Death_Left_01" : "MM_Death_Right_01";
-        labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
-            $"/Game/Characters/Mannequins/Anims/Death/{clip}.{clip}"),false);
-        labManny.Stop();
+        PlayLabRecoil(clip,labFlinchDuration);
     }
 
     private readonly Dictionary<int,TStrongObjectPtr<UAnimSequence>> labGuardClips = new();
@@ -201,10 +201,11 @@ public partial class ARegionLoopDirector
         var beat = CurrentBeat;
         int side = beat.Side;
         labContact = GuardContact.Miss;
-        labRedHold=0;
         labClosing = false;
         labPunchSide = side;
         labPunch = RollLabPunch();
+        labPunchTime=0;
+        if (labPunch==LabPunch.Blue) ChooseLabJoint();
         PlanLabStep();
         if (labPunch!=LabPunch.Plain)
         {
@@ -216,7 +217,6 @@ public partial class ARegionLoopDirector
                 : new FLinearColor(1,.01f,.003f,1),false);
         }
         labParryArmed = false;
-        labPunchTime = 0;
         AttachLabPlate();
         if (labBeat==0)
         {
@@ -234,10 +234,15 @@ public partial class ARegionLoopDirector
     {
         if (labFlinch>0)
         {
+            if (labFlinchDuration>1 && labBlueArc>.15) return;
             labFlinch = Math.Max(0,labFlinch-delta);
             // Short reactions before a brace still start on the hit frame.
             double phase=1-labFlinch/labFlinchDuration;
-            labManny!.SetPosition((float)(.148*(RampLab(phase,0,.23)-RampLab(phase,.42,1))),false);
+            bool joint=labFlinchDuration>1;
+            bool knee=joint && labJoint is WeakJoint.KneeL or WeakJoint.KneeR;
+            double amount=knee ? .58 : joint ? .235 : .148;
+            double pose=RampLab(phase,0,knee ? .36 : .23)-RampLab(phase,joint ? .68 : .42,1);
+            labManny!.SetPosition((float)(amount*pose),false);
             if (labFlinch<=0) IdleLabSentry();
             return;
         }
@@ -253,17 +258,22 @@ public partial class ARegionLoopDirector
         double previous = labPunchTime;
         labPunchTime = LabPerfect ? Math.Min(PunchContact+.12,labPunchTime+delta*.28)
             : labPunchTime+delta;
+        // A correctly timed click reserves the current blow only until the
+        // player's strike connects. Movement and obstructions still matter.
+        if (labBlueStrike && labStrikeSide!=0 && previous<PunchContact && labStrikeAge<LabStrikeContact)
+            labPunchTime=Math.Min(labPunchTime,PunchContact-.001);
         double t = labPunchTime;
         if (previous<PunchContact-ParryLead && t>=PunchContact-ParryLead && labJabAir?.Value is { } air)
             UGameplayStatics.SpawnSound2D(air,CurrentBeat.Heavy ? .66f : .38f,CurrentBeat.Heavy ? .72f : 1.18f);
         if (previous<PunchContact)
         {
-            ReadLabDefence(delta,guardPressed,facing,exposed,toBody,t);
+            if (labPunch!=LabPunch.Blue && guardPressed && facing && exposed && t>=PunchContact-ParryLead)
+                labParryArmed=true;
             if (t>=PunchContact)
             {
                 int attempt = AttemptId;
                 ResolveLabPunch(exposed,facing,toBody);
-                if (AttemptId!=attempt) return;
+                if (AttemptId!=attempt || labPunchSide==0) return;
             }
         }
         if (!LabPerfect && t>=PunchContact+CurrentBeat.Join && labBeat+1<chainLimit
@@ -420,7 +430,8 @@ public partial class ARegionLoopDirector
         ClearDuel();
         labSentryDown = true;
         LabSentryHealth = labHealthBeforeHit = 0;
-        labRedHold=0;
+        ResetLabPressure();
+        labBlueArc=0;
         LabDetection = 0;
         labHasSight = false;
         LabAlert = "Offline";

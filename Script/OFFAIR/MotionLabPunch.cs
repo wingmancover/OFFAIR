@@ -10,13 +10,11 @@ public partial class ARegionLoopDirector
     private enum LabPunch { Plain, Blue, Red }
     private LabPunch labPunch;
     private UPointLightComponent? labPunchLight;
-    private double labGuardStun,labRedHold;
-    private const double BraceSeconds=.18;
+    private double labGuardStun;
     internal bool LabHeavyDeflect => labPunch==LabPunch.Red;
-    internal float LabBraceFraction => (float)Math.Min(1,labRedHold/BraceSeconds);
-    internal bool LabReleaseNow => labPunchTime>=PunchContact-ParryLead && LabBraceFraction>=1;
+    internal bool LabParryNow => labPunchTime>=PunchContact-ParryLead;
     private const double GuardStunTime = .35;
-    private const float PunchDamage = 20, RedDamage = 30, RedChip = 8;
+    private const float PunchDamage = 20, RedDamage = 30;
     private bool LabDazed => labGuardStun>0;
     internal float LabStagger => (float)(labGuardStun/GuardStunTime);
 
@@ -76,10 +74,9 @@ public partial class ARegionLoopDirector
         return RenderingLibrary.ImportBufferAsTexture2D(pixels);
     }
 
-    internal UTexture2D? LabPunchGlow(out FVector hand,out bool red,out float beat)
+    internal UTexture2D? LabPunchGlow(out FVector hand,out float beat)
     {
         hand=default;
-        red=labPunch==LabPunch.Red;
         beat=(float)Math.Max(.84*LabTellFlash,LabPunchBeat);
         if (!ShowingLabPunch || !Alive(controller) || labManny is null) return null;
         hand=labManny.GetSocketLocation(CurrentBeat.Socket);
@@ -120,36 +117,12 @@ public partial class ARegionLoopDirector
             GuardMove.Jab => "Quick punch",
             _ => labPunchSide>0 ? "Right punch" : "Left punch"
         };
-        bool now = labPunchTime>=PunchContact-ParryLead;
         return labPunch switch
         {
-            LabPunch.Blue => $"{side}   /   BLUE   {block}  "+(now ? "Parry now" : "Time your block"),
-            LabPunch.Red => $"{side}   /   RED   {block}  "+(labParryArmed ? "Deflect"
-                : LabReleaseNow ? "Release now" : "Hold, then release"),
+            LabPunch.Blue => $"{side}   /   BLUE   [LMB]  "+(labAlignedPoint.HasValue ? "Strike now" : "Aim at square"),
+            LabPunch.Red => $"{side}   /   RED   {block}  "+(LabParryNow ? "Parry now" : "Time your block"),
             _ => $"{side}   /   {block}  Guard"
         };
-    }
-
-    // Blue catches a new press. Red stores tension during the visible
-    // wind-up of this strike only. Release both guard keys at contact.
-    private void ReadLabDefence(double dt,bool pressed,bool facing,bool exposed,FVector toBody,double t)
-    {
-        bool window=t>=PunchContact-ParryLead;
-        if (labPunch==LabPunch.Blue)
-        {
-            if (pressed && window && facing && exposed) labParryArmed=true;
-            return;
-        }
-        if (labPunch!=LabPunch.Red || labParryArmed) return;
-        // A step punch starts outside melee assist. Allow the player to brace
-        // on the approach, but resolve only at a real, unobstructed contact.
-        bool tracking=LabGuardAggressive && LabMeleeEquipped && !LabDazed && labStrikeSide==0
-            && LookingAtLabAttack(toBody) && (facing || (!exposed && CurrentBeat.Move==GuardMove.Hammer));
-        if (tracking && labBlockButton.Released && window && labRedHold>=BraceSeconds && facing && exposed)
-            labParryArmed=true;
-        if (tracking && labBlockButton.Held && !labBlockButton.Released)
-            labRedHold+=dt;
-        else if (!labParryArmed) labRedHold=0;
     }
 
     // Own one move lock only. Looking around and resetting remain available.
@@ -167,28 +140,44 @@ public partial class ARegionLoopDirector
 
     private void ResolveLabPunch(bool exposed,bool facing,FVector toBody)
     {
-        bool parry = labPunch!=LabPunch.Plain && labParryArmed && facing;
-        labParryArmed = false;
-        labRedHold=0;
+        bool parry = labParryArmed && facing && labPunch!=LabPunch.Blue;
+        labParryArmed=false;
         if (!exposed) return;
-        bool block = facing && (labBlockButton.Held || parry);
-        bool red = !parry && labPunch==LabPunch.Red;
-        labContact = !block ? GuardContact.Hit : parry ? GuardContact.Parried
-            : red ? GuardContact.Broken : GuardContact.Block;
-        labBlocks = labContact==GuardContact.Block ? labBlocks+1 : 0;
+        bool high=facing && labBlockButton.Held;
+        bool block=high && !parry && labPunch==LabPunch.Plain;
+        bool broken=high && !parry && !block;
+        int side=CurrentBeat.Move==GuardMove.Press ? 0 : labPunchSide;
+        labContact=parry ? GuardContact.Parried : block ? GuardContact.Block
+            : broken ? GuardContact.Broken : GuardContact.Hit;
+        labBlocks=block ? labBlocks+1 : 0;
+        if (parry || high)
+        {
+            CatchLabStrike(parry,broken);
+            labBlockBeat=.22;
+        }
+        if (parry)
+        {
+            EaseLabPressure();
+            StartLabImpact(LabImpact.Parry,side);
+            if (labPunch==LabPunch.Red) BeginLabCounter();
+            else TurnLabBlow();
+            bodyMotion?.Impulse(.42);
+            return;
+        }
         if (block)
         {
-            CatchLabStrike(parry,red);
-            labBlockBeat = .22;
-            if (parry) BeginLabCounter();
-            if (red) SetLabGuardStun(GuardStunTime);
+            TakeLabBlock(toBody);
+            StartLabImpact(LabImpact.Block,side);
+            bodyMotion?.Impulse(.42+.28*labCompression);
+            return;
         }
-        else player!.LaunchCharacter(FVector.Normalize(toBody)*(CurrentBeat.Heavy ? 610 : 470),true,false);
-        // Twin palms drive straight back. Keep the lead side for the counter.
-        StartLabImpact(!block ? LabImpact.Hurt : parry ? LabImpact.Parry : LabImpact.Block,
-            CurrentBeat.Move==GuardMove.Press ? 0 : labPunchSide);
-        if (block && !red) bodyMotion?.Impulse(.42);
-        else ApplyRegionDamage(block ? RedChip : red ? RedDamage : PunchDamage,AttemptId);
+
+        labYield=labCompression=0;
+        bool red=labPunch==LabPunch.Red;
+        if (broken || red) SetLabGuardStun(GuardStunTime);
+        if (!high) player!.LaunchCharacter(FVector.Normalize(toBody)*(red || CurrentBeat.Heavy ? 610 : 470),true,false);
+        StartLabImpact(broken ? LabImpact.Block : LabImpact.Hurt,side);
+        ApplyRegionDamage(red ? RedDamage : PunchDamage,AttemptId);
     }
 
     private TStrongObjectPtr<UTexture2D>? labClashRay;
@@ -246,10 +235,11 @@ public partial class ARegionHUD
 
     private void DrawLabPunch(ARegionLoopDirector stage)
     {
-        if (stage.LabPunchGlow(out var hand,out bool red,out float beat) is not { } glow) return;
+        if (stage.LabBlueWindow) { DrawLabWeakPoint(stage); return; }
+        if (stage.LabPunchGlow(out var hand,out float beat) is not { } glow) return;
         var p=Project(hand,true);
         float x=(float)p.X, y=(float)p.Y, r=unit*(95+38*beat);
-        var ink=red ? new FLinearColor(1,.008f,.002f,.86f) : new FLinearColor(.006f,.22f,1,.90f);
+        var ink=new FLinearColor(1,.008f,.002f,.86f);
         DrawTexture(glow,x-r,y-r,r*2,r*2,0,0,1,1,ink);
         DrawTexture(glow,x-r*.63f,y-r*.10f,r*1.26f,r*.20f,0,0,1,1,
             new FLinearColor(1,1,1,.5f+.42f*beat));
@@ -257,14 +247,14 @@ public partial class ARegionHUD
         // Project and DrawTexture use pixels. Stroke uses virtual HUD units.
         x/=unit;
         y/=unit;
-        float d=red ? 42-17*stage.LabBraceFraction : 26-8*beat;
-        var accent=red ? stage.LabReleaseNow ? white : coral : new FLinearColor(.36f,.81f,1,1);
+        float d=42-17*beat;
+        var accent=stage.LabParryNow ? white : coral;
         for (int i=-1;i<=1;i+=2)
         {
             float a=x+i*d;
-            float b=red ? a-i*10 : x;
-            float start=red ? 11 : 0, end=red ? 17 : d;
-            if (red) Mark(a,y-start,a,y+start);
+            float b=a-i*10;
+            const float start=11, end=17;
+            Mark(a,y-start,a,y+start);
             Mark(a,y-start,b,y-end);
             Mark(a,y+start,b,y+end);
         }

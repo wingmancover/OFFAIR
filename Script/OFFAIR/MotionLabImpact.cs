@@ -127,7 +127,7 @@ public partial class ARegionLoopDirector
     // draw out the compression and release. Both phases use scaled world seconds.
     private double LabParryLoad => RampLab(labImpactAge,0,.105)-RampLab(labImpactAge,.17,.48);
     private double LabGuardLoad => labImpact==LabImpact.Parry
-        ? LabParryLoad : Math.Sin(Math.PI*labBlockBeat/.22);
+        ? LabParryLoad : Math.Sin(Math.PI*labBlockBeat/.22)*(1+.55*labCompression);
 
     private void ApplyLabImpact(ref FVector offset)
     {
@@ -153,6 +153,7 @@ public partial class ARegionLoopDirector
             pitch *= 1.38;
             roll *= 1.14;
         }
+        if (labImpact==LabImpact.Block) recoil*=1+.36*labCompression;
         double lean = labImpactSide*recoil;
         offset += MathLibrary.GetRightVector(view)*(lean*side)-MathLibrary.GetForwardVector(view)*(back*recoil);
         // Aiming with a blade or HUSH retains the equipment's own zoom curve.

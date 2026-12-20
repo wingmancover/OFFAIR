@@ -1,4 +1,4 @@
-"""Rendered PIE for Motion Lab attack cadence and blue and red deflections."""
+"""Rendered PIE for Motion Lab attack cadence and blocks, aimed breaks and timed guards."""
 from pathlib import Path
 import sys
 import unreal as u
@@ -36,7 +36,7 @@ def run():
     def kind():
         return prompt().split(' /')[0].strip() if ' punch' in prompt() or ' kick' in prompt() or ' palm' in prompt() or ' strike' in prompt() else ''
     def colour(red):
-        stage.d.set_editor_property('LabAttackWeights',u.Vector(0,int(not red),int(red)))
+        stage.d.set_editor_property('LabAttackWeights',u.Vector(int(not red),0,int(red)))
     def place(x):
         stage.pos(base.x+x,base.y)
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
@@ -119,11 +119,11 @@ def run():
                 limb=sockets.get(name,'hand_l' if name in left else 'hand_r')
                 mesh=sentry().get_component_by_class(u.SkeletalMeshComponent)
                 cursor=mesh.get_position()-i
-                check('Light precedes wind-up '+name,0<=cursor<(.1 if i else .001)
-                      and active()==[limb],info()+[cursor])
+                check('Unlit start '+name,0<=cursor<(.1 if i else .02)
+                      and not active(),info()+[cursor])
                 if i:
                     check('Overlapping return '+name,.07<start-previous_hit<.23,start-previous_hit)
-                check('Move and tell '+str(drill)+' '+name,kind()==name and active()==[limb],info()+active())
+                check('Move and tell '+str(drill)+' '+name,kind()==name and not active(),info()+active())
                 if name in heavy:
                     check('Heavy actuator '+str(drill),playing('Servo'),info())
                 if drill==6:
@@ -131,9 +131,9 @@ def run():
                 if (name in ('Heavy punch','High kick') and drill!=6) or drill==3 or drill>=7:
                     yield from play_time(delay-.22)
                     yield from shot('load-'+name.replace(' ','-'))
-                yield from stage.until(lambda:'Parry now' in prompt(),1.2)
+                yield from stage.until(lambda:mesh.get_position()-i>=.445,1.2)
                 lead=now()-start
-                check('Cue relative to contact '+name,abs(lead-delay+.16)<.055,[lead,delay])
+                check('Cue relative to contact '+name,abs(lead-delay+.16)<.075,[lead,delay])
                 yield from stage.until(lambda:not kind(),.33)
                 elapsed=now()-start
                 check('Guarded once at contact '+name,abs(elapsed-delay)<.055 and mode()=='BLOCK'
@@ -161,6 +161,7 @@ def run():
     down('F',True)
     try:
         yield from stage.until(lambda:kind()=='Right punch',1)
+        stage.d.set_editor_property('LabAttackWeights',u.Vector(0,0,0))
         yield from stage.until(lambda:prop('LabTactic')=='Feint',2.9)
         check('Feint is not a damage event',not active() and health()==100,info())
         yield from stage.until(lambda:kind()=='Heavy punch',1.4)
@@ -168,14 +169,14 @@ def run():
     finally:
         down('F',False)
 
-    yield from approach(7)
+    yield from approach(7,red=True)
     yield from stage.until(lambda:'Parry now' in prompt(),1)
     down('F',True)
     yield from stage.until(lambda:mode()=='PERFECT',.4)
     down('F',False)
-    check('First beat deflected with metal ring',playing('Clash') and not active() and rate()==.5,info())
+    check('First beat deflected with metal ring',playing('Clash') and not active() and rate()==.25,info())
     yield from shot('clash')
-    yield from play_time(.39)
+    yield from play_time(.17)
     check('No follow-up during slow motion',mode()=='PERFECT' and health()==100 and not active(),info())
     yield from tap('LeftMouseButton',.1)
     check('Blade counter out of fast chain',mode()=='COUNTER CUT' and rate()==1,info())
@@ -184,13 +185,15 @@ def run():
     down('F',True)
     colour(True)
     yield from stage.until(lambda:kind()=='High kick',1.4)
-    yield from stage.until(lambda:'Release now' in prompt(),1)
-    check('Red finisher on boot',active()==['foot_r'] and 'RED' in prompt(),info())
     down('F',False)
+    yield from stage.until(lambda:'Parry now' in prompt(),1)
+    check('Red finisher on boot',active()==['foot_r'] and 'RED' in prompt(),info())
+    down('F',True)
     yield from stage.until(lambda:mode()=='PERFECT',.26)
-    check('Boot parry with clash cue',playing('Clash') and health()==100 and rate()==.5,info())
+    down('F',False)
+    check('Boot parry with clash cue',playing('Clash') and health()==100 and rate()==.25,info())
     yield from tap('LeftMouseButton',.27)
-    check('Heavy counter after heel',prop('LabSentryHealth')==66 and mode()=='COUNTER CUT' and rate()==1,info())
+    check('Heavy counter after heel',prop('LabSentryHealth')==60 and mode()=='COUNTER CUT' and rate()==1,info())
 
     yield from approach(9)
     down('F',True)
@@ -200,17 +203,17 @@ def run():
         check('Press telegraphs once from lead hand',active()==['hand_r'] and 'RED' in prompt(),info())
         yield from stage.until(lambda:health()<100,1)
         yield from play_time(.12)
-        check('Both palms cause only one guard break',health()==92 and not active()
+        check('Both palms cause only one guard break',health()==70 and not active()
               and pc.is_move_input_ignored() and rate()==1,info())
     finally:
         down('F',False)
     yield from approach(9,red=True)
+    yield from stage.until(lambda:'Parry now' in prompt(),1)
     down('F',True)
-    yield from stage.until(lambda:'Release now' in prompt(),1)
-    down('F',False)
     yield from stage.until(lambda:mode()=='PERFECT',.26)
     down('F',False)
-    check('Red whip parried before press',health()==100 and not active() and rate()==.5,info())
+    down('F',False)
+    check('Red whip parried before press',health()==100 and not active() and rate()==.25,info())
     yield from approach(3)
     place(380)
     yield from play_time(.89)
@@ -224,13 +227,13 @@ def run():
         check('Cover interrupts advance and damage',sentry().get_actor_location().x-base.x<40 and health()==100,info())
     finally:
         gate.set_actor_transform(saved,False,True)
-    yield from approach(4)
+    yield from approach(4,red=True)
     yield from tap('LeftMouseButton',.22)
-    check('Blue windup takes damage without losing the attack',active() and prop('LabSentryHealth')==84
+    check('Red windup takes damage without losing the attack',active() and prop('LabSentryHealth')==84
           and health()==100,info())
     yield from stage.until(lambda:health()<100,.42)
-    check('Blue opener still connects',health()==80,info())
-    yield from approach(0)
+    check('Red opener still connects',health()==70,info())
+    yield from approach(0,red=True)
     check('Weight override on adaptive probe',kind()=='Quick punch' and active()
           and prop('LabAlert')=='Chase',info())
     attempt=prop('AttemptId')

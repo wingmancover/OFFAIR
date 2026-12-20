@@ -53,7 +53,7 @@ public partial class ARegionLoopDirector
     private GuardContact labContact;
     private int labChain, labBeat, labLastChain, labBlocks;
     private GuardBeat CurrentBeat => GuardChains[labChain][labBeat];
-    private double PunchContact => CurrentBeat.Contact;
+    private double PunchContact => labPunch==LabPunch.Blue ? Math.Max(.75,CurrentBeat.Contact) : CurrentBeat.Contact;
     private bool LabOpening => labPunchSide!=0 && labPunchTime>=PunchContact
         && !LabPerfect && (labBeat+1>=chainLimit || labContact==GuardContact.Miss);
 
@@ -125,7 +125,7 @@ public partial class ARegionLoopDirector
         labStepTaken+=travel;
     }
 
-    // The colour reads first. The last 160 ms remain the only counter window.
+    // The colour reads first. The last 160 ms are for timed guards. Blue accepts aim throughout the wind-up.
     private double LabTellLead => labPunch==LabPunch.Plain ? 0 : CurrentBeat.Heavy ? .16 : .115;
 
     private void PoseLabBeat(double delta)

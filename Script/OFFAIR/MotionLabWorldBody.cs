@@ -279,10 +279,10 @@ public partial class ARegionLoopDirector
         Arm(1,"upperarm_r","lowerarm_r","hand_r");
         foreach (var finger in labGripBones)
             mesh.SetBoneRotationByName(finger,arms.GetBoneRotationByName(finger,space),space);
-        if (ExecutingSentry && bodyEye is not null)
+        if ((ExecutingSentry || LabBlueKick) && bodyEye is not null)
         {
             double t = labTakeTime;
-            double kick = GroundExtraction ? GroundBoot : RearExtraction ? RampLab(t,.53,BraceAt)-RampLab(t,TearAt+.08,1.95)
+            double kick = LabBlueKick ? LabKickWeight : GroundExtraction ? GroundBoot : RearExtraction ? RampLab(t,.53,BraceAt)-RampLab(t,TearAt+.08,1.95)
                 : RampLab(t,TurnEnd,BootAt)-RampLab(t,BootAt+.12,KneelAt+.07);
             if (kick>0)
             {

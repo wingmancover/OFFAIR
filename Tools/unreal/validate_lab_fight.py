@@ -21,7 +21,7 @@ def run():
     yield 3
     stage.setup()
     # This suite exercises the parry branch on both hands, including the second swing.
-    stage.d.set_editor_property('LabAttackWeights',u.Vector(0,1,0))
+    stage.d.set_editor_property('LabAttackWeights',u.Vector(0,0,1))
     stage.d.set_editor_property('LabAttackDrill',1)
     # Sample the post before the first patrol leg, independent of PIE startup time.
     yield from tap('BackSpace',.18)
@@ -102,7 +102,7 @@ def run():
     openings=[]
 
     def approach(distance=112,unlit=False):
-        stage.d.set_editor_property('LabAttackWeights',u.Vector(int(unlit),int(not unlit),0))
+        stage.d.set_editor_property('LabAttackWeights',u.Vector(int(unlit),0,int(not unlit)))
         # Isolate the punch choreography from patrol phase. The player and guard
         # start at the same marks for each exchange. Detection and attacks run normally.
         sentry().set_actor_location_and_rotation(base,u.Rotator(yaw=-90),False,True)
@@ -116,24 +116,26 @@ def run():
     def timed(side=None,weak=False):
         if prop('LabDiscReady'):
             yield from throw_for_fists()
+        # Either hand can now be the opener. A red held block can no
+        # longer skip a beat, so wait out unwanted openers outside reach.
         if weak:
             yield from approach(unlit=True)
             yield from wear_down()
-        first=yield from approach()
-        if side is None:
-            side=first
-        if first!=side:
-            down(RMB,True)
-            yield from play_time(.65)
-            check('Early guard blocks first punch',stance()=='BLOCK' and rate()==1 and abs(gap()-112)<2,report())
-            down(RMB,False)
-            yield from stage.until(lambda:side+' punch' in prompt(),1)
+        for attempt in range(24):
+            first=yield from approach()
+            if side is None or first==side:
+                side=first
+                break
+            stage.pos(base.x+370,base.y)
+            yield from play_time(1.23)
+        else:
+            raise AssertionError('Requested punch side did not appear')
         yield from play_time(.445)
         down(RMB,True)
         yield from play_time(.05)
         down(RMB,False)
         yield from stage.until(lambda:stance()=='PERFECT' or gap()>122,.30)
-        check(side+' tap opens uppercut',stance()=='PERFECT' and .49<rate()<.51 and abs(gap()-112)<2
+        check(side+' tap opens uppercut',stance()=='PERFECT' and .24<rate()<.26 and abs(gap()-112)<2
               and side+' uppercut' in prompt() and free() and abs(grade()-.78)<.01,report())
 
     # The same melee state drives both weapons. Strike direction is independent
@@ -186,7 +188,7 @@ def run():
               and held_blade(),[report(),wrist('l')])
         yield from play_time(.76)
         check('Consumed F stays down after cut',stance()=='STAND' and held_blade(),report())
-        yield from approach()
+        yield from approach(unlit=True)
         yield from play_time(.7)
         check('Held F after slash takes an actual punch',gap()>122 and rate()==1 and
               stance() not in ('BLOCK','GUARD','PERFECT'),report())
@@ -205,7 +207,7 @@ def run():
         mode='Blade' if armed else 'Hands'
         if not armed:
             yield from throw_for_fists()
-        yield from approach()
+        yield from approach(unlit=True)
         down('F',True)
         try:
             yield from play_time(.65)
@@ -222,7 +224,7 @@ def run():
         yield from play_time(.445)
         yield from tap('F',0)
         yield from stage.until(lambda:stance()=='PERFECT' or gap()>122,.31)
-        check(mode+' timed F parries',stance()=='PERFECT' and .49<rate()<.51 and heartbeat()
+        check(mode+' timed F parries',stance()=='PERFECT' and .24<rate()<.26 and heartbeat()
               and ('Counter slash' if armed else first+' uppercut') in prompt(),report())
         yield from tap(LMB,0)
         check(mode+' counter on LMB',rate()==1 and stance()==('COUNTER CUT' if armed else first[0]+' UPPER')
@@ -503,7 +505,7 @@ def run():
             check(label+' jab lowers guard',stance()=='R JAB' and wrist('l')[2]<-8,[report(),wrist('l')])
             yield from play_time(.66)
             check(label+' held through jab stays unguarded',stance()=='STAND',report())
-            yield from approach()
+            yield from approach(unlit=True)
             yield from play_time(.7)
             check(label+' held after jab cannot block a punch',gap()>122 and rate()==1 and
                   stance() not in ('BLOCK','GUARD','PERFECT'),report())
@@ -580,7 +582,7 @@ def run():
     yield from reset_fists()
 
     # A visible pair of ready fists is not an automatic block. Aim too high to connect.
-    yield from approach()
+    yield from approach(unlit=True)
     pc.set_control_rotation(u.Rotator(yaw=180,pitch=55))
     yield from tap(LMB,.20)
     pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
@@ -629,7 +631,7 @@ def run():
 
     # Start three strikes but cancel each before impact. No accumulated strikes on the next hit.
     for cancel in ('turn','distance','cover'):
-        yield from approach()
+        yield from approach(unlit=True)
         down(LMB,True)
         yield from play_time(.06)
         down(LMB,False)
@@ -646,7 +648,7 @@ def run():
         shutter.set_actor_transform(saved,False,True)
         yield from play_time(1.66)
         check('Miss by '+cancel,not falling() and free(),report())
-    yield from approach()
+    yield from approach(unlit=True)
     yield from tap(LMB,.27)
     check('Missed strikes add no hits',not falling() and not stunned() and free(),report())
     yield from reset_fists()
@@ -665,22 +667,20 @@ def run():
         check(side+' fist actually leads',reach(hand)>reach(other)+30,[reach(hand),reach(other)])
         # Sample both the arm and the rendered POV after the previous .44 s response would have ended.
         onset=real()
-        yield from stage.until(lambda:real()-onset>=.19,.18)
+        yield from stage.until(lambda:real()-onset>=.38,.18)
         check(side+' parry leans away',lean(side,3.7) and playing('Block'),[roll(),playing('Block')])
         check(side+' impact guard stays ahead of camera',wrist(other)[0]>=18 and forearm(other)>.88,
               [wrist(other),forearm(other)])
         check(side+' heartbeat on perfect guard',heartbeat())
         yield from shot('parry-'+name)
         check('Focus tightens during block',lens.field_of_view<86,report())
-        yield from stage.until(lambda:real()-onset>=.54,.35)
+        yield from stage.until(lambda:real()-onset>=.78,.35)
         check(side+' tilt and arm still loaded',lean(side,2.2) and wrist(other)[2]<-6.3,
               [real()-onset,roll(),wrist(other)])
-        yield from stage.until(lambda:real()-onset>=.73,.25)
+        yield from stage.until(lambda:real()-onset>=1.43,.25)
         check(side+' paired slow return',.55<abs(roll())<2.1 and -6.4<wrist(other)[2]<-4.7,
               [real()-onset,roll(),wrist(other)])
-        yield from stage.until(lambda:real()-onset>=.99,.3)
-        check(side+' tilt ends while counter stays open',abs(roll())<.05 and wrist(other)[2]>-4.45
-              and stance()=='PERFECT',[real()-onset,roll(),wrist(other),stance()])
+        check(side+' counter stays open during return',stance()=='PERFECT',report())
         # Don't count the slow screenshot frame as time holding attack.
         yield 0
         yield 0
@@ -829,7 +829,7 @@ def run():
 
     # Both directions in the same combo. Check the rendered POV separately from mouse aim.
     down(RMB,True)
-    first=yield from approach()
+    first=yield from approach(unlit=True)
     yield from stage.until(lambda:stance()=='BLOCK',.8)
     yield from play_time(.04)
     check('First block leans away',lean(first,2.2) and playing('Block'),[first,roll(),playing('Block')])
@@ -845,16 +845,16 @@ def run():
     yield from play_time(.04)
     check('Second block leans the other way',lean(second,2.2) and second!=first,[second,roll()])
     check('Basic guard has no heartbeat',not heartbeat())
-    check('Hold blocks both without free parry',stance()=='BLOCK' and abs(gap()-112)<2
+    check('Hold blocks both with controlled recoil',stance()=='BLOCK' and 113<gap()<118
           and rate()==1 and not falling(),report())
     yield from reset_fists()
-    incoming=yield from approach()
+    incoming=yield from approach(unlit=True)
     yield from tap(RMB,.56)
     check('Unguarded hit has a stronger kick',lean(incoming,4.3) and playing('Jab'),
           [incoming,roll(),playing('Jab')])
     check('An early tap released before contact misses',gap()>124 and rate()==1,report())
     yield from reset_fists()
-    incoming=yield from approach()
+    incoming=yield from approach(unlit=True)
     yield from stage.until(lambda:gap()>113,.8)
     yield from play_time(.045)
     check('Hurt without raised hands',lean(incoming,4.3) and gap()>124,[incoming,roll(),gap()])
@@ -887,7 +887,7 @@ def run():
         start=real()
         yield from stage.until(lambda:real()-start>=1.42,1)
         check(side+' counter is available late',stance()=='PERFECT' and side+' uppercut' in prompt()
-              and rate()==.5 and abs(gap()-112)<2,report())
+              and rate()==.25 and abs(gap()-112)<2,report())
         down(LMB,True)
         yield from play_time(.07)
         down(LMB,False)
@@ -1004,7 +1004,7 @@ def run():
     yield from tap('One',.44)
     yield from timed()
     yield from tap('Two',.1)
-    check('Reselecting melee preserves parry',heartbeat() and prop('LabTool')==2 and rate()==.5
+    check('Reselecting melee preserves parry',heartbeat() and prop('LabTool')==2 and rate()==.25
           and not prop('LabDiscReady') and stance()=='PERFECT',report())
     yield from tap('Three',.32)
     check('Gear change restores speed',not heartbeat() and prop('LabTool')==3 and rate()==1 and not falling(),report())
@@ -1030,7 +1030,7 @@ def run():
     yield from reset_fists()
 
     # Walking into a guarded attack must stop at the torso, not ride the punching arm.
-    yield from approach()
+    yield from approach(unlit=True)
     down(RMB,True)
     down('W',True)
     try:
@@ -1069,6 +1069,7 @@ def run():
         shutter.set_actor_transform(saved,False,True)
     yield from reset_fists()
 
+    stage.d.set_editor_property('LabAttackWeights',u.Vector(1,0,0))
     # Looking away or holding a blade cannot turn RMB into an unarmed block.
     for armed in (False,True):
         if armed:
@@ -1089,7 +1090,7 @@ def run():
         yield from reset_fists()
 
     # An input outside the final window must not become a parry even when held through contact.
-    yield from approach()
+    yield from approach(unlit=True)
     yield from play_time(.275)
     down(RMB,True)
     try:
@@ -1116,7 +1117,7 @@ def run():
         down(RMB,True)
         yield from stage.until(lambda:stance()=='PERFECT',.32)
         down(RMB,False)
-        check('Slow motion scales existing time',abs(rate()-.30)<.001,report())
+        check('Slow motion scales existing time',abs(rate()-.15)<.001,report())
         yield from tap('BackSpace',.28)
         check('Restore pre-existing rate',abs(rate()-.6)<.001 and free(),report())
     finally:

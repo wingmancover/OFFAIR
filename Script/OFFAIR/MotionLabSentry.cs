@@ -94,6 +94,7 @@ public partial class ARegionLoopDirector
         labShell = null;
         labSensor = null;
         labFlinch = 0;
+        labClashReturning=false;
         labPunchTime = respawning ? -.65 : 0;
         labLeads.Clear();
         labSparks.Clear();
@@ -195,6 +196,8 @@ public partial class ARegionLoopDirector
     private void LoadLabGuardClips()
     {
         LoadLabSteps();
+        labClashClip=new(StaticLoadObject<UAnimSequence>(
+            "/Game/OFFAIR/MotionLab/AS_LabBlueClash.AS_LabBlueClash"));
         labPlainClip=new(StaticLoadObject<UAnimSequence>(
             "/Game/OFFAIR/MotionLab/AS_LabFlowProbe_Straight_LeftHook.AS_LabFlowProbe_Straight_LeftHook"));
         labWindups=new(StaticLoadObject<UAnimSequence>(
@@ -232,7 +235,8 @@ public partial class ARegionLoopDirector
         AttachLabPlate();
         if (labBeat==0)
         {
-            labManny!.PlayAnimation(LabPlainAttack ? labPlainClip!.Value! : labGuardClips[labChain].Value!,false);
+            var attack=LabClashAttack ? labClashClip : LabPlainAttack ? labPlainClip : labGuardClips[labChain];
+            labManny!.PlayAnimation(attack!.Value!,false);
             labManny.Stop();
         }
         // A link stays on the same sequence. Its first key is the outgoing
@@ -247,8 +251,18 @@ public partial class ARegionLoopDirector
 
     private void TickLabSentry(double delta,bool exposed,bool facing,bool guardPressed,FVector toBody)
     {
+        if (LabClashWindow)
+        {
+            HoldLabClash();
+            return;
+        }
         if (labFlinch>0)
         {
+            if (labClashReturning)
+            {
+                ReturnLabClash(delta);
+                return;
+            }
             if (labFlinchDuration>1 && labBlueArc>.15) return;
             labFlinch = Math.Max(0,labFlinch-delta);
             // Short reactions before a brace still start on the hit frame.
@@ -450,6 +464,7 @@ public partial class ARegionLoopDirector
         if (labSentryDown || !Alive(labSentry)) return;
         ClearDuel();
         labSentryDown = true;
+        labClashReturning=false;
         LabSentryHealth = labHealthBeforeHit = 0;
         ResetLabPressure();
         labBlueArc=0;

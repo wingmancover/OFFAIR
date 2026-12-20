@@ -275,6 +275,7 @@ public partial class ARegionLoopDirector
             keyGuardPressed || (mouseGuard && mouseGuardPressed));
         int attempt = AttemptId;
         TickLabFight(delta,guardPressed,usePressed,selecting || LabCarryBusy);
+        FrameLabClash();
         UpdateLabWarning();
         if (AttemptId!=attempt) return;
         TickLabStun(delta,finishPressed,!selecting && !LabDazed && !labCasting && !LabCarryBusy);
@@ -295,6 +296,7 @@ public partial class ARegionLoopDirector
         }
         if (ExecutingSentry || LabBlueKick) PoseLabStomp();
         FinishLabBoxingPose();
+        if (LabClashActive && posingArms) SeatLabClash();
         SeatLabPuckGrip();
         AlignLabHushLight();
         PoseLabWorldBody();

@@ -10,12 +10,13 @@ namespace Offair.Managed;
 [UClass]
 public partial class ULabImpactCamera : UCameraModifier
 {
-    internal FRotator Kick;
+    internal FRotator Kick, Framing;
     public override void BlueprintModifyCamera(float deltaTime, FVector viewLocation, FRotator viewRotation,
         float fov, out FVector newViewLocation, out FRotator newViewRotation, out float newFov)
     {
         newViewLocation = viewLocation;
-        newViewRotation = new FRotator(viewRotation.Pitch+Kick.Pitch,viewRotation.Yaw+Kick.Yaw,viewRotation.Roll+Kick.Roll);
+        newViewRotation = new FRotator(viewRotation.Pitch+Kick.Pitch+Framing.Pitch,
+            viewRotation.Yaw+Kick.Yaw+Framing.Yaw,viewRotation.Roll+Kick.Roll+Framing.Roll);
         newFov = fov;
     }
 }
@@ -114,6 +115,11 @@ public partial class ARegionLoopDirector
             UGameplayStatics.SpawnSound2D(snap,.92f,.79f);
         if (hit==LabImpact.Jab && labJabCrack?.Value is { } crack)
             UGameplayStatics.SpawnSound2D(crack,.65f,1.04f-side*.035f);
+        EnsureLabImpactCamera();
+    }
+
+    private void EnsureLabImpactCamera()
+    {
         if (labImpactCamera is null || !SystemLibrary.IsValid(labImpactCamera))
             labImpactCamera = controller!.PlayerCameraManager.AddNewCameraModifier<ULabImpactCamera>() as ULabImpactCamera;
     }

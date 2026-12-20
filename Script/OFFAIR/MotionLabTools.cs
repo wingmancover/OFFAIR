@@ -285,6 +285,7 @@ public partial class ARegionHUD
         float x = viewW*.5f, y = viewH*.753f;
         float width = 160*fraction;
         var copper = new FLinearColor(1,.71f,.35f,1);
+        if (stage.LabInterruptCounter) DrawLabBreakArc(stage);
         DrawLabClash(stage);
         Center(stage.LabInterruptCounter ? "INTERRUPT" : "PERFECT BLOCK",y-39,22,copper);
         Center(stage.PromptText,y,32,white);

@@ -129,7 +129,7 @@ public partial class ARegionLoopDirector
         string side = CurrentBeat.Move switch
         {
             GuardMove.PlantedHeel => "High kick",
-            GuardMove.Fan => "Backfist punch",
+            GuardMove.Fan => LabClashAttack ? "Drive punch" : "Backfist punch",
             GuardMove.Hook => "Hook punch",
             GuardMove.Thrust => "Spear palm",
             GuardMove.Split => "Chopping palm",

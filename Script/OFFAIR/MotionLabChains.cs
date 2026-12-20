@@ -61,7 +61,7 @@ public partial class ARegionLoopDirector
     private const double DeflectHold=.042;
     private double PunchContact => labPunch switch
     {
-        LabPunch.Blue => .75,
+        LabPunch.Blue => LabClashAttack ? .80 : .75,
         LabPunch.Red => .90,
         LabPunch.Plain when AdaptiveGuard => labBeat switch { 0 => .60, 1 => .50, _ => .66 },
         _ => CurrentBeat.Contact
@@ -124,6 +124,8 @@ public partial class ARegionLoopDirector
         var axis=MathLibrary.GetRightVector(guard.ActorRotation);
         double lane=FVector.Dot(player!.ActorLocation-start,axis);
         double phase=RampLab(labPunchTime+delta,PunchContact*.14,PunchContact-.105);
+        // Meet the incoming left fist on the step the guard already committed to.
+        if (LabClashLead) phase=Math.Max(phase,RampLab(labStrikeAge,0,ClashContact));
         double travel=Math.Min(labStepDistance*phase-labStepTaken,lane-103);
         if (travel<=0) return;
         var next=start+axis*travel;
@@ -143,6 +145,18 @@ public partial class ARegionLoopDirector
     private void PoseLabBeat(double delta)
     {
         double t=labPunchTime, hit=PunchContact, releaseAt=hit-ParryLead;
+        if (LabClashAttack)
+        {
+            // The straight has its own chamber and exit. On interception close
+            // the remaining gap with the fist, even if the player read it early.
+            double frame=t<releaseAt ? 27*RampLab(t,0,releaseAt)
+                : t<hit ? 27+9*RampLab(t,releaseAt,hit-Math.Min(.03,delta))
+                : 36+23*RampLab(t-hit,.055,CurrentBeat.Recover);
+            if (LabClashLead)
+                frame+=(36-frame)*RampLab(labStrikeAge,0,ClashContact-Math.Min(.03,delta));
+            labManny!.SetPosition((float)(frame/60),false);
+            return;
+        }
         bool coloured=labPunch!=LabPunch.Plain;
         double loadAt=releaseAt*.55;
         bool load=coloured && t>=loadAt && t<hit && labWindups?.Value!=null;

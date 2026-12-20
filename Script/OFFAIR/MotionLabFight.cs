@@ -19,7 +19,7 @@ public partial class ARegionLoopDirector
     private double labJabFlow;
     private bool labCounterStrike, labRebounded, labLeftAlt, labRightAlt, labWaitForAimUp;
     private bool LabAltHeld => labLeftAlt || labRightAlt;
-    private double LabStrikeContact => LabCounterJab ? JabContact : LabBlueKick ? .19 : LabBladeEquipped ? CutContact
+    private double LabStrikeContact => LabClashLead ? ClashContact : LabCounterJab ? JabContact : LabBlueKick ? .19 : LabBladeEquipped ? CutContact
         : labCounterStrike ? UpperContact : JabContact;
     private double LabStrikeLength => LabCounterJab ? JabLength : LabBlueKick ? .48 : LabBladeEquipped ? CutLength
         : labCounterStrike ? UpperLength : JabLength;
@@ -60,7 +60,8 @@ public partial class ARegionLoopDirector
     private bool LabPerfect => labSlowRate > 0;
     internal float LabCounterFraction => LabPerfect
         ? (float)Math.Clamp((labCounterEnd-UGameplayStatics.RealTimeSeconds)/labCounterDuration,0,1) : 0;
-    private string? LabFightStance => LabDazed ? "STUNNED" : labStabbing ? "RIPOSTE" : labStrikeSide!=0
+    private string? LabFightStance => LabDazed ? "STUNNED" : labStabbing ? "RIPOSTE"
+        : LabClashLead ? "INTERCEPT" : LabClashCombo ? ClashStance : labStrikeSide!=0
         ? LabCounterJab ? "L JAB" : LabBlueKick ? "LOW KICK" : LabBladeEquipped ? labCounterStrike ? "COUNTER CUT" : labStrikeSide>0 ? "R CUT" : "L CUT"
             : labCounterStrike ? "R UPPER" : (labStrikeSide>0 ? "R JAB" : "L JAB")
         : LabPerfect ? "PERFECT"
@@ -99,6 +100,7 @@ public partial class ARegionLoopDirector
 
     private void ClearLabFight(bool keepHurt = false)
     {
+        CancelLabClash();
         StopLabCounter();
         if (!keepHurt || labImpact!=LabImpact.Hurt) ClearLabImpact();
         labParryArmed = false;
@@ -265,6 +267,7 @@ public partial class ARegionLoopDirector
         bool lostCounter = LabPerfect && (!facing || LabCounterFraction<=0);
         if (lostCounter)
         {
+            if (LabClashWindow && present && !labSentryDown) ReleaseLabClash(facing);
             StopLabCounter();
             if (labImpact==LabImpact.Parry) ClearLabImpact();
         }
@@ -272,6 +275,7 @@ public partial class ARegionLoopDirector
         {
             // Once the hit frame passes either basic attack may recover into guard.
             if (!labCounterStrike && guardPressed && labStrikeAge>=LabStrikeContact) { labStrikeSide=0; labBlueStrike=false; }
+            else if (LabClashCombo) AdvanceLabClash(delta,facing);
             else AdvanceLabStrike(delta,facing,reachable && distance<125,toBody);
         }
         else if (melee && usePressed && !lostCounter)
@@ -283,11 +287,12 @@ public partial class ARegionLoopDirector
             labFinishEligible=labCounterStrike && LabWeak;
             labStrikeSide = labCounterStrike ? -1
                 : LabBladeEquipped ? labNextCut : LabLeftOccupied ? 1 : labNextJab;
-            if (labBlueStrike && !LabBladeEquipped && !LabLeftOccupied)
+            if (LabClashLead) labStrikeSide=-1;
+            else if (labBlueStrike && !LabBladeEquipped && !LabLeftOccupied)
                 labStrikeSide=labJoint==WeakJoint.ShoulderR ? -1 : 1;
             // Capture the cadence once. The next frame refreshes the ready timer.
             labJabFlow = labCounterStrike ? 0 : SmoothLab(Math.Clamp(labReadyTime/.22,0,1));
-            if (!labCounterStrike)
+            if (!labCounterStrike && !LabClashLead)
             {
                 if (LabBladeEquipped) labNextCut = -labNextCut;
                 else labNextJab = -labNextJab;
@@ -297,7 +302,10 @@ public partial class ARegionLoopDirector
             labStrikeAge = 0;
             labBlockBeat = 0;
             if (labCounterStrike || labImpact is LabImpact.Block or LabImpact.Parry or LabImpact.Deflect) ClearLabImpact();
-            if (labCounterStrike) StartCounterBeat();
+            if (LabClashCombo) StartLabClashCombo();
+            else if (labCounterStrike) StartCounterBeat();
+            else if (LabClashLead && labJabAir?.Value is { } wind)
+                UGameplayStatics.SpawnSound2D(wind,.52f,1.18f);
             else if (LabBladeEquipped && labJabAir?.Value is { } swish)
                 UGameplayStatics.SpawnSound2D(swish,.59f,1.13f+.08f*labStrikeSide);
             else if (!labCounterStrike && labJabAir?.Value is { } air)
@@ -325,7 +333,9 @@ public partial class ARegionLoopDirector
         int attempt = AttemptId;
         TickLabSentry(delta,exposed,facing && !striking,guardPressed,toBody);
         if (attempt!=AttemptId || striking || LabScanning || LabDazed) return;
-        if (LabPerfect)
+        if (LabClashWindow)
+            PromptText = LabBladeEquipped ? "[LMB]   Pull  /  knee  /  pommel" : "[LMB]   Pull  /  knee  /  elbow";
+        else if (LabPerfect)
             PromptText = LabBladeEquipped ? "[LMB]   Jab  /  jab  /  slash" : "[LMB]   Jab  /  jab  /  uppercut";
         else if (melee && LabBlueWindow && LabGuardAggressive)
             PromptText=LabPunchHint(LabBladeEquipped ? "[ALT]" : "[RMB / ALT]");
@@ -393,6 +403,7 @@ public partial class ARegionLoopDirector
                 var across = MathLibrary.GetRightVector(view)*-labStrikeSide;
                 bool landed = labBlueStrike
                     ? LabBlueWindow && LabGuardAggressive && toBody.Length()<=StepReach+1 &&
+                        (!LabClashLead || LookingAtLabAttack(toBody) && FrontOfClash(toBody)) &&
                         ClearLabSight(bodyEye!.GetSocketLocation(default),LabJointPoint)
                     : labCounterStrike || (reachable && CanLandLabMelee(forward));
                 if (LabCounterJab) { HitCounterJab(); return; }
@@ -417,7 +428,7 @@ public partial class ARegionLoopDirector
                     }
                     if (labBlueStrike)
                     {
-                        StartLabImpact(blade ? LabImpact.Cut : LabImpact.Upper,labStrikeSide);
+                        StartLabImpact(LabClashLead ? LabImpact.Rebound : blade ? LabImpact.Cut : LabImpact.Upper,labStrikeSide);
                         labBlueStrike=false;
                         labStrikeSide=0;
                         BeginLabCounter();
@@ -467,6 +478,11 @@ public partial class ARegionLoopDirector
             double focus = labImpact==LabImpact.Parry ? RampLab(labImpactAge,0,.14) : 1;
             bodyEye.FieldOfView -= (float)(12*focus);
             offset += forward*(3*focus);
+        }
+        if (LabClashActive)
+        {
+            ApplyLabClashView(ref offset,forward,right);
+            return;
         }
         if (labStrikeSide==0) return;
         if (LabBlueKick) { offset+=forward*(5*LabKickWeight); return; }
@@ -536,6 +552,12 @@ public partial class ARegionLoopDirector
             // The owner-only mesh gets a fresh pose each frame. Preserve its wrist pivot.
             var scale = arms.GetBoneScaleByName(hand,space);
             arms.SetBoneScaleByName(hand,scale*(1-.10*close),space);
+        }
+        if (LabClashActive)
+        {
+            if (!LabClashCombo || labStrikeAge>.84) Fist(-1,"hand_l","thumb_01_l");
+            if (!LabBladeEquipped) Fist(1,"hand_r","thumb_01_r");
+            return;
         }
         if (!LabLeftOccupied || LabNeedsBothHands) Fist(-1,"hand_l","thumb_01_l");
         if (LabBladeEquipped && !LabCounterJab) return;

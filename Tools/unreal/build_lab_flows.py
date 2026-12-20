@@ -19,6 +19,8 @@ from build_lab_knee_buckle import axis
 # Hip travel and striking-arm targets are independent of guard distance.
 # name: side, torso yaw at load and impact, five wrist targets
 ARMS = {
+    'BlueDrive': ('r',.56,-.79, [
+        (-30,10,125),(-30,-3,111),(-19,31,137),(-11,64,155),(-12,50,143)]),
     'Probe': ('l',-.32,.62, [
         (26,19,143),(31,9,151),(18,49,150),(7,78,148),(13,54,145)]),
     'Straight': ('r', .40,-.71, [
@@ -81,6 +83,10 @@ def power_tracks(ready,move,bones):
         else:
             shift=V(sign*(3*effort-3*w),-5*w+(27 if move=='Elbow' else 19)*effort,-7*w+2*effort)
             pitch=-.34*effort+.05*w
+            if move=='BlueDrive':
+                # Leave the forearm room to extend past the chest before contact.
+                shift-=V(0,9*effort,0)
+                pitch=-.17*effort+.05*w
         curves['pelvis'][0][-1]=base['pelvis'].translation+shift
         hips=axis(0,0,1,angle*.57)
         curves['pelvis'][1][-1]=hips*base['pelvis'].rotation

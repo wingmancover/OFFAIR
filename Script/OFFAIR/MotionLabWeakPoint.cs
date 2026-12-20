@@ -46,8 +46,8 @@ public partial class ARegionLoopDirector
 
     private void BreakLabGuard(FVector forward)
     {
-        var point=LabJointPoint;
-        StartLabSparks(point-forward*6,forward);
+        var point=LabClashAttack ? LabClashPoint : LabJointPoint-forward*6;
+        StartLabSparks(point,forward);
         labBlueArc=.22;
         if (labClashCue?.Value is { } ring) UGameplayStatics.SpawnSound2D(ring,.88f,1.39f);
         if (labUpperCue?.Value is { } bass) UGameplayStatics.SpawnSound2D(bass,.8f,.83f);
@@ -57,6 +57,11 @@ public partial class ARegionLoopDirector
         labPunchSide=0;
         labPunchTime=0;
         if (AdaptiveGuard) Tactic(Duel.Recover,.08);
+        if (LabClashAttack)
+        {
+            labManny!.SetPosition(.60f,false);
+            return;
+        }
         if (labJoint is WeakJoint.KneeL or WeakJoint.KneeR)
         {
             labFlinch=labFlinchDuration=1.2;

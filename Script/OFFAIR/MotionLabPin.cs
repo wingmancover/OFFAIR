@@ -34,7 +34,7 @@ public partial class ARegionLoopDirector
 
     private bool CanPinLabSentry()
     {
-        if (!LabWeak || !Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || labTakeTarget is not null
+        if (LabClashCombo || !LabWeak || !Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || labTakeTarget is not null
             || RemoteActive || LabScanning || LabSwitching || LabReloading || LabThrowing || LabInFlight
             || labClimbing || LabSliding || labInspect>0 || labAction>0) return false;
         var to = labSentry.ActorLocation-player!.ActorLocation;

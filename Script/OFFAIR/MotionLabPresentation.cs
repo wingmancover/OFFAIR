@@ -314,6 +314,7 @@ public partial class ARegionLoopDirector
     {
         if (CarryingLabSentry) return PoseLabCarryArm(side);
         var pose = LabBaseArmPose(motion,side);
+        if (LabClashActive) return PoseLabClash(side);
         if (side<0)
         {
             if (labCasting) return PoseLabCast(pose);

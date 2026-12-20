@@ -262,9 +262,9 @@ public partial class ARegionLoopDirector
             // In the remote view the hidden arms retain the last device grip.
             // Only contact poses that actually extend the first-person rig
             // need to undo the view model's special projection.
-            if (ExecutingSentry && bodyEye is not null)
+            if ((ExecutingSentry || LabClashActive) && bodyEye is not null)
             {
-                double seated = labPinning ? ExtractionGrip(side) : side<0 ? (RearExtraction ? RearClamp : labStabbing
+                double seated = LabClashActive ? (side<0 ? ClashGrip : 0) : labPinning ? ExtractionGrip(side) : side<0 ? (RearExtraction ? RearClamp : labStabbing
                     ? RampLab(labTakeTime,.075,GripAt)-RampLab(labTakeTime,KnifeOutAt+.025,CollapseAt+.115) : 0)
                     : RearExtraction ? RampLab(labTakeTime,.32,.56)-RampLab(labTakeTime,3.62,ThrowAt) : 0;
                 if (seated>0)
@@ -279,10 +279,10 @@ public partial class ARegionLoopDirector
         Arm(1,"upperarm_r","lowerarm_r","hand_r");
         foreach (var finger in labGripBones)
             mesh.SetBoneRotationByName(finger,arms.GetBoneRotationByName(finger,space),space);
-        if ((ExecutingSentry || LabBlueKick) && bodyEye is not null)
+        if ((ExecutingSentry || LabBlueKick || LabClashCombo) && bodyEye is not null)
         {
             double t = labTakeTime;
-            double kick = LabBlueKick ? LabKickWeight : GroundExtraction ? GroundBoot : RearExtraction ? RampLab(t,.53,BraceAt)-RampLab(t,TearAt+.08,1.95)
+            double kick = LabClashCombo ? ClashKnee : LabBlueKick ? LabKickWeight : GroundExtraction ? GroundBoot : RearExtraction ? RampLab(t,.53,BraceAt)-RampLab(t,TearAt+.08,1.95)
                 : RampLab(t,TurnEnd,BootAt)-RampLab(t,BootAt+.12,KneelAt+.07);
             if (kick>0)
             {

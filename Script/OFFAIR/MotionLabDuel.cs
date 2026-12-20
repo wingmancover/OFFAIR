@@ -220,7 +220,7 @@ public partial class ARegionLoopDirector
             if (labSinceRed>=5) return LabPunch.Red;
             double roll=Random.Shared.NextDouble();
             if (roll<.20 && labLastChain!=RedHammer) return LabPunch.Red;
-            if (roll>=.78 && labLastChain!=BlueBackfist) return LabPunch.Blue;
+            if (roll>=.78 && labLastChain!=BlueStraight) return LabPunch.Blue;
             return LabPunch.Plain;
         }
         // Give a combination a readable rhythm between special attacks.
@@ -339,12 +339,12 @@ public partial class ARegionLoopDirector
 
     // Alternate the solo jab with the jab, straight and left hook.
     // Both open with a plain jab. Coloured attacks retain their unique clips.
-    private const int PlainJab=2, PlainCombination=3, BlueBackfist=10, RedHammer=6;
+    private const int PlainJab=2, PlainCombination=3, BlueStraight=10, RedHammer=6;
     private int PickDuelChain(bool step)
     {
         labPunch=step || pressureFinish || WantsLabBreaker ? LabPunch.Red : RollLabPunch();
         labSinceRed=labPunch==LabPunch.Red ? 0 : Math.Min(5,labSinceRed+1);
-        if (labPunch==LabPunch.Blue) return BlueBackfist;
+        if (labPunch==LabPunch.Blue) return BlueStraight;
         if (labPunch==LabPunch.Red) return RedHammer;
         int plain=labNextPlainCombo ? PlainCombination : PlainJab;
         labNextPlainCombo=!labNextPlainCombo;

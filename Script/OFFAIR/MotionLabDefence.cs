@@ -63,6 +63,7 @@ public partial class ARegionLoopDirector
 
     private void PlayLabRecoil(string clip,double duration)
     {
+        labClashReturning=false;
         labFlinch=labFlinchDuration=duration;
         labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
             $"/Game/Characters/Mannequins/Anims/Death/{clip}.{clip}"),false);

@@ -10,7 +10,7 @@ public partial class ARegionLoopDirector
 {
 
     private static readonly MotionProfile LabProfile = new(CruiseSpeed: 420, RunSpeed: 740, Acceleration: 2850,
-        RunRamp: .17, RunKick: 1.12, RunFootfall: .54, StrideLength: 356, ExtraFov: 8.5, RunAnyDirection: true);
+        RunRamp: .17, RunKick: 1.12, RunFootfall: .54, StrideLength: 356, ExtraFov: 8.5);
     private const float LabSneakSpeed = 260;
     private const double LabDuckSeconds = .15;
     private bool labLow, labClimbing, labVault, labTerminal, labControl, labOtherControl, labUseHeld, labRestartHeld;
@@ -90,6 +90,7 @@ public partial class ARegionLoopDirector
         EndLabTakedown(resetting:true);
         if (labClimbing) EndClimb();
         StopBodyMotion();
+        labDashCooldown = 0;
         if (died) DeathCount++;
         AttemptId++;
         Health = 100;
@@ -170,6 +171,8 @@ public partial class ARegionLoopDirector
         // Tab still opens in 0.2 real seconds while the sentry is slowed.
         bool menu = TickLabSettings(usePressed);
         bool selecting = menu || TickLabWheel(LabPerfect ? delta/labSlowRate : delta,alternatePressed);
+        // The cooldown continues while using the wheel or a remote camera.
+        labDashCooldown = Math.Max(0,labDashCooldown-delta);
         TickLabRespawn(delta);
         TickShotFeedback(delta);
         TickLabEquipment(delta);

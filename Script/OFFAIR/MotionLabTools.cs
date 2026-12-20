@@ -328,6 +328,11 @@ public partial class ARegionHUD
         Label(remote ? "Mouse to pan    /    Q to disconnect" : stage.LabScanning ? (stage.LabPuckScan ? "Pocket camera" : "Overhead camera") : stage.LabObjective,66,90,29,white);
         string state = remote ? "LINKED" : $"{stage.LabStance}    {stage.LabSpeed / 100:0.0} m/s";
         Label(state,viewW-48-WidthOf(state,25),52,25,tint);
+        if (!remote && stage.LabDashRecovery>0)
+        {
+            Box(viewW-220,75,172,4,shadow);
+            Box(viewW-220,75,172*(1-stage.LabDashRecovery),4,mint);
+        }
         if (remote)
         {
             Outline(28,24,viewW-56,viewH-48,amber,16);
@@ -387,7 +392,7 @@ public partial class ARegionHUD
         if (stage.LabControls)
         {
             Box(cx-365,cy-246,730,492,shadow);
-            string[] lines = {"HOLD TAB   /   GEAR      RMB   /   ABILITIES","WASD + SHIFT    Dodge    /    Hold to sprint",
+            string[] lines = {"HOLD TAB   /   GEAR      RMB   /   ABILITIES","SHIFT   Dodge    /    Hold W + SHIFT to run",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "HOLD E   Recover nearby pocket cam",

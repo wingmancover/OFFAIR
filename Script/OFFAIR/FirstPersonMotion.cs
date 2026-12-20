@@ -16,8 +16,7 @@ internal sealed record MotionProfile(
     double ShakeScale = 1,
     double ArmScale = 1,
     double ExtraFov = 5.5,
-    double MotionScale = 1,
-    bool RunAnyDirection = false);
+    double MotionScale = 1);
 
 internal readonly record struct BodyFrame(float SpeedLimit, float FovOffset, double Forward, double Side, double Height);
 
@@ -49,7 +48,7 @@ internal sealed class FirstPersonMotion(MotionProfile profile)
     {
         delta = Math.Clamp(delta, 0, .1);
         double speed = Math.Sqrt(forward * forward + side * side);
-        bool advancing = speed > profile.CruiseSpeed * .45 && (profile.RunAnyDirection || forward > Math.Abs(side) * .85);
+        bool advancing = speed > profile.CruiseSpeed * .45 && forward > Math.Abs(side) * .85;
         bool sprint = sprintRequested && (falling ? running : advancing);
         if (sprint != running)
         {

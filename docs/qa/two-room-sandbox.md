@@ -1,5 +1,11 @@
 # 双房间改图副本
 
+## 2026-12-19 · 正前直跑、单手侧闪与速度线
+
+- 本轮替换下方的正前闪避和双手侧甩，限沙盒 `Lvl_3C_Test`。按住 W + Shift 直接加速奔跑，正前输入不消耗闪避冷却。其余七个方向点按或长按 Shift 都只闪一次。左闪只用左手，右闪只用右手，斜向按左右分，后闪保留双臂交叉。速度线只在闪避位移时绘制，详见[起步闪避](../engineering/first-person-motion.md#起步闪避)。
+- Windows UE 5.8.3 托管编译通过。固定 40 和 60 fps 离屏 PIE [闪避专项](../../Tools/unreal/validate_lab_dash.py)各 146/146。正前跑动达到 740 cm/s，持刀与摩擦参数正常。按住 Shift 转向无误闪，松开再按可立即侧闪。保留冷却、镜头滞后、墙体阻挡、格挡和重置检查。复核了速度线和单手动作截图，见本机 `Saved/LabDashPIE/` 下的 `blade-left.png`、`blade-right.png` 和 `blade-S.png`。
+- [影子与监控](../../Tools/unreal/validate_lab_world.py)实时限帧 40 fps 34/34，检查左闪时世界模型收低右手，以及正前方起跑保留武器。[完整 3C 回归](../../Tools/unreal/validate_motion_lab.py)固定 40 fps 273/273。使用受控站位和引擎键鼠事件，未实测物理键鼠、手柄、macOS、打包或双房间通关。既有编译警告 CS8604 和启动期两条 `LogAutomationTest` 条件错误仍在。
+
 ## 2026-12-19 · 双手闪避和手持物显隐
 
 - 本轮替换上一版闪避保留握姿的表现，限沙盒 `Lvl_3C_Test`。前闪左掌前推，后闪双臂交叉，侧向和斜向双手反甩。0.24 秒位移结束后，手臂继续收势到约 0.40 秒。可用的攻击、格挡和其他用手动作优先，详见[起步闪避](../engineering/first-person-motion.md#起步闪避)。

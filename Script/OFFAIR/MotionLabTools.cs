@@ -322,6 +322,7 @@ public partial class ARegionHUD
             Box(0,viewH-border,viewW,border,ink);
             return;
         }
+        if (!remote) DrawLabDashLines(stage);
         DrawLabEye(stage);
         Stroke(46,36,46,110,tint,3);
         Label(remote ? (stage.LabPuckRemote ? "POCKET CAM    /    LIVE" : "CAM  01    /    LIVE") : stage.LabScanning ? "SIGNAL KEY    /    SCAN" : "STAGE  03    /    MOVEMENT",66,50,22,tint);
@@ -392,7 +393,7 @@ public partial class ARegionHUD
         if (stage.LabControls)
         {
             Box(cx-365,cy-246,730,492,shadow);
-            string[] lines = {"HOLD TAB   /   GEAR      RMB   /   ABILITIES","SHIFT   Dodge    /    Hold W + SHIFT to run",
+            string[] lines = {"HOLD TAB   /   GEAR      RMB   /   ABILITIES","SHIFT + A/S/D   Dodge    /    W + SHIFT   Run",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "HOLD E   Recover nearby pocket cam",

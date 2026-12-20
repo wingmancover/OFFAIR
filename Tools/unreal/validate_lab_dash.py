@@ -1,4 +1,4 @@
-"""Directional dash and sprint handoff. Real UE key edges with controlled starting marks."""
+"""Side and back dodges, direct forward sprint and single-arm poses. Real UE key edges with controlled starting marks."""
 from pathlib import Path
 import sys
 import unreal as u
@@ -53,10 +53,36 @@ def run():
     def blade_state():
         return [c.is_visible() for c in blades]
     check('Bayonet visible in hand and world',blade_state()==[True,True],blade_state())
+    # W never arms a dodge, even when the first input after Shift is a walk.
+    yield from mark(y=820)
+    keys(['W','LeftShift'],True)
+    try:
+        for interval in (.09,.09,.23):
+            yield from play_time(interval)
+            check('Forward holds the blade and normal friction',mode()!='DASH' and speed()<750
+                  and stats()[3:6]==normal[1:] and all(blade_state()),stats())
+        check('Direct run at full speed',mode()=='SPRINT' and speed()>720,stats())
+        down('W',False)
+        down('A',True)
+        yield from play_time(.13)
+        check('Turning during a hold never dodges',mode()!='DASH' and all(blade_state()),stats())
+        down('LeftShift',False)
+        yield from play_time(.11)
+        down('LeftShift',True)
+        yield from play_time(.11)
+        check('Forward run did not spend cooldown',mode()=='DASH' and speed()>800,stats())
+    finally:
+        keys(['W','A','LeftShift'],False)
+
+    yield from mark()
+    down('W',True)
+    yield from tap('LeftShift',.06)
+    check('Quick forward tap never bursts',mode()!='DASH' and all(blade_state()) and speed()<750,stats())
+    down('W',False)
     lengths=[]
-    for i,(buttons,angle) in enumerate([('W',0),('WD',45),('D',90),('SD',135),
+    for i,(buttons,angle) in enumerate([('WD',45),('D',90),('SD',135),
                                          ('S',180),('SA',225),('A',270),('WA',315)]):
-        yaw=0 if i<4 else 65
+        yaw=0 if i<3 else 65
         yield from mark(yaw)
         origin=pos()
         rest=lens.get_world_location()-origin
@@ -74,7 +100,8 @@ def run():
             check(buttons+' camera trails movement',lag<-7 and abs(pc.get_control_rotation().yaw-yaw)<.1,round(lag,2))
             yield from play_time(.026)
             check(buttons+' tap completes after release',mode()=='DASH' and speed()>790,stats())
-            check(buttons+' both hands open with blade stowed',min(curl('l')+curl('r'))>1
+            visible=curl('l')+curl('r') if buttons=='S' else curl('l' if 'A' in buttons else 'r')
+            check(buttons+' active hand open with blade stowed',min(visible)>1
                   and not any(blade_state()) and prop('LabDiscReady') and prop('LabTool')==2,
                   [curl('l'),curl('r'),blade_state()])
             yield from stage.until(lambda:mode()!='DASH',.36)
@@ -125,7 +152,7 @@ def run():
         keys(['D','S','LeftShift','RightShift'],False)
 
     # Start a fresh hold in each non-forward diagonal. Turning into W can run, never re-dodge.
-    for buttons in ['WA','WD','SA','SD']:
+    for buttons in ['WA','WD','SA','SD','S']:
         yield from mark()
         keys(buttons,True)
         down('LeftShift',True)
@@ -135,7 +162,7 @@ def run():
             if 'S' in buttons:
                 yield from action_frame('blade-'+buttons)
             yield from play_time(.4)
-            check(buttons+' no diagonal sprint',mode()=='WALK' and abs(speed()-420)<6,stats())
+            check(buttons+' no side or back sprint',mode()=='WALK' and abs(speed()-420)<6,stats())
         finally:
             keys(buttons,False)
             down('LeftShift',False)
@@ -205,9 +232,11 @@ def run():
         keys(['A','LeftShift'],False)
     yield from tap('BackSpace',.35)
     yield from position(845,0)
-    down('W',True)
+    pc.set_control_rotation(u.Rotator(yaw=-90))
+    yield from play_time(.12)
+    down('D',True)
     yield from tap('LeftShift',.35)
-    down('W',False)
+    down('D',False)
     check('Vault blocks the capsule',840<pos().x<980 and mode()!='DASH' and stats()[2:6]==normal,str(pos()))
 
     yield from mark()
@@ -227,7 +256,7 @@ def run():
     yield from play_time(.85)
 
     yield from mark()
-    keys(['W','LeftShift'],True)
+    keys(['A','LeftShift'],True)
     try:
         yield from play_time(.14)
         check('Hidden before guard',mode()=='DASH' and not any(blade_state()),blade_state())
@@ -237,40 +266,36 @@ def run():
         yield from play_time(.16)
         check('Guard keeps priority on landing',mode()=='GUARD' and all(blade_state()),stats())
     finally:
-        keys(['W','LeftShift','F'],False)
+        keys(['A','LeftShift','F'],False)
     yield from mark(y=420)
     yield from throw_for_fists()
     keys(['W','LeftShift'],True)
     try:
         yield from play_time(.16)
-        check('Open palms through the burst',mode()=='DASH' and min(curl('l')+curl('r'))>1,
-              [stats(),curl('l'),curl('r')])
-        check('Reach with left hand',wrist('l').x>wrist('r').x+9,[str(wrist('l')),str(wrist('r'))])
-        tip=arms.get_bone_location_by_name('middle_03_l',u.BoneSpaces.WORLD_SPACE)-lens.get_world_location()
-        check('Left fingers point up',tip.z-wrist('l').z>7,str(tip-wrist('l')))
-        yield from action_frame('unarmed-forward')
+        check('Unarmed forward does not dodge',mode()!='DASH' and speed()<750,stats())
         yield from play_time(.38)
-        check('Sprint fists only after dash',mode()=='SPRINT' and max(curl('l')+curl('r'))<-1,
+        check('Sprint fists without dash',mode()=='SPRINT' and max(curl('l')+curl('r'))<-1,
               [stats(),curl('l'),curl('r')])
     finally:
         keys(['W','LeftShift'],False)
     yield from play_time(.35)
-    for buttons,name in [('S','back'),('A','left'),('D','right'),('SA','back-left'),('SD','back-right')]:
+    for buttons,name in [('S','back'),('A','left'),('D','right'),('SA','back-left'),('SD','back-right'),
+                         ('WA','forward-left'),('WD','forward-right')]:
         yield from mark()
         keys(buttons,True)
         down('RightShift',True)
         try:
             yield from play_time(.18)
             left,right=wrist('l'),wrist('r')
-            check('Open hands on '+name,mode()=='DASH' and min(curl('l')+curl('r'))>1,[curl('l'),curl('r')])
+            check('Still dodging '+name,mode()=='DASH',stats())
             if buttons=='S':
-                check('Left forearm crosses above right',left.y>7 and right.y<-7 and left.z>right.z+5,
-                      [str(left),str(right)])
+                check('Left forearm crosses above right',left.y>7 and right.y<-7 and left.z>right.z+5
+                      and min(curl('l')+curl('r'))>1,[str(left),str(right)])
             else:
-                direction=1 if 'A' in buttons else -1
-                check('Hands swing opposite '+name,min(left.y*direction,right.y*direction)>5,[str(left),str(right)])
-                check('Sweeping hand clears the trailing hand '+name,(left.z-right.z)*direction>2,
-                      [round(left.z,2),round(right.z,2)])
+                active,rest,direction=('l','r',1) if 'A' in buttons else ('r','l',-1)
+                check('Only same-side hand sweeps '+name,wrist(active).y*direction>5
+                      and wrist(active).z>-10 and min(curl(active))>1,str(wrist(active)))
+                check('Opposite hand stays low '+name,wrist(rest).z<-25 and wrist(rest).x<20,str(wrist(rest)))
             yield from action_frame('unarmed-'+name)
         finally:
             keys(buttons,False)
@@ -278,10 +303,10 @@ def run():
 
     for event in ('BackSpace','death','O'):
         yield from mark()
-        keys(['W','LeftShift'],True)
+        keys(['A','LeftShift'],True)
         yield from play_time(.09)
         check(event+' starts mid-dash',mode()=='DASH',stats())
-        down('W',False)
+        down('A',False)
         if event=='death':
             stage.call('RequestRegionDeath',prop('AttemptId'))
             yield from play_time(.13)

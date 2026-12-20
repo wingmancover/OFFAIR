@@ -38,6 +38,7 @@ public partial class ARegionLoopDirector
     {
         labEdge = new TStrongObjectPtr<UTexture2D>(MakeLabEdge());
         labSignalBand = new TStrongObjectPtr<UTexture2D>(MakeSignalBand());
+        labDashStreak = new TStrongObjectPtr<UTexture2D>(MakeDashStreak());
         labWheelSheet = new TStrongObjectPtr<UTexture2D>(MakeLabWheel());
         var ball = ((AStaticMeshActor)LabDrones[0]).StaticMeshComponent.StaticMesh;
         var dark = ((AStaticMeshActor)LabReceiver).StaticMeshComponent.GetMaterial(0);

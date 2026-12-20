@@ -48,16 +48,27 @@ def run():
         finally:
             cam.camera_component.set_field_of_view(fov)
 
+    yield from position(540,0)
+    down('LeftShift',True)
+    down('A',True)
+    try:
+        yield from play_time(.18)
+        left,right = bone('hand_l'),bone('hand_r')
+        wrist = arms.get_bone_location_by_name('hand_l',u.BoneSpaces.WORLD_SPACE)
+        check('Left dodge mirrors the sweeping wrist and lowers the right hand in the shadow',
+              prop('LabStance')=='DASH' and not blade.is_visible() and (left-wrist).length()<8
+              and left.z>right.z+15,[str(left),str(right),str(wrist)])
+    finally:
+        down('A',False)
+        down('LeftShift',False)
+    yield from play_time(.8)
     yield from position(255,820)
     down('LeftShift',True)
     down('W',True)
     try:
         yield from play_time(.10)
-        reach = bone('hand_l')
-        wrist = arms.get_bone_location_by_name('hand_l',u.BoneSpaces.WORLD_SPACE)
-        check('Dash reaches forward with the same free wrist in the shadow',prop('LabStance')=='DASH'
-              and reach.x>pawn.get_actor_location().x+15 and (reach-wrist).length()<8,
-              [round(reach.x-pawn.get_actor_location().x,2),round((reach-wrist).length(),2)])
+        check('Forward sprint starts without stowing the blade',
+              prop('LabStance')!='DASH' and blade.is_visible(),prop('LabStance'))
         yield from play_time(.25)
         feet,wrists = [],[]
         for _ in range(24):

@@ -1,3 +1,5 @@
+using UnrealSharp;
+using UnrealSharp.Core;
 using UnrealSharp.CoreUObject;
 using UnrealSharp.Engine;
 using UnrealSharp.InputCore;
@@ -7,7 +9,7 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     private const double DashDuration = .24, DashCooldown = 1.0;
-    private double labDashCooldown, labRunHold;
+    private double labDashCooldown;
     internal float LabDashRecovery => (float)(labDashCooldown/DashCooldown);
     // The hands follow through after movement ends. A real hand action can take over early.
     private const double DashHandDuration = .40;
@@ -20,6 +22,33 @@ public partial class ARegionLoopDirector
     private float labDashFriction;
     private double DashPhase => labDashAge / DashDuration;
     private double DashWeight => labDashing ? RampLab(DashPhase,0,.28)*(1-RampLab(DashPhase,.55,1)) : 0;
+
+    internal (float Phase, float Strength, float Side) LabDashLines => labDashing
+        ? ((float)DashPhase,(float)DashWeight,(float)labDashLocal.Y) : default;
+
+    private TStrongObjectPtr<UTexture2D>? labDashStreak;
+    internal UTexture2D? LabDashStreak => labDashStreak?.Value;
+
+    // One tapered, soft alpha mask for all streaks. HUD lines render opaque on this path.
+    private static UTexture2D MakeDashStreak()
+    {
+        const int width=128, height=32;
+        var pixels=new byte[18+width*height*4];
+        pixels[2]=2; pixels[12]=width; pixels[14]=height; pixels[16]=32; pixels[17]=40;
+        for (int x=0;x<width;x++)
+        {
+            double u=(x+.5)/width;
+            double fade=RampLab(u,0,.76)*(1-RampLab(u,.76,1));
+            for (int y=0;y<height;y++)
+            {
+                double v=(2*(y+.5)/height-1)/(.45+.55*fade);
+                int p=18+4*(y*width+x);
+                pixels[p]=pixels[p+1]=pixels[p+2]=255;
+                pixels[p+3]=(byte)(255*fade*(.77*Math.Exp(-56*v*v)+.23*Math.Exp(-5*v*v)));
+            }
+        }
+        return RenderingLibrary.ImportBufferAsTexture2D(pixels);
+    }
 
     // Read intention rather than inertia: a side dodge must work during a forward stride.
     private FVector LabMoveIntent()
@@ -53,27 +82,25 @@ public partial class ARegionLoopDirector
         if (blocked || movement.IsFalling())
         {
             labDashArmed = labDashHands = false;
-            EndLabDash(LabProfile.CruiseSpeed);
+            EndLabDash();
             SprintEnabled = !blocked && forwardHeld && SprintEnabled;
-            if (!SprintEnabled) labRunHold = 0;
             return;
         }
 
-        // A press during cooldown is consumed immediately, never queued for later.
-        // Run independently of the cooldown, but ignore brief taps when recovering.
-        labRunHold = forwardHeld && (!labDashing || labDashLocal.X>.985) ? labRunHold+delta : 0;
-        SprintEnabled = labRunHold>=.12;
+        // A straight run uses normal gait acceleration and never spends a dodge.
+        SprintEnabled = forwardHeld && !labDashing;
         if (labDashing)
         {
             labDashAge += delta;
-            if (labDashAge>=DashDuration)
-                EndLabDash(SprintEnabled ? LabProfile.RunSpeed : LabProfile.CruiseSpeed);
+            if (labDashAge>=DashDuration) EndLabDash();
             return;
         }
 
+        // Consume the first direction even for a run. Turning with Shift held cannot launch.
         labDashArmed = (pressed && labDashCooldown<=0) || (labDashArmed && held);
         if (!labDashArmed || input.Length()<.5) return;
         labDashArmed = false;
+        if (input.X>.985) return;
         labDashing = true;
         labDashHands = freeHands;
         labDashCooldown = DashCooldown;
@@ -96,12 +123,12 @@ public partial class ARegionLoopDirector
         var movement = player!.CharacterMovement;
         double t = DashPhase;
         double speed = 650 + 530*RampLab(t,0,.22)
-            - (1180-(SprintEnabled ? LabProfile.RunSpeed : LabProfile.CruiseSpeed))*RampLab(t,.42,1);
+            - (1180-LabProfile.CruiseSpeed)*RampLab(t,.42,1);
         movement.MaxWalkSpeed = (float)speed;
         movement.Velocity = labDashAxis*speed;
     }
 
-    private void EndLabDash(float limit)
+    private void EndLabDash()
     {
         if (!labDashing) return;
         labDashing = false;
@@ -114,15 +141,15 @@ public partial class ARegionLoopDirector
         movement.BrakingDecelerationWalking = LabProfile.Braking;
         var v = movement.Velocity;
         double speed = Math.Sqrt(v.X*v.X+v.Y*v.Y);
+        double limit = LabProfile.CruiseSpeed;
         if (speed>limit) movement.Velocity = new FVector(v.X*limit/speed,v.Y*limit/speed,v.Z);
     }
 
     private void ResetLabDash()
     {
-        EndLabDash(LabProfile.CruiseSpeed);
+        EndLabDash();
         labDashArmed = labDashHands = false;
         labDashLocal = default;
-        labRunHold = 0;
         // A reset can run between input ticks. Preserve the debounced hold until release.
         if (Alive(controller) && ShiftDown) labShiftButton.Sample(true,true);
         labShiftButton.ConsumeHold();
@@ -160,29 +187,12 @@ public partial class ARegionLoopDirector
         double t = DashHandTime;
         double weight = RampLab(t,0,.065)*(1-RampLab(t,.235,DashHandDuration));
         double load = RampLab(t,0,.065);
-        double sweep = RampLab(t,.045,.155);
+        double sweep;
         double recoil = RampLab(t,.17,.255);
         var ready = new FVector(26+4*load,21+3*load,-17+8*load);
         FVector end, fingers, thumb;
         double open = .83;
-        if (labDashLocal.X>.985)
-        {
-            // Drive an upright left palm forward and pull the other elbow behind the ribs.
-            if (side<0)
-            {
-                end = new FVector(42-4*recoil,14+2*recoil,-5.8-1.6*recoil);
-                fingers = new FVector(.32,-.08,.95);
-                thumb = new FVector(0,-1,.06);
-                open = 1;
-            }
-            else
-            {
-                end = new FVector(12,29,-23);
-                fingers = new FVector(1,-.1,-.2);
-                thumb = new FVector(0,-.65,.7);
-            }
-        }
-        else if (labDashLocal.X<-.985)
+        if (labDashLocal.X<-.985)
         {
             // Spread, then cross the forearms on two different planes, left above right.
             bool high = side<0;
@@ -196,28 +206,49 @@ public partial class ARegionLoopDirector
         }
         else
         {
-            // The outside hand reaches first. The other follows over that forearm.
-            bool across = side*labDashLocal.Y>0;
-            double diagonal = labDashLocal.X;
-            if (across)
-            {
-                sweep = RampLab(t,.043,.144);
-                end = new FVector(32+3*diagonal,-10+3*recoil,-3.7-1.6*recoil);
-                fingers = new FVector(.52,-.8,.32);
-                thumb = new FVector(-.73,-.42,.59);
-            }
-            else
-            {
-                sweep = RampLab(t,.025,.135);
-                end = new FVector(40+3*diagonal,21-2*recoil,-8.5-2*recoil);
-                fingers = new FVector(.71,.62,.33);
-                thumb = new FVector(.68,-.72,.18);
-                open = .94;
-            }
+            // Only the arm on the launch side sweeps. Keep the far hand below
+            // the lens throughout windup and follow-through, even with gear selected.
+            if (side*labDashLocal.Y<0)
+                return new DashHand(new FVector(13,25,-32),new FVector(.86,-.08,-.5),
+                    new FVector(0,-.72,.65),.45,weight);
+            sweep = RampLab(t,.043,.144);
+            end = new FVector(32+3*labDashLocal.X,-10+3*recoil,-3.7-1.6*recoil);
+            fingers = new FVector(.52,-.8,.32);
+            thumb = new FVector(-.73,-.42,.59);
         }
         var tips = new FVector(1,-.18,.15);
         var edge = new FVector(0,-.82,.52);
         return new DashHand(ready+(end-ready)*sweep,tips+(fingers-tips)*sweep,
             edge+(thumb-edge)*sweep,open,weight);
+    }
+}
+
+public partial class ARegionHUD
+{
+    private void DrawLabDashLines(ARegionLoopDirector stage)
+    {
+        var (phase,strength,side) = stage.LabDashLines;
+        if (strength<=0 || stage.LabDashStreak is not { } streak) return;
+        bool back = Math.Abs(side)<.18f;
+        // Fixed lanes drift with the scenery. Backsteps draw in from both edges.
+        for (int edge=-1;edge<=1;edge+=2)
+        {
+            float flow = back ? 1 : edge*Math.Sign(side);
+            for (int i=0;i<10;i++)
+            {
+                int seed = (i*7+edge+11)%11;
+                float y = (i-4.5f)*.076f + (seed-5)*.004f;
+                float depth = .094f + (seed-5)*.008f + flow*(phase-.5f)*.26f;
+                float length = (.086f+.013f*seed)*strength;
+                float slope = y*(back ? 2f : .64f);
+                float x = (edge<0 ? depth : 1-depth)*CanvasWidth;
+                float cy = (.5f+y-slope*depth)*CanvasHeight;
+                float dx = -edge*flow*length*CanvasWidth, dy = -slope*flow*length*CanvasHeight;
+                float span = MathF.Sqrt(dx*dx+dy*dy), height = (13+seed*1.3f)*unit;
+                var ink = new FLinearColor(.68f,.9f,1,(.28f+.035f*seed)*strength);
+                DrawTexture(streak,x-span*.5f,cy-height*.5f,span,height,0,0,1,1,ink,
+                    EBlendMode.BLEND_Translucent,1,false,MathF.Atan2(dy,dx)*180/MathF.PI,new FVector2D(.5,.5));
+            }
+        }
     }
 }

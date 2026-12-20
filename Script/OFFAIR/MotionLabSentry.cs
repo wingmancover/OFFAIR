@@ -161,14 +161,14 @@ public partial class ARegionLoopDirector
         labManny.Stop();
     }
 
-    private readonly Dictionary<GuardMove,TStrongObjectPtr<UAnimSequence>> labGuardClips = new();
+    private readonly Dictionary<int,TStrongObjectPtr<UAnimSequence>> labGuardClips = new();
 
     private void LoadLabGuardClips()
     {
-        foreach (var move in Enum.GetValues<GuardMove>())
+        for (int i=0;i<GuardChains.Length;i++)
         {
-            var clip = $"AS_LabGuard{move}";
-            labGuardClips[move] = new(StaticLoadObject<UAnimSequence>(
+            var clip = "AS_LabFlow"+string.Join("_",Array.ConvertAll(GuardChains[i],b=>b.Move.ToString()));
+            labGuardClips[i] = new(StaticLoadObject<UAnimSequence>(
                 $"/Game/OFFAIR/MotionLab/{clip}.{clip}"));
         }
     }
@@ -194,9 +194,14 @@ public partial class ARegionLoopDirector
         labParryArmed = false;
         labPunchTime = 0;
         AttachLabPlate();
-        labManny!.PlayAnimation(labGuardClips[beat.Move].Value!,false);
-        labManny.Stop();
-        labManny.SetPosition(0,false);
+        if (labBeat==0)
+        {
+            labManny!.PlayAnimation(labGuardClips[labChain].Value!,false);
+            labManny.Stop();
+        }
+        // A link stays on the same sequence. Its first key is the outgoing
+        // strike's withdrawal, never the neutral stance.
+        labManny!.SetPosition(labBeat,false);
         if (beat.Heavy && labServoCue?.Value is { } servo)
             UGameplayStatics.SpawnSound2D(servo,.55f,beat.Move==GuardMove.PlantedHeel ? 1.18f : .91f);
     }
@@ -238,15 +243,21 @@ public partial class ARegionLoopDirector
                 if (AttemptId!=attempt) return;
             }
         }
-        PoseLabBeat();
-        if (LabPerfect || t<PunchContact+CurrentBeat.Recover) return;
-        if (exposed && (labContact is GuardContact.Block or GuardContact.Hit or GuardContact.Broken)
-            && labBeat+1<GuardChains[labChain].Length)
+        if (!LabPerfect && t>=PunchContact+CurrentBeat.Join && labBeat+1<GuardChains[labChain].Length
+            && labContact is GuardContact.Block or GuardContact.Hit or GuardContact.Broken)
         {
-            labBeat++;
-            StartLabPunch();
-            return;
+            if (exposed)
+            {
+                labBeat++;
+                StartLabPunch();
+                return;
+            }
+            // Range was lost at the join. Play out the complete withdrawal,
+            // even if the player steps back in before the end of this beat.
+            labContact = GuardContact.Miss;
         }
+        PoseLabBeat(delta);
+        if (LabPerfect || t<PunchContact+CurrentBeat.Recover) return;
         // Hold the ready frame until the patrol or next exchange takes over.
         labPunchSide = 0;
         labPunchTime = -(.43+.32*Random.Shared.NextDouble()+(CurrentBeat.Heavy ? .22 : 0));

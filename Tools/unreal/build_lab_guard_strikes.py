@@ -123,9 +123,8 @@ def tracks(ready,move,source,keys):
     return curves
 
 
-def save_clip(ready,move,clip,tip,curves):
+def write_clip(name,clip,curves,frames):
     lib=u.EditorAssetLibrary
-    name='AS_LabGuard'+move
     path=FOLDER+'/'+name
     if lib.does_asset_exist(path):
         anim=u.load_asset(path)
@@ -139,12 +138,19 @@ def save_clip(ready,move,clip,tip,curves):
     try:
         ctl.remove_all_bone_tracks(False)
         ctl.set_frame_rate(u.FrameRate(FPS,1),False)
-        ctl.set_number_of_frames(u.FrameNumber(FPS),False)
+        ctl.set_number_of_frames(u.FrameNumber(frames),False)
         for bone,(ps,rs,ss) in curves.items():
             assert ctl.add_bone_curve(bone,False),bone
             assert ctl.set_bone_track_keys(bone,ps,rs,ss,False),bone
     finally:
         ctl.close_bracket(False)
+    return anim
+
+
+def save_clip(ready,move,clip,tip,curves):
+    lib=u.EditorAssetLibrary
+    name='AS_LabGuard'+move
+    anim=write_clip(name,clip,curves,FPS)
     hit=pose(anim,.6)
     point=world(hit,tip).translation
     boot=world(hit,'foot_l').translation

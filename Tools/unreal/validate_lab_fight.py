@@ -843,7 +843,12 @@ def run():
     check('First block leans away',lean(first,2.2) and playing('Block'),[first,roll(),playing('Block')])
     yield from stage.until(lambda:' punch' in prompt() and not prompt().startswith(first),1.35)
     second=prompt().split()[0]
-    check('Recenter before second punch',abs(roll())<.01,roll())
+    # The second cue now overlaps the previous 250 ms block recoil. Require
+    # that overlap, then verify the lens settles before the next release.
+    check('Second warning overlaps first block',stance()=='BLOCK' and second!=first,report())
+    yield from play_time(.17)
+    check('Recenter before second punch',abs(roll())<.01 and prompt().startswith(second+' punch')
+          and 'Parry now' not in prompt(),[roll(),prompt()])
     yield from stage.until(lambda:stance()=='BLOCK',.8)
     yield from play_time(.04)
     check('Second block leans the other way',lean(second,2.2) and second!=first,[second,roll()])

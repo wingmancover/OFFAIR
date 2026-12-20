@@ -29,12 +29,12 @@ def run():
         return [mode(),prompt(),health(),round(gap(),2),prop('LabAlert'),round(rate(),3)]
     def active():
         return [str(c.get_attach_socket_name()) for c in sentry().get_components_by_class(u.PointLightComponent)
-                if c.get_editor_property('intensity')>.01 and str(c.get_attach_socket_name()) in ('hand_l','hand_r','foot_r')]
+                if c.get_editor_property('intensity')>.01 and str(c.get_attach_socket_name()) in ('hand_l','hand_r','foot_r','lowerarm_l','calf_r')]
     sounds={k:u.load_asset('/Game/OFFAIR/MotionLab/S_LabGuard'+k) for k in ['Clash','Servo','Slip']}
     def playing(key):
         return any(c.get_editor_property('sound')==sounds[key] and c.is_playing() for c in u.ObjectIterator(u.AudioComponent))
     def kind():
-        return prompt().split(' /')[0].strip() if ' punch' in prompt() or ' kick' in prompt() or ' palm' in prompt() else ''
+        return prompt().split(' /')[0].strip() if ' punch' in prompt() or ' kick' in prompt() or ' palm' in prompt() or ' strike' in prompt() else ''
     def colour(red):
         stage.d.set_editor_property('LabAttackWeights',u.Vector(0,int(not red),int(red)))
     def place(x):
@@ -95,7 +95,19 @@ def run():
            6:[('Heavy punch',.88)],
            7:[('Rising punch',.54),('Brush palm',.48),('Twin palms',.82)],
            8:[('Whip punch',.49),('Rising punch',.57),('High kick',.76)],
-           9:[('Whip punch',.58),('Twin palms',.71)]}
+           9:[('Whip punch',.58),('Twin palms',.71)],
+           10:[('Backfist punch',.52),('Elbow strike',.55),('Knee strike',.68)],
+           11:[('Quick punch',.46),('Hook punch',.47),('Chopping palm',.66),('Front kick',.79)],
+           12:[('Whip punch',.56),('Backfist punch',.46),('Sweeping kick',.82)],
+           13:[('Rising punch',.53),('Spear palm',.48),('Hook punch',.51),('Twin palms',.86)],
+           14:[('Hook punch',.55),('Brush palm',.48),('Knee strike',.63),('Chopping palm',.71)],
+           15:[('Backfist punch',.49),('Spear palm',.48),('High kick',.77)],
+           16:[('Quick punch',.45),('Right punch',.47),('Elbow strike',.52),('Sweeping kick',.80)],
+           17:[('Whip punch',.54),('Front kick',.67)]}
+    heavy={'Heavy punch','High kick','Twin palms','Knee strike','Sweeping kick','Front kick'}
+    left={'Quick punch','Left punch','Whip punch','Brush palm','Spear palm','Chopping palm'}
+    sockets={'Knee strike':'calf_r','Elbow strike':'lowerarm_l','High kick':'foot_r',
+             'Sweeping kick':'foot_r','Front kick':'foot_r'}
     for drill,beats in plans.items():
         yield from approach(drill,x=174 if drill==6 else 112)
         down('F',True)
@@ -104,9 +116,15 @@ def run():
                 if i:
                     yield from stage.until(lambda:bool(kind()),.65)
                 start=now()
-                limb='foot_r' if name=='High kick' else 'hand_l' if name in ('Quick punch','Left punch','Brush palm','Whip punch') else 'hand_r'
+                limb=sockets.get(name,'hand_l' if name in left else 'hand_r')
+                mesh=sentry().get_component_by_class(u.SkeletalMeshComponent)
+                cursor=mesh.get_position()-i
+                check('Light precedes wind-up '+name,0<=cursor<(.1 if i else .001)
+                      and active()==[limb],info()+[cursor])
+                if i:
+                    check('Overlapping return '+name,.07<start-previous_hit<.23,start-previous_hit)
                 check('Move and tell '+str(drill)+' '+name,kind()==name and active()==[limb],info()+active())
-                if name in ('Heavy punch','High kick','Twin palms'):
+                if name in heavy:
                     check('Heavy actuator '+str(drill),playing('Servo'),info())
                 if drill==6:
                     check('Heavy starts out of punching range',gap()>148,info())
@@ -120,11 +138,13 @@ def run():
                 elapsed=now()-start
                 check('Guarded once at contact '+name,abs(elapsed-delay)<.055 and mode()=='BLOCK'
                       and not active() and health()==100 and rate()==1,[elapsed,info()])
+                previous_hit=now()
                 if drill>=7 and name!='High kick':
                     # Check what the live mesh plays, not just the emitter or HUD.
-                    mesh=sentry().get_component_by_class(u.SkeletalMeshComponent)
-                    wrist=mesh.get_socket_location(limb)-sentry().get_actor_location()
-                    check(name+' live wrist reaches guard',68<wrist.x<85 and 130<wrist.z<159,str(wrist))
+                    point=mesh.get_socket_location(limb)-sentry().get_actor_location()
+                    height={'Knee strike':100,'Sweeping kick':96,'Front kick':128}.get(name,145)
+                    check(name+' striking joint reaches guard',60<point.x<88 and abs(point.y)<21
+                          and abs(point.z-height)<16,str(point))
                     yield from shot('contact-'+name.replace(' ','-'))
                 if drill==6:
                     check('Short approach before committed swing',101<gap()<119,info())
@@ -214,7 +234,7 @@ def run():
     yield from tap('LeftMouseButton',.22)
     check('Hit interrupts tell and follow-up',not active() and not kind() and health()==100,info())
     yield from approach(0)
-    check('Default drill opens with captured form',kind() in ('Whip punch','Rising punch') and active() and prop('LabAlert')=='Chase',info())
+    check('Default mixed opener',kind() in ('Whip punch','Rising punch','Quick punch','Backfist punch','Hook punch') and active() and prop('LabAlert')=='Chase',info())
     attempt=prop('AttemptId')
     stage.call('RequestRegionDeath',attempt)
     yield from play_time(.71)

@@ -47,11 +47,13 @@ public partial class ARegionLoopDirector
         && Alive(labSentry) && !labSentry!.ActorHiddenInGame;
 
     private double LabPunchBeat => RampLab(labPunchTime,PunchContact-ParryLead-.055,PunchContact-ParryLead);
+    private double LabTellFlash => 1-RampLab(labPunchTime,.035,LabTellLead+.04);
 
     private void UpdateLabWarning()
     {
         if (labPunchLight is not { } light || !SystemLibrary.IsValid(light)) return;
-        light.Intensity = ShowingLabPunch ? (float)(RampLab(labPunchTime,0,.085)*(13+22*LabPunchBeat)) : 0;
+        // Full colour from the first frame. A second accent signals the timing window.
+        light.Intensity = ShowingLabPunch ? (float)(14+21*LabTellFlash+27*LabPunchBeat) : 0;
     }
 
     // The far fist can tuck behind the torso. Keep the colour readable at
@@ -77,13 +79,11 @@ public partial class ARegionLoopDirector
     {
         hand=default;
         red=labPunch==LabPunch.Red;
-        beat=(float)LabPunchBeat;
-        if (!ShowingLabPunch || !Alive(controller) || labManny is null || labPunchTime<=0) return null;
+        beat=(float)Math.Max(.84*LabTellFlash,LabPunchBeat);
+        if (!ShowingLabPunch || !Alive(controller) || labManny is null) return null;
         hand=labManny.GetSocketLocation(CurrentBeat.Socket);
-        if (CurrentBeat.Move is GuardMove.PlantedHeel or GuardMove.Reel or GuardMove.Brush or GuardMove.Press)
+        // Start on the shoulder even if the chambered hand is outside the frame.
         {
-            // A low chamber can leave the first-person frustum. Carry the glint
-            // from shoulder to wrist or boot as the motion comes into view.
             var shoulder=labManny.GetSocketLocation(CurrentBeat.Side>0 ? "upperarm_r" : "upperarm_l");
             if (CurrentBeat.Move==GuardMove.Press)
             {
@@ -103,6 +103,14 @@ public partial class ARegionLoopDirector
         string side = CurrentBeat.Move switch
         {
             GuardMove.PlantedHeel => "High kick",
+            GuardMove.Fan => "Backfist punch",
+            GuardMove.Hook => "Hook punch",
+            GuardMove.Thrust => "Spear palm",
+            GuardMove.Split => "Chopping palm",
+            GuardMove.Wheel => "Sweeping kick",
+            GuardMove.FrontKick => "Front kick",
+            GuardMove.Elbow => "Elbow strike",
+            GuardMove.Knee => "Knee strike",
             GuardMove.Reel => "Rising punch",
             GuardMove.Brush => "Brush palm",
             GuardMove.Whip => "Whip punch",
@@ -246,8 +254,8 @@ public partial class ARegionHUD
     {
         if (stage.LabPunchGlow(out var hand,out bool red,out float beat) is not { } glow) return;
         var p=Project(hand,true);
-        float x=(float)p.X, y=(float)p.Y, r=unit*(88+24*beat);
-        var ink=red ? new FLinearColor(1,.008f,.002f,.68f) : new FLinearColor(.006f,.22f,1,.77f);
+        float x=(float)p.X, y=(float)p.Y, r=unit*(95+38*beat);
+        var ink=red ? new FLinearColor(1,.008f,.002f,.86f) : new FLinearColor(.006f,.22f,1,.90f);
         DrawTexture(glow,x-r,y-r,r*2,r*2,0,0,1,1,ink);
         DrawTexture(glow,x-r*.63f,y-r*.10f,r*1.26f,r*.20f,0,0,1,1,
             new FLinearColor(1,1,1,.5f+.42f*beat));

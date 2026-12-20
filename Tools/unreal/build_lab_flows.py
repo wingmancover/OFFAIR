@@ -1,0 +1,232 @@
+"""Bake Motion Lab attack strings in UE Python. No map or skeleton changes.
+
+Frames 0..59 make one strike with an optional exit. A link takes the pose
+at frame 42 into the next slot, then overlaps the old return and new attack.
+"""
+import math
+from pathlib import Path
+import re
+import sys
+import unreal as u
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from build_lab_guard_strikes import FOLDER, FPS, V, Q, pose, world, ramp, plant, sample, write_clip
+from build_lab_knee_buckle import axis
+
+# New strikes use local centimetres with Manny facing +Y. Keys describe a
+# wind-up, loaded pose, passage, impact and follow-through, not root motion.
+# Hip travel and striking-arm targets are independent of guard distance.
+# name: side, torso yaw at load and impact, five wrist targets
+ARMS = {
+    'Fan': ('r', .48,-.91, [
+        (0,27,137),(29,29,152),(19,52,151),(-6,77,149),(-39,60,143)]),
+    'Hook': ('r', .32,-1.10, [
+        (-38,21,127),(-56,25,134),(-47,56,143),(-6,76,144),(24,62,134)]),
+    'Split': ('l',-.49,.89, [
+        (31,14,158),(28,7,189),(17,48,181),(8,77,140),(-6,55,108)]),
+    'Thrust': ('l',-.41,.61, [
+        (18,28,126),(14,22,112),(7,50,127),(6,79,146),(5,68,144)]),
+    'Elbow': ('l',-.32,1.02, [
+        (17,22,141),(3,25,155),(-3,36,156),(-12,47,153),(-19,40,135)]),
+}
+# Right leg lifts, chambers and extends. The left boot always supports it.
+# Knee strike uses the calf origin for contact, not the ankle.
+LEGS = {
+    'Knee': [(1,-18,20),(-17,1,45),(-10,11,69),(-6,27,86),(-9,21,70)],
+    'FrontKick': [(-12,-10,20),(-6,10,55),(-6,41,90),(-7,80,128),(-8,54,96)],
+    'Wheel': [(-12,-24,15),(-40,-3,54),(-56,31,86),(-4,83,96),(36,48,87)],
+}
+BONES = ['root','pelvis']+['spine_0'+str(n) for n in range(1,6)]
+
+
+def target(frame,points):
+    keys = [(i,*xyz) for i,xyz in zip((15,27,32,36,43),points)]
+    return V(*sample(keys,max(15,min(frame,43))))
+
+
+def mix(a,b,w):
+    return a+(b-a)*w
+
+
+def power_tracks(ready,move,bones):
+    """Author contrasting arm paths, counterweight and planted-foot leg work."""
+    model={b:world(ready,b) for b in bones}
+    base={b:ready.get_bone_pose(b) for b in bones}
+    curves={b:([],[],[]) for b in bones}
+    kick=move in LEGS
+    knee=move=='Knee'
+    side,coil,drive,path=ARMS.get(move,('r',.37,-.73 if move=='Wheel' else -.32,()))
+    sign=1 if side=='l' else -1
+    for f in range(61):
+        for b,(ps,rs,ss) in curves.items():
+            ps.append(base[b].translation)
+            rs.append(base[b].rotation)
+            ss.append(base[b].scale3d)
+        if f in (0,60):
+            continue
+        w=ramp(f,0,15)-ramp(f,43,60)
+        release=ramp(f,24,36)
+        effort=release-ramp(f,38,54)
+        angle=w*mix(coil,drive,release)
+        if kick:
+            shift=V(12*w,14*w+(14 if knee else 5)*effort,2*w)
+            pitch=.17*effort if not knee else -.10*effort
+        else:
+            shift=V(sign*(3*effort-3*w),-5*w+(27 if move=='Elbow' else 19)*effort,-7*w+2*effort)
+            pitch=-.34*effort+.05*w
+        curves['pelvis'][0][-1]=base['pelvis'].translation+shift
+        hips=axis(0,0,1,angle*.57)
+        curves['pelvis'][1][-1]=hips*base['pelvis'].rotation
+        torso=axis(0,1,0,sign*.12*w)*axis(1,0,0,pitch)*axis(0,0,1,angle)
+        previous=hips
+        for i,b in enumerate(BONES[2:],1):
+            q=hips.slerp_quat(torso,i/5)
+            curves[b][1][-1]=model[BONES[i]].rotation.inversed()*previous.inversed()*q*model[b].rotation
+            previous=q
+        chest=model['spine_05'].rotation
+        curves['neck_01'][1][-1]=chest.inversed()*torso.inversed().slerp_quat(Q(0,0,0,1),.2)*chest*base['neck_01'].rotation
+        for s,d in (('l',1),('r',-1)):
+            foot=model['foot_'+s]
+            leg=['root','pelvis','thigh_'+s,'calf_'+s,'foot_'+s]
+            if s=='r' and kick:
+                pole=V(-.29,1,.25) if knee else V(-.22,1,1.6)
+                if move=='Wheel':
+                    pole=V(-.24,1,.65)
+                boot=axis(1,0,0,.72*effort if not knee else -.65*w)*foot.rotation
+                plant(curves,leg,target(f,LEGS[move]),pole,w,boot)
+            else:
+                step=(ramp(f,12,33)-ramp(f,42,58)) if s=='r' else 0.
+                place=foot.translation+V(0,32*step,7*math.sin(math.pi*step))
+                plant(curves,leg,place,V(d*.23,1,0),1,foot.rotation)
+            arm=BONES+[part+'_'+s for part in ('clavicle','upperarm','lowerarm','hand')]
+            # Opposite fist protects the jaw before being pulled back for torque.
+            goal=V(d*21,33,141)+shift+V(d*7,-20,-8)*effort
+            pole=V(d*.84,.05,-1)
+            if kick:
+                if s=='l':
+                    goal=V(6,36,137)+shift
+                else:
+                    goal=V(-30,28,137)+shift+V(-10,-12,-11)*effort
+            elif s==side:
+                goal=target(f,path)
+                if move=='Elbow':
+                    pole=V(1,2,-.6)
+                elif move in ('Fan','Hook'):
+                    pole=V(-1,.28,-.34 if move=='Hook' else -.67)
+            plant(curves,arm,goal,pole,w)
+            if move in ('Thrust','Split') and s==side:
+                for b in bones:
+                    if b.endswith('_l') and b.startswith(('index_','middle_','ring_','pinky_','thumb_')):
+                        t=.26 if b.startswith('thumb_') else .93
+                        curves[b][1][-1]=base[b].rotation.slerp_quat(Q(0,0,0,1),t*w)
+    # The backfist crosses the shoulder line. Near extension the IK bend
+    # plane is ambiguous, so carry the twist across release on a short arc.
+    if move=='Fan':
+        for b in ('upperarm_r','lowerarm_r'):
+            rotations=curves[b][1]
+            for i in range(30,36):
+                rotations[i]=rotations[29].slerp_quat(rotations[36],ramp(i,29,36))
+    return curves
+
+
+def plans():
+    # Keep a single source of truth for the authored routes and order.
+    src=Path(__file__).resolve().parents[2]/'Script/OFFAIR/MotionLabChains.cs'
+    table=src.read_text('utf-8').split('GuardBeat[][] GuardChains =')[1].split('};')[0]
+    routes=[re.findall(r'GuardMove\.(\w+)',line) for line in re.findall(r'new GuardBeat\[\]\s*{([^}]+)}',table)]
+    assert routes and all(routes) and sum(map(len,routes))==table.count('GuardMove.')
+    return routes
+
+
+def sequence(move,bones):
+    clip=u.load_asset(FOLDER+'/AS_LabGuard'+move)
+    assert clip,move
+    frames=[pose(clip,i/FPS) for i in range(61)]
+    curves={}
+    for b in bones:
+        data=[p.get_bone_pose(b) for p in frames]
+        curves[b]=([t.translation for t in data],[t.rotation for t in data],[t.scale3d for t in data])
+    return curves
+
+
+def joined(route,sources,bones,anchor):
+    curves={b:([],[],[]) for b in bones}
+    for beat,move in enumerate(route):
+        current=sources[move]
+        old=sources[route[beat-1]]
+        for f in range(60):
+            for b,(ps,rs,ss) in curves.items():
+                pos,rot,scale=current[b]
+                if beat==0 or f>=27:
+                    ps.append(pos[f])
+                    rs.append(rot[f])
+                else:
+                    # Pull back the striking arm while the next hip and shoulder
+                    # already load. For the first six frames only the old blow
+                    # moves, so the next colour can be read before its wind-up.
+                    hip=b.startswith(('pelvis','thigh','calf','spine_0','foot'))
+                    delayed=b.endswith('_l' if route[beat-1] in LEFT else '_r') and not hip
+                    alpha=ramp(f,6 if hip else 10 if delayed else 7,21 if hip else 27 if delayed else 24)
+                    tail=42+min(f,6)*.66+max(0,f-6)*.54
+                    a=int(tail)
+                    p,q,_=old[b]
+                    end=mix(p[a],p[a+1],tail-a)
+                    back=q[a].slerp_quat(q[a+1],tail-a)
+                    ps.append(mix(end,pos[f],alpha))
+                    rs.append(back.slerp_quat(rot[f],alpha))
+                ss.append(scale[f])
+            # Re-solve the support after joint-space blending. On the other
+            # side retain the strike or step, correcting only ground penetration.
+            left=['root','pelvis','thigh_l','calf_l','foot_l']
+            if f>0 and f<59:
+                plant(curves,left,anchor.translation,V(.21,1,0),1,anchor.rotation)
+            right=['root','pelvis','thigh_r','calf_r','foot_r']
+            v,q=V(0,0,0),Q(0,0,0,1)
+            for b in right:
+                v=v+q.rotate_vector(curves[b][0][-1])
+                q=q*curves[b][1][-1]
+            toe=v+q.rotate_vector(curves['ball_r'][0][-1])
+            under=min(v.z-7.95,toe.z-.46)
+            if under<0:
+                plant(curves,right,v+V(0,0,-under),V(-.22,1,0),1,q)
+    # Whole seconds align to UE's 30 fps compression grid. Leave the last
+    # key available to the tail of the last strike.
+    for b,tracks in curves.items():
+        for keys,source in zip(tracks,current[b]):
+            keys.append(source[60])
+    return curves
+
+
+LEFT={'Jab','Lift','Whip','Brush','Elbow','Split','Thrust'}
+
+
+def build():
+    clip=u.load_asset('/Game/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_01')
+    ready=pose(clip,0.)
+    anchor=world(ready,'foot_l')
+    bones=[str(b) for b in ready.get_bone_names()
+           if not str(b).startswith(('ik_', 'VB ', 'weapon_', 'interaction', 'center_of_mass'))]
+    routes=plans()
+    sources={m:power_tracks(ready,m,bones) if m in ARMS or m in LEGS else sequence(m,bones)
+             for m in sorted({m for route in routes for m in route})}
+    for i,route in enumerate(routes):
+        name='AS_LabFlow'+'_'.join(route)
+        curves=joined(route,sources,bones,anchor)
+        anim=write_clip(name,clip,curves,len(route)*60)
+        for j,m in enumerate(route):
+            p=pose(anim,(j*60+36)/FPS)
+            limb={'Knee':'calf_r','Elbow':'lowerarm_l','Wheel':'foot_r',
+                  'FrontKick':'foot_r','PlantedHeel':'foot_r'}.get(m,'hand_l' if m in LEFT else 'hand_r')
+            v=world(p,limb).translation
+            u.log(f'LAB_CONTACT {i} {m} {v.x:.1f} {v.y:.1f} {v.z:.1f}')
+            if j:
+                old=pose(anim,(j*60-18)/FPS)
+                new=pose(anim,j*60/FPS)
+                for b in ('hand_l','hand_r','head','pelvis','foot_l','foot_r'):
+                    assert (world(old,b).translation-world(new,b).translation).length()<1,(name,b)
+        assert u.EditorAssetLibrary.save_loaded_asset(anim,False)
+        u.log('LAB_BAKE '+name)
+
+
+if __name__=='__main__':
+    build()

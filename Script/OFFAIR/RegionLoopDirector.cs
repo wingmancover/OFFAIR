@@ -29,7 +29,7 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial string LabAlert { get; set; }
     // Motion Lab only. X = plain, Y = blue, Z = red. All zeros use 2:1:1.
     [UProperty(PropertyFlags.EditAnywhere)] public partial FVector LabAttackWeights { get; set; }
-    // 0 adapts to the exchange. 1..9 select a training pattern without changing colours.
+    // 0 adapts to the exchange. 1..17 select a training pattern without changing colours.
     [UProperty(PropertyFlags.EditAnywhere)] public partial int LabAttackDrill { get; set; }
 
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor StartA { get; set; }

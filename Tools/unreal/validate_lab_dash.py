@@ -79,10 +79,40 @@ def run():
     yield from tap('LeftShift',.06)
     check('Quick forward tap never bursts',mode()!='DASH' and all(blade_state()) and speed()<750,stats())
     down('W',False)
+    # Test the physical W key, including opposite keys that sum to zero.
+    for i,buttons in enumerate(('WA','WD','WS','WSA','WSD','WAD','WSAD')):
+        yield from mark()
+        shift='LeftShift' if i%2==0 else 'RightShift'
+        if i%2:
+            down(shift,True)
+            yield from play_time(.10)
+        keys(buttons,True)
+        if not i%2:
+            down(shift,True)
+        try:
+            yield from play_time(.13)
+            check(buttons+' blocks dodge',mode()!='DASH' and all(blade_state())
+                  and stats()[3:6]==normal[1:],stats())
+            if buttons in ('WA','WD'):
+                yield from play_time(.21)
+                check(buttons+' stays at walk speed',mode()=='WALK' and abs(speed()-420)<6,stats())
+            down('W',False)
+            yield from play_time(.13)
+            check(buttons+' release W cannot launch',mode()!='DASH' and all(blade_state()),stats())
+            down(shift,False)
+            keys(buttons,False)
+            yield from play_time(.11)
+            down('D',True)
+            down(shift,True)
+            yield from play_time(.11)
+            check(buttons+' leaves fresh dodge available',mode()=='DASH' and speed()>800,stats())
+        finally:
+            keys(buttons,False)
+            keys(['D',shift],False)
+
     lengths=[]
-    for i,(buttons,angle) in enumerate([('WD',45),('D',90),('SD',135),
-                                         ('S',180),('SA',225),('A',270),('WA',315)]):
-        yaw=0 if i<3 else 65
+    for i,(buttons,angle) in enumerate([('D',90),('SD',135),('S',180),('SA',225),('A',270)]):
+        yaw=0 if i<2 else 65
         yield from mark(yaw)
         origin=pos()
         rest=lens.get_world_location()-origin
@@ -151,16 +181,15 @@ def run():
     finally:
         keys(['D','S','LeftShift','RightShift'],False)
 
-    # Start a fresh hold in each non-forward diagonal. Turning into W can run, never re-dodge.
-    for buttons in ['WA','WD','SA','SD','S']:
+    # Back and back-diagonal holds produce one dodge, then walk.
+    for buttons in ['SA','SD','S']:
         yield from mark()
         keys(buttons,True)
         down('LeftShift',True)
         try:
             yield from play_time(.145)
             check(buttons+' held starts with a dodge',mode()=='DASH',stats())
-            if 'S' in buttons:
-                yield from action_frame('blade-'+buttons)
+            yield from action_frame('blade-'+buttons)
             yield from play_time(.4)
             check(buttons+' no side or back sprint',mode()=='WALK' and abs(speed()-420)<6,stats())
         finally:
@@ -279,8 +308,7 @@ def run():
     finally:
         keys(['W','LeftShift'],False)
     yield from play_time(.35)
-    for buttons,name in [('S','back'),('A','left'),('D','right'),('SA','back-left'),('SD','back-right'),
-                         ('WA','forward-left'),('WD','forward-right')]:
+    for buttons,name in [('S','back'),('A','left'),('D','right'),('SA','back-left'),('SD','back-right')]:
         yield from mark()
         keys(buttons,True)
         down('RightShift',True)

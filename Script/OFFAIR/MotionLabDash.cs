@@ -98,6 +98,10 @@ public partial class ARegionLoopDirector
 
         // Consume the first direction even for a run. Turning with Shift held cannot launch.
         labDashArmed = (pressed && labDashCooldown<=0) || (labDashArmed && held);
+        // W vetoes the press even when S cancels its axis. Releasing W must not
+        // trigger a delayed dodge while the same Shift is still down.
+        if (labDashArmed && (controller!.IsInputKeyDown(new FKey("W")) || LabPress("W")))
+            labDashArmed = false;
         if (!labDashArmed || input.Length()<.5) return;
         labDashArmed = false;
         if (input.X>.985) return;

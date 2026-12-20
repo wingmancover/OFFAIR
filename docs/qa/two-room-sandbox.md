@@ -1,5 +1,12 @@
 # 双房间改图副本
 
+## 2026-12-20 · 蓝光攻防、红光破防与受伤方向
+
+- 仅 `Lvl_3C_Test`。蓝光取消方框，在近战范围面向守卫新按左键打断，或持续格挡免伤。红光保留完美格挡，失手扣 30、击退、破防约 0.52 秒。受伤时红边、血点及方向箭头先后淡出，30 HP 及以下保留低血脉动。规则及清理见[近战说明](../engineering/first-person-motion.md)。下方蓝框瞄准规则为历史记录。
+- Windows UE 5.8.3 带渲染离屏 PIE 共 612 项通过，含重复过程检查。40 FPS 下[攻防预警](../../Tools/unreal/validate_lab_punches.py) 78 项、[距离与抢攻](../../Tools/unreal/validate_lab_contact.py) 55 项、[连招](../../Tools/unreal/validate_lab_chains.py) 341 项、[压力与受伤](../../Tools/unreal/validate_lab_defence.py) 41 项。60 FPS 下[默认对峙](../../Tools/unreal/validate_lab_duel.py) 97 项。各组分步执行，调整背后箭头与文字间距后重跑压力与受伤。
+- 蓝光偏转约 27° 仍可主动打断，转身或被墙隔开无效。空手按住右键接连挡蓝光两次，血量 100，退后约 1.2、3.8 cm。提前架防吃到红光重拳，在平地测得后退约 52 cm，约 0.525 秒后恢复移动。侧后方受伤用受控站位及一次测试伤害准备低血条件。截图核对右侧、转身后、淡出、重试及成功格挡。实机预览 `Saved/LabInjuryShow/Offair-Injury.gif` 为固定招式、脚本输入和受控转向，未录音。
+- 托管构建和热重载成功，仍有原有 CS8604 警告和编辑器启动时两条 `LogAutomationTest: Error: Condition failed`。未验证真人操作手感、音效听感、打包、macOS 或双房间完整流程。无地图或蓝图改动。
+
 ## 2026-12-20 · 无光弹开、蓝框破招与红光完美格挡
 
 - 仅 `Lvl_3C_Test`。无光按住格挡可免伤，临近接触新按可弹开。蓝框瞄准后点左键破招，红光只认最后 0.16 秒的新格挡，进入慢动作后要另按左键。守卫在破招或反击命中前已经剩 25 点或更低，才可再按 E。潜行暗杀与背部核心仍可直接停机。按键及重置见[近战说明](../engineering/first-person-motion.md)。

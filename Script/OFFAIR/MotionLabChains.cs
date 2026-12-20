@@ -145,13 +145,15 @@ public partial class ARegionLoopDirector
             // The component evaluates the pose after the director. Queue the
             // contact key one frame ahead so sockets and the hit agree.
             double arrive=hit-Math.Min(delta,.03);
-            sample=.45+.15*RampLab(t,hit-ParryLead,arrive);
+            double release=RampLab(t,hit-ParryLead,arrive);
+            sample=.45+.15*(labPunch==LabPunch.Red ? release*release : release);
         }
         else
         {
             double age=t-hit;
             double hold=labContact switch
             {
+                GuardContact.Broken => .092,
                 GuardContact.Parried => .027,
                 GuardContact.Block or GuardContact.Broken => CurrentBeat.Heavy ? .065 : .045,
                 _ => 0

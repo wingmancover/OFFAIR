@@ -69,6 +69,7 @@ public partial class ARegionLoopDirector
     {
         if (MotionLab)
         {
+            ClearLabInjury();
             SetLabGuardStun(0);
             ClearLabCarry();
             ResetLabPuck();
@@ -87,7 +88,6 @@ public partial class ARegionLoopDirector
         if (!keepHurt || labImpact!=LabImpact.Hurt) ClearLabImpact();
         labParryArmed = labAssisting = false;
         labBlueStrike=false;
-        labAlignedPoint=null;
         labGuard = labHighGuard = labReadyTime = labJabFlow = labBlockBeat = labAssistDelay = labStrikeAge = 0;
         labStrikeSide = 0;
         labCounterStrike = labRebounded = false;
@@ -188,8 +188,6 @@ public partial class ARegionLoopDirector
             && !LabSliding && labTakeTarget is null && bodyEye is not null;
         if (!melee && !LabDazed) ClearLabFight(keepHurt: !RemoteActive && !selecting && !LabSwitching
             && labTakeTarget is null && !labClimbing && !LabSliding);
-        var previousAim=labAlignedPoint;
-        labAlignedPoint=null;
         if (ExecutingSentry || LabSettingsOpen) return;
 
         // The counter window uses real time. Do not accept a click made before contact,
@@ -229,7 +227,7 @@ public partial class ARegionLoopDirector
         // A ready stance is cosmetic. It never feeds the block input or auto-parry.
         bool boxing=melee && present && !labSentryDown && labStun<=0 && LabGuardAggressive
             && distance>1 && distance<=235 && LookingAtLabAttack(toBody) && !LabSprintHeld;
-        // During blue the reticle belongs to the player, including when aiming low.
+        // No precision aim or automatic steering during a blue attack.
         bool facing = melee && front && labStun<=0 && (LabBlueWindow
             ? LookingAtLabAttack(toBody) : FaceLabSentry(chest,dt));
         if (LabBlueWindow) labAssisting=false;
@@ -251,7 +249,7 @@ public partial class ARegionLoopDirector
         {
             labRebounded=false;
             labCounterStrike = LabPerfect;
-            labBlueStrike = !labCounterStrike && CanBreakLabWindup(toBody,previousAim);
+            labBlueStrike = !labCounterStrike && CanBreakLabWindup(toBody);
             labStrikeSide = labCounterStrike ? (LabBladeEquipped ? 1 : labPunchSide)
                 : LabBladeEquipped ? labNextCut : LabLeftOccupied ? 1 : labNextJab;
             if (labBlueStrike && !LabBladeEquipped && !LabLeftOccupied)
@@ -295,6 +293,8 @@ public partial class ARegionLoopDirector
         labHighGuard = Math.Clamp(labHighGuard+(high ? 10 : striking ? -18 : -9)*dt,0,1);
         double raiseSpeed = striking && !labCounterStrike ? 19 : 11;
         labGuard = Math.Clamp(labGuard+(high || boxing || striking || labReadyTime>0 ? raiseSpeed : -8)*dt,0,1);
+        if (LabDazed && LabMeleeEquipped)
+            labGuard=Math.Max(labGuard,RampLab(labGuardStun,0,.21));
         if (striking && !LabScanning) PromptText = "";
         if (!present || labSentryDown || labStun>0 || (striking && labCounterStrike && labStrikeAge<LabStrikeContact)) return;
         int attempt = AttemptId;
@@ -304,10 +304,7 @@ public partial class ARegionLoopDirector
             PromptText = LabBladeEquipped ? "[LMB]   Counter slash" :
                 labPunchSide>0 ? "[LMB]   Right uppercut" : "[LMB]   Left uppercut";
         else if (melee && LabBlueWindow && LabGuardAggressive)
-        {
-            if (LabTargetProjection(out bool aligned) && aligned) labAlignedPoint=LabJointPoint;
-            PromptText=LabPunchHint("");
-        }
+            PromptText=LabPunchHint(LabBladeEquipped ? "[F]" : "[RMB / F]");
         else if (melee && LabGuardAggressive && labPunchSide!=0 && labPunchTime>0
             && labPunchTime<PunchContact && !exposed
             && LookingAtLabAttack(toBody))
@@ -576,6 +573,7 @@ public partial class ARegionLoopDirector
             wrist += (chin+new FVector(0,.85-.75*labJabFlow,.6+.55*labJabFlow)-wrist)*tuck;
             brace += (-1.38-brace)*tuck;
         }
+        wrist+=LabBrokenWrist(side);
         return pose with {
             Wrist=pose.Wrist+(wrist-pose.Wrist)*amount, Open=pose.Open*(1-amount),
             Brace=pose.Brace+(brace-pose.Brace)*amount, Fist=pose.Fist+(1-pose.Fist)*amount

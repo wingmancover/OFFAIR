@@ -66,12 +66,14 @@ def run():
         down('F',True)
         try:
             yield from stage.until(lambda:mode() in ('STUNNED','BLOCK'),.95)
-            if kind=='plain':
-                check('Early guard blocks only plain',mode()=='BLOCK' and hp()==100 and rate()==1,info())
+            if kind!='red':
+                check('Sustained guard blocks '+kind,mode()=='BLOCK' and hp()==100 and rate()==1,info())
+                if kind=='blue': yield from shot('blue-guarded')
                 continue
-            damage=30 if kind=='red' else 20
+            damage=30
             check(kind+' breaks held guard',hp()==100-damage and mode()=='STUNNED'
                   and pc.is_move_input_ignored() and rate()==1,info())
+            yield from play_time(.08)
             yield from shot('guard-broken-'+kind)
             down('A',True)
             down('LeftShift',True)
@@ -79,7 +81,9 @@ def run():
             check('Stun blocks movement and attack',mode()=='STUNNED' and hp()==100-damage,info())
             down('A',False)
             down('LeftShift',False)
-            yield from play_time(.30)
+            check('Guard break forces a real retreat',pawn.get_actor_location().x>base.x+144,
+                  [pawn.get_actor_location().x-base.x,info()])
+            yield from play_time(.43)
             check('Stun releases move lock',mode()!='STUNNED' and not pc.is_move_input_ignored(),info())
         finally:
             down('F',False)
@@ -94,14 +98,11 @@ def run():
         check('Ordinary follow-up only',prop('LabSentryHealth')==(88 if fists else 84) and
               hp()==100 and rate()==1 and 'Execute' not in prompt(),info())
 
-        side=yield from approach('blue',fists)
-        bone='upperarm_r' if side=='Right' else 'upperarm_l'
-        def aim():
-            stage.look(sentry().skeletal_mesh_component.get_socket_location(bone))
+        yield from approach('blue',fists)
         yield from play_time(.14)
-        aim()
-        yield from stage.until(lambda:'Strike now' in prompt(),.23)
-        yield from shot('aim-'+('fists' if fists else 'blade'))
+        check('Blue offers both responses without aim','Interrupt' in prompt() and 'Guard' in prompt()
+              and 'square' not in prompt(),info())
+        yield from shot('blue-'+('fists' if fists else 'blade'))
         down('LeftMouseButton',True)
         yield 0
         yield 0
@@ -116,8 +117,12 @@ def run():
     yield from approach('blue')
     weights('red')
     yield from play_time(.625)
-    yield from tap('F',.10)
-    check('Blue cannot be parried, colour locked until hit',hp()==80 and rate()==1,info())
+    down('F',True)
+    try:
+        yield from stage.until(lambda:mode()=='BLOCK',.28)
+        check('Late guard blocks blue without parry',hp()==100 and rate()==1,info())
+    finally:
+        down('F',False)
     yield from stage.until(lambda:'RED' in prompt(),1.5)
     check('Follow-up rolls its own colour',len(lights())==1,info())
 

@@ -326,6 +326,7 @@ public partial class ARegionHUD
         }
         if (!remote)
         {
+            DrawLabInjury(stage);
             DrawLabPunch(stage);
             DrawLabBreakArc(stage);
             DrawLabClash(stage);
@@ -336,10 +337,14 @@ public partial class ARegionHUD
                 Box(46,134,width,6,stage.Health<=30 ? coral : mint);
                 Label($"{stage.Health:0} HP",258,143,19,white);
             }
+            if (stage.Health is >0 and <=30 && stage.LabStagger<=0)
+                Center("LOW HEALTH",viewH*.69f,21,coral);
             if (stage.LabStagger>0)
             {
-                Center("GUARD BROKEN",viewH*.65f,24,coral);
-                Box(viewW*.5f-72,viewH*.65f+18,144*stage.LabStagger,4,coral);
+                // Keep the rear damage pointer clear of the recovery meter.
+                float y=viewH*.715f;
+                Center("GUARD BROKEN",y,24,coral);
+                Box(viewW*.5f-72,y+18,144*stage.LabStagger,4,coral);
             }
         }
         bool showHealth=DrawLabHealth(stage);
@@ -419,7 +424,7 @@ public partial class ARegionHUD
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "HOLD E   Recover nearby pocket cam",
                 "1 / 2  Melee    3  HUSH    LMB  Slash / jab",
-                "BLUE  Aim + LMB    RED  Tap F / unarmed RMB",
+                "BLUE  Attack or guard    RED  Time your guard",
                 "RMB + LMB  Throw    E  Recover blade",
                 "HOLD E  Carry sentry    E  Put down",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};

@@ -76,10 +76,10 @@ def run():
         for color in ('plain','red','blue'):
             yield from start(112,color,1,fists)
             yield from tap('LeftMouseButton',.17)
-            check('Early contact '+color,armor()==(88 if fists else 84) and hp()==100,detail())
+            check('Early contact '+color,armor()==(72 if color=='blue' else 88 if fists else 84) and hp()==100,detail())
             yield from play_time(.59 if color=='blue' else .39)
             check(('Fists ' if fists else 'Knife ')+color+' response',
-                  hp()==(80 if color=='blue' else 70 if color=='red' else 100) and rate()==1,detail())
+                  hp()==(70 if color=='red' else 100) and rate()==1,detail())
         for color in ('plain','red'):
             yield from start(112,color,1,fists)
             yield from play_time(.34 if fists else .28)

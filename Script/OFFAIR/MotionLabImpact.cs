@@ -26,7 +26,7 @@ public partial class ARegionLoopDirector
 
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue, labBlockCue;
     private TStrongObjectPtr<USoundBase>? labClashCue, labStepCue, labServoCue;
-    private enum LabImpact { None, Jab, Upper, Cut, Block, Parry, Hurt, Rebound }
+    private enum LabImpact { None, Jab, Upper, Cut, Block, Parry, Hurt, Break, Rebound }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
     private int labImpactSide;
@@ -63,7 +63,7 @@ public partial class ARegionLoopDirector
 
     private void CaptureLabClash()
     {
-        if (labImpactAge!=0 || labImpact is not (LabImpact.Block or LabImpact.Parry) || labClashPower<=0) return;
+        if (labImpactAge!=0 || labImpact is not (LabImpact.Block or LabImpact.Parry or LabImpact.Break) || labClashPower<=0) return;
         if (!Alive(labSentry) || labManny is null) { labClashPower=0; return; }
         labClashPoint=labManny.GetSocketLocation(CurrentBeat.Socket);
     }
@@ -74,7 +74,7 @@ public partial class ARegionLoopDirector
     {
         point=labClashPoint;
         power=labClashPower;
-        if (labImpact is not (LabImpact.Parry or LabImpact.Block) || power<=0 || labImpactAge<=0
+        if (labImpact is not (LabImpact.Parry or LabImpact.Block or LabImpact.Break) || power<=0 || labImpactAge<=0
             || !Alive(controller)) return 0;
         controller!.GetPlayerViewPoint(out var eye,out var view);
         if (FVector.Dot(point-eye,MathLibrary.GetForwardVector(view))<8) return 0;
@@ -94,6 +94,7 @@ public partial class ARegionLoopDirector
             LabImpact.Jab   => (.165,labJabCue,.91f,.92f),
             LabImpact.Upper => (.26,labUpperCue,1f,.91f),
             LabImpact.Cut => (.19,labJabCrack,.87f,1.21f),
+            LabImpact.Break => (GuardStunTime,labUpperCue,1.12f,.65f),
             LabImpact.Rebound => (.16,labBlockCue,.9f,.80f),
             LabImpact.Block => (.25,labBlockCue,.80f,.94f),
             LabImpact.Parry => (.48,labBlockCue,.82f,1.18f),
@@ -102,6 +103,8 @@ public partial class ARegionLoopDirector
         labImpactLength = duration;
         if (cue?.Value is { } sound)
             UGameplayStatics.SpawnSound2D(sound,volume,pitch+side*.025f);
+        if (hit==LabImpact.Break && labJabCrack?.Value is { } snap)
+            UGameplayStatics.SpawnSound2D(snap,.92f,.79f);
         if (hit==LabImpact.Jab && labJabCrack?.Value is { } crack)
             UGameplayStatics.SpawnSound2D(crack,.65f,1.04f-side*.035f);
         if (labImpactCamera is null || !SystemLibrary.IsValid(labImpactCamera))
@@ -129,6 +132,17 @@ public partial class ARegionLoopDirector
     private double LabGuardLoad => labImpact==LabImpact.Parry
         ? LabParryLoad : Math.Sin(Math.PI*labBlockBeat/.22)*(1+.55*labCompression);
 
+    private FVector LabBrokenWrist(int side)
+    {
+        if (!LabDazed) return default;
+        double t=GuardStunTime-labGuardStun;
+        double catchHit=RampLab(t,0,.045)-RampLab(t,.045,.12);
+        double open=RampLab(t,.035,.146)-RampLab(t,.20,.50);
+        double fall=RampLab(t,.08,.25)-RampLab(t,.28,.51);
+        double force=side==-labImpactSide ? 1 : .79;
+        return new FVector(-3*catchHit+2*open,12*open-2*catchHit,3*catchHit-11*fall)*force;
+    }
+
     private void ApplyLabImpact(ref FVector offset)
     {
         double t = labImpactAge/labImpactLength;
@@ -141,6 +155,7 @@ public partial class ARegionLoopDirector
             LabImpact.Jab   => (0.0, .42, 1.35, 3.35, .55, 3.35),
             LabImpact.Upper => (3.20, .62, 2.05, 3.4, .85, 4.6),
             LabImpact.Cut => (-.80, 1.3, 2.2, 2.1, .85, 1.9),
+            LabImpact.Break => (7.8, 4.4, 8.6, 8.4, 5.5, -6.0),
             LabImpact.Rebound => (1.35, -1.1, -1.85, 2.8, -1.25, -.8),
             LabImpact.Block => (-1.8, 1.2, 4.15, 1.3, 3.2, .0),
             LabImpact.Parry => (-1.3, .95, 4.6, 1.4, 3.0, .0),
@@ -152,6 +167,13 @@ public partial class ARegionLoopDirector
             back *= 1.26;
             pitch *= 1.38;
             roll *= 1.14;
+        }
+        if (labImpact==LabImpact.Break)
+        {
+            // Initial snap, weight settling, then one small recovery overshoot.
+            recoil=.39+.61*RampLab(t,0,.085)-.18*RampLab(t,.085,.18)
+                +.10*RampLab(t,.18,.235)-1.04*RampLab(t,.25,.73)+.12*RampLab(t,.73,1);
+            offset.Z-=5*(RampLab(t,.03,.32)-RampLab(t,.32,.89));
         }
         if (labImpact==LabImpact.Block) recoil*=1+.36*labCompression;
         double lean = labImpactSide*recoil;

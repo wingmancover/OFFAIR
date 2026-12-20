@@ -226,8 +226,9 @@ public partial class ARegionLoopDirector
         // A link stays on the same sequence. Its first key is the outgoing
         // strike's withdrawal, never the neutral stance.
         labManny!.SetPosition(labBeat,false);
-        if (beat.Heavy && labServoCue?.Value is { } servo)
-            UGameplayStatics.SpawnSound2D(servo,.55f,beat.Move==GuardMove.PlantedHeel ? 1.18f : .91f);
+        if ((beat.Heavy || labPunch==LabPunch.Red) && labServoCue?.Value is { } servo)
+            UGameplayStatics.SpawnSound2D(servo,labPunch==LabPunch.Red ? .76f : .55f,
+                labPunch==LabPunch.Red ? .74f : beat.Move==GuardMove.PlantedHeel ? 1.18f : .91f);
     }
 
     private void TickLabSentry(double delta,bool exposed,bool facing,bool guardPressed,FVector toBody)
@@ -264,7 +265,8 @@ public partial class ARegionLoopDirector
             labPunchTime=Math.Min(labPunchTime,PunchContact-.001);
         double t = labPunchTime;
         if (previous<PunchContact-ParryLead && t>=PunchContact-ParryLead && labJabAir?.Value is { } air)
-            UGameplayStatics.SpawnSound2D(air,CurrentBeat.Heavy ? .66f : .38f,CurrentBeat.Heavy ? .72f : 1.18f);
+            UGameplayStatics.SpawnSound2D(air,labPunch==LabPunch.Red ? .84f : CurrentBeat.Heavy ? .66f : .38f,
+                labPunch==LabPunch.Red ? .62f : CurrentBeat.Heavy ? .72f : 1.18f);
         if (previous<PunchContact)
         {
             if (labPunch!=LabPunch.Blue && guardPressed && facing && exposed && t>=PunchContact-ParryLead)
@@ -277,7 +279,7 @@ public partial class ARegionLoopDirector
             }
         }
         if (!LabPerfect && t>=PunchContact+CurrentBeat.Join && labBeat+1<chainLimit
-            && labContact is GuardContact.Block or GuardContact.Hit or GuardContact.Broken)
+            && labContact is GuardContact.Block or GuardContact.Hit)
         {
             if (exposed)
             {

@@ -63,6 +63,7 @@ public partial class ARegionLoopDirector
         labSentryPost.Z = StartA.ActorLocation.Z - 99;
         BuildLabWorldBody();
         BuildLabProps(lens);
+        BuildLabInjury();
         InitializeLabLook();
         Initialized = true;
         ResetLab(false);
@@ -94,6 +95,7 @@ public partial class ARegionLoopDirector
         if (died) DeathCount++;
         AttemptId++;
         Health = 100;
+        ClearLabInjury();
         if (!died) LabLinked = false;
         HasGun = SecurityDisabled = CameraLearned = LabSliding = labLow = LabControls = false;
         labAction = labRecharge = LabPulse = slideTime = 0;
@@ -150,6 +152,7 @@ public partial class ARegionLoopDirector
         if (!Initialized) StartLab();
         if (!Initialized || !Alive(controller) || !Alive(player))
         {
+            ClearLabInjury();
             SetLabGuardStun(0);
             CloseLabSettings(false);
             RestoreLabLook();
@@ -194,6 +197,7 @@ public partial class ARegionLoopDirector
         // Tab still opens in 0.2 real seconds while the sentry is slowed.
         bool menu = TickLabSettings(usePressed);
         bool selecting = menu || LabDazed || TickLabWheel(LabPerfect ? delta/labSlowRate : delta,alternatePressed);
+        TickLabInjury(delta);
         TickLabPressure(delta);
         labBlueArc=Math.Max(0,labBlueArc-delta);
         labDamageAge=Math.Min(3,labDamageAge+delta);

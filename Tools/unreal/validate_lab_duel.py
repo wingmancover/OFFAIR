@@ -126,11 +126,8 @@ def run():
         yield from wait('Attack')
         yield from stage.until(lambda:'BLUE' in hint(),.25)
         check('Counter has a real tell',prop('LabSentryHealth')==remaining and hp()==100,info())
-        bone='upperarm_r' if hint().startswith('Rising') else 'upperarm_l'
-        stage.look(sentry().skeletal_mesh_component.get_socket_location(bone))
-        yield from stage.until(lambda:'Strike now' in hint(),.28)
         yield from tap('LeftMouseButton',.26)
-        check('Aim at the blue shoulder to break the reply',hp()==100 and rate()==1 and
+        check('Attack to break the blue reply',hp()==100 and rate()==1 and
               prop('LabSentryHealth')==remaining-28 and '[E]  Execute' not in hint()
               and not pc.is_move_input_ignored(),info())
 

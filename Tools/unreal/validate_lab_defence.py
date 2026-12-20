@@ -1,4 +1,4 @@
-"""Lab pressure, precise aim and interruption. Physical samples, no state writes."""
+"""Lab guard pressure, blue interruption, red break and injury feedback."""
 from pathlib import Path
 import sys
 import unreal as u
@@ -42,20 +42,6 @@ def run():
         stage.pos(base.x+112,base.y)
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
         yield from stage.until(lambda:'BLUE' in hint() or 'RED' in hint() or 'Guard' in hint() and ' punch' in hint(),1.5)
-
-    def aim(bone):
-        stage.look(sentry().skeletal_mesh_component.get_socket_location(bone))
-    def shoulder():
-        return 'upperarm_r' if hint().startswith('Right') else 'upperarm_l'
-    def track(bone):
-        # A new attack can replace the idle pose after the first sample.
-        end=now()+.35
-        while now()<end:
-            aim(bone)
-            yield 0
-            if 'BLUE' in hint() and 'Strike now' in hint():
-                return
-        raise AssertionError([bone,info()])
 
     def measure():
         before=x()
@@ -132,27 +118,23 @@ def run():
     yield from start('blue')
     warning=now()
     yield from play_time(.12)
-    joint=shoulder()
     static=pc.get_control_rotation()
     yield from play_time(.18)
     check('Blue window does not pull the camera',abs(pc.get_control_rotation().pitch-static.pitch)<.05,info())
-    # Keep following the moving shoulder. There is less time left than a
-    # full .175 s knife wind-up when the attack button goes down.
-    while now()-warning<.60:
-        aim(joint)
-        yield 0
-    check('Aimed during late blue wind-up','Strike now' in hint(),[now()-warning,info()])
+    # Deliberately leave the crosshair well to the side of the guard.
+    # Click late enough that a full knife swing would normally trade.
+    pc.set_control_rotation(u.Rotator(yaw=153,pitch=-7))
+    yield from stage.until(lambda:now()-warning>=.60,.45)
+    check('Blue needs no target alignment','Interrupt' in hint() and 'Guard' in hint(),info())
     yield from tap('LeftMouseButton',.26)
     check('Correct late click still interrupts',armor()==72 and health()==100 and rate()==1,info())
 
     yield from start('blue')
-    yield from track(shoulder())
     pc.set_control_rotation(u.Rotator(yaw=110,pitch=0))
     yield from tap('LeftMouseButton',.32)
-    check('Turning away cancels previous aim',armor()==100 and rate()==1,info())
+    check('Turning away prevents a free interrupt',armor()==100 and rate()==1,info())
 
     yield from start('blue')
-    yield from track(shoulder())
     down('LeftMouseButton',True)
     try:
         yield 0
@@ -168,7 +150,7 @@ def run():
     finally:
         down('LeftMouseButton',False)
 
-    for drill,bone,pitch in ((6,'spine_04',0),(7,'spine_02',-23),(5,'calf_l',-39),(5,'spine_04',-6)):
+    for drill in (6,7,5):
         if drill==6:
             yield from start('blue',6,True)
         else:
@@ -177,24 +159,19 @@ def run():
             down('F',True)
             try:
                 yield from stage.until(lambda:mode()=='BLOCK',1)
-                # Keep low joints in frame before selection. An offscreen
-                # limb deliberately falls back to the chest for that beat.
-                pc.set_control_rotation(u.Rotator(yaw=180,pitch=pitch))
                 yield from stage.until(lambda:'BLUE' in hint(),.5)
             finally:
                 down('F',False)
         yield from play_time(.12)
-        yield from track(bone)
         yield from tap('LeftMouseButton',.05)
-        check('Joint move '+str(drill)+' '+bone,mode()=='LOW KICK' if bone=='calf_l' else 'JAB' in mode(),info())
+        check('Automatic reaction '+str(drill),mode()=='LOW KICK' if drill==5 else 'JAB' in mode(),info())
         yield from play_time(.29)
-        check('Joint interrupt '+str(drill)+' '+bone,armor()==72 and health()==100 and rate()==1,info())
+        check('Interrupt '+str(drill),armor()==72 and health()==100 and rate()==1,info())
 
     yield from start('plain')
     yield from wear_down()
     tune('blue')
     yield from stage.until(lambda:'BLUE' in hint(),2)
-    yield from track(shoulder())
     yield from tap('LeftMouseButton',.53)
     check('Low before blue enables E without auto execution',armor()==1 and '[E]  Execute' in hint()
           and not pc.is_move_input_ignored() and rate()==1,info())
@@ -202,8 +179,53 @@ def run():
     check('Fresh E launches knife finish',mode()=='RIPOSTE',info())
     yield from start('blue')
     yield from tap('BackSpace',.32)
-    check('Retry removes square and counter',mode()=='STAND' and rate()==1 and armor()==health()==100 and 'BLUE' not in hint(),info())
+    check('Retry removes warning and counter',mode()=='STAND' and rate()==1 and armor()==health()==100 and 'BLUE' not in hint(),info())
 
+    # The blue hold uses the same pressure curve. No automatic slow time.
+    yield from start('blue',3,True)
+    down('RightMouseButton',True)
+    try:
+        blue_one=yield from measure()
+        blue_two=yield from measure()
+        check('RMB holds through two blue strikes',health()==100 and armor()==100 and rate()==1
+              and blue_two[0]>blue_one[0]+1 and not pc.is_move_input_ignored(),[blue_one,blue_two])
+    finally:
+        down('RightMouseButton',False)
+
+    yield from start('red',6,True)
+    down('F',True)
+    try:
+        origin=x()
+        yield from stage.until(lambda:mode()=='STUNNED',1.1)
+        contact=now()
+        yield from play_time(.09)
+        tilt=abs((camera.get_camera_rotation().roll+180)%360-180)
+        check('Red breaks guard with heavier impact',health()==70 and tilt>6 and x()-origin>26 and
+              pc.is_move_input_ignored() and not pc.is_look_input_ignored(),[tilt,x()-origin,info()])
+        yield from shot('broken')
+        yield from stage.until(lambda:mode()!='STUNNED',.68)
+        check('Hands stay open through break, movement returns',.48<now()-contact<.64
+              and not pc.is_move_input_ignored() and mode()!='GUARD' and health()==70,[now()-contact,info()])
+    finally:
+        down('F',False)
+
+    yield from start('red',6)
+    stage.call('ApplyRegionDamage',45.,prop('AttemptId'))
+    pc.set_control_rotation(u.Rotator(yaw=90))
+    yield from stage.until(lambda:mode()=='STUNNED',1.1)
+    check('Unprotected red also staggers',health()==25 and pc.is_move_input_ignored(),info())
+    yield from play_time(.055)
+    yield from shot('critical-right')
+    pc.set_control_rotation(u.Rotator(yaw=0))
+    yield from play_time(.06)
+    yield from shot('critical-behind')
+    stage.pos(base.x+675,base.y)
+    yield from play_time(1.18)
+    check('After flash, critical health persists',health()==25 and rate()==1 and not pc.is_move_input_ignored(),info())
+    yield from shot('critical-faded')
+    yield from tap('BackSpace',.21)
+    check('Restart clears critical state',health()==100 and mode()=='STAND',info())
+    yield from shot('fresh')
 
 if __name__=='__main__':
     stage.run=run

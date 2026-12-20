@@ -22,8 +22,9 @@ public partial class ARegionLoopDirector
         // Keep the earned heavy through recovery even if the player lets go.
         if (AdaptiveGuard && labPressure>=2)
         {
+            // Queue the heavy for the next exchange. Blocking two jabs must
+            // leave the third beat available for its longer deflection.
             labBreakerDue=true;
-            chainLimit=labBeat+1;
         }
         labCompression=(labPressure-1)/3;
         // Centimetres of swept, horizontal displacement. Do not carry blocked
@@ -58,18 +59,6 @@ public partial class ARegionLoopDirector
         var origin=player.ActorLocation;
         player.SetActorLocation(origin+labYieldAxis*step,true,out var hit,false);
         labYield=hit.BlockingHit ? 0 : labYield-step;
-    }
-
-    // Interrupt an unlit attack without opening a slow-motion counter or an execution.
-    private void TurnLabBlow()
-    {
-        labPunchSide=0;
-        labPunchTime=0;
-        labContact=GuardContact.Parried;
-        labStepTaken=labStepDistance=0;
-        if (AdaptiveGuard) Tactic(Duel.Recover,.08);
-        PlayLabRecoil("MM_Death_Front_01",.50);
-        LabMessage("PERFECT DEFLECT",.48f);
     }
 
     private void PlayLabRecoil(string clip,double duration)

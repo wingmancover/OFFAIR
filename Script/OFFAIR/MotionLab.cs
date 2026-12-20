@@ -76,7 +76,9 @@ public partial class ARegionLoopDirector
         ApplyLabLook(0);
         ClearLabFight();
         labGuardHeld = controller!.IsInputKeyDown(new FKey("RightMouseButton"));
-        labFGuardHeld = controller.IsInputKeyDown(new FKey("F"));
+        labLeftAlt = controller.IsInputKeyDown(new FKey("LeftAlt"));
+        labRightAlt = controller.IsInputKeyDown(new FKey("RightAlt"));
+        labPromptHeld = controller.IsInputKeyDown(new FKey("H"));
         labWaitForAimUp = labGuardHeld;
         labNextCut = 1;
         labAimButton = labBlockButton = labJabButton = default;
@@ -126,6 +128,7 @@ public partial class ARegionLoopDirector
         LabMessage(died ? "REWIND   /   gear reset" : "STAGE  03   /   motion test");
     }
 
+    private bool labPromptHeld;
     private bool LabPress(string name) => controller!.WasInputKeyJustPressed(new FKey(name));
     private bool ShiftDown => controller!.IsInputKeyDown(new FKey("LeftShift"))
         || controller.IsInputKeyDown(new FKey("RightShift"));
@@ -178,7 +181,9 @@ public partial class ARegionLoopDirector
         // Consume the edge even while the tool is unavailable or the camera owns input.
         bool usePressed = FreshPress("LeftMouseButton", ref labUseHeld);
         bool mouseGuardPressed = FreshPress("RightMouseButton", ref labGuardHeld);
-        bool keyGuardPressed = FreshPress("F", ref labFGuardHeld);
+        // Sample both even if one was pressed this frame. The combined guard
+        // only re-arms after both Alt keys and any mouse guard are up.
+        bool keyGuardPressed = FreshPress("LeftAlt",ref labLeftAlt) | FreshPress("RightAlt",ref labRightAlt);
         // Releasing LMB can briefly mask RMB. Require the same two samples
         // as combat before re-arming the mouse guard after a throw.
         bool alternatePressed = labAimButton.Sample(labGuardHeld,mouseGuardPressed);
@@ -199,7 +204,8 @@ public partial class ARegionLoopDirector
         }
         // Tab still opens in 0.2 real seconds while the sentry is slowed.
         bool menu = TickLabSettings(usePressed);
-        if (!menu && !RemoteActive && LabPress("H"))
+        bool toggleHint = FreshPress("H",ref labPromptHeld);
+        if (!menu && !RemoteActive && toggleHint)
         {
             labHideAttackText=!labHideAttackText;
             LabMessage(labHideAttackText ? "Attack prompts off" : "Attack prompts on",.8f);
@@ -263,9 +269,9 @@ public partial class ARegionLoopDirector
         }
         TickLabDamage(delta);
         TickLabPatrol(delta);
-        // A valid crouched F takedown has already claimed the input in LabInteract.
+        // F is reserved for a rear takedown.
         bool mouseGuard = LabFistsEquipped && !labWaitForAimUp;
-        bool guardPressed = labBlockButton.Sample(labFGuardHeld || (mouseGuard && labGuardHeld),
+        bool guardPressed = labBlockButton.Sample(LabAltHeld || (mouseGuard && labGuardHeld),
             keyGuardPressed || (mouseGuard && mouseGuardPressed));
         int attempt = AttemptId;
         TickLabFight(delta,guardPressed,usePressed,selecting || LabCarryBusy);

@@ -19,6 +19,7 @@ public partial class ARegionLoopDirector
     private int circleSide, exchange, chainLimit;
     // Count committed moves so interrupting a colour cannot reroll it.
     private int labSinceRed;
+    private bool labNextPlainCombo;
     private bool labBreakerDue;
     private const double GuardQuietTime=.90;
     private double recentHit;
@@ -48,6 +49,7 @@ public partial class ARegionLoopDirector
         Tactic(Duel.None);
         guardPose=null;
         circleSide=exchange=labSinceRed=0;
+        labNextPlainCombo=false;
         labBreakerDue=false;
         labLastChain=0;
         recentHit=0;
@@ -335,17 +337,17 @@ public partial class ARegionLoopDirector
         }
     }
 
-    // Play only the opening beat of each existing clip, including its recovery.
-    private const int PlainJab=2, BlueBackfist=10, RedHammer=6;
+    // Alternate the solo jab with the authored jab-cross-lift combination.
+    // Both open with a plain jab. Coloured attacks retain their unique clips.
+    private const int PlainJab=2, PlainCombination=3, BlueBackfist=10, RedHammer=6;
     private int PickDuelChain(bool step)
     {
         labPunch=step || pressureFinish || WantsLabBreaker ? LabPunch.Red : RollLabPunch();
         labSinceRed=labPunch==LabPunch.Red ? 0 : Math.Min(5,labSinceRed+1);
-        return labPunch switch
-        {
-            LabPunch.Blue => BlueBackfist,
-            LabPunch.Red => RedHammer,
-            _ => PlainJab
-        };
+        if (labPunch==LabPunch.Blue) return BlueBackfist;
+        if (labPunch==LabPunch.Red) return RedHammer;
+        int plain=labNextPlainCombo ? PlainCombination : PlainJab;
+        labNextPlainCombo=!labNextPlainCombo;
+        return plain;
     }
 }

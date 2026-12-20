@@ -41,18 +41,19 @@ def run():
                         if str(c.get_attach_socket_name()) =='spine_04']+[0])
         if drill==5:
             yield from stage.until(lambda:' punch' in hint(),1.4)
-            down('F',True)
+            down('LeftAlt',True)
             try:
                 stage.d.set_editor_property('LabAttackWeights',weights)
                 yield from stage.until(lambda:'High kick' in hint(),1.4)
             finally:
-                down('F',False)
+                down('LeftAlt',False)
         yield from stage.until(lambda:light()>0,1.6)
         return light,actor.get_component_by_class(u.SkeletalMeshComponent)
 
     for red in (False,True):
         label='red' if red else 'blue'
         duration=.90 if red else .75
+        lead=.22 if red else .16
         light,mesh=yield from approach(red)
         start=now()
         levels=[]
@@ -68,15 +69,15 @@ def run():
                 check(label+' peak agrees with timed guard',('Parry now' in hint())==red,hint())
             if .05<t<.23 and not heard:
                 heard=playing('Load' if red else 'Charge')
-            if t>duration-.16 and not snap:
+            if t>duration-lead and not snap:
                 snap=playing('Snap')
-            if (duration-.16)*.55<=t<duration-.16:
+            if (duration-lead)*.55<=t<duration-lead:
                 poses.append(mesh.get_socket_location('pelvis').z)
             yield 0
         elapsed=now()-start
         check(label+' steadily brightens',len(levels)>20 and levels[0]<8 and
               all(x<=y+.001 for x,y in zip(levels,levels[1:])),[round(x,1) for x in levels])
-        check(label+' peak lasts until contact',peak is not None and abs(elapsed-peak-.16)<.04 and
+        check(label+' peak lasts until contact',peak is not None and abs(elapsed-peak-lead)<.04 and
               abs(elapsed-duration)<.05 and not light() and hp()==(70 if red else 80),[peak,elapsed,hp()])
         check(label+' moves into a loaded stance',len(poses)>5 and poses[0]-min(poses)>(8 if red else 2),poses)
         check(label+' motor and release',heard and snap==red,[heard,snap])
@@ -96,7 +97,7 @@ def run():
 
     light,mesh=yield from approach(True)
     yield from stage.until(lambda:light()>=80.99,.87)
-    yield from tap('F',.07)
+    yield from tap('LeftAlt',.07)
     yield from stage.until(lambda:prop('LabStance')=='PERFECT',.27)
     check('Parry from red light alone',not light() and hp()==100)
     light,mesh=yield from approach(False)

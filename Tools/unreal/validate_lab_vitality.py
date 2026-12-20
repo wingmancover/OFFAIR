@@ -46,11 +46,11 @@ def run():
     def block():
         stage.d.set_editor_property('LabAttackWeights',u.Vector(0,0,1))
         yield from stage.until(lambda:'Parry now' in hint(),2.6)
-        yield from tap('F',.12)
+        yield from tap('LeftAlt',.12)
         check('Parry alone never opens E',state()=='PERFECT' and not can_finish() and free(),details())
     def counter():
         yield from block()
-        yield from tap('LeftMouseButton',.29)
+        yield from tap('LeftMouseButton',.88)
     # A counter from above the notch can still reach the standing melee floor.
     yield from reset()
     for i in range(4):
@@ -66,7 +66,7 @@ def run():
     yield from block()
     down('E',True)
     try:
-        yield from tap('LeftMouseButton',.71)
+        yield from tap('LeftMouseButton',1.28)
         check('Low counter exposes guard but held E cannot claim it',hp()==1 and can_finish() and free(),details())
         yield from shot('exposed')
     finally:

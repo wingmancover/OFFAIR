@@ -77,7 +77,7 @@ public partial class ARegionLoopDirector
     private void ResetLabSentry(bool respawning = false)
     {
         ClearLabCarry();
-        LabTargetLocked=false;
+        SetLabLock(false);
         StopLabWarning();
         if (Alive(labSentry)) labSentry!.DestroyActor();
         labPunchSide = 0;
@@ -145,8 +145,9 @@ public partial class ARegionLoopDirector
         bool counter=melee && (labCounterStrike || labBlueStrike);
         // A counter must start below the notch to stun. Reaching the melee
         // floor also allows a standing execution without forcing a stun.
-        bool finish=counter && LabWeak;
-        int damage=!melee ? 34 : labBlueStrike ? LabBreakDamage : counter ? LabCounterDamage : LabBladeEquipped ? 16 : 12;
+        bool finish=melee && labCounterStrike && labFinishEligible;
+        int damage=!melee ? 34 : labBlueStrike ? LabBreakDamage :
+            counter ? LabCounterDamage-2*LightCounterDamage : LabBladeEquipped ? 16 : 12;
         DamageLabSentry(damage,melee);
         if (LabSentryHealth<=0)
         {
@@ -160,13 +161,16 @@ public partial class ARegionLoopDirector
             LabMessage("Armored",.30f);
             return;
         }
-        if (finish)
+        if (melee && labBlueStrike)
         {
-            if (labBlueStrike) BreakLabGuard(forward);
-            StunLabSentry(uppercut:!labBlueStrike && !LabBladeEquipped);
+            BreakLabGuard(forward);
             return;
         }
-        if (melee && labBlueStrike) { BreakLabGuard(forward); return; }
+        if (finish)
+        {
+            StunLabSentry(uppercut:!LabBladeEquipped);
+            return;
+        }
         AlertLabImpact(forward);
         if (labStun>0) return;
         AttachLabPlate();

@@ -65,8 +65,8 @@ def run():
         yield from wear_down()
         stage.d.set_editor_property('LabAttackWeights',u.Vector(0,0,1))
         yield from stage.until(lambda:'Parry now' in prop('PromptText'),1.7)
-        yield from tap('F',.14)
-        yield from tap('LeftMouseButton',.61)
+        yield from tap('LeftAlt',.14)
+        yield from tap('LeftMouseButton',1.20)
         check(mode+' weak counter opens standing finish','[E]  Execute' in prop('PromptText')
               and prop('LabSentryHealth')==1 and free(),prop('PromptText'))
         if mode=='front':

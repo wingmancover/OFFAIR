@@ -59,7 +59,7 @@ def run():
         return result
 
     yield from start('plain',3,True)
-    down('F',True)
+    down('LeftAlt',True)
     try:
         steps=[]
         for i in range(3):
@@ -71,11 +71,11 @@ def run():
         check('Fourth and fifth blocks cap at nine centimetres',
               abs(fourth[0]-9)<.2 and abs(fifth[0]-9)<.2 and health()==100,[fourth,fifth])
     finally:
-        down('F',False)
+        down('LeftAlt',False)
 
     # Pressure crosses the recovery between combos. Deflect the next hit to unload.
     yield from start('plain',1,True)
-    down('F',True)
+    down('LeftAlt',True)
     try:
         one=yield from measure()
         two=yield from measure()
@@ -84,36 +84,40 @@ def run():
         # Second beat starts .125 s after contact. Time the fresh press
         # from the previous block's recovery (about .22 s after contact).
         # Only this short release can contribute passive decay.
-        yield from play_time(.34)
-        down('F',False)
-        yield from play_time(.075)
-        down('F',True)
-        yield from stage.until(lambda:mode()=='DEFLECT',.25)
-        check('Timed block unloads without slowing time',health()==100 and rate()==1,info())
+        # 17 frames at 40 Hz from block recovery, with three released.
+        for _ in range(14):
+            yield 0
+        down('LeftAlt',False)
+        for _ in range(3):
+            yield 0
+        down('LeftAlt',True)
+        yield from stage.until(lambda:mode()=='PERFECT',.25)
+        check('Timed block unloads and opens counter',health()==100 and rate()==.25,info())
+        yield from stage.until(lambda:rate()==1,.4)
         recovered=yield from measure()
         check('Two charges released on deflect',abs(recovered[0]-two[0])<.7,[two,recovered])
     finally:
-        down('F',False)
+        down('LeftAlt',False)
 
     stage.pos(base.x+645,base.y)
     yield from play_time(2.5)
     sentry().set_actor_location_and_rotation(base,u.Rotator(yaw=-90),False,True)
     stage.pos(base.x+112,base.y)
     pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
-    down('F',True)
+    down('LeftAlt',True)
     try:
         after_rest=yield from measure()
         check('Lowering arms restores the light response',abs(after_rest[0]-one[0])<.45,[after_rest,one])
     finally:
-        down('F',False)
+        down('LeftAlt',False)
 
     yield from start('plain',1,True)
-    down('F',True)
+    down('LeftAlt',True)
     try:
         clean=yield from measure()
         check('Restart clears pressure',abs(clean[0]-one[0])<.5,[clean,one])
     finally:
-        down('F',False)
+        down('LeftAlt',False)
 
     yield from start('blue')
     warning=now()
@@ -127,7 +131,7 @@ def run():
     yield from stage.until(lambda:now()-warning>=.60,.45)
     check('Blue needs no target alignment','Interrupt' in hint() and 'Guard' in hint(),info())
     yield from tap('LeftMouseButton',.26)
-    check('Correct late click still interrupts',armor()==72 and health()==100 and rate()==1,info())
+    check('Correct late click still interrupts',armor()==72 and health()==100 and rate()==.25,info())
 
     yield from start('blue')
     pc.set_control_rotation(u.Rotator(yaw=110,pitch=0))
@@ -156,17 +160,17 @@ def run():
         else:
             yield from start('plain',drill,True)
             tune('blue')
-            down('F',True)
+            down('LeftAlt',True)
             try:
                 yield from stage.until(lambda:mode()=='BLOCK',1)
                 yield from stage.until(lambda:'BLUE' in hint(),.5)
             finally:
-                down('F',False)
+                down('LeftAlt',False)
         yield from play_time(.12)
-        yield from tap('LeftMouseButton',.05)
+        yield from tap('LeftMouseButton',0)
         check('Automatic reaction '+str(drill),mode()=='LOW KICK' if drill==5 else 'JAB' in mode(),info())
-        yield from play_time(.29)
-        check('Interrupt '+str(drill),armor()==72 and health()==100 and rate()==1,info())
+        yield from play_time(.18)
+        check('Interrupt '+str(drill),armor()==72 and health()==100 and rate()==.25,info())
 
     yield from start('plain')
     yield from wear_down()
@@ -197,7 +201,7 @@ def run():
     for event in ('miss','parry','break'):
         yield from start('blue',3,True)
         tune('plain')
-        down('F',True)
+        down('LeftAlt',True)
         try:
             mixed=[]
             for _ in range(3):
@@ -209,17 +213,17 @@ def run():
             tune('plain')
             if event=='break':
                 yield from stage.until(lambda:mode()=='STUNNED',1.02)
-                down('F',False)
+                down('LeftAlt',False)
                 yield from stage.until(lambda:mode()!='STUNNED',.7)
                 guard=sentry().get_actor_location()
                 stage.pos(guard.x+112,guard.y)
                 pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
-                down('F',True)
+                down('LeftAlt',True)
             elif event=='parry':
                 yield from stage.until(lambda:'Parry now' in hint(),.87)
-                down('F',False)
+                down('LeftAlt',False)
                 yield from play_time(.05)
-                down('F',True)
+                down('LeftAlt',True)
                 yield from stage.until(lambda:mode()=='PERFECT',.32)
                 yield from stage.until(lambda:rate()==1,.7)
             else:
@@ -236,10 +240,10 @@ def run():
                 check(('Red parry' if event=='parry' else 'Missed red')+' releases pressure exactly once',
                       abs(result[0]-mixed[1])<.65 and health()==100,[result,mixed,info()])
         finally:
-            down('F',False)
+            down('LeftAlt',False)
 
     yield from start('red',6,True)
-    down('F',True)
+    down('LeftAlt',True)
     try:
         origin=x()
         yield from stage.until(lambda:mode()=='STUNNED',1.1)
@@ -253,7 +257,7 @@ def run():
         check('Hands stay open through break, movement returns',.48<now()-contact<.64
               and not pc.is_move_input_ignored() and mode()!='GUARD' and health()==70,[now()-contact,info()])
     finally:
-        down('F',False)
+        down('LeftAlt',False)
 
     yield from start('red',6)
     stage.call('ApplyRegionDamage',45.,prop('AttemptId'))

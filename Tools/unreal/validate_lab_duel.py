@@ -74,7 +74,7 @@ def run():
         face()
         yield 0
     check('Starts a step before contact',tactic()=='Attack' and 133<gap()<=165.1 and hp()==100,info())
-    down('F',True)
+    down('LeftAlt',True)
     try:
         yield from stage.until(lambda:'Quick punch' in hint(),.28)
         check('Range check is unlit','BLUE' not in hint() and 'RED' not in hint(),info())
@@ -85,23 +85,29 @@ def run():
         yield from play_time(.26)
         check('Reset spacing after contact',gap()>start+23 and hp()==100,info())
     finally:
-        down('F',False)
+        down('LeftAlt',False)
 
-    # A held guard only invites the breaker after two actual blocks.
+    # The solo jab and the first jab of the string queue the breaker.
+    # The two remaining punches must still land before the feint.
     for parry in (False,True):
         yield from reset(112)
-        down('F',True)
+        down('LeftAlt',True)
         try:
             blocks=0
+            moves=[]
             previous=''
             deadline=now()+7
             while tactic()!='Feint' and now()<deadline:
                 face()
+                if ' punch' in hint() and len(moves)==blocks:
+                    moves.append(hint().split('   /')[0].strip())
                 if mode()=='BLOCK' and previous!='BLOCK':
                     blocks+=1
                 previous=mode()
                 yield 0
-            check('Exactly two contacts before feint',tactic()=='Feint' and blocks==2,[blocks,info()])
+            check('Solo jab and full combination before pressure feint',
+                  tactic()=='Feint' and blocks==4 and hp()==100 and
+                  moves==['Quick punch','Quick punch','Right punch','Left punch'],[blocks,moves,info()])
             face()
             yield from play_time(.18)
             check('Feint has no warning or damage',tactic()=='Feint' and hp()==100
@@ -110,18 +116,18 @@ def run():
             yield from wait('Attack')
             face()
             yield from stage.until(lambda:'RED' in hint(),.4)
-            check('Readable breaker with guard prompt','[F]' in hint() and 'SHIFT' not in hint(),info())
+            check('Readable breaker with guard prompt','[ALT]' in hint() and 'SHIFT' not in hint(),info())
             if parry:
-                down('F',False)
+                down('LeftAlt',False)
                 yield from stage.until(lambda:'Parry now' in hint(),1.1)
-                yield from tap('F',.10)
+                yield from tap('LeftAlt',.10)
                 yield from stage.until(lambda:mode()=='PERFECT',.28)
                 check('Fresh guard stops breaker',hp()==100 and rate()==.25,info())
             else:
                 yield from stage.until(lambda:hp()<100,1.12)
                 check('Holding guard takes full damage and stun',hp()==70 and mode()=='STUNNED',info())
         finally:
-            down('F',False)
+            down('LeftAlt',False)
 
     for fists in (False,True):
         yield from reset(112,fists)
@@ -143,13 +149,13 @@ def run():
         yield from stage.until(lambda:'Quick punch' in hint(),.18)
         check('Return only after spacing out',gap()>125 and 'BLUE' not in hint() and 'RED' not in hint()
               and prop('LabSentryHealth')==remaining and hp()==100,info())
-        down('F',True)
+        down('LeftAlt',True)
         try:
             yield from stage.until(lambda:mode()=='BLOCK',.6)
             check('Backing off the attack to block works',hp()==100 and rate()==1 and
                   prop('LabSentryHealth')==remaining and not pc.is_move_input_ignored(),info())
         finally:
-            down('F',False)
+            down('LeftAlt',False)
 
     # Block a probe with a wall immediately behind the guard. He must
     # re-engage, not retreat through it or cycle between brace and retreat.
@@ -159,16 +165,16 @@ def run():
     try:
         wall.set_actor_location(base+u.Vector(-62,0,196),False,True)
         yield from wait('Attack')
-        down('F',True)
+        down('LeftAlt',True)
         yield from stage.until(lambda:mode()=='BLOCK',.65)
-        down('F',False)
+        down('LeftAlt',False)
         yield from wait('Break')
         yield from wait('Brace')
         yield from wait('Attack',1.35)
         check('Contests close range with back to wall',hp()==100 and here().x>base.x-23
               and gap()<125 and 'Quick punch' in hint(),info())
     finally:
-        down('F',False)
+        down('LeftAlt',False)
         wall.set_actor_transform(saved,False,True)
 
     yield from reset(172)

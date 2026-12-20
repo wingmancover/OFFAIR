@@ -108,7 +108,7 @@ def run():
         sentry().set_actor_location_and_rotation(base,u.Rotator(yaw=-90),False,True)
         stage.pos(base.x+distance,base.y)
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
-        yield from stage.until(lambda:' punch' in prompt(),1)
+        yield from stage.until(lambda:' punch' in prompt(),1.9)
         opening=prompt().split()[0]
         openings.append(opening)
         return opening
@@ -135,8 +135,8 @@ def run():
         yield from play_time(.05)
         down(RMB,False)
         yield from stage.until(lambda:stance()=='PERFECT' or gap()>122,.30)
-        check(side+' tap opens uppercut',stance()=='PERFECT' and .24<rate()<.26 and abs(gap()-112)<2
-              and side+' uppercut' in prompt() and free() and abs(grade()-.78)<.01,report())
+        check(side+' tap opens combo',stance()=='PERFECT' and .24<rate()<.26 and abs(gap()-112)<2
+              and 'Jab  /  jab  /  uppercut' in prompt() and free() and abs(grade()-.78)<.01,report())
 
     # The same melee state drives both weapons. Strike direction is independent
     # of which hand actually owns the blade.
@@ -178,29 +178,29 @@ def run():
 
     # A held guard must not coexist with a cut or come back on recovery.
     yield from tap('Two',.43)
-    down('F',True)
+    down('LeftAlt',True)
     try:
         yield from play_time(.26)
-        check('F raises blade guard',stance()=='GUARD' and wrist('l')[2]>-10,report())
+        check('Alt raises blade guard',stance()=='GUARD' and wrist('l')[2]>-10,report())
         yield from shot('bayonet-guard')
         yield from tap(LMB,.05)
-        check('Slash lowers off hand with F held',stance()=='R CUT' and wrist('l')[2]<-15
+        check('Slash lowers off hand with Alt held',stance()=='R CUT' and wrist('l')[2]<-15
               and held_blade(),[report(),wrist('l')])
         yield from play_time(.76)
-        check('Consumed F stays down after cut',stance()=='STAND' and held_blade(),report())
+        check('Consumed Alt stays down after cut',stance()=='STAND' and held_blade(),report())
         yield from approach(unlit=True)
         yield from play_time(.7)
-        check('Held F after slash takes an actual punch',gap()>122 and rate()==1 and
+        check('Held Alt after slash takes an actual punch',gap()>122 and rate()==1 and
               stance() not in ('BLOCK','GUARD','PERFECT'),report())
     finally:
-        down('F',False)
+        down('LeftAlt',False)
     yield from play_time(.12)
-    down('F',True)
+    down('LeftAlt',True)
     try:
         yield from play_time(.23)
-        check('Fresh F restores blade guard',stance()=='GUARD' and held_blade(),report())
+        check('Fresh Alt restores blade guard',stance()=='GUARD' and held_blade(),report())
     finally:
-        down('F',False)
+        down('LeftAlt',False)
     yield from reset()
 
     for armed in (False,True):
@@ -208,13 +208,13 @@ def run():
         if not armed:
             yield from throw_for_fists()
         yield from approach(unlit=True)
-        down('F',True)
+        down('LeftAlt',True)
         try:
             yield from play_time(.65)
-            check(mode+' early F blocks normally',stance()=='BLOCK' and rate()==1 and abs(gap()-112)<2
+            check(mode+' early Alt blocks normally',stance()=='BLOCK' and rate()==1 and abs(gap()-112)<2
                   and (not armed or held_blade()),report())
         finally:
-            down('F',False)
+            down('LeftAlt',False)
         yield from reset()
         if not armed:
             yield from throw_for_fists()
@@ -222,12 +222,14 @@ def run():
         yield from wear_down()
         first=yield from approach()
         yield from stage.until(lambda:'Parry now' in prompt(),.91)
-        yield from tap('F',0)
+        yield from tap('LeftAlt',0)
         yield from stage.until(lambda:stance()=='PERFECT' or gap()>122,.31)
-        check(mode+' timed F parries',stance()=='PERFECT' and .24<rate()<.26 and heartbeat()
-              and ('Counter slash' if armed else first+' uppercut') in prompt(),report())
+        check(mode+' timed Alt parries',stance()=='PERFECT' and .24<rate()<.26 and heartbeat()
+              and ('Jab  /  jab  /  slash' if armed else 'Jab  /  jab  /  uppercut') in prompt(),report())
         yield from tap(LMB,0)
-        check(mode+' counter on LMB',rate()==1 and stance()==('COUNTER CUT' if armed else first[0]+' UPPER')
+        check(mode+' first counter jab',rate()==1 and stance()=='L JAB',report())
+        yield from stage.until(lambda:stance() in ('COUNTER CUT','R UPPER'),.69)
+        check(mode+' counter on LMB',rate()==1 and stance()==('COUNTER CUT' if armed else 'R UPPER')
               and (not armed or held_blade()),report())
         if not armed:
             yield from stage.until(can_execute,.45)
@@ -414,13 +416,13 @@ def run():
     yield from wear_down()
     yield from approach()
     yield from stage.until(lambda:'Parry now' in prompt(),.91)
-    yield from tap('F',0)
+    yield from tap('LeftAlt',0)
     yield from stage.until(lambda:stance()=='PERFECT',.32)
     shutter=prop('TutorialGate')
     saved=shutter.get_actor_transform()
     try:
         shutter.set_actor_location(base+u.Vector(-90,0,195),False,True)
-        yield from tap(LMB,.56)
+        yield from tap(LMB,1.13)
         yield from tap('E',.12)
         check('No room to fall keeps control and blade',free() and held_blade() and not falling()
               and not can_execute() and prop('LabSentryHealth')==1,report())
@@ -433,9 +435,9 @@ def run():
         yield from wear_down()
         yield from approach()
         yield from stage.until(lambda:'Parry now' in prompt(),.91)
-        yield from tap('F',0)
+        yield from tap('LeftAlt',0)
         yield from stage.until(lambda:stance()=='PERFECT',.32)
-        yield from tap(LMB,.57)
+        yield from tap(LMB,1.14)
         yield from tap('E',delay)
         check(interrupted+' during kneeling execution',not free() and held_blade() and not falling(),report())
         attempt=prop('AttemptId')
@@ -494,7 +496,7 @@ def run():
     check('Fresh RMB guards with empty hand',stance()=='GUARD',report())
     yield from reset_fists()
 
-    for keys in (('F',),(RMB,),('F',RMB)):
+    for keys in (('LeftAlt',),(RMB,),('LeftAlt',RMB)):
         label='+'.join(keys)
         for key in keys:
             down(key,True)
@@ -687,8 +689,11 @@ def run():
         down(LMB,True)
         yield from play_time(.05)
         down(LMB,False)
-        check(side+' uppercut restores time and camera grade',stance()==side[0]+' UPPER' and rate()==1
+        check(side+' light jab restores time and camera grade',stance()=='L JAB' and rate()==1
               and abs(grade()-original)<.001 and not falling() and free(),report())
+        yield from stage.until(lambda:stance()=='R UPPER',.68)
+        hand,other='r','l'
+        yield from play_time(.03)
         ground=pawn.get_actor_location().z
         set_rate(.12)
         try:
@@ -697,10 +702,12 @@ def run():
             yield from shot('load-'+name)
             check(side+' fist loads below guard',low[2]<-15 and low[2]<wrist(other)[2]-8,
                   [low,wrist(other)])
-            yield from stage.until(can_execute,.28)
+            # Two left jabs can already bring a 16 HP target to the standing
+            # execution threshold. Only the right uppercut starts the fall.
+            yield from stage.until(lambda:can_execute() and 'Roll over' in prompt(),.28)
             high=wrist(hand)
             yield from play_time(.023)
-            check(side+' uppercut catches at contact',abs(wrist(hand)[2]-high[2])<1.8 and lean(side,.75)
+            check(side+' uppercut catches at contact',abs(wrist(hand)[2]-high[2])<1.8 and lean('Right',.75)
                   and playing('Uppercut'),[high,wrist(hand),roll(),playing('Uppercut')])
             yield from shot('impact-'+name)
             check(side+' uppercut drives up through centre',abs(high[1])<9 and high[2]-low[2]>13,[low,high,forearm(hand)])
@@ -881,19 +888,20 @@ def run():
         yield from reset_fists()
         break
 
-    # Hold off until the old opening has elapsed. The parried arm must still own the response.
+    # A late response still has two left jabs and a right finisher for either incoming side.
     for side in ('Left','Right'):
         yield from timed(side,weak=True)
         start=real()
         yield from stage.until(lambda:real()-start>=1.42,1)
-        check(side+' counter is available late',stance()=='PERFECT' and side+' uppercut' in prompt()
+        check(side+' counter is available late',stance()=='PERFECT' and 'Jab  /  jab  /  uppercut' in prompt()
               and rate()==.25 and abs(gap()-112)<2,report())
         down(LMB,True)
         yield from play_time(.07)
         down(LMB,False)
-        check(side+' late counter uses original side',stance()==side[0]+' UPPER' and rate()==1,report())
-        yield from play_time(.27)
-        check('Late counter stuns',can_execute() and not falling() and free(),report())
+        check(side+' late counter opens left',stance()=='L JAB' and rate()==1,report())
+        yield from stage.until(lambda:stance()=='R UPPER',.68)
+        yield from play_time(.32)
+        check('Late counter stuns',can_execute() and 'Roll over' in prompt() and not falling() and free(),report())
         if side=='Left':
             yield from tap('E',.09)
             check('Tap during ascent waits for landing',free() and not falling(),report())
@@ -917,7 +925,7 @@ def run():
     yield from timed(weak=True)
     down('E',True)
     try:
-        yield from tap(LMB,1.04)
+        yield from tap(LMB,1.61)
         check('Pre-held E never executes',free() and can_execute() and not falling(),report())
     finally:
         down('E',False)
@@ -942,7 +950,7 @@ def run():
           and (sentry().get_actor_location()-base).length()<2,report())
     yield from reset_fists()
     yield from timed(weak=True)
-    yield from tap(LMB,1.25)
+    yield from tap(LMB,1.82)
     stage.pos(base.x+65,base.y)
     yield from play_time(3.26)
     clearance=sum(a.get_component_by_class(u.CapsuleComponent).get_scaled_capsule_radius()
@@ -953,7 +961,7 @@ def run():
           and 'Roll over' not in prompt(),report()+[separation,clearance])
     yield from reset_fists()
     yield from timed(weak=True)
-    yield from tap(LMB,1.03)
+    yield from tap(LMB,1.60)
     yield from tap('E',.37)
     check('Pin starts before target loss',not free() and not falling(),report())
     sentry().destroy_actor()

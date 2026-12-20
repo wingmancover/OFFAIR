@@ -11,6 +11,7 @@ public partial class ARegionLoopDirector
     private LabPunch labPunch;
     private UPointLightComponent? labPunchLight;
     private double labGuardStun;
+    internal bool LabInterruptCounter => LabPerfect && labPunch==LabPunch.Blue;
     internal bool LabHeavyDeflect => labPunch==LabPunch.Red;
     internal bool LabParryNow => labPunchTime>=PunchContact-ParryLead;
     private const double GuardStunTime = .52;
@@ -189,8 +190,8 @@ public partial class ARegionLoopDirector
         if (parry)
         {
             StartLabImpact(LabImpact.Parry,side);
-            if (labPunch==LabPunch.Red) BeginLabCounter();
-            else TurnLabBlow();
+            chainLimit=labBeat+1;
+            BeginLabCounter();
             bodyMotion?.Impulse(.42);
             return;
         }

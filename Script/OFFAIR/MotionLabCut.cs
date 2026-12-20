@@ -26,10 +26,11 @@ public partial class ARegionLoopDirector
         double carry = labStrikeSide==0 ? (labNextCut<0 ? RampLab(labReadyTime,0,.19) : 0)
             : labStrikeSide>0 ? RampLab(labStrikeAge,.25,CutLength)
             : labJabFlow*(1-RampLab(labStrikeAge,0,.10));
+        if (LabCounterJab) carry=0;
         carry *= labRebounded && labStrikeSide>0 ? 0 : 1-guard;
         wrist += (new FVector(33,-6,-26)-wrist)*carry;
         palm = FQuat.Slerp(palm,new FRotator(0,-19,-14).ToQuaternion,carry);
-        if (labStrikeSide!=0)
+        if (labStrikeSide!=0 && !LabCounterJab)
         {
             double hit = LabStrikeContact;
             double t = labStrikeAge;

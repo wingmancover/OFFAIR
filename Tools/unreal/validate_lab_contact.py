@@ -59,7 +59,7 @@ def run():
     ready=heights()
     check('Both fists come up before input',stance()=='READY' and all(-15<h<-9 for h in ready),[ready,detail()])
     yield from shot('ready')
-    down('F',True)
+    down('LeftAlt',True)
     try:
         yield from play_time(.16)
         guard=heights()
@@ -67,7 +67,7 @@ def run():
               all(h-r>4 for h,r in zip(guard,ready)),[ready,guard,detail()])
         yield from shot('high')
     finally:
-        down('F',False)
+        down('LeftAlt',False)
     place(480)
     yield from play_time(.43)
     check('Disengage lowers hands',stance()=='STAND' and max(heights())<min(ready)-1,[heights(),detail()])

@@ -5,8 +5,8 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    // Side belongs to the sentry. Each motion has its own preparation and
-    // recovery, but every committed strike uses the same final response window.
+    // Side belongs to the sentry. Contact timing drives animation and sound.
+    // LabGuardWindow controls how late a fresh guard must be.
     private enum GuardMove { Jab, Cross, Lift, Hammer, PlantedHeel, Reel, Brush, Whip, Press,
         Fan, Hook, Split, Thrust, Elbow, Knee, FrontKick, Wheel }
     private readonly record struct GuardBeat(GuardMove Move, double Contact, double Recover)
@@ -70,7 +70,7 @@ public partial class ARegionLoopDirector
         chainLimit=GuardChains[labChain].Length;
         if (AdaptiveGuard)
         {
-            chainLimit=1;
+            if (chain!=PlainCombination) chainLimit=1;
             pressureFinish=false;
             Tactic(Duel.Attack);
             guardPose=null;

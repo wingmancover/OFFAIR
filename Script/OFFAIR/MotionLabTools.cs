@@ -16,7 +16,7 @@ public partial class ARegionLoopDirector
     private double LabTakeLength => labStabbing ? StabSeconds : GroundExtraction ? GroundSeconds : labPinning ? PinSeconds : ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
     private double LabTakePhase => labTakeTime / LabTakeLength;
     private bool LabWantsFocus => !LabDazed && !labWaitForAimUp && !LabCarryBusy && !LabSettingsOpen && !LabSwitching && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
-        && (LabTool == 3 || (LabBladeEquipped && !labFGuardHeld && !LabPerfect && labStrikeSide==0
+        && (LabTool == 3 || (LabBladeEquipped && !LabAltHeld && !LabPerfect && labStrikeSide==0
             && labBlockBeat<=0 && !LabControls))
         && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
     internal bool LabPanelInSight { get; private set; }
@@ -269,6 +269,14 @@ public partial class ARegionLoopDirector
 
 public partial class ARegionHUD
 {
+    private void DrawLabLockPoint(ARegionLoopDirector stage)
+    {
+        var p=Project(stage.LabLockPoint,true);
+        float x=(float)p.X/unit, y=(float)p.Y/unit;
+        Dot(x,y,9,shadow);
+        Dot(x,y,6.5f,white);
+    }
+
     private void DrawLabCounter(ARegionLoopDirector stage,float fraction)
     {
         // An exposure kick decays into a warm, quiet frame. Only the response cue remains.
@@ -278,7 +286,7 @@ public partial class ARegionHUD
         float width = 160*fraction;
         var copper = new FLinearColor(1,.71f,.35f,1);
         DrawLabClash(stage);
-        Center("PERFECT BLOCK",y-39,22,copper);
+        Center(stage.LabInterruptCounter ? "INTERRUPT" : "PERFECT BLOCK",y-39,22,copper);
         Center(stage.PromptText,y,32,white);
         Box(x-160,y+28,320,5,shadow);
         Box(x-width,y+28,2*width,5,copper);
@@ -311,6 +319,7 @@ public partial class ARegionHUD
         if (counter>0)
         {
             DrawLabCounter(stage,counter);
+            if (stage.LabTargetLocked) DrawLabLockPoint(stage);
             DrawLabHealth(stage);
             return;
         }
@@ -399,21 +408,12 @@ public partial class ARegionHUD
         }
         else if (hush)
             DrawLabHushReticle(stage,cx,cy);
+        else if (stage.LabTargetLocked)
+            DrawLabLockPoint(stage);
         else
         {
             Dot(cx,cy,4,shadow);
             Dot(cx,cy,2.5f,white);
-            if (stage.LabTargetLocked)
-            {
-                for (int s=-1;s<=1;s+=2)
-                {
-                    float y=cy+s*14;
-                    Stroke(cx-6,y,cx,y+s*4,shadow,4);
-                    Stroke(cx+6,y,cx,y+s*4,shadow,4);
-                    Stroke(cx-6,y,cx,y+s*4,mint,2);
-                    Stroke(cx+6,y,cx,y+s*4,mint,2);
-                }
-            }
             if (stage.LabPulse > 0 || stage.LabPanelInSight)
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
@@ -436,6 +436,7 @@ public partial class ARegionHUD
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "HOLD E   Recover cam     H   Attack prompts",
                 "1 / 2  Melee    3  HUSH    LMB  Slash / jab",
+                "ALT  Guard     Timed block  Counter",
                 "BLUE  Attack or guard    RED  Time your guard",
                 "RMB + LMB  Throw    E  Recover blade",
                 "HOLD E  Carry    E  Drop    MMB  Target lock",

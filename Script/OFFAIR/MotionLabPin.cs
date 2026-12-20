@@ -18,7 +18,7 @@ public partial class ARegionLoopDirector
     private void StunLabSentry(bool uppercut)
     {
         ClearDuel();
-        LabTargetLocked = false;
+        SetLabLock(false);
         labStunOrigin = labSentry!.ActorLocation;
         labStunLift = uppercut && HasLabFallSpace(labStunOrigin,GroundForward,
             new List<AActor>{player!,labSentry},GroundTravel);

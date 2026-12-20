@@ -5,7 +5,7 @@ import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_lab_sentry import sentry
-from validate_motion_lab import stage,check,prop,down,tap,play_time,action_frame,throw_for_fists
+from validate_motion_lab import stage,check,prop,down,tap,play_time,action_frame,throw_for_fists,mouse
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabFocusPIE'
 stage.report['input']='One adaptive sentry. Controlled locations, key edges and attack weights.'
@@ -58,15 +58,48 @@ def run():
     yield from play_time(.18)
     check('No steering on entering combat',error(164)<.1,info())
     yield from tap('MiddleMouseButton',.18)
-    check('Middle click follows the chest',error(180)<1 and not pc.is_look_input_ignored(),info())
+    check('Hard lock owns look only',error(180)<1 and pc.is_look_input_ignored()
+          and not pc.is_move_input_ignored(),info())
+    def move_mouse():
+        try:
+            mouse(105,56)
+            for _ in range(3):
+                yield 0
+        finally:
+            down('Mouse2D',False)
+        yield 0
+    pitch=pc.get_control_rotation().pitch
+    yield from move_mouse()
+    check('Locked mouse cannot rotate either axis',error(180)<1 and
+          abs(pc.get_control_rotation().pitch-pitch)<2,info())
     stage.pos(base.x+112,base.y+26)
     yield from play_time(.18)
     check('Tracks lateral displacement',error(193)<1,info())
     yield from action_frame('manual-lock')
     yield from tap('MiddleMouseButton',.03)
-    view(170)
-    yield from play_time(.16)
-    check('Second press leaves full manual yaw',error(170)<.1,info())
+    yield from move_mouse()
+    check('Second press returns raw look',not pc.is_look_input_ignored() and error(193)>2,info())
+
+    yield from reset('red')
+    yield from tap('MiddleMouseButton',.02)
+    down('LeftAlt',True)
+    try:
+        yield from stage.until(lambda:mode()=='STUNNED',1.8)
+        check('Heavy breaks guard but not lock',hp()==70 and pc.is_look_input_ignored()
+              and pc.is_move_input_ignored(),info())
+        yield from move_mouse()
+        yield from action_frame('guard-broken-locked')
+        while mode()=='STUNNED':
+            assert pc.is_look_input_ignored() and error(180)<6,info()
+            yield 0
+    finally:
+        down('LeftAlt',False)
+    yield from play_time(.14)
+    check('Still locked on recovery',pc.is_look_input_ignored() and not pc.is_move_input_ignored()
+          and error(180)<1,info())
+    yield from tap('MiddleMouseButton',.02)
+    check('Releasing after stagger balances both inputs',not pc.is_look_input_ignored()
+          and not pc.is_move_input_ignored(),info())
 
     yield from reset('blue',157)
     yield from tap('MiddleMouseButton',.19)
@@ -78,20 +111,29 @@ def run():
         yield from play_time(.12)
         view(165)
         yield from play_time(.1)
-        check('Cover cancels follow',error(165)<.1,info())
+        check('Cover cancels follow',not pc.is_look_input_ignored() and error(165)<.1,info())
     finally:
         wall.set_actor_transform(saved,False,True)
     yield from play_time(.24)
     check('No relock after cover',error(165)<.1,info())
 
+    yield from reset('plain')
+    yield from attack()
+    down('F',True)
+    try:
+        yield from stage.until(lambda:hp()<100,.7)
+        check('F no longer guards',hp()==80 and mode()!='BLOCK',info())
+    finally:
+        down('F',False)
+
     for fists in (False,True):
         yield from reset('plain',150,fists)
         check('Plain jab', (yield from attack())=='plain',info())
-        yield from play_time(.24)
+        yield from play_time(.37)
         view(180)
-        yield from tap('RightMouseButton' if fists else 'F',.03)
-        yield from stage.until(lambda:mode()=='DEFLECT',.3)
-        check('Quick turn allows deflection without time dilation',hp()==100 and rate()==1,info())
+        yield from tap('RightMouseButton' if fists else 'RightAlt',.03)
+        yield from stage.until(lambda:mode()=='PERFECT',.3)
+        check('Quick turn allows a timed parry',hp()==100 and rate()==.25,info())
 
     for colour,angle in (('red',216),('blue',144)):
         yield from reset(colour,angle)
@@ -102,20 +144,20 @@ def run():
         view(180)
         if colour=='red':
             yield from stage.until(lambda:'Parry now' in hint(),.23)
-            yield from tap('F',.02)
+            yield from tap('LeftAlt',.02)
             yield from stage.until(lambda:mode()=='PERFECT',.23)
             check('Red timing still slows the duel',hp()==100 and rate()==.25,info())
         else:
-            down('F',True)
+            down('LeftAlt',True)
             try:
                 yield from stage.until(lambda:mode()=='BLOCK',.38)
                 check('Blue can be blocked without parry',hp()==100 and rate()==1,info())
             finally:
-                down('F',False)
+                down('LeftAlt',False)
 
     yield from reset('plain')
     yield from tap('MiddleMouseButton',.1)
-    down('F',True)
+    down('LeftAlt',True)
     try:
         for expected,following in (('plain','blue'),('blue','plain')):
             check('Blocking '+expected,(yield from attack())==expected,info())
@@ -124,18 +166,114 @@ def run():
             check('Clean ordinary block',hp()==100 and rate()==1,info())
             yield from stage.until(lambda:tactic()!='Attack',1)
     finally:
-        down('F',False)
+        down('LeftAlt',False)
     check('Pressure forces red even on release',(yield from attack())=='red',info())
     yield from stage.until(lambda:'Parry now' in hint(),1)
-    yield from tap('F',.02)
+    yield from tap('LeftAlt',.02)
     yield from stage.until(lambda:mode()=='PERFECT',.25)
     check('Pressure breaker is parryable',hp()==100 and rate()==.25,info())
+
+    # A single timed plain guard earns the shorter window. Too early is
+    # just a block. The jab-cross-lift string stays unlit on all beats.
+    real=lambda:u.GameplayStatics.get_real_time_seconds(stage.w)
+    yield from reset('plain')
+    yield from attack()
+    yield from play_time(.225)
+    down('LeftAlt',True)
+    try:
+        yield from stage.until(lambda:mode()=='BLOCK',.4)
+        check('Early plain guard has no counter',rate()==1 and hp()==100,info())
+    finally:
+        down('LeftAlt',False)
+    # Fixed 60 Hz. Probe both sides of each window. Measure the actual
+    # gap to the impact frame, including dispatch of the injected key.
+    # Block earlier beats normally, including both hits before the finisher.
+    for beat,frames,perfect in ((0,19,False),(0,23,True),(1,18,False),
+                                (1,22,True),(2,26,False),(2,30,True)):
+        yield from reset('plain')
+        yield from attack()
+        stage.pos(here().x+236,here().y)
+        yield from stage.until(lambda:tactic()=='Recover',1)
+        stage.pos(here().x+112,here().y)
+        yield from tap('MiddleMouseButton',.01)
+        yield from attack()
+        for i,move in enumerate(('Quick punch','Right punch','Left punch')):
+            yield from stage.until(lambda:move in hint(),.74)
+            check('Plain combination beat '+str(i+1),'RED' not in hint() and 'BLUE' not in hint()
+                  and tactic()=='Attack' and pc.is_look_input_ignored(),info())
+            if i==beat:
+                for _ in range(frames):
+                    yield 0
+                pressed=u.GameplayStatics.get_time_seconds(stage.w)
+                down('LeftAlt',True)
+                try:
+                    yield from stage.until(lambda:mode() in ('BLOCK','PERFECT') or hp()<100,.28)
+                    elapsed=u.GameplayStatics.get_time_seconds(stage.w)-pressed
+                    limit=.12 if beat==2 else .06
+                    check('Guard timing '+str((beat+1,frames,perfect)),hp()==100 and
+                          mode()==('PERFECT' if perfect else 'BLOCK') and rate()==(.25 if perfect else 1)
+                          and (0<elapsed<=limit+2/60 if perfect else elapsed>limit),
+                          [round(elapsed,4),info()])
+                finally:
+                    down('LeftAlt',False)
+                if beat==2 and not perfect:
+                    yield from stage.until(lambda:tactic()!='Attack',1)
+                    check('Pressure queues red after the whole string',(yield from attack())=='red',info())
+                break
+            down('LeftAlt',True)
+            try:
+                yield from stage.until(lambda:move not in hint(),.55)
+                check('Earlier beat blocked '+str(i+1),mode()=='BLOCK' and hp()==100 and rate()==1,info())
+            finally:
+                down('LeftAlt',False)
+
+    def open_window(colour,fists=False):
+        yield from reset(colour,180,fists)
+        yield from tap('MiddleMouseButton',.01)
+        yield from attack()
+        if colour=='blue':
+            down('LeftMouseButton',True)
+        else:
+            # At 60 Hz these inputs are about .04 and .19 s before contact.
+            yield from play_time(.37 if colour=='plain' else .69)
+            down('LeftAlt',True)
+        try:
+            yield from stage.until(lambda:mode()=='PERFECT',.35)
+        finally:
+            down('LeftMouseButton' if colour=='blue' else 'LeftAlt',False)
+        check(colour+' opens on one response',rate()==.25 and hp()==100 and
+              prop('LabSentryHealth')==(72 if colour=='blue' else 100),info())
+
+    for colour,length in (('plain',.8),('blue',1.2),('red',1.6)):
+        yield from open_window(colour)
+        start=real()
+        yield from stage.until(lambda:rate()==1,.53)
+        elapsed=real()-start
+        check(colour+' window timeout',abs(elapsed-length)<.065 and
+              pc.is_look_input_ignored() and hp()==100,elapsed)
+        for fists in (False,True):
+            yield from open_window(colour,fists)
+            yield from play_time(.04)
+            before=prop('LabSentryHealth')
+            down('LeftMouseButton',True)
+            try:
+                for n,loss in enumerate((8,16,40)):
+                    yield from stage.until(lambda:prop('LabSentryHealth')<=before-loss,.52)
+                    expected='L JAB' if n<2 else 'R UPPER' if fists else 'COUNTER CUT'
+                    check(colour+' '+expected+' '+str(n+1),prop('LabSentryHealth')==before-loss
+                          and mode()==expected and hp()==100 and rate()==1,[prop('LabSentryHealth'),info()])
+                    if colour=='blue':
+                        yield from action_frame(('fist' if fists else 'knife')+'-beat-'+str(n+1))
+                yield from play_time(.65)
+                check('Held input cannot repeat',prop('LabSentryHealth')==before-40,info())
+            finally:
+                down('LeftMouseButton',False)
 
     # A real automatic exchange with no blocks or hits. Retreat after each
     # commitment without leaving the duel, then re-enter striking range.
     yield from reset('auto',168)
     yield from play_time(.12)
-    check('No follow survives restart',error(168)<.1,info())
+    check('No follow survives restart',not pc.is_look_input_ignored() and error(168)<.1,info())
     view(180)
     observed=[]
     for n in range(6):

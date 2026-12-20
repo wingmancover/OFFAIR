@@ -110,7 +110,7 @@ def run():
              'Sweeping kick':'foot_r','Front kick':'foot_r'}
     for drill,beats in plans.items():
         yield from approach(drill,x=174 if drill==6 else 112)
-        down('F',True)
+        down('LeftAlt',True)
         try:
             for i,(name,delay) in enumerate(beats):
                 if i:
@@ -153,12 +153,12 @@ def run():
                 if name=='High kick':
                     yield from shot('heel-contact')
         finally:
-            down('F',False)
+            down('LeftAlt',False)
 
     # Blocking the first two light hits invites a delayed heavy even with adaptive play enabled.
     yield from approach(2)
     stage.d.set_editor_property('LabAttackDrill',0)
-    down('F',True)
+    down('LeftAlt',True)
     try:
         yield from stage.until(lambda:kind()=='Right punch',1)
         stage.d.set_editor_property('LabAttackWeights',u.Vector(0,0,0))
@@ -167,36 +167,36 @@ def run():
         yield from stage.until(lambda:kind()=='Heavy punch',1.4)
         check('Two guards draw out a delayed heavy',playing('Servo') and health()==100,info())
     finally:
-        down('F',False)
+        down('LeftAlt',False)
 
     yield from approach(7,red=True)
     yield from stage.until(lambda:'Parry now' in prompt(),1)
-    down('F',True)
+    down('LeftAlt',True)
     yield from stage.until(lambda:mode()=='PERFECT',.4)
-    down('F',False)
+    down('LeftAlt',False)
     check('First beat deflected with metal ring',playing('Clash') and not active() and rate()==.25,info())
     yield from shot('clash')
     yield from play_time(.17)
     check('No follow-up during slow motion',mode()=='PERFECT' and health()==100 and not active(),info())
-    yield from tap('LeftMouseButton',.1)
+    yield from tap('LeftMouseButton',.70)
     check('Blade counter out of fast chain',mode()=='COUNTER CUT' and rate()==1,info())
 
     yield from approach(5)
-    down('F',True)
+    down('LeftAlt',True)
     colour(True)
     yield from stage.until(lambda:kind()=='High kick',1.4)
-    down('F',False)
+    down('LeftAlt',False)
     yield from stage.until(lambda:'Parry now' in prompt(),1)
     check('Red finisher has a stable torso light',active()==['spine_04'] and 'RED' in prompt(),info())
-    down('F',True)
+    down('LeftAlt',True)
     yield from stage.until(lambda:mode()=='PERFECT',.26)
-    down('F',False)
+    down('LeftAlt',False)
     check('Boot parry with clash cue',playing('Clash') and health()==100 and rate()==.25,info())
-    yield from tap('LeftMouseButton',.27)
+    yield from tap('LeftMouseButton',.85)
     check('Heavy counter after heel',prop('LabSentryHealth')==60 and mode()=='COUNTER CUT' and rate()==1,info())
 
     yield from approach(9)
-    down('F',True)
+    down('LeftAlt',True)
     try:
         colour(True)
         yield from stage.until(lambda:kind()=='Twin palms',1.4)
@@ -206,13 +206,13 @@ def run():
         check('Both palms cause only one guard break',health()==70 and not active()
               and pc.is_move_input_ignored() and rate()==1,info())
     finally:
-        down('F',False)
+        down('LeftAlt',False)
     yield from approach(9,red=True)
     yield from stage.until(lambda:'Parry now' in prompt(),1)
-    down('F',True)
+    down('LeftAlt',True)
     yield from stage.until(lambda:mode()=='PERFECT',.26)
-    down('F',False)
-    down('F',False)
+    down('LeftAlt',False)
+    down('LeftAlt',False)
     check('Red whip parried before press',health()==100 and not active() and rate()==.25,info())
     yield from approach(3)
     place(380)

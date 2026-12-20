@@ -63,7 +63,7 @@ def run():
 
     for kind in ('plain','blue','red'):
         yield from approach(kind)
-        down('F',True)
+        down('LeftAlt',True)
         try:
             yield from stage.until(lambda:mode() in ('STUNNED','BLOCK'),.95)
             if kind!='red':
@@ -86,16 +86,16 @@ def run():
             yield from play_time(.43)
             check('Stun releases move lock',mode()!='STUNNED' and not pc.is_move_input_ignored(),info())
         finally:
-            down('F',False)
+            down('LeftAlt',False)
 
     for fists in (False,True):
-        key='RightMouseButton' if fists else 'F'
+        key='RightMouseButton' if fists else 'LeftAlt'
         yield from approach('plain',fists)
-        yield from play_time(.445)
+        yield from play_time(.525)
         yield from tap(key,.09)
-        check('Unlit deflection has no time change',hp()==100 and rate()==1 and mode()=='DEFLECT',info())
-        yield from tap('LeftMouseButton',.23)
-        check('Ordinary follow-up only',prop('LabSentryHealth')==(88 if fists else 84) and
+        check('One timed jab opens slow motion',hp()==100 and rate()==.25 and mode()=='PERFECT',info())
+        yield from tap('LeftMouseButton',.87)
+        check('Three-beat counter',prop('LabSentryHealth')==60 and
               hp()==100 and rate()==1 and 'Execute' not in prompt(),info())
 
         yield from approach('blue',fists)
@@ -110,19 +110,19 @@ def run():
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
         yield from play_time(.32)
         check('Blue click commits before the hit frame',prop('LabSentryHealth')==72 and hp()==100
-              and rate()==1 and not lights() and 'Execute' not in prompt(),info())
+              and rate()==.25 and not lights() and 'Execute' not in prompt(),info())
         yield from play_time(.72)
         check('Broken joint cannot complete the strike',hp()==100 and not lights() and rate()==1,info())
 
     yield from approach('blue')
     weights('red')
     yield from play_time(.625)
-    down('F',True)
+    down('LeftAlt',True)
     try:
         yield from stage.until(lambda:mode()=='BLOCK',.28)
         check('Late guard blocks blue without parry',hp()==100 and rate()==1,info())
     finally:
-        down('F',False)
+        down('LeftAlt',False)
     yield from stage.until(lambda:'RED' in prompt(),1.5)
     check('Follow-up rolls its own colour',len(lights())==1,info())
 
@@ -140,16 +140,16 @@ def run():
         check('Shift cannot parry '+key,hp()==70 and rate()==1 and mode()!='PERFECT',info())
 
     yield from approach('red')
-    down('F',True)
+    down('LeftAlt',True)
     yield from play_time(.31)
-    down('F',False)
+    down('LeftAlt',False)
     yield from play_time(.66)
     check('Early release takes full damage',hp()==70 and rate()==1,info())
     yield from approach('red',True)
-    down('F',True)
+    down('LeftAlt',True)
     yield from stage.until(lambda:'Parry now' in prompt(),.88)
     down('RightMouseButton',True)
-    down('F',False)
+    down('LeftAlt',False)
     yield from play_time(.22)
     down('RightMouseButton',False)
     check('Overlapping guard keys cannot fake a press',hp()==70 and mode()=='STUNNED' and rate()==1,info())
@@ -164,7 +164,7 @@ def run():
 
     for interrupt in ('turn','reset','death'):
         yield from approach('red')
-        yield from parry('F')
+        yield from parry('LeftAlt')
         check('Parry before '+interrupt,mode()=='PERFECT' and rate()==.25 and hp()==100,info())
         if interrupt=='turn':
             pc.set_control_rotation(u.Rotator(yaw=0))
@@ -183,23 +183,23 @@ def run():
     check('Lethal punch resets attempt once',prop('AttemptId')==attempt+1 and hp()==100
           and rate()==1 and not lights() and not pc.is_move_input_ignored(),info())
 
-    for fists,key in [(False,'F'),(True,'F'),(True,'RightMouseButton')]:
+    for fists,key in [(False,'LeftAlt'),(True,'LeftAlt'),(True,'RightMouseButton')]:
         side=yield from approach('red',fists)
         yield from parry(key)
         check('Red perfect '+key,mode()=='PERFECT' and hp()==100 and rate()==.25
               and not lights() and not pc.is_move_input_ignored(),info())
         if not fists:
             yield from shot('red-parried')
-        yield from tap('LeftMouseButton',.15)
-        check('Red counter '+key,mode()==(side[0]+' UPPER' if fists else 'COUNTER CUT')
+        yield from tap('LeftMouseButton',.60)
+        check('Red counter '+key,mode()==('R UPPER' if fists else 'COUNTER CUT')
               and rate()==1 and hp()==100,info())
         if fists:
-            yield from play_time(.48)
+            yield from play_time(.25)
             check('Uppercut lands after parry',mode().endswith('UPPER') and pawn.character_movement.is_falling(),info())
     yield from approach('red')
-    down('F',True)
+    down('LeftAlt',True)
     yield from play_time(.96)
-    down('F',False)
+    down('LeftAlt',False)
     check('Reset starts in stun',mode()=='STUNNED',info())
     yield from tap('BackSpace',.22)
     check('Reset clears guard stun',hp()==100 and rate()==1 and not lights() and not pc.is_move_input_ignored(),info())

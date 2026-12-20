@@ -110,35 +110,27 @@ def run():
     finally:
         wall.set_actor_transform(saved,False,True)
 
-    # Interrupt on purpose rather than mashing. Three uninterrupted returns
-    # have the same animation and the whole plain window is usable.
+    # A single late parry on a return earns a left-left-right counter.
     yield from reset(False)
     def face():
         eye=u.GameplayStatics.get_player_camera_manager(stage.w,0).get_camera_location()
         stage.pc.set_control_rotation(u.MathLibrary.find_look_at_rotation(eye,sentry().get_actor_location()+u.Vector(0,0,132)))
-    observed=[]
-    for n,delay in enumerate((.255,.31,.38)):
-        face()
-        yield from tap('LeftMouseButton',.37)
-        yield from tap('LeftMouseButton',.37)
-        yield from stage.until(lambda:tactic()=='Guard',.18)
-        yield from stage.until(lambda:tactic()=='Attack',1.2)
-        face()
-        started=now()
-        yield from stage.until(lambda:' punch' in hint(),.15)
-        observed.append(hint().split('   /')[0])
-        check('Return after guard release '+str(n+1),'BLUE' not in hint() and 'RED' not in hint()
-              and armor()==100-32*(n+1),[hint(),hp(),armor()])
-        yield from stage.until(lambda:now()-started>=delay,.5)
-        yield from tap('F',.10)
-        yield from stage.until(lambda:prop('LabStance')=='DEFLECT',.32)
-        check('Perfect timing beats the return '+str(n+1),hp()==100 and
-              u.GameplayStatics.get_global_time_dilation(stage.w)==1,[hint(),hp(),armor()])
-        yield from play_time(.1)
-    check('Consistent plain jab after release',observed==['Quick punch']*3,observed)
+    face()
+    yield from tap('LeftMouseButton',.37)
+    yield from tap('LeftMouseButton',.37)
+    yield from stage.until(lambda:tactic()=='Guard',.18)
+    yield from stage.until(lambda:tactic()=='Attack',1.2)
+    face()
+    yield from stage.until(lambda:'Quick punch' in hint(),.15)
+    check('Plain opener after guard release',armor()==68 and hp()==100,detail())
+    yield from play_time(.37)
+    yield from tap('LeftAlt',.01)
+    check('First clean parry opens the short window',prop('LabStance')=='PERFECT' and hp()==100,detail())
+    yield from tap('LeftMouseButton',1.09)
+    check('Counter leaves the guard alive',armor()==28 and hp()==100,detail())
     stage.d.set_editor_property('LabAttackWeights',u.Vector(0,1,0))
 
-    # After three plain swings, deliberately miss at the edge of reach.
+    # After a counter, deliberately miss at the edge of reach.
     # The blue opportunity still obeys the normal LMB interrupt rules.
     yield from stage.until(lambda:tactic()=='Circle',1.5)
     pos=sentry().get_actor_location()
@@ -147,9 +139,9 @@ def run():
     yield from tap('LeftMouseButton',.12)
     yield from stage.until(lambda:tactic()=='Reply',.5)
     yield from stage.until(lambda:'BLUE' in hint(),.65)
-    check('A committed whiff draws a spaced blue reply',hp()==100 and armor()==4,hint())
+    check('A committed whiff draws a spaced blue reply',hp()==100 and armor()==28,hint())
     face()
-    yield from tap('LeftMouseButton',.28)
+    yield from tap('LeftMouseButton',.59)
     check('Blue remains interruptible',hp()==100 and armor()==1 and '[E]  Execute' in hint(),[hint(),hp(),armor()])
 
     stage.d.set_editor_property('LabAttackWeights',u.Vector(0,0,0))

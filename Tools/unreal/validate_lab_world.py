@@ -99,7 +99,7 @@ def run():
     # HighResShot can add a 400 ms frame. Let that frame finish before timing input.
     yield from play_time(.12)
     idle = snapshot()
-    down('F',True)
+    down('LeftAlt',True)
     try:
         yield from play_time(.34)
         raised = displacement(idle)
@@ -112,7 +112,7 @@ def run():
         check('Cut changes the right arm and drops guard',cut[2]>10 and prop('LabStance').endswith('CUT'),cut)
         yield from shot('shadow-cut')
     finally:
-        down('F',False)
+        down('LeftAlt',False)
     yield from play_time(.7)
     yield from position(2070,0)
     yield from face(prop('LabReceiver'))

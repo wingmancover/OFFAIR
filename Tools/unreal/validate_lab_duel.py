@@ -1,4 +1,4 @@
-"""Default sentry decisions in rendered Lvl_3C_Test. No drill or attack weights."""
+"""Adaptive footwork in rendered Lvl_3C_Test. Force jabs to isolate spacing and pressure."""
 from pathlib import Path
 import sys
 import unreal as u
@@ -9,7 +9,7 @@ from validate_motion_lab import position,face as face_target,link_camera,mouse_a
 from validate_motion_lab import stage,check,prop,down,tap,play_time,shot,throw_for_fists
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabDuelPIE'
-stage.report['input']='Default AI, controlled positions and occlusion, UE key edges'
+stage.report['input']='Adaptive AI, controlled jab weights, positions and occlusion, UE key edges'
 
 
 def run():
@@ -62,6 +62,7 @@ def run():
     for clip in ('Ready','In','Out','Left','Right','Feint','Brace','Catch'):
         asset=u.load_asset('/Game/OFFAIR/MotionLab/AS_LabDuel'+clip)
         check('Saved motion '+clip,asset and abs(asset.get_play_length()-1)<.01)
+    stage.d.set_editor_property('LabAttackWeights',u.Vector(1,0,0))
     yield from reset(238)
     yield from wait('Circle')
     yield from play_time(.34)
@@ -165,7 +166,7 @@ def run():
         yield from wait('Brace')
         yield from wait('Attack',1.35)
         check('Contests close range with back to wall',hp()==100 and here().x>base.x-23
-              and gap()<125 and 'Quick punch' not in hint(),info())
+              and gap()<125 and 'Quick punch' in hint(),info())
     finally:
         down('F',False)
         wall.set_actor_transform(saved,False,True)

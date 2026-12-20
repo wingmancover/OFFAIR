@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-20 · 单守卫固定招式、准心两侧预警和中键锁定
+
+- 本轮覆盖下方历史记录中的自动选招、完美格挡窗口、预警位置与跟随方式。仅改隔离测试场逻辑，沿用现有动画，不改地图、共享资产及双房间。详见[操作和规则](../engineering/first-person-motion.md)。
+- 自动对战固定为无光刺拳、蓝光反背拳和红光下砸重拳。普通选招的红光基础概率试设 20%，蓝光 22%。连续五招未出红光时下一招红光。两次离屏零压力对战分别在第六招、第五招出现红光。短样本仅证明能够触发。普通挡住无光和蓝光各一次后，测试将权重改成只选无光并松开格挡，下一招仍为红光，按时重新格挡可进入反击。
+- [单挑专项](../../Tools/unreal/validate_lab_focus.py)以引擎按键事件、受控站位和视角验证。持刀 F、空手右键均在快速转正后弹开无光刺拳，保持满血及正常时间倍率。无光窗口为最后 0.20 秒，红光为最后 0.16 秒。进入交战未自动转向。中键锁定后左右位移能跟随，再按一次后视角保持自由。掩体切断后未重锁，重试未继承目标。
+- 复查本机 `Saved/LabFocusPIE/` 中的 `manual-lock.png`、`red-side.png`、`blue-side.png`。锁定标记在准心上下，居中来招提示左右对称，偏左或偏右 36° 时仅对应侧可见。检查 `Saved/LabWindupPIE/` 中隐藏来招文字的起手和释放帧。最后修正了偏侧预警另一边残留的白线。
+- Windows UE 5.8.3 托管编译通过。十组带渲染离屏 PIE 共 1,303 项检查通过，含重复步骤。最终预警绘制调整后运行单挑 47 项、[蓄力](../../Tools/unreal/validate_lab_windups.py) 20 项、[红蓝攻防](../../Tools/unreal/validate_lab_punches.py) 78 项、[血量与处决](../../Tools/unreal/validate_lab_vitality.py) 73 项。此前同轮通过[对峙](../../Tools/unreal/validate_lab_duel.py) 101 项、[连打](../../Tools/unreal/validate_lab_rhythm.py) 49 项、[接触](../../Tools/unreal/validate_lab_contact.py) 60 项、[压力](../../Tools/unreal/validate_lab_defence.py) 50 项、[训练套路](../../Tools/unreal/validate_lab_chains.py) 341 项、[格斗](../../Tools/unreal/validate_lab_fight.py) 484 项。
+- 仍有原有的 `RegionLoopDirector.cs:812` CS8604 警告及每次启动时两条 `LogAutomationTest: Error: Condition failed`。未验证真人物理键鼠手感、打包、macOS 和原双房间全流程。
+
 ## 2026-12-20 · 守卫红蓝蓄力与无来招文字练习
 
 - 仅隔离工程 `Lvl_3C_Test`。按 H 隐藏或恢复来招文字。蓝光收肩聚光，看到蓝色即可按左键，按住格挡也可免伤。红光压低重心、拉回出招侧，白芯横芒与短爆鸣出现时新按格挡。没有调整无光节奏、守卫选招、连续命中后的防守与后退规则。详见[近战说明](../engineering/first-person-motion.md)。

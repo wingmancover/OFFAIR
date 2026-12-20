@@ -403,6 +403,17 @@ public partial class ARegionHUD
         {
             Dot(cx,cy,4,shadow);
             Dot(cx,cy,2.5f,white);
+            if (stage.LabTargetLocked)
+            {
+                for (int s=-1;s<=1;s+=2)
+                {
+                    float y=cy+s*14;
+                    Stroke(cx-6,y,cx,y+s*4,shadow,4);
+                    Stroke(cx+6,y,cx,y+s*4,shadow,4);
+                    Stroke(cx-6,y,cx,y+s*4,mint,2);
+                    Stroke(cx+6,y,cx,y+s*4,mint,2);
+                }
+            }
             if (stage.LabPulse > 0 || stage.LabPanelInSight)
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
@@ -427,7 +438,7 @@ public partial class ARegionHUD
                 "1 / 2  Melee    3  HUSH    LMB  Slash / jab",
                 "BLUE  Attack or guard    RED  Time your guard",
                 "RMB + LMB  Throw    E  Recover blade",
-                "HOLD E  Carry sentry    E  Put down",
+                "HOLD E  Carry    E  Drop    MMB  Target lock",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-216+36*row,24,row==0 ? mint : white);
         }

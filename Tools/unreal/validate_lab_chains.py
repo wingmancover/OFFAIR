@@ -29,7 +29,7 @@ def run():
         return [mode(),prompt(),health(),round(gap(),2),prop('LabAlert'),round(rate(),3)]
     def active():
         return [str(c.get_attach_socket_name()) for c in sentry().get_components_by_class(u.PointLightComponent)
-                if c.get_editor_property('intensity')>.01 and str(c.get_attach_socket_name()) in ('hand_l','hand_r','foot_r','lowerarm_l','calf_r')]
+                if c.get_editor_property('intensity')>.01 and str(c.get_attach_socket_name()) =='spine_04']
     sounds={k:u.load_asset('/Game/OFFAIR/MotionLab/S_LabGuard'+k) for k in ['Clash','Servo','Slip']}
     def playing(key):
         return any(c.get_editor_property('sound')==sounds[key] and c.is_playing() for c in u.ObjectIterator(u.AudioComponent))
@@ -187,7 +187,7 @@ def run():
     yield from stage.until(lambda:kind()=='High kick',1.4)
     down('F',False)
     yield from stage.until(lambda:'Parry now' in prompt(),1)
-    check('Red finisher on boot',active()==['foot_r'] and 'RED' in prompt(),info())
+    check('Red finisher has a stable torso light',active()==['spine_04'] and 'RED' in prompt(),info())
     down('F',True)
     yield from stage.until(lambda:mode()=='PERFECT',.26)
     down('F',False)
@@ -200,7 +200,7 @@ def run():
     try:
         colour(True)
         yield from stage.until(lambda:kind()=='Twin palms',1.4)
-        check('Press telegraphs once from lead hand',active()==['hand_r'] and 'RED' in prompt(),info())
+        check('Press telegraphs once from torso',active()==['spine_04'] and 'RED' in prompt(),info())
         yield from stage.until(lambda:health()<100,1)
         yield from play_time(.12)
         check('Both palms cause only one guard break',health()==70 and not active()
@@ -234,7 +234,7 @@ def run():
     yield from stage.until(lambda:health()<100,.84)
     check('Red opener still connects',health()==70,info())
     yield from approach(0,red=True)
-    check('Weight override on adaptive probe',kind()=='Quick punch' and active()
+    check('Red weights select the heavy, never a coloured jab',kind()=='Heavy punch' and active()
           and prop('LabAlert')=='Chase',info())
     attempt=prop('AttemptId')
     stage.call('RequestRegionDeath',attempt)

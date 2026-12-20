@@ -12,15 +12,19 @@ public partial class ARegionLoopDirector
     {
         labPressure=labPressureRest=labCompression=labYield=0;
         labYieldAxis=default;
+        labBreakerDue=false;
     }
 
     private void TakeLabBlock(FVector away)
     {
         labPressure=Math.Min(4,labPressure+1);
         labPressureRest=.55;
-        // Finish this beat's recovery, then telegraph the breaker instead of
-        // continuing a long string. Fixed practice drills keep their sequence.
-        if (AdaptiveGuard && WantsLabBreaker) chainLimit=labBeat+1;
+        // Keep the earned heavy through recovery even if the player lets go.
+        if (AdaptiveGuard && labPressure>=2)
+        {
+            labBreakerDue=true;
+            chainLimit=labBeat+1;
+        }
         labCompression=(labPressure-1)/3;
         // Centimetres of swept, horizontal displacement. Do not carry blocked
         // displacement past a wall, or add to launch velocity on a later frame.
@@ -65,7 +69,7 @@ public partial class ARegionLoopDirector
         labStepTaken=labStepDistance=0;
         if (AdaptiveGuard) Tactic(Duel.Recover,.08);
         PlayLabRecoil("MM_Death_Front_01",.50);
-        LabMessage("Deflected",.38f);
+        LabMessage("PERFECT DEFLECT",.48f);
     }
 
     private void PlayLabRecoil(string clip,double duration)

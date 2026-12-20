@@ -53,7 +53,7 @@ public partial class ARegionLoopDirector
         if (labUpperCue?.Value is { } bass) UGameplayStatics.SpawnSound2D(bass,.8f,.83f);
         labContact=GuardContact.Parried;
         labStepTaken=labStepDistance=0;
-        labClosing=pressureFinish=answering=jabProbe=false;
+        labClosing=pressureFinish=false;
         labPunchSide=0;
         labPunchTime=0;
         if (AdaptiveGuard) Tactic(Duel.Recover,.08);

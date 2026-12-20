@@ -26,7 +26,7 @@ def run():
         return [mode(),prompt(),hp(),round(rate(),2),pc.is_move_input_ignored()]
     def lights():
         return [c for c in sentry().get_components_by_class(u.PointLightComponent)
-                if str(c.get_attach_socket_name()) in ('hand_l','hand_r','foot_r')
+                if str(c.get_attach_socket_name()) =='spine_04'
                 and c.get_editor_property('intensity')>.01]
     yield from tap('BackSpace',.18)
     base=sentry().get_actor_location()
@@ -53,8 +53,8 @@ def run():
         else:
             light,=active
             color=light.get_editor_property('light_color')
-            check(kind+' warning on attacking hand',kind.upper() in prompt()
-                  and str(light.get_attach_socket_name())==('hand_r' if prompt().startswith('Right') else 'hand_l')
+            check(kind+' warning follows the torso',kind.upper() in prompt()
+                  and str(light.get_attach_socket_name())=='spine_04'
                   and (color.b>color.r if kind=='blue' else color.r>color.b),[str(color),prompt()])
         yield from action_frame('windup-'+kind)
         yield from stage.until(lambda:hp()<100,.86)

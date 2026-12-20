@@ -38,9 +38,10 @@ public partial class ARegionLoopDirector
     private const float CounterRate = .25f;
     private TStrongObjectPtr<USoundBase>? labHeartCue;
     private UAudioComponent? labHeartbeat;
-    private bool labGuardHeld, labParryArmed, labAssisting;
-    private double labGuard, labHighGuard, labReadyTime, labBlockBeat, labAssistDelay;
-    private FRotator labAssistedView;
+    private bool labGuardHeld, labParryArmed;
+    private double labGuard, labHighGuard, labReadyTime, labBlockBeat;
+    internal bool LabTargetLocked { get; private set; }
+    private double LabGuardWindow => labPunch==LabPunch.Plain ? .20 : ParryLead;
     private int labPunchSide, labStrikeSide;
     private double labStrikeAge, labCounterEnd;
     private float labNormalRate, labSlowRate;
@@ -87,9 +88,9 @@ public partial class ARegionLoopDirector
     {
         StopLabCounter();
         if (!keepHurt || labImpact!=LabImpact.Hurt) ClearLabImpact();
-        labParryArmed = labAssisting = false;
+        labParryArmed = LabTargetLocked = false;
         labBlueStrike=false;
-        labGuard = labHighGuard = labReadyTime = labJabFlow = labBlockBeat = labAssistDelay = labStrikeAge = 0;
+        labGuard = labHighGuard = labReadyTime = labJabFlow = labBlockBeat = labStrikeAge = 0;
         labStrikeSide = 0;
         labCounterStrike = labRebounded = false;
     }
@@ -150,33 +151,34 @@ public partial class ARegionLoopDirector
     private bool LookingAtLabAttack(FVector toBody) =>
         FVector.Dot(MathLibrary.GetForwardVector(controller!.ControlRotation),-toBody)>toBody.Length()*.78;
 
-    // Follow upper chest with a small, rate-limited correction. Never lock look or move input.
-    private bool FaceLabSentry(FVector point, double dt)
+    // Guard eligibility is independent of steering. No input locks or saved
+    // look angles: cancelling leaves the player looking at the current point.
+    private void TickLabLock(bool melee,bool present,double distance,FVector chest,double dt)
     {
-        var view = controller!.ControlRotation;
-        var aim = MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),point);
-        static double Angle(double value) => Math.IEEERemainder(value,360);
-        double yaw = Angle(aim.Yaw-view.Yaw), pitch = Angle(aim.Pitch-view.Pitch);
-        double error = Math.Sqrt(yaw*yaw+pitch*pitch);
-        if (labAssisting)
+        bool toggle=LabPress("MiddleMouseButton");
+        if (LabTargetLocked && toggle) { LabTargetLocked=false; return; }
+        if (!LabTargetLocked && !toggle) return;
+        if (!melee || !present || labSentryDown || labStun>0 || !LabGuardAggressive ||
+            distance<1 || distance>(LabTargetLocked ? DuelRange+65 : DuelRange))
         {
-            double turn = Math.Max(Math.Abs(Angle(view.Yaw-labAssistedView.Yaw)),
-                                   Math.Abs(Angle(view.Pitch-labAssistedView.Pitch)));
-            if (error>36 || turn>Math.Clamp(235*dt,4,14))
-            {
-                labAssisting = false;
-                labAssistDelay = .32;
-            }
+            LabTargetLocked=false;
+            return;
         }
-        if (!labAssisting && error<22 && labAssistDelay<=0) labAssisting = true;
-        if (labAssisting)
+        var eye=bodyEye!.GetSocketLocation(default);
+        var view=controller!.ControlRotation;
+        var aim=MathLibrary.FindLookAtRotation(eye,chest);
+        double yaw=Math.IEEERemainder(aim.Yaw-view.Yaw,360);
+        double pitch=Math.IEEERemainder(aim.Pitch-view.Pitch,360);
+        if (!ClearLabSight(eye,chest) || (!LabTargetLocked && (Math.Abs(yaw)>60 || Math.Abs(pitch)>52)))
         {
-            double gain = (1-Math.Exp(-2.6*dt))*(1-RampLab(error,21,36));
-            view.Yaw += Math.Clamp(yaw*gain,-20*dt,20*dt);
-            view.Pitch += Math.Clamp(pitch*gain*.6,-11*dt,11*dt);
-            controller.ControlRotation = labAssistedView = view;
+            LabTargetLocked=false;
+            return;
         }
-        return error<=36 && labAssistDelay<=0;
+        LabTargetLocked=true;
+        double gain=1-Math.Exp(-24*dt);
+        view.Yaw+=Math.Clamp(yaw*gain,-360*dt,360*dt);
+        view.Pitch+=Math.Clamp(pitch*gain,-200*dt,200*dt);
+        controller.ControlRotation=view;
     }
 
     private void TickLabFight(double delta, bool guardPressed, bool usePressed, bool selecting)
@@ -202,7 +204,6 @@ public partial class ARegionLoopDirector
             if (labImpactAge>=labImpactLength) ClearLabImpact();
         }
         labBlockBeat = Math.Max(0,labBlockBeat-delta);
-        labAssistDelay = Math.Max(0,labAssistDelay-dt);
         bool present = Alive(labSentry) && !labSentry!.ActorHiddenInGame;
         if (!present && (LabPerfect || labStrikeSide!=0 || labBlockBeat>0 || labImpact!=LabImpact.None)) ClearLabFight();
         bool reachable = false;
@@ -225,14 +226,11 @@ public partial class ARegionLoopDirector
             front = reachable && FVector.Dot(MathLibrary.GetRightVector(guard.ActorRotation),toBody)>.72*distance;
         }
         bool exposed = LabGuardAggressive && front && distance<StrikeReach;
+        TickLabLock(melee,present,distance,chest,dt);
         // A ready stance is cosmetic. It never feeds the block input or auto-parry.
         bool boxing=melee && present && !labSentryDown && labStun<=0 && LabGuardAggressive
             && distance>1 && distance<=235 && LookingAtLabAttack(toBody) && !LabSprintHeld;
-        // No precision aim or automatic steering during a blue attack.
-        bool facing = melee && front && labStun<=0 && (LabBlueWindow
-            ? LookingAtLabAttack(toBody) : FaceLabSentry(chest,dt));
-        if (LabBlueWindow) labAssisting=false;
-        if (!melee || !front) labAssisting = false;
+        bool facing=melee && front && labStun<=0 && LookingAtLabAttack(toBody);
         if (!facing || !exposed) labParryArmed = false;
         bool lostCounter = LabPerfect && (!facing || LabCounterFraction<=0);
         if (lostCounter)

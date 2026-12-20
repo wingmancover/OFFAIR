@@ -38,7 +38,7 @@ def run():
         stage.pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
         def light():
             return max([c.get_editor_property('intensity') for c in actor.get_components_by_class(u.PointLightComponent)
-                        if str(c.get_attach_socket_name()) in ('hand_l','hand_r','foot_r','calf_r','lowerarm_l')]+[0])
+                        if str(c.get_attach_socket_name()) =='spine_04']+[0])
         if drill==5:
             yield from stage.until(lambda:' punch' in hint(),1.4)
             down('F',True)
@@ -116,7 +116,7 @@ def run():
     yield from action_frame('heel-load')
     yield from stage.until(lambda:light()>=80.99,.5)
     yield from action_frame('heel-release')
-    check('Red finisher on the boot keeps the same cue','Parry now' in hint() and hp()==100,hint())
+    check('Red finisher uses the same central cue as the punch','Parry now' in hint() and hp()==100,hint())
 
 
 if __name__=='__main__':

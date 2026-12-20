@@ -70,8 +70,7 @@ public partial class ARegionLoopDirector
         chainLimit=GuardChains[labChain].Length;
         if (AdaptiveGuard)
         {
-            if (replyAfterGuard) chainLimit=Math.Min(chainLimit,chain==2 ? 1 : 2);
-            else if (jabProbe || answering) chainLimit=1;
+            chainLimit=1;
             pressureFinish=false;
             Tactic(Duel.Attack);
             guardPose=null;
@@ -87,7 +86,7 @@ public partial class ARegionLoopDirector
 
     private bool CanStartLabStep(FVector offset)
     {
-        bool longStep=AdaptiveGuard ? pressureFinish : LabAttackDrill==6;
+        bool longStep=AdaptiveGuard ? pressureFinish : LabAttackDrill==RedHammer;
         double gap=offset.Length();
         double height=player!.ActorLocation.Z-labSentry!.ActorLocation.Z;
         return LabGuardAggressive && gap>=StrikeReach && gap<=(longStep ? HeavyStepReach : StepReach)

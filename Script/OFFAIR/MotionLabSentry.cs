@@ -77,6 +77,7 @@ public partial class ARegionLoopDirector
     private void ResetLabSentry(bool respawning = false)
     {
         ClearLabCarry();
+        LabTargetLocked=false;
         StopLabWarning();
         if (Alive(labSentry)) labSentry!.DestroyActor();
         labPunchSide = 0;
@@ -208,7 +209,7 @@ public partial class ARegionLoopDirector
         labClosing = false;
         labPunchSide = side;
         labOnWindup=false;
-        labPunch = RollLabPunch();
+        if (!AdaptiveGuard) labPunch=RollLabPunch();
         labPunchTime=0;
         if (labPunch==LabPunch.Blue) ChooseLabJoint();
         PlanLabStep();
@@ -217,8 +218,7 @@ public partial class ARegionLoopDirector
             StartLabCharge();
             var light = labPunchLight!;
             const EAttachmentRule snap = EAttachmentRule.SnapToTarget;
-            light.AttachToComponent(labManny!,beat.Socket,snap,snap,snap,false);
-            light.SetRelativeLocation(new FVector(0,0,side*10),false,out _,true);
+            light.AttachToComponent(labManny!,"spine_04",snap,snap,snap,false);
             light.SetLightColor(labPunch==LabPunch.Blue ? new FLinearColor(.008f,.15f,1,1)
                 : new FLinearColor(1,.01f,.003f,1),false);
         }
@@ -280,7 +280,7 @@ public partial class ARegionLoopDirector
         }
         if (previous<PunchContact)
         {
-            if (labPunch!=LabPunch.Blue && guardPressed && facing && exposed && t>=PunchContact-ParryLead)
+            if (labPunch!=LabPunch.Blue && guardPressed && facing && exposed && t>=PunchContact-LabGuardWindow)
                 labParryArmed=true;
             if (t>=PunchContact)
             {

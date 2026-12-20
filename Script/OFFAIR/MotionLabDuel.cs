@@ -17,13 +17,13 @@ public partial class ARegionLoopDirector
     private Footwork? guardPose;
     private double duelAge, duelDuration, guardTravel, gunTime, openingTime;
     private int circleSide, exchange, chainLimit;
-    private const int PlainBeforeBlue=3;
-    private int plainBeats, lastReply;
+    // Count committed moves so interrupting a colour cannot reroll it.
+    private int labSinceRed;
+    private bool labBreakerDue;
     private const double GuardQuietTime=.90;
     private double recentHit;
-    private bool replyAfterGuard;
     private FVector exitDirection;
-    private bool pressureFinish, answering, jabProbe;
+    private bool pressureFinish;
     private const double DuelRange = 285, StandOff = 208, PostRadius = 1150;
 
     private void LoadLabSteps()
@@ -37,8 +37,6 @@ public partial class ARegionLoopDirector
 
     private void Tactic(Duel next,double duration=0)
     {
-        if (next!=Duel.Attack)
-            replyAfterGuard=next==Duel.Reply && duel==Duel.StepOut;
         duel = next;
         duelAge = guardTravel = 0;
         duelDuration = duration;
@@ -49,11 +47,13 @@ public partial class ARegionLoopDirector
     {
         Tactic(Duel.None);
         guardPose=null;
-        circleSide=exchange=plainBeats=lastReply=0;
+        circleSide=exchange=labSinceRed=0;
+        labBreakerDue=false;
+        labLastChain=0;
         recentHit=0;
         exitDirection=default;
         gunTime=openingTime=0;
-        pressureFinish=answering=jabProbe=false;
+        pressureFinish=false;
         labStepDistance=labStepTaken=0;
     }
 
@@ -155,7 +155,7 @@ public partial class ARegionLoopDirector
         }
         else Tactic(Duel.Recover,.33);
         recentHit=frontal ? GuardQuietTime : 0;
-        pressureFinish=answering=jabProbe=false;
+        pressureFinish=false;
     }
 
     private void LeaveGuard(FVector forward,FVector flank,double gap)
@@ -194,7 +194,7 @@ public partial class ARegionLoopDirector
     }
 
     // Only absorbed impacts build pressure. Holding a guard alone costs nothing.
-    private bool WantsLabBreaker => labPressure>=2;
+    private bool WantsLabBreaker => labBreakerDue || labPressure>=2;
 
     private void GuardDecision(double gap,FVector flank)
     {
@@ -211,19 +211,14 @@ public partial class ARegionLoopDirector
     private bool CanCommit => !AdaptiveGuard || duel is Duel.Close or Duel.Reply;
     private LabPunch DuelColour()
     {
-        // Only completed plain swings earn another blue opening. Interrupting
-        // a wind-up never advances the count. Leave authored drills untouched.
         if (AdaptiveGuard)
         {
-            if (CurrentBeat.Move is GuardMove.Hammer or GuardMove.PlantedHeel) return LabPunch.Red;
-            if (replyAfterGuard && labBeat==0 || jabProbe) return LabPunch.Plain;
-            bool opening=answering && !replyAfterGuard || CurrentBeat.Move is GuardMove.FrontKick
-                or GuardMove.Wheel or GuardMove.Knee or GuardMove.Thrust or GuardMove.Press or GuardMove.Elbow;
-            if (opening && plainBeats>=PlainBeforeBlue)
-            {
-                plainBeats=0;
-                return LabPunch.Blue;
-            }
+            // Low pressure still permits a heavy, even as the first attack.
+            // Avoid consecutive same-colour specials and prolonged red droughts.
+            if (labSinceRed>=5) return LabPunch.Red;
+            double roll=Random.Shared.NextDouble();
+            if (roll<.20 && labLastChain!=RedHammer) return LabPunch.Red;
+            if (roll>=.78 && labLastChain!=BlueBackfist) return LabPunch.Blue;
             return LabPunch.Plain;
         }
         // Give a combination a readable rhythm between special attacks.
@@ -231,8 +226,7 @@ public partial class ARegionLoopDirector
         if (CurrentBeat.Move is GuardMove.FrontKick or GuardMove.Wheel or GuardMove.Knee
             or GuardMove.Thrust or GuardMove.Press) return LabPunch.Blue;
         if (CurrentBeat.Heavy) return LabPunch.Red;
-        if (jabProbe) return LabPunch.Plain;
-        if (answering || CurrentBeat.Move is GuardMove.Hook or GuardMove.Elbow
+        if (CurrentBeat.Move is GuardMove.Hook or GuardMove.Elbow
             or GuardMove.Lift or GuardMove.Reel or GuardMove.Whip or GuardMove.Split)
             return LabPunch.Blue;
         return LabPunch.Plain;
@@ -325,7 +319,7 @@ public partial class ARegionLoopDirector
             case Duel.Reply:
                 // A step punch is only selected for a real opportunity. The
                 // actual lunge owns its travel once committed, with no steering.
-                bool rush=pressureFinish || duel==Duel.Close && toward>105 && labLastChain!=6;
+                bool rush=pressureFinish || duel==Duel.Close && toward>105 && labLastChain!=RedHammer;
                 if (gap<=StepReach || gap<=HeavyStepReach && rush)
                 {
                     if (gap>StepReach) pressureFinish=true;
@@ -341,41 +335,17 @@ public partial class ARegionLoopDirector
         }
     }
 
+    // Play only the opening beat of each existing clip, including its recovery.
+    private const int PlainJab=2, BlueBackfist=10, RedHammer=6;
     private int PickDuelChain(bool step)
     {
-        answering=duel==Duel.Reply;
-        jabProbe=false;
-        if (step || pressureFinish) return 6;
-        var offset=labSentry!.ActorLocation-player!.ActorLocation;
-        offset.Z=0;
-        double gap=offset.Length();
-        if (replyAfterGuard)
+        labPunch=step || pressureFinish || WantsLabBreaker ? LabPunch.Red : RollLabPunch();
+        labSinceRed=labPunch==LabPunch.Red ? 0 : Math.Min(5,labSinceRed+1);
+        return labPunch switch
         {
-            // Vary the next approach after a pause. None of it is guarded.
-            // Close range favours the backfist and elbow over a long swing.
-            lastReply=lastReply switch
-            {
-                0 => 2,
-                2 => gap<110 ? 10 : 7,
-                7 or 10 => 14,
-                _ => 2
-            };
-            return lastReply;
-        }
-        if (answering) return 3;
-        // Start with a single range check. In close quarters prefer the
-        // elbow/knee line. Longer strings are earned after the first exchange.
-        if (exchange==0)
-        {
-            jabProbe=true;
-            return 2;
-        }
-        if (gap<101 && labLastChain!=10) return 10;
-        if (exchange%3==0 && labLastChain!=3) return 3;
-        if (LabTool==3 && HasGun && labLastChain!=16) return 16;
-        int choice=Random.Shared.Next(7,GuardChains.Length);
-        while (labLastChain>0 && GuardChains[choice][0].Move==GuardChains[labLastChain][0].Move)
-            choice=choice+1==GuardChains.Length ? 2 : choice+1;
-        return choice;
+            LabPunch.Blue => BlueBackfist,
+            LabPunch.Red => RedHammer,
+            _ => PlainJab
+        };
     }
 }

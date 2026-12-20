@@ -117,8 +117,10 @@ def run():
     check('Hands drop before backing out',hp()==100 and armor()==68 and gap()<125,detail())
     yield from tap('LeftMouseButton',.14)
     check('Immediate stationary cut falls short',armor()==68 and hp()==100 and gap()>125,detail())
-    yield from stage.until(lambda:hp()<100,.65)
-    check('An unanswered step-in can land',hp()==80 and armor()==68,detail())
+    yield from stage.until(lambda:' punch' in hint(),.55)
+    damage=30 if 'RED' in hint() else 20
+    yield from stage.until(lambda:hp()<100,1)
+    check('An unanswered step-in can land',hp()==100-damage and armor()==68,detail())
 
     yield from start(112,'auto',0)
     yield from tap('LeftMouseButton',.37)

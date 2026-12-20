@@ -77,6 +77,8 @@ def run():
             check(label+' immediate stationary restart whiffs',
                   armor()==left and gap()>125 and hp()==100,detail())
 
+    # Isolate plain timing from random warning colours for the following tests.
+    stage.d.set_editor_property('LabAttackWeights',u.Vector(1,0,0))
     # An attacker who actually follows the retreat can interrupt the return.
     yield from reset(False)
     yield from tap('LeftMouseButton',.37)
@@ -109,13 +111,13 @@ def run():
         wall.set_actor_transform(saved,False,True)
 
     # Interrupt on purpose rather than mashing. Three uninterrupted returns
-    # are all deflectable, with different timing and attack animations.
+    # have the same animation and the whole plain window is usable.
     yield from reset(False)
     def face():
         eye=u.GameplayStatics.get_player_camera_manager(stage.w,0).get_camera_location()
         stage.pc.set_control_rotation(u.MathLibrary.find_look_at_rotation(eye,sentry().get_actor_location()+u.Vector(0,0,132)))
     observed=[]
-    for n,delay in enumerate((.29,.40,.41)):
+    for n,delay in enumerate((.255,.31,.38)):
         face()
         yield from tap('LeftMouseButton',.37)
         yield from tap('LeftMouseButton',.37)
@@ -133,7 +135,8 @@ def run():
         check('Perfect timing beats the return '+str(n+1),hp()==100 and
               u.GameplayStatics.get_global_time_dilation(stage.w)==1,[hint(),hp(),armor()])
         yield from play_time(.1)
-    check('Three distinct opening motions',len(set(observed))==3,observed)
+    check('Consistent plain jab after release',observed==['Quick punch']*3,observed)
+    stage.d.set_editor_property('LabAttackWeights',u.Vector(0,1,0))
 
     # After three plain swings, deliberately miss at the edge of reach.
     # The blue opportunity still obeys the normal LMB interrupt rules.
@@ -149,38 +152,7 @@ def run():
     yield from tap('LeftMouseButton',.28)
     check('Blue remains interruptible',hp()==100 and armor()==1 and '[E]  Execute' in hint(),[hint(),hp(),armor()])
 
-    # Change the distance on the second return. Guard both beats and
-    # confirm that the usual two-block red breaker still follows.
-    yield from reset(False)
-    for n in (1,2):
-        face()
-        yield from tap('LeftMouseButton',.37)
-        yield from tap('LeftMouseButton',.37)
-        yield from stage.until(lambda:tactic()=='StepOut',1)
-        if n==2:
-            # Follow the exit before the next attack is chosen.
-            yield from play_time(.115)
-            pos=sentry().get_actor_location()
-            stage.pos(pos.x+90,pos.y)
-        yield from stage.until(lambda:tactic()=='Attack',.55)
-        face()
-        if n==1:
-            yield from play_time(.29)
-            yield from tap('F',.10)
-            yield from stage.until(lambda:prop('LabStance')=='DEFLECT',.32)
-            yield from play_time(.1)
-    yield from stage.until(lambda:'Backfist punch' in hint(),.14)
-    check('Second answer changes at close range',hp()==100 and armor()==36 and 'BLUE' not in hint(),hint())
-    down('F',True)
-    try:
-        yield from stage.until(lambda:prop('LabStance')=='BLOCK',.65)
-        yield from stage.until(lambda:'Elbow strike' in hint(),.4)
-        check('Backfist goes into the elbow','BLUE' not in hint() and hp()==100,hint())
-        yield from stage.until(lambda:tactic()=='Feint',1.2)
-        yield from stage.until(lambda:'RED' in hint(),.7)
-        check('Blocking both beats invites red',hp()==100 and armor()==36,hint())
-    finally:
-        down('F',False)
+    stage.d.set_editor_property('LabAttackWeights',u.Vector(0,0,0))
 
 
 if __name__=='__main__':

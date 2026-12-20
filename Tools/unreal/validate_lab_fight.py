@@ -962,13 +962,13 @@ def run():
           and abs(lens.field_of_view-95)<.2,report())
     yield from reset_fists()
 
-    # Acquire gently in front of the sentry. Keep the body at the edge of the attack radius.
+    # Free look must stay put until the player selects a target.
     stage.pos(base.x+136,base.y)
     pc.set_control_rotation(u.Rotator(yaw=165,pitch=-8))
     first=pc.get_control_rotation()
     yield from play_time(.27)
     drift=delta(first,pc.get_control_rotation())[0]
-    check('Facing assist is limited and never moves the body',1<drift<8 and abs(gap()-136)<1 and free(),drift)
+    check('No unrequested steering',abs(drift)<.1 and abs(gap()-136)<1 and free(),drift)
     # Reproduce the same physical turn at each player's horizontal sensitivity.
     settings=stage.OUT.parent/'MotionLab/look.cfg'
     values=settings.read_text().splitlines() if settings.exists() else []
@@ -982,7 +982,7 @@ def run():
     yield from play_time(.1)
     released=pc.get_control_rotation()
     yield from play_time(.45)
-    check('Broad mouse turn breaks assist without pullback',abs(delta(first,released)[0])>55
+    check('Broad mouse turn has no pullback',abs(delta(first,released)[0])>55
           and max(map(abs,delta(released,pc.get_control_rotation())))<.2 and free(),
           [delta(first,released),delta(released,pc.get_control_rotation())])
     yield from reset_fists()

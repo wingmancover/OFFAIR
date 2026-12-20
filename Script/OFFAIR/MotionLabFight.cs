@@ -69,6 +69,7 @@ public partial class ARegionLoopDirector
     {
         if (MotionLab)
         {
+            StopLabWarning();
             ClearLabInjury();
             SetLabGuardStun(0);
             ClearLabCarry();

@@ -129,7 +129,7 @@ def run():
     # Shift never converts a red hit into an escape, counter or speed burst.
     for key in ('A','D','S'):
         yield from approach('red')
-        yield from play_time(.465)
+        yield from play_time(.785)
         down(key,True)
         down('LeftShift',True)
         yield from play_time(.07)
@@ -143,11 +143,11 @@ def run():
     down('F',True)
     yield from play_time(.31)
     down('F',False)
-    yield from play_time(.34)
+    yield from play_time(.66)
     check('Early release takes full damage',hp()==70 and rate()==1,info())
     yield from approach('red',True)
     down('F',True)
-    yield from stage.until(lambda:'Parry now' in prompt(),.72)
+    yield from stage.until(lambda:'Parry now' in prompt(),.88)
     down('RightMouseButton',True)
     down('F',False)
     yield from play_time(.22)
@@ -155,7 +155,7 @@ def run():
     check('Overlapping guard keys cannot fake a press',hp()==70 and mode()=='STUNNED' and rate()==1,info())
 
     def parry(key):
-        yield from stage.until(lambda:'Parry now' in prompt(),.72)
+        yield from stage.until(lambda:'Parry now' in prompt(),.88)
         down(key,True)
         try:
             yield from stage.until(lambda:mode()=='PERFECT',.3)
@@ -198,7 +198,7 @@ def run():
             check('Uppercut lands after parry',mode().endswith('UPPER') and pawn.character_movement.is_falling(),info())
     yield from approach('red')
     down('F',True)
-    yield from play_time(.64)
+    yield from play_time(.96)
     down('F',False)
     check('Reset starts in stun',mode()=='STUNNED',info())
     yield from tap('BackSpace',.22)

@@ -406,7 +406,8 @@ public partial class ARegionHUD
             if (stage.LabPulse > 0 || stage.LabPanelInSight)
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
-        float promptY=viewH*(inFight ? .78f : .63f);
+        bool warning=inFight && stage.ShowingLabPunch;
+        float promptY=warning ? viewH-105 : viewH*(inFight ? .78f : .63f);
         if (!stage.LabSignalLocked && !string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,promptY,27,white);
         float progress = Math.Max(stage.LabPinFraction,stage.LabCarryFraction);
         if (progress>0)
@@ -415,14 +416,14 @@ public partial class ARegionHUD
             Box(cx-104,promptY+35,208*progress,4,amber);
         }
         if (stage.LabToast.Length>0 && !stage.LabReloading && (!inFight || stage.LabToast!="STAGE  03   /   motion test"))
-            Center(stage.LabToast,viewH-123,24,mint);
+            Center(stage.LabToast,viewH-(warning ? 60 : 123),24,mint);
         if (stage.LabControls)
         {
             Box(cx-365,cy-246,730,492,shadow);
             string[] lines = {"HOLD TAB   /   GEAR      RMB   /   ABILITIES","W + HOLD SHIFT   Sprint forward",
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
-                "HOLD E   Recover nearby pocket cam",
+                "HOLD E   Recover cam     H   Attack prompts",
                 "1 / 2  Melee    3  HUSH    LMB  Slash / jab",
                 "BLUE  Attack or guard    RED  Time your guard",
                 "RMB + LMB  Throw    E  Recover blade",

@@ -152,6 +152,7 @@ public partial class ARegionLoopDirector
         if (!Initialized) StartLab();
         if (!Initialized || !Alive(controller) || !Alive(player))
         {
+            StopLabWarning();
             ClearLabInjury();
             SetLabGuardStun(0);
             CloseLabSettings(false);
@@ -198,6 +199,11 @@ public partial class ARegionLoopDirector
         }
         // Tab still opens in 0.2 real seconds while the sentry is slowed.
         bool menu = TickLabSettings(usePressed);
+        if (!menu && !RemoteActive && LabPress("H"))
+        {
+            labHideAttackText=!labHideAttackText;
+            LabMessage(labHideAttackText ? "Attack prompts off" : "Attack prompts on",.8f);
+        }
         bool selecting = menu || LabDazed || TickLabWheel(LabPerfect ? delta/labSlowRate : delta,alternatePressed);
         TickLabInjury(delta);
         TickLabPressure(delta);

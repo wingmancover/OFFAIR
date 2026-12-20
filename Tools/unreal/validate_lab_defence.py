@@ -208,7 +208,7 @@ def run():
             yield from stage.until(lambda:'RED' in hint(),1.65)
             tune('plain')
             if event=='break':
-                yield from stage.until(lambda:mode()=='STUNNED',.65)
+                yield from stage.until(lambda:mode()=='STUNNED',1.02)
                 down('F',False)
                 yield from stage.until(lambda:mode()!='STUNNED',.7)
                 guard=sentry().get_actor_location()
@@ -216,7 +216,7 @@ def run():
                 pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
                 down('F',True)
             elif event=='parry':
-                yield from stage.until(lambda:'Parry now' in hint(),.6)
+                yield from stage.until(lambda:'Parry now' in hint(),.87)
                 down('F',False)
                 yield from play_time(.05)
                 down('F',True)
@@ -224,7 +224,7 @@ def run():
                 yield from stage.until(lambda:rate()==1,.7)
             else:
                 stage.pos(base.x+310,base.y)
-                yield from play_time(.63)
+                yield from play_time(.96)
                 stage.pos(base.x+112,base.y)
                 pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
             result=yield from measure()

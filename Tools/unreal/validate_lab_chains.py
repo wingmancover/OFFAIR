@@ -231,7 +231,7 @@ def run():
     yield from tap('LeftMouseButton',.22)
     check('Red windup takes damage without losing the attack',active() and prop('LabSentryHealth')==84
           and health()==100,info())
-    yield from stage.until(lambda:health()<100,.42)
+    yield from stage.until(lambda:health()<100,.84)
     check('Red opener still connects',health()==70,info())
     yield from approach(0,red=True)
     check('Weight override on adaptive probe',kind()=='Quick punch' and active()

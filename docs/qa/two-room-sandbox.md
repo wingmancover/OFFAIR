@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-20 · 守卫红蓝蓄力与无来招文字练习
+
+- 仅隔离工程 `Lvl_3C_Test`。按 H 隐藏或恢复来招文字。蓝光收肩聚光，看到蓝色即可按左键，按住格挡也可免伤。红光压低重心、拉回出招侧，白芯横芒与短爆鸣出现时新按格挡。没有调整无光节奏、守卫选招、连续命中后的防守与后退规则。详见[近战说明](../engineering/first-person-motion.md)。
+- [烘焙脚本](../../Tools/unreal/build_lab_windups.py)检查 17 招各两种蓄力姿势，骨盆与四肢接入、接触的位置差均小于 1 cm。测试中蓝光刺拳与红光重拳从蓄力段开始至最低点，骨盆分别下降约 2.9 cm 和 10.8 cm。沿用原连招的命中姿势和收势。
+- 60 FPS 下自脚本首次观测到光源起计，蓝光约 0.583 秒至峰、0.733 秒接触，红光约 0.733 秒至峰、0.883 秒接触。与配置的 0.75 和 0.90 秒相差约一帧。光源强度连续采样无回落。红光达峰与完美格挡提示同帧。隐藏来招文字后按峰值自动输入 F 可完美格挡，蓝光中途输入左键可破招并停掉充能音。验证音频组件正在播放，离屏运行未试听混音。
+- 画面检查包括两种起手、蓄力和释放，及红色高踢。截图见本机 `Saved/LabWindupPIE/` 下的 `blue-*`、`red-*`、`heel-*` 和 `Saved/LabPunchPIE/windup-blue.png`。近身预警沿出招侧向画面内收，文字与临时提示分行。
+- Windows UE 5.8.3 托管编译通过。带渲染离屏 PIE，受控站位和引擎输入，七组共 1,134 项检查通过，含重复步骤。60 FPS [蓄力与无文字](../../Tools/unreal/validate_lab_windups.py) 20 项、[默认对峙](../../Tools/unreal/validate_lab_duel.py) 101 项。40 FPS [格斗](../../Tools/unreal/validate_lab_fight.py) 484 项、[红蓝光](../../Tools/unreal/validate_lab_punches.py) 78 项、[防守压力](../../Tools/unreal/validate_lab_defence.py) 50 项、[接触](../../Tools/unreal/validate_lab_contact.py) 60 项、[连招](../../Tools/unreal/validate_lab_chains.py) 341 项。默认对峙和格斗在末次调低起手亮度前完成，最后调整文字位置后重跑了蓄力与红蓝光两组。
+- 仍有原有 CS8604 编译警告及每次启动时两条 `LogAutomationTest: Error: Condition failed`。未验证真人键鼠反应、打包、macOS 和原双房间全流程。未改地图和共享资产。
+
 ## 2026-12-20 · 正面两次命中后持续防守，停手后撤步
 
 - 仅隔离工程 `Lvl_3C_Test` 的自动守卫。此条取代下方旧版接招还击的记录。第二次普通正面命中仍有伤害，之后守卫持续挡住追打，停手约 0.90 秒撤防并尝试拉开距离。详见[近战说明](../engineering/first-person-motion.md)。

@@ -53,7 +53,12 @@ public partial class ARegionLoopDirector
     private GuardContact labContact;
     private int labChain, labBeat, labLastChain;
     private GuardBeat CurrentBeat => GuardChains[labChain][labBeat];
-    private double PunchContact => labPunch==LabPunch.Blue ? Math.Max(.75,CurrentBeat.Contact) : CurrentBeat.Contact;
+    private double PunchContact => labPunch switch
+    {
+        LabPunch.Blue => .75,
+        LabPunch.Red => .90,
+        _ => CurrentBeat.Contact
+    };
     private bool LabOpening => labPunchSide!=0 && labPunchTime>=PunchContact
         && !LabPerfect && (labBeat+1>=chainLimit || labContact==GuardContact.Miss);
 
@@ -126,28 +131,37 @@ public partial class ARegionLoopDirector
         labStepTaken+=travel;
     }
 
-    // The colour reads first. The last 160 ms are for timed guards. Blue accepts aim throughout the wind-up.
-    private double LabTellLead => labPunch==LabPunch.Plain ? 0 : CurrentBeat.Heavy ? .16 : .115;
-
+    // The wind-up bank contains two 24-frame slots per move, in enum order.
+    // They connect to the flow on frame 28 and rejoin it on frame 36.
+    private bool labOnWindup;
     private void PoseLabBeat(double delta)
     {
-        double t=labPunchTime, hit=PunchContact;
-        double sample;
-        if (t<hit-ParryLead)
+        double t=labPunchTime, hit=PunchContact, releaseAt=hit-ParryLead;
+        bool coloured=labPunch!=LabPunch.Plain;
+        double loadAt=releaseAt*.55;
+        bool load=coloured && t>=loadAt && t<hit && labWindups?.Value!=null;
+        if (load!=labOnWindup)
         {
-            // On a follow-up, frames 0..6 are still the preceding strike's
-            // withdrawal. On an opener the guard holds its stance.
-            double lead=LabTellLead;
-            double carry=labBeat>0 && lead>0 ? .10 : 0;
-            sample=t<lead ? carry*t/lead : carry+(.45-carry)*RampLab(t,lead,hit-ParryLead);
+            labManny!.PlayAnimation(load ? labWindups!.Value! : labGuardClips[labChain].Value!,false);
+            labManny.Stop();
+            labOnWindup=load;
+        }
+        double sample;
+        if (t<releaseAt)
+        {
+            if (load)
+                sample=.2*(t-loadAt)/(releaseAt-loadAt);
+            else if (coloured)
+                sample=(28.0/60)*RampLab(t,0,loadAt);
+            else
+                sample=.45*RampLab(t,0,releaseAt);
         }
         else if (t<hit)
         {
-            // The component evaluates the pose after the director. Queue the
-            // contact key one frame ahead so sockets and the hit agree.
-            double arrive=hit-Math.Min(delta,.03);
-            double release=RampLab(t,hit-ParryLead,arrive);
-            sample=.45+.15*(labPunch==LabPunch.Red ? release*release : release);
+            // The mesh evaluates after this tick. Anticipate contact by one frame.
+            double drive=RampLab(t,releaseAt,hit-Math.Min(delta,.03));
+            if (labPunch==LabPunch.Red) drive*=drive;
+            sample=load ? (12+8*drive)/60 : .45+.15*drive;
         }
         else
         {
@@ -167,8 +181,7 @@ public partial class ARegionLoopDirector
             else
                 sample=.70+.30*RampLab(age,join,CurrentBeat.Recover);
         }
-        // Each one-second slot has a full recovery for whiffs and finishers.
-        // A successful link jumps over that tail, staying on the same player.
-        labManny!.SetPosition((float)(labBeat+Math.Min(.96,sample)),false);
+        double slot=load ? ((int)CurrentBeat.Move*2+(labPunch==LabPunch.Red ? 1 : 0))*.4 : labBeat;
+        labManny!.SetPosition((float)(slot+Math.Min(.96,sample)),false);
     }
 }

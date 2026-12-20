@@ -36,23 +36,56 @@ public partial class ARegionLoopDirector
             c.Mobility = EComponentMobility.Movable;
             c.CastShadows = false;
             c.IntensityUnits = ELightUnits.Candelas;
-            c.AttenuationRadius = 86;
+            c.AttenuationRadius = 48;
             c.Intensity = 0;
         });
     }
 
-    private bool ShowingLabPunch => labPunchSide!=0 && labPunch!=LabPunch.Plain
+    internal bool ShowingLabPunch => labPunchSide!=0 && labPunch!=LabPunch.Plain
         && labPunchTime<PunchContact && labStun<=0 && !labSentryDown && !ExecutingSentry
         && Alive(labSentry) && !labSentry!.ActorHiddenInGame;
 
-    private double LabPunchBeat => RampLab(labPunchTime,PunchContact-ParryLead-.055,PunchContact-ParryLead);
-    private double LabTellFlash => 1-RampLab(labPunchTime,.035,LabTellLead+.04);
+    // One continuous rise. The bright core, release sound and parry window
+    // share the same clock, even when a blue interrupt reserves the last frame.
+    private double LabCharge => RampLab(labPunchTime,0,PunchContact-ParryLead);
+    private double LabFlare => RampLab(labPunchTime,PunchContact-ParryLead-.075,PunchContact-ParryLead);
+    private bool labHideAttackText, labWarningActive, labChargePaused;
+    private UAudioComponent? labChargeSound;
+
+    private void StartLabCharge()
+    {
+        StopLabWarning();
+        labWarningActive=true;
+        bool blue=labPunch==LabPunch.Blue;
+        if ((blue ? labChargeCue : labLoadCue)?.Value is { } cue)
+            labChargeSound=UGameplayStatics.SpawnSound2D(cue,blue ? .53f : .72f);
+    }
+
+    private void StopLabWarning()
+    {
+        if (!labWarningActive) return;
+        labWarningActive=labChargePaused=false;
+        if (labChargeSound!=null && SystemLibrary.IsValid(labChargeSound))
+            labChargeSound.Stop();
+        labChargeSound=null;
+        if (labPunchLight!=null && SystemLibrary.IsValid(labPunchLight))
+            labPunchLight.Intensity=0;
+    }
 
     private void UpdateLabWarning()
     {
-        if (labPunchLight is not { } light || !SystemLibrary.IsValid(light)) return;
-        // Full colour from the first frame. A second accent signals the timing window.
-        light.Intensity = ShowingLabPunch ? (float)(14+21*LabTellFlash+27*LabPunchBeat) : 0;
+        if (!ShowingLabPunch)
+        {
+            StopLabWarning();
+            return;
+        }
+        if (labChargePaused!=LabSettingsOpen && labChargeSound!=null && SystemLibrary.IsValid(labChargeSound))
+        {
+            labChargePaused=LabSettingsOpen;
+            labChargeSound.Paused=labChargePaused;
+        }
+        if (labPunchLight is { } light && SystemLibrary.IsValid(light))
+            light.Intensity=(float)(.6+(labPunch==LabPunch.Blue ? 37.4 : 52.4)*LabCharge*LabCharge+28*LabFlare);
     }
 
     // The far fist can tuck behind the torso. Keep the colour readable at
@@ -74,30 +107,35 @@ public partial class ARegionLoopDirector
         return RenderingLibrary.ImportBufferAsTexture2D(pixels);
     }
 
-    internal UTexture2D? LabPunchGlow(out FVector hand,out float beat)
+    internal UTexture2D? LabPunchGlow(out FVector hand,out FVector shoulder,out float charge,out float flare)
     {
-        hand=default;
-        beat=(float)Math.Max(.84*LabTellFlash,LabPunchBeat);
+        hand=shoulder=default;
+        charge=flare=0;
         if (!ShowingLabPunch || !Alive(controller) || labManny is null) return null;
-        hand=labManny.GetSocketLocation(CurrentBeat.Socket);
-        // Start on the shoulder even if the chambered hand is outside the frame.
+        charge=(float)LabCharge;
+        flare=(float)LabFlare;
+        var move=CurrentBeat.Move;
+        bool leg=move is GuardMove.Knee or GuardMove.FrontKick or GuardMove.Wheel or GuardMove.PlantedHeel;
+        var origin=labManny.GetSocketLocation(leg ? "thigh_r" : CurrentBeat.Side>0 ? "upperarm_r" : "upperarm_l");
+        var tip=labManny.GetSocketLocation(CurrentBeat.Socket);
+        if (move==GuardMove.Press)
         {
-            var shoulder=labManny.GetSocketLocation(CurrentBeat.Side>0 ? "upperarm_r" : "upperarm_l");
-            if (CurrentBeat.Move==GuardMove.Press)
-            {
-                shoulder=(shoulder+labManny.GetSocketLocation("upperarm_l"))*.5;
-                hand=(hand+labManny.GetSocketLocation("hand_l"))*.5;
-            }
-            hand=shoulder+(hand-shoulder)*RampLab(labPunchTime,PunchContact-.135,PunchContact-.045);
+            origin=(origin+labManny.GetSocketLocation("upperarm_l"))*.5;
+            tip=(tip+labManny.GetSocketLocation("hand_l"))*.5;
         }
+        hand=origin+(tip-origin)*(.22+.78*charge);
         controller!.GetPlayerViewPoint(out var eye,out var view);
         if (FVector.Dot(hand-eye,MathLibrary.GetForwardVector(view))<=0 || (hand-eye).Length()>380
             || !ClearLabSight(eye,hand)) return null;
+        shoulder=leg ? labManny.GetSocketLocation("upperarm_r") : origin;
+        if (FVector.Dot(shoulder-eye,MathLibrary.GetForwardVector(view))<=0 || !ClearLabSight(eye,shoulder))
+            shoulder=hand;
         return labPunchGlow?.Value;
     }
 
     private string LabPunchHint(string block)
     {
+        if (labHideAttackText) return "";
         string side = CurrentBeat.Move switch
         {
             GuardMove.PlantedHeel => "High kick",
@@ -250,20 +288,56 @@ public partial class ARegionHUD
 
     private void DrawLabPunch(ARegionLoopDirector stage)
     {
-        if (stage.LabPunchGlow(out var hand,out float beat) is not { } glow) return;
+        if (stage.LabPunchGlow(out var hand,out var shoulder,out float charge,out float flare) is not { } glow) return;
         var p=Project(hand,true);
-        float x=(float)p.X, y=(float)p.Y, r=unit*(95+38*beat);
+        float x=(float)p.X,y=(float)p.Y;
+        // In close quarters slide along the striking side when a boot or a
+        // raised fist would disappear behind the HUD. Never pin offscreen enemies.
+        float h=unit*viewH;
+        float edge=Math.Clamp(y,.12f*h,.79f*h);
+        if (edge!=y)
+        {
+            var anchor=Project(shoulder,true);
+            if (anchor.Y>0 && anchor.Y<h && Math.Abs(anchor.Y-y)>1)
+            {
+                float mix=Math.Clamp((edge-y)/((float)anchor.Y-y),0,1);
+                x+=((float)anchor.X-x)*mix;
+                y+=((float)anchor.Y-y)*mix;
+            }
+        }
         bool blue=stage.LabBlueWindow;
-        var ink=blue ? new FLinearColor(.015f,.38f,1,.92f) : new FLinearColor(1,.008f,.002f,.86f);
-        DrawTexture(glow,x-r,y-r,r*2,r*2,0,0,1,1,ink);
-        DrawTexture(glow,x-r*.63f,y-r*.10f,r*1.26f,r*.20f,0,0,1,1,
-            new FLinearColor(1,1,1,.5f+.42f*beat));
-
+        // A cold, tightening star for interruptible moves. A widening band
+        // with a white-hot centre for breakers. Do not wash out the silhouette.
+        var colour=blue ? new FLinearColor(.008f,.18f+.18f*charge,.58f+.42f*charge,1)
+            : new FLinearColor(.32f+.68f*charge,.006f+.006f*charge,.004f,1);
+        var core=blue ? new FLinearColor(.52f,.94f,1,1) : new FLinearColor(1,.43f,.22f,1);
+        void Ray(float width,float height,FLinearColor tint,float opacity,float angle=0)
+        {
+            float w=unit*width,h=unit*height;
+            tint.A=opacity;
+            DrawTexture(glow,x-w*.5f,y-h*.5f,w,h,0,0,1,1,tint,
+                EBlendMode.BLEND_Translucent,1,false,angle,new FVector2D(.5,.5));
+        }
+        float size=blue ? 234-76*charge : 118+154*charge;
+        Ray(size,size,colour,.36f+.46f*charge);
+        Ray(size*.57f,size*.57f,colour,.46f+.50f*charge);
+        float span=blue ? 90+135*charge+181*flare : 132+258*charge+408*flare;
+        Ray(span,24+32*charge,colour,.52f+.46f*charge);
+        Ray(span,5+6*flare,colour,.82f+.18f*charge);
+        if (blue)
+        {
+            Ray(56+130*charge,8+10*flare,colour,.4f+.58f*charge,90);
+            Ray(110+150*flare,4+5*flare,core,.86f*charge,90);
+        }
+        Ray(22+52*charge,22+52*charge,core,.06f+.84f*charge);
+        Ray(span*.70f,3+5*flare,core,.21f+.59f*charge+.20f*flare);
+        Ray(17+24*flare,17+24*flare,white,.12f+.51f*charge+.37f*flare);
+        Ray(span*.52f,4+4*flare,white,flare);
         if (blue) return;
         // Project and DrawTexture use pixels. Stroke uses virtual HUD units.
         x/=unit;
         y/=unit;
-        float d=42-17*beat;
+        float d=54-21*charge-8*flare;
         var accent=stage.LabParryNow ? white : coral;
         for (int i=-1;i<=1;i+=2)
         {

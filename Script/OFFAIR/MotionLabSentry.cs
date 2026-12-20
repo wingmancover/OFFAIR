@@ -77,6 +77,7 @@ public partial class ARegionLoopDirector
     private void ResetLabSentry(bool respawning = false)
     {
         ClearLabCarry();
+        StopLabWarning();
         if (Alive(labSentry)) labSentry!.DestroyActor();
         labPunchSide = 0;
         labSentryDown = false;
@@ -185,9 +186,12 @@ public partial class ARegionLoopDirector
 
     private readonly Dictionary<int,TStrongObjectPtr<UAnimSequence>> labGuardClips = new();
 
+    private TStrongObjectPtr<UAnimSequence>? labWindups;
     private void LoadLabGuardClips()
     {
         LoadLabSteps();
+        labWindups=new(StaticLoadObject<UAnimSequence>(
+            "/Game/OFFAIR/MotionLab/AS_LabWindups.AS_LabWindups"));
         for (int i=0;i<GuardChains.Length;i++)
         {
             var clip = "AS_LabFlow"+string.Join("_",Array.ConvertAll(GuardChains[i],b=>b.Move.ToString()));
@@ -203,12 +207,14 @@ public partial class ARegionLoopDirector
         labContact = GuardContact.Miss;
         labClosing = false;
         labPunchSide = side;
+        labOnWindup=false;
         labPunch = RollLabPunch();
         labPunchTime=0;
         if (labPunch==LabPunch.Blue) ChooseLabJoint();
         PlanLabStep();
         if (labPunch!=LabPunch.Plain)
         {
+            StartLabCharge();
             var light = labPunchLight!;
             const EAttachmentRule snap = EAttachmentRule.SnapToTarget;
             light.AttachToComponent(labManny!,beat.Socket,snap,snap,snap,false);
@@ -226,8 +232,8 @@ public partial class ARegionLoopDirector
         // A link stays on the same sequence. Its first key is the outgoing
         // strike's withdrawal, never the neutral stance.
         labManny!.SetPosition(labBeat,false);
-        if ((beat.Heavy || labPunch==LabPunch.Red) && labServoCue?.Value is { } servo)
-            UGameplayStatics.SpawnSound2D(servo,labPunch==LabPunch.Red ? .76f : .55f,
+        if (beat.Heavy && labServoCue?.Value is { } servo)
+            UGameplayStatics.SpawnSound2D(servo,labPunch==LabPunch.Red ? .44f : .55f,
                 labPunch==LabPunch.Red ? .74f : beat.Move==GuardMove.PlantedHeel ? 1.18f : .91f);
     }
 
@@ -264,9 +270,14 @@ public partial class ARegionLoopDirector
         if (labBlueStrike && labStrikeSide!=0 && previous<PunchContact && labStrikeAge<LabStrikeContact)
             labPunchTime=Math.Min(labPunchTime,PunchContact-.001);
         double t = labPunchTime;
-        if (previous<PunchContact-ParryLead && t>=PunchContact-ParryLead && labJabAir?.Value is { } air)
-            UGameplayStatics.SpawnSound2D(air,labPunch==LabPunch.Red ? .84f : CurrentBeat.Heavy ? .66f : .38f,
-                labPunch==LabPunch.Red ? .62f : CurrentBeat.Heavy ? .72f : 1.18f);
+        if (previous<PunchContact-ParryLead && t>=PunchContact-ParryLead)
+        {
+            if (labPunch==LabPunch.Red && labSnapCue?.Value is { } snap)
+                UGameplayStatics.SpawnSound2D(snap,.82f);
+            if (labJabAir?.Value is { } air)
+                UGameplayStatics.SpawnSound2D(air,labPunch==LabPunch.Red ? .84f : CurrentBeat.Heavy ? .66f : .38f,
+                    labPunch==LabPunch.Red ? .62f : CurrentBeat.Heavy ? .72f : 1.18f);
+        }
         if (previous<PunchContact)
         {
             if (labPunch!=LabPunch.Blue && guardPressed && facing && exposed && t>=PunchContact-ParryLead)

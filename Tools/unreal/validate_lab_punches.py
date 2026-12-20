@@ -16,6 +16,7 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    stage.d.set_editor_property('LabAttackDrill',1)
     pawn,pc=stage.p,stage.pc
     hp=lambda:prop('Health')
     mode=lambda:prop('LabStance')
@@ -25,7 +26,8 @@ def run():
         return [mode(),prompt(),hp(),round(rate(),2),pc.is_move_input_ignored()]
     def lights():
         return [c for c in sentry().get_components_by_class(u.PointLightComponent)
-                if c.get_editor_property('intensity')>.01]
+                if str(c.get_attach_socket_name()) in ('hand_l','hand_r','foot_r')
+                and c.get_editor_property('intensity')>.01]
     yield from tap('BackSpace',.18)
     base=sentry().get_actor_location()
     def weights(kind):

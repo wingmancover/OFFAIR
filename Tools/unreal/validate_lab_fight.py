@@ -21,6 +21,7 @@ def run():
     stage.setup()
     # This suite exercises the parry branch on both hands, including the second swing.
     stage.d.set_editor_property('LabAttackWeights',u.Vector(0,1,0))
+    stage.d.set_editor_property('LabAttackDrill',1)
     # Sample the post before the first patrol leg, independent of PIE startup time.
     yield from tap('BackSpace',.18)
     pawn,pc=stage.p,stage.pc

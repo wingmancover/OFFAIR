@@ -79,7 +79,14 @@ public partial class ARegionLoopDirector
         red=labPunch==LabPunch.Red;
         beat=(float)LabPunchBeat;
         if (!ShowingLabPunch || !Alive(controller) || labManny is null || labPunchTime<=0) return null;
-        hand=labManny.GetSocketLocation(labPunchSide>0 ? "hand_r" : "hand_l");
+        hand=labManny.GetSocketLocation(CurrentBeat.Socket);
+        if (CurrentBeat.Move==GuardMove.Heel)
+        {
+            // During the spin the foot starts below the first-person frustum.
+            // Carry the glint down from the turning shoulder as the heel rises.
+            var shoulder=labManny.GetSocketLocation("upperarm_r");
+            hand=shoulder+(hand-shoulder)*RampLab(labPunchTime,PunchContact-.135,PunchContact-.045);
+        }
         controller!.GetPlayerViewPoint(out var eye,out var view);
         if (FVector.Dot(hand-eye,MathLibrary.GetForwardVector(view))<=0 || (hand-eye).Length()>380
             || !ClearLabSight(eye,hand)) return null;
@@ -88,7 +95,13 @@ public partial class ARegionLoopDirector
 
     private string LabPunchHint(string block)
     {
-        string side = labPunchSide>0 ? "Right punch" : "Left punch";
+        string side = CurrentBeat.Move switch
+        {
+            GuardMove.Heel => "High kick",
+            GuardMove.Hammer => "Heavy punch",
+            GuardMove.Jab => "Quick punch",
+            _ => labPunchSide>0 ? "Right punch" : "Left punch"
+        };
         bool now = labPunchTime>=PunchContact-ParryLead;
         return labPunch switch
         {
@@ -121,19 +134,26 @@ public partial class ARegionLoopDirector
         labParryArmed = false;
         if (evade)
         {
+            labContact = GuardContact.Evaded;
+            labBlocks = 0;
+            if (labSlipCue?.Value is { } slip) UGameplayStatics.SpawnSound2D(slip,.90f,.95f);
             BeginLabCounter();
             return;
         }
         if (!exposed) return;
         bool block = facing && (labBlockButton.Held || parry);
         bool red = labPunch==LabPunch.Red;
+        labContact = !block ? GuardContact.Hit : red ? GuardContact.Broken
+            : parry ? GuardContact.Parried : GuardContact.Block;
+        labBlocks = labContact==GuardContact.Block ? labBlocks+1 : 0;
         if (block)
         {
+            CatchLabStrike(parry,red);
             labBlockBeat = .22;
             if (parry) BeginLabCounter();
             if (red) SetLabGuardStun(GuardStunTime);
         }
-        else player!.LaunchCharacter(FVector.Normalize(toBody)*470,true,false);
+        else player!.LaunchCharacter(FVector.Normalize(toBody)*(CurrentBeat.Heavy ? 610 : 470),true,false);
         StartLabImpact(!block ? LabImpact.Hurt : parry ? LabImpact.Parry : LabImpact.Block,labPunchSide);
         if (block && !red) bodyMotion?.Impulse(.42);
         else ApplyRegionDamage(block ? RedChip : red ? RedDamage : PunchDamage,AttemptId);
@@ -185,6 +205,32 @@ public partial class ARegionLoopDirector
 
 public partial class ARegionHUD
 {
+    // A short, expanding metal flash on the contact point. The counter prompt
+    // remains still and readable as the hot streaks arc away from the block.
+    private void DrawLabClash(ARegionLoopDirector stage)
+    {
+        float fade=stage.LabClash(out var point,out float power);
+        if (fade<=0 || stage.LabDashStreak is not { } streak || stage.LabClashGlow is not { } glow) return;
+        var p=Project(point,true);
+        float x=(float)p.X, y=(float)p.Y, age=1-fade;
+        float r=unit*(44+125*power)*fade;
+        DrawTexture(glow,x-r,y-r,2*r,2*r,0,0,1,1,new FLinearColor(1,.42f,.058f,power*fade));
+        DrawTexture(glow,x-1.6f*r,y-r*.1f,3.2f*r,.2f*r,0,0,1,1,new FLinearColor(1,.87f,.48f,fade*fade));
+        for (int i=0;i<28*power;i++)
+        {
+            float angle=i*2.39996f;
+            int lane=(i*11)%17;
+            float radius=unit*(9+age*(78+lane*17)*power);
+            float span=unit*(37+lane*5)*fade*power;
+            float height=unit*(5+lane%6);
+            float dx=MathF.Cos(angle),dy=MathF.Sin(angle);
+            var ink=new FLinearColor(1,.34f+lane*.029f,.04f+lane*.017f,fade);
+            DrawTexture(streak,x+radius*dx-span*.5f,y+radius*dy+unit*42*age*age-height*.5f,
+                span,height,0,0,1,1,ink,EBlendMode.BLEND_Translucent,1,false,
+                angle*180/MathF.PI,new FVector2D(.5,.5));
+        }
+    }
+
     private void DrawLabPunch(ARegionLoopDirector stage)
     {
         if (stage.LabPunchGlow(out var hand,out bool red,out float beat) is not { } glow) return;

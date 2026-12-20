@@ -25,6 +25,7 @@ public partial class ARegionLoopDirector
     private ULabImpactCamera? labImpactCamera;
 
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue, labBlockCue;
+    private TStrongObjectPtr<USoundBase>? labClashCue, labSlipCue, labServoCue;
     private enum LabImpact { None, Jab, Upper, Cut, Block, Parry, Hurt }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
@@ -39,11 +40,47 @@ public partial class ARegionLoopDirector
         labJabCrack = Cue("S_LabJabCrack");
         labUpperCue = Cue("S_LabUppercut");
         labBlockCue = Cue("S_LabBlock");
+        labClashCue = Cue("S_LabGuardClash");
+        labSlipCue = Cue("S_LabGuardSlip");
+        labServoCue = Cue("S_LabGuardServo");
+    }
+
+    private FVector labClashPoint;
+    private bool labHeavyImpact;
+    private void CatchLabStrike(bool parry,bool broken)
+    {
+        // Sample the actual hand or boot after the mesh evaluates the contact pose.
+        labClashPower=parry ? 1 : broken ? .76f : LabBladeEquipped ? .42f : 0;
+        if (parry && labClashCue?.Value is { } ring)
+            UGameplayStatics.SpawnSound2D(ring,.82f,1.04f+labPunchSide*.035f);
+        else if ((broken || CurrentBeat.Heavy) && labUpperCue?.Value is { } thump)
+            UGameplayStatics.SpawnSound2D(thump,.62f,.71f);
+    }
+
+    private void CaptureLabClash()
+    {
+        if (labImpactAge!=0 || labImpact is not (LabImpact.Block or LabImpact.Parry) || labClashPower<=0) return;
+        if (!Alive(labSentry) || labManny is null) { labClashPower=0; return; }
+        labClashPoint=labManny.GetSocketLocation(CurrentBeat.Socket);
+    }
+
+    private float labClashPower;
+    internal UTexture2D? LabClashGlow => labPunchGlow?.Value;
+    internal float LabClash(out FVector point,out float power)
+    {
+        point=labClashPoint;
+        power=labClashPower;
+        if (labImpact is not (LabImpact.Parry or LabImpact.Block) || power<=0 || labImpactAge<=0
+            || !Alive(controller)) return 0;
+        controller!.GetPlayerViewPoint(out var eye,out var view);
+        if (FVector.Dot(point-eye,MathLibrary.GetForwardVector(view))<8) return 0;
+        return (float)Math.Clamp(1-labImpactAge/(.08+.11*power),0,1);
     }
 
     // Facing the sentry, its right fist arrives from screen left. Positive roll leans right.
     private void StartLabImpact(LabImpact hit,int side)
     {
+        labHeavyImpact = CurrentBeat.Heavy && (hit is LabImpact.Block or LabImpact.Hurt);
         labImpact = hit;
         labImpactSide = side;
         labImpactAge = 0;
@@ -68,6 +105,8 @@ public partial class ARegionLoopDirector
     private void ClearLabImpact()
     {
         labImpact = LabImpact.None;
+        labClashPower = 0;
+        labClashPoint = default;
         labImpactAge = labImpactLength = labImpactSide = 0;
         if (labImpactCamera is not null && SystemLibrary.IsValid(labImpactCamera))
         {
@@ -101,6 +140,12 @@ public partial class ARegionLoopDirector
             _               => (4.15, 3.1, 6.25, 5.2, 4.4, -4.2)
         };
         var view = controller!.ControlRotation;
+        if (labHeavyImpact)
+        {
+            back *= 1.26;
+            pitch *= 1.38;
+            roll *= 1.14;
+        }
         double lean = labImpactSide*recoil;
         offset += MathLibrary.GetRightVector(view)*(lean*side)-MathLibrary.GetForwardVector(view)*(back*recoil);
         // Aiming with a blade or HUSH retains the equipment's own zoom curve.

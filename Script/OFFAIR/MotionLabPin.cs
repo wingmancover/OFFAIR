@@ -22,7 +22,7 @@ public partial class ARegionLoopDirector
         labStun = StunSeconds+(labStunLift ? GroundRecovery : 0);
         labPunchSide = 0;
         labPunchTime = labFlinch = 0;
-        labPinQueued = labClosing = labFollowUp = labParryArmed = false;
+        labPinQueued = labClosing = labParryArmed = false;
         labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
             labStunLift ? "/Game/OFFAIR/MotionLab/AS_LabUppercutRoll.AS_LabUppercutRoll"
             : "/Game/Characters/Mannequins/Anims/Death/MM_Death_Front_01.MM_Death_Front_01"),false);

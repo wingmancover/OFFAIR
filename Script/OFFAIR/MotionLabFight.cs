@@ -7,7 +7,7 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    private const double PunchContact = .58, ParryLead = .16, CounterSeconds = 1.60;
+    private const double ParryLead = .16, CounterSeconds = 1.60;
     private const double JabContact = .115, JabLength = .285, UpperContact = .29, UpperLength = .78;
     private int labNextJab = 1;
     private double labJabFlow;
@@ -191,6 +191,7 @@ public partial class ARegionLoopDirector
         if (labImpact!=LabImpact.None)
         {
             // Impact, arm compression and camera recovery follow game time, including the parry slowdown.
+            CaptureLabClash();
             labImpactAge += delta;
             if (labImpactAge>=labImpactLength) ClearLabImpact();
         }
@@ -205,6 +206,7 @@ public partial class ARegionLoopDirector
         double distance = 0;
         if (present && !labSentryDown && !RemoteActive && labTakeTarget is null && !labClimbing && !LabSliding)
         {
+            StepLabHeavy(delta);
             var guard = labSentry!;
             chest = guard.ActorLocation+new FVector(0,0,146);
             toBody = player!.ActorLocation-guard.ActorLocation;
@@ -305,11 +307,16 @@ public partial class ARegionLoopDirector
         if (LabPerfect)
             PromptText = LabBladeEquipped ? "[LMB]   Stomp knee and stab core" :
                 labPunchSide>0 ? "[LMB]   Right uppercut" : "[LMB]   Left uppercut";
+        else if (melee && LabGuardAggressive && labPunchSide!=0 && labPunchTime>0
+            && labPunchTime<PunchContact && CurrentBeat.Move==GuardMove.Hammer && !exposed
+            && FVector.Dot(MathLibrary.GetForwardVector(controller!.ControlRotation),-toBody)>distance*.78)
+            PromptText = LabPunchHint(LabBladeEquipped ? "[F]" : "[RMB / F]");
         else if (facing && LabGuardAggressive)
         {
             string block = LabBladeEquipped ? "[F]" : "[RMB / F]";
             PromptText = !exposed ? $"Step closer   /   {block}  Guard"
-                : labPunchTime is >0 and <PunchContact
+                : LabOpening ? "[LMB]   Strike now"
+                : labPunchTime>0 && labPunchTime<PunchContact && labPunchSide!=0
                     ? LabPunchHint(block)
                     : LabBladeEquipped ? "[LMB]   Slash       [F]   Guard" : "[LMB]   Jab       [RMB / F]   Guard";
         }

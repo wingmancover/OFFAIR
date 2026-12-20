@@ -22,7 +22,6 @@ public partial class ARegionLoopDirector
     private double labReturnTime;
     internal int LabSentryCountdown => labSentryDown && !LabCarryBusy ? (int)Math.Ceiling(labReturnTime) : -1;
     private double labPunchTime, labFlinch;
-    private bool labFollowUp;
     private int labSentryHits;
     private USceneComponent? labCoreMount;
     private UBoxComponent? labCoreHit;
@@ -81,7 +80,9 @@ public partial class ARegionLoopDirector
         ClearLabCarry();
         if (Alive(labSentry)) labSentry!.DestroyActor();
         labPunchSide = 0;
-        labSentryDown = labFollowUp = false;
+        labSentryDown = false;
+        labChain = labBeat = labLastChain = labBlocks = 0;
+        labContact = GuardContact.Miss;
         labStunLift = labPinning = labPinQueued = false;
         labStun = LabPinFraction = 0;
         labReturnTime = 0;
@@ -152,7 +153,7 @@ public partial class ARegionLoopDirector
         labPunchTime = -.15;
         labClosing = false;
         labFlinch = .31;
-        labFollowUp = false;
+        labBlocks = 0;
         bool right = FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0;
         var clip = right ? "MM_Death_Left_01" : "MM_Death_Right_01";
         labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
@@ -160,8 +161,23 @@ public partial class ARegionLoopDirector
         labManny.Stop();
     }
 
-    private void StartLabPunch(int side)
+    private readonly Dictionary<GuardMove,TStrongObjectPtr<UAnimSequence>> labGuardClips = new();
+
+    private void LoadLabGuardClips()
     {
+        foreach (var move in Enum.GetValues<GuardMove>())
+        {
+            var clip = $"AS_LabGuard{move}";
+            labGuardClips[move] = new(StaticLoadObject<UAnimSequence>(
+                $"/Game/OFFAIR/MotionLab/{clip}.{clip}"));
+        }
+    }
+
+    private void StartLabPunch()
+    {
+        var beat = CurrentBeat;
+        int side = beat.Side;
+        labContact = GuardContact.Miss;
         labClosing = false;
         labPunchSide = side;
         labPunch = RollLabPunch();
@@ -170,7 +186,7 @@ public partial class ARegionLoopDirector
         {
             var light = labPunchLight!;
             const EAttachmentRule snap = EAttachmentRule.SnapToTarget;
-            light.AttachToComponent(labManny!,side>0 ? "hand_r" : "hand_l",snap,snap,snap,false);
+            light.AttachToComponent(labManny!,beat.Socket,snap,snap,snap,false);
             light.SetRelativeLocation(new FVector(0,0,side*10),false,out _,true);
             light.SetLightColor(labPunch==LabPunch.Blue ? new FLinearColor(.008f,.15f,1,1)
                 : new FLinearColor(1,.01f,.003f,1),false);
@@ -178,10 +194,11 @@ public partial class ARegionLoopDirector
         labParryArmed = false;
         labPunchTime = 0;
         AttachLabPlate();
-        var clip = side>0 ? "MM_Attack_01" : "MM_Attack_02";
-        labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
-            $"/Game/Characters/Mannequins/Anims/Unarmed/Attack/{clip}.{clip}"),false);
+        labManny!.PlayAnimation(labGuardClips[beat.Move].Value!,false);
         labManny.Stop();
+        labManny.SetPosition(0,false);
+        if (beat.Heavy && labServoCue?.Value is { } servo)
+            UGameplayStatics.SpawnSound2D(servo,.55f,beat.Move==GuardMove.Heel ? 1.18f : .91f);
     }
 
     private void TickLabSentry(double delta,bool exposed,bool facing,bool guardPressed,FVector toBody)
@@ -197,44 +214,42 @@ public partial class ARegionLoopDirector
         if (labPunchSide==0)
         {
             labPunchTime = Math.Min(0,labPunchTime+delta);
-            if (!exposed || labPunchTime<0) return;
-            labFollowUp = false;
-            StartLabPunch(Random.Shared.Next(2)==0 ? 1 : -1);
+            if (labPunchTime<0 || (!exposed && !CanStartLabStep(toBody))) return;
+            ChooseLabChain(!exposed);
             if (!facing && labStrikeSide==0) LabMessage("Sentry   /   Dodge",.54f);
         }
 
         double previous = labPunchTime;
-        // A parried arm recoils in place. Never start the opposite hand during the offer.
-        labPunchTime = LabPerfect ? Math.Min(PunchContact+.12,labPunchTime+delta*.15)
+        labPunchTime = LabPerfect ? Math.Min(PunchContact+.12,labPunchTime+delta*.28)
             : labPunchTime+delta;
         double t = labPunchTime;
-        bool right = labPunchSide>0;
-        double pull = RampLab(t,0,PunchContact-ParryLead);
-        double swing = RampLab(t,PunchContact-ParryLead,PunchContact);
-        double recovery = RampLab(t,PunchContact,right ? .90 : 1.04);
-        // Skip the previous right-hand follow-through when a left punch opens the pair.
-        double start = !right && !labFollowUp ? .16 : 0;
-        double sample = right ? .26*pull+.145*swing+.095*recovery
-            : start+(.30-start)*pull+.20*swing+.42*recovery;
-        labManny!.SetPosition((float)sample,false);
+        if (previous<PunchContact-ParryLead && t>=PunchContact-ParryLead && labJabAir?.Value is { } air)
+            UGameplayStatics.SpawnSound2D(air,CurrentBeat.Heavy ? .66f : .38f,CurrentBeat.Heavy ? .72f : 1.18f);
         if (previous<PunchContact)
         {
             if (labPunch==LabPunch.Blue && guardPressed && facing && exposed && t>=PunchContact-ParryLead)
                 labParryArmed = true;
             labSlipReady = labPunch==LabPunch.Red && exposed && facing && t>=PunchContact-ParryLead
                 && t<PunchContact && !labDashing;
-            if (t>=PunchContact) ResolveLabPunch(exposed,facing,toBody);
+            if (t>=PunchContact)
+            {
+                int attempt = AttemptId;
+                ResolveLabPunch(exposed,facing,toBody);
+                if (AttemptId!=attempt) return;
+            }
         }
-        if (t<(right ? .90 : 1.04)) return;
-        if (!labFollowUp && exposed)
+        PoseLabBeat();
+        if (LabPerfect || t<PunchContact+CurrentBeat.Recover) return;
+        if (exposed && (labContact is GuardContact.Block or GuardContact.Hit or GuardContact.Broken)
+            && labBeat+1<GuardChains[labChain].Length)
         {
-            labFollowUp = true;
-            StartLabPunch(-labPunchSide);
+            labBeat++;
+            StartLabPunch();
             return;
         }
-        IdleLabSentry();
+        // Hold the ready frame until the patrol or next exchange takes over.
         labPunchSide = 0;
-        labPunchTime = -(.43+.32*Random.Shared.NextDouble());
+        labPunchTime = -(.43+.32*Random.Shared.NextDouble()+(CurrentBeat.Heavy ? .22 : 0));
     }
 
     private void BuildLabFuse(ASkeletalMeshActor guard)

@@ -1,0 +1,170 @@
+"""Rendered PIE for Motion Lab attack cadence, deflections and late evasions."""
+from pathlib import Path
+import sys
+import unreal as u
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from validate_lab_sentry import sentry
+from validate_motion_lab import stage,check,prop,down,tap,play_time,shot
+
+stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabChainPIE'
+stage.report['input']='UE key edges, controlled guard marks, drills and attack colours'
+
+
+def run():
+    assert stage.L.load_level('/Game/OFFAIR/Levels/Lvl_3C_Test')
+    stage.L.editor_request_begin_play()
+    yield 3
+    stage.setup()
+    yield from tap('BackSpace',.22)
+    pawn,pc=stage.p,stage.pc
+    base=sentry().get_actor_location()
+    now=lambda:u.GameplayStatics.get_time_seconds(stage.w)
+    rate=lambda:u.GameplayStatics.get_global_time_dilation(stage.w)
+    mode=lambda:prop('LabStance')
+    prompt=lambda:prop('PromptText')
+    health=lambda:prop('Health')
+    gap=lambda:pawn.get_actor_location().x-sentry().get_actor_location().x
+    def info():
+        return [mode(),prompt(),health(),round(gap(),2),prop('LabAlert'),round(rate(),3)]
+    def active():
+        return [str(c.get_attach_socket_name()) for c in sentry().get_components_by_class(u.PointLightComponent)
+                if c.get_editor_property('intensity')>.01 and str(c.get_attach_socket_name()) in ('hand_l','hand_r','foot_r')]
+    sounds={k:u.load_asset('/Game/OFFAIR/MotionLab/S_LabGuard'+k) for k in ['Clash','Servo','Slip']}
+    def playing(key):
+        return any(c.get_editor_property('sound')==sounds[key] and c.is_playing() for c in u.ObjectIterator(u.AudioComponent))
+    def kind():
+        return prompt().split(' /')[0].strip() if ' punch' in prompt() or ' kick' in prompt() else ''
+    def colour(red):
+        stage.d.set_editor_property('LabAttackWeights',u.Vector(0,int(not red),int(red)))
+    def place(x):
+        stage.pos(base.x+x,base.y)
+        pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
+    def approach(drill,red=False,x=112):
+        stage.d.set_editor_property('LabAttackDrill',drill)
+        colour(red)
+        yield from tap('BackSpace',.25)
+        check('Reset drill '+str(drill),mode()=='STAND' and not active() and health()==100
+              and rate()==1 and not pc.is_move_input_ignored(),info())
+        sentry().set_actor_location_and_rotation(base,u.Rotator(yaw=-90),False,True)
+        place(x)
+        yield from stage.until(lambda:bool(kind()),1.4)
+
+    check('Audio loaded',all(s and s.duration>.2 for s in sounds.values()))
+    for move,tip in [('Cross','hand_r'),('Lift','hand_l'),('Jab','hand_l'),('Heel','foot_r'),('Hammer','hand_r')]:
+        clip=u.load_asset('/Game/OFFAIR/MotionLab/AS_LabGuard'+move)
+        def joint(t,bone):
+            pose=clip.get_anim_pose_at_time(t,u.AnimPoseEvaluationOptions())
+            return pose.get_bone_pose(bone,u.AnimPoseSpaces.WORLD).translation
+        point=joint(.6,tip)
+        check(move+' meets forearms',abs(point.x)<13 and 73<point.y<85 and 136<point.z<156,str(point))
+        check(move+' in place and returns to ready',joint(.6,'root').length()<1
+              and (joint(0,tip)-joint(1,tip)).length()<.75 and abs(joint(.6,'foot_l').z-8)<3)
+
+    plans={2:[('Quick punch',.43),('Right punch',.48)],
+           3:[('Quick punch',.46),('Right punch',.43),('Left punch',.62)],
+           4:[('Quick punch',.49),('Heavy punch',.94)],
+           5:[('Left punch',.54),('High kick',.76)],
+           6:[('Heavy punch',.88)]}
+    for drill,beats in plans.items():
+        yield from approach(drill,x=174 if drill==6 else 112)
+        down('F',True)
+        try:
+            for i,(name,delay) in enumerate(beats):
+                if i:
+                    yield from stage.until(lambda:bool(kind()),.65)
+                start=now()
+                limb='foot_r' if name=='High kick' else 'hand_l' if name in ('Quick punch','Left punch') else 'hand_r'
+                check('Move and tell '+str(drill)+' '+name,kind()==name and active()==[limb],info()+active())
+                if name in ('Heavy punch','High kick'):
+                    check('Heavy actuator '+str(drill),playing('Servo'),info())
+                if drill==6:
+                    check('Heavy starts out of punching range',gap()>148,info())
+                if (name in ('Heavy punch','High kick') and drill!=6) or drill==3:
+                    yield from play_time(delay-.22)
+                    yield from shot('load-'+name.replace(' ','-'))
+                yield from stage.until(lambda:'Parry now' in prompt(),1.2)
+                lead=now()-start
+                check('Cue relative to contact '+name,abs(lead-delay+.16)<.055,[lead,delay])
+                yield from stage.until(lambda:not kind(),.33)
+                elapsed=now()-start
+                check('Guarded once at contact '+name,abs(elapsed-delay)<.055 and mode()=='BLOCK'
+                      and not active() and health()==100 and rate()==1,[elapsed,info()])
+                if drill==6:
+                    check('Short approach before committed swing',101<gap()<119,info())
+                if i==len(beats)-1:
+                    check('Opening after finisher '+name,'Strike now' in prompt(),info())
+                if name=='High kick':
+                    yield from shot('heel-contact')
+        finally:
+            down('F',False)
+
+    # Blocking the first two light hits invites a delayed heavy even with adaptive play enabled.
+    yield from approach(2)
+    stage.d.set_editor_property('LabAttackDrill',0)
+    down('F',True)
+    try:
+        yield from stage.until(lambda:kind()=='Right punch',1)
+        yield from stage.until(lambda:kind()=='Quick punch',2.3)
+        yield from stage.until(lambda:kind()=='Heavy punch',1.1)
+        check('Two guards draw out a delayed heavy',playing('Servo') and health()==100,info())
+    finally:
+        down('F',False)
+
+    yield from approach(3)
+    yield from stage.until(lambda:'Parry now' in prompt(),1)
+    down('F',True)
+    yield from stage.until(lambda:mode()=='PERFECT',.4)
+    down('F',False)
+    check('First beat deflected with metal ring',playing('Clash') and not active() and rate()==.5,info())
+    yield from shot('clash')
+    yield from play_time(.39)
+    check('No follow-up during slow motion',mode()=='PERFECT' and health()==100 and not active(),info())
+    yield from tap('LeftMouseButton',.1)
+    check('Blade counter out of fast chain',mode()=='RIPOSTE' and rate()==1,info())
+
+    yield from approach(5)
+    down('F',True)
+    colour(True)
+    yield from stage.until(lambda:kind()=='High kick',1.4)
+    down('F',False)
+    yield from stage.until(lambda:'Dodge now' in prompt(),1)
+    check('Red finisher on boot',active()==['foot_r'] and 'RED' in prompt(),info())
+    down('D',True)
+    down('LeftShift',True)
+    yield from play_time(.08)
+    down('D',False)
+    down('LeftShift',False)
+    yield from stage.until(lambda:mode()=='PERFECT',.26)
+    check('Boot dodge with near miss cue',playing('Slip') and health()==100 and rate()==.5,info())
+    yield from tap('LeftMouseButton',.27)
+    check('Return after heel',mode()=='RIPOSTE' and rate()==1,info())
+
+    yield from approach(3)
+    place(380)
+    yield from play_time(.89)
+    check('A whiff ends the chain',not active() and health()==100 and not kind(),info())
+    yield from approach(6,x=180)
+    gate=prop('TutorialGate')
+    saved=gate.get_actor_transform()
+    try:
+        gate.set_actor_location(base+u.Vector(76,0,195),False,True)
+        yield from play_time(1.12)
+        check('Cover interrupts advance and damage',sentry().get_actor_location().x-base.x<40 and health()==100,info())
+    finally:
+        gate.set_actor_transform(saved,False,True)
+    yield from approach(4)
+    yield from tap('LeftMouseButton',.22)
+    check('Hit interrupts tell and follow-up',not active() and not kind() and health()==100,info())
+    yield from approach(0)
+    check('Default drill opens from ready',bool(kind()) and active() and prop('LabAlert')=='Chase',info())
+    attempt=prop('AttemptId')
+    stage.call('RequestRegionDeath',attempt)
+    yield from play_time(.71)
+    check('Death cancels chain',prop('AttemptId')==attempt+1 and not active()
+          and prop('LabAlert')=='Patrol' and rate()==1 and health()==100,info())
+
+
+if __name__=='__main__':
+    stage.run=run
+    stage.start()

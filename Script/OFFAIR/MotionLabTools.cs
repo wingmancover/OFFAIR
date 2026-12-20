@@ -277,6 +277,7 @@ public partial class ARegionHUD
         float x = viewW*.5f, y = viewH*.753f;
         float width = 160*fraction;
         var copper = new FLinearColor(1,.71f,.35f,1);
+        DrawLabClash(stage);
         Center(stage.LabDodgeCounter ? "PERFECT DODGE" : "PERFECT BLOCK",y-39,22,copper);
         Center(stage.PromptText,y,32,white);
         Box(x-160,y+28,320,5,shadow);
@@ -326,6 +327,7 @@ public partial class ARegionHUD
         {
             DrawLabDashLines(stage);
             DrawLabPunch(stage);
+            DrawLabClash(stage);
             if (stage.Health<100)
             {
                 float width = Math.Clamp(stage.Health,0,100)*2;

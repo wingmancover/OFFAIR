@@ -70,13 +70,53 @@ def jab_layer(crack):
     return b''.join(struct.pack('<h',round(x*scale)) for x in samples)
 
 
+def guard_sound(kind, duration, seed):
+    """Dry transients and a short inharmonic metal tail, no external samples."""
+    rng=random.Random(seed)
+    count=int(RATE*duration)
+    samples=[]
+    low=mid=high=0.
+    for i in range(count):
+        t=i/RATE
+        noise=rng.uniform(-1,1)
+        low+=.034*(noise-low)
+        mid+=.24*(noise-mid)
+        high+=.78*(noise-high)
+        def sine(phase):
+            return math.sin(math.tau*phase)
+        if kind=='Clash':
+            # A steel attack, a smaller catch and two close resonances that beat.
+            v=(high-mid)*2.9*math.exp(-t/.012)
+            v+=sum(g*sine(f*t)*math.exp(-t/d) for f,g,d in (
+                (488,.34,.073),(1141,.28,.166),(1154,.21,.139),
+                (2082,.21,.083),(3307,.13,.069),(5617,.07,.041)))
+            if t>.026:
+                v+=(mid-low)*.67*math.exp(-(t-.026)/.018)
+        elif kind=='Slip':
+            # Air cuts past the ear and falls in pitch as the fist recedes.
+            w=math.exp(-((t-.058)/.048)**2)
+            v=(low*3.6+(mid-low)*.65+(high-mid)*.15)*w
+            v+=.22*sine(287*t-560*t*t)*math.exp(-((t-.081)/.055)**2)
+        else:
+            # Two ratchet clicks under a rising motor before a heavy commitment.
+            v=(high-low)*.74*(math.exp(-t/.012)+.7*math.exp(-abs(t-.063)/.009))
+            v+=(.26*sine(196*t+390*t*t)+.10*sine(416*t+810*t*t)+.75*low)*math.sin(math.pi*i/count)**2
+        samples.append(math.tanh(v)*min(1,i/16,(count-i-1)/900))
+    scale=27200/max(map(abs,samples))
+    return b''.join(struct.pack('<h',round(v*scale)) for v in samples)
+
+
 def build(jab_layers_only=False):
-    folder = '/Game/OFFAIR/MotionLab'
-    out = Path(__file__).resolve().parents[2]/'Saved/LabImpacts'
-    out.mkdir(parents=True,exist_ok=True)
     sounds = {'S_LabJabAir':jab_layer(False), 'S_LabJabCrack':jab_layer(True)}
     if not jab_layers_only:
         sounds.update({name:contact(*shape) for name,shape in CONTACTS.items()})
+    import_sounds(sounds)
+
+
+def import_sounds(sounds):
+    folder = '/Game/OFFAIR/MotionLab'
+    out = Path(__file__).resolve().parents[2]/'Saved/LabImpacts'
+    out.mkdir(parents=True,exist_ok=True)
     for name, data in sounds.items():
         path = out/(name+'.wav')
         with wave.open(str(path),'wb') as stream:
@@ -92,4 +132,8 @@ def build(jab_layers_only=False):
 
 
 if __name__=='__main__':
-    build()
+    if '-LabGuardAudio' in u.SystemLibrary.get_command_line():
+        import_sounds({'S_LabGuard'+k:guard_sound(k,d,seed) for k,d,seed in
+                       [('Clash',.58,951),('Slip',.24,952),('Servo',.31,953)]})
+    else:
+        build()

@@ -198,7 +198,7 @@ public partial class ARegionLoopDirector
         labManny.Stop();
         labManny.SetPosition(0,false);
         if (beat.Heavy && labServoCue?.Value is { } servo)
-            UGameplayStatics.SpawnSound2D(servo,.55f,beat.Move==GuardMove.Heel ? 1.18f : .91f);
+            UGameplayStatics.SpawnSound2D(servo,.55f,beat.Move==GuardMove.PlantedHeel ? 1.18f : .91f);
     }
 
     private void TickLabSentry(double delta,bool exposed,bool facing,bool guardPressed,FVector toBody)

@@ -80,11 +80,16 @@ public partial class ARegionLoopDirector
         beat=(float)LabPunchBeat;
         if (!ShowingLabPunch || !Alive(controller) || labManny is null || labPunchTime<=0) return null;
         hand=labManny.GetSocketLocation(CurrentBeat.Socket);
-        if (CurrentBeat.Move==GuardMove.Heel)
+        if (CurrentBeat.Move is GuardMove.PlantedHeel or GuardMove.Reel or GuardMove.Brush or GuardMove.Press)
         {
-            // During the spin the foot starts below the first-person frustum.
-            // Carry the glint down from the turning shoulder as the heel rises.
-            var shoulder=labManny.GetSocketLocation("upperarm_r");
+            // A low chamber can leave the first-person frustum. Carry the glint
+            // from shoulder to wrist or boot as the motion comes into view.
+            var shoulder=labManny.GetSocketLocation(CurrentBeat.Side>0 ? "upperarm_r" : "upperarm_l");
+            if (CurrentBeat.Move==GuardMove.Press)
+            {
+                shoulder=(shoulder+labManny.GetSocketLocation("upperarm_l"))*.5;
+                hand=(hand+labManny.GetSocketLocation("hand_l"))*.5;
+            }
             hand=shoulder+(hand-shoulder)*RampLab(labPunchTime,PunchContact-.135,PunchContact-.045);
         }
         controller!.GetPlayerViewPoint(out var eye,out var view);
@@ -97,7 +102,11 @@ public partial class ARegionLoopDirector
     {
         string side = CurrentBeat.Move switch
         {
-            GuardMove.Heel => "High kick",
+            GuardMove.PlantedHeel => "High kick",
+            GuardMove.Reel => "Rising punch",
+            GuardMove.Brush => "Brush palm",
+            GuardMove.Whip => "Whip punch",
+            GuardMove.Press => "Twin palms",
             GuardMove.Hammer => "Heavy punch",
             GuardMove.Jab => "Quick punch",
             _ => labPunchSide>0 ? "Right punch" : "Left punch"
@@ -154,7 +163,9 @@ public partial class ARegionLoopDirector
             if (red) SetLabGuardStun(GuardStunTime);
         }
         else player!.LaunchCharacter(FVector.Normalize(toBody)*(CurrentBeat.Heavy ? 610 : 470),true,false);
-        StartLabImpact(!block ? LabImpact.Hurt : parry ? LabImpact.Parry : LabImpact.Block,labPunchSide);
+        // Twin palms drive straight back. Keep the lead side for the counter.
+        StartLabImpact(!block ? LabImpact.Hurt : parry ? LabImpact.Parry : LabImpact.Block,
+            CurrentBeat.Move==GuardMove.Press ? 0 : labPunchSide);
         if (block && !red) bodyMotion?.Impulse(.42);
         else ApplyRegionDamage(block ? RedChip : red ? RedDamage : PunchDamage,AttemptId);
     }

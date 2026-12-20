@@ -34,7 +34,7 @@ def run():
     def playing(key):
         return any(c.get_editor_property('sound')==sounds[key] and c.is_playing() for c in u.ObjectIterator(u.AudioComponent))
     def kind():
-        return prompt().split(' /')[0].strip() if ' punch' in prompt() or ' kick' in prompt() else ''
+        return prompt().split(' /')[0].strip() if ' punch' in prompt() or ' kick' in prompt() or ' palm' in prompt() else ''
     def colour(red):
         stage.d.set_editor_property('LabAttackWeights',u.Vector(0,int(not red),int(red)))
     def place(x):
@@ -51,7 +51,8 @@ def run():
         yield from stage.until(lambda:bool(kind()),1.4)
 
     check('Audio loaded',all(s and s.duration>.2 for s in sounds.values()))
-    for move,tip in [('Cross','hand_r'),('Lift','hand_l'),('Jab','hand_l'),('Heel','foot_r'),('Hammer','hand_r')]:
+    for move,tip in [('Cross','hand_r'),('Lift','hand_l'),('Jab','hand_l'),('PlantedHeel','foot_r'),('Hammer','hand_r'),
+                     ('Reel','hand_r'),('Brush','hand_l'),('Whip','hand_l'),('Press','hand_r')]:
         clip=u.load_asset('/Game/OFFAIR/MotionLab/AS_LabGuard'+move)
         def joint(t,bone):
             pose=clip.get_anim_pose_at_time(t,u.AnimPoseEvaluationOptions())
@@ -61,11 +62,40 @@ def run():
         check(move+' in place and returns to ready',joint(.6,'root').length()<1
               and (joint(0,tip)-joint(1,tip)).length()<.75 and abs(joint(.6,'foot_l').z-8)<3)
 
+        if move=='Press':
+            other=joint(.6,'hand_l')
+            check('Press lands both palms',other.x>7 and point.x<-7 and abs(point.z-other.z)<1
+                  and abs(point.y-other.y)<1,str(other))
+        if move in ('Reel','Brush','Whip','Press','PlantedHeel'):
+            # Read compressed playback poses, including blend-in/out. Quaternions
+            # q and -q represent the same rotation, so use the absolute dot.
+            last={}
+            minimum=100
+            worst=1
+            for frame in range(61):
+                p=clip.get_anim_pose_at_time(frame/60,u.AnimPoseEvaluationOptions())
+                for s in 'lr':
+                    for part in ('upperarm','lowerarm','hand','thigh','calf','foot','ball'):
+                        b=part+'_'+s
+                        tr=p.get_bone_pose(b,u.AnimPoseSpaces.WORLD)
+                        if part in ('foot','ball'):
+                            minimum=min(minimum,tr.translation.z)
+                        q=tr.rotation
+                        if b in last:
+                            r=last[b]
+                            worst=min(worst,abs(q.x*r.x+q.y*r.y+q.z*r.z+q.w*r.w))
+                        last[b]=q
+            check(move+' foot clearance and rotation continuity',minimum>=0 and
+                  worst>(.85 if move=='PlantedHeel' else .96),[minimum,worst])
+
     plans={2:[('Quick punch',.43),('Right punch',.48)],
            3:[('Quick punch',.46),('Right punch',.43),('Left punch',.62)],
            4:[('Quick punch',.49),('Heavy punch',.94)],
            5:[('Left punch',.54),('High kick',.76)],
-           6:[('Heavy punch',.88)]}
+           6:[('Heavy punch',.88)],
+           7:[('Rising punch',.54),('Brush palm',.48),('Twin palms',.82)],
+           8:[('Whip punch',.49),('Rising punch',.57),('High kick',.76)],
+           9:[('Whip punch',.58),('Twin palms',.71)]}
     for drill,beats in plans.items():
         yield from approach(drill,x=174 if drill==6 else 112)
         down('F',True)
@@ -74,13 +104,13 @@ def run():
                 if i:
                     yield from stage.until(lambda:bool(kind()),.65)
                 start=now()
-                limb='foot_r' if name=='High kick' else 'hand_l' if name in ('Quick punch','Left punch') else 'hand_r'
+                limb='foot_r' if name=='High kick' else 'hand_l' if name in ('Quick punch','Left punch','Brush palm','Whip punch') else 'hand_r'
                 check('Move and tell '+str(drill)+' '+name,kind()==name and active()==[limb],info()+active())
-                if name in ('Heavy punch','High kick'):
+                if name in ('Heavy punch','High kick','Twin palms'):
                     check('Heavy actuator '+str(drill),playing('Servo'),info())
                 if drill==6:
                     check('Heavy starts out of punching range',gap()>148,info())
-                if (name in ('Heavy punch','High kick') and drill!=6) or drill==3:
+                if (name in ('Heavy punch','High kick') and drill!=6) or drill==3 or drill>=7:
                     yield from play_time(delay-.22)
                     yield from shot('load-'+name.replace(' ','-'))
                 yield from stage.until(lambda:'Parry now' in prompt(),1.2)
@@ -90,6 +120,12 @@ def run():
                 elapsed=now()-start
                 check('Guarded once at contact '+name,abs(elapsed-delay)<.055 and mode()=='BLOCK'
                       and not active() and health()==100 and rate()==1,[elapsed,info()])
+                if drill>=7 and name!='High kick':
+                    # Check what the live mesh plays, not just the emitter or HUD.
+                    mesh=sentry().get_component_by_class(u.SkeletalMeshComponent)
+                    wrist=mesh.get_socket_location(limb)-sentry().get_actor_location()
+                    check(name+' live wrist reaches guard',68<wrist.x<85 and 130<wrist.z<159,str(wrist))
+                    yield from shot('contact-'+name.replace(' ','-'))
                 if drill==6:
                     check('Short approach before committed swing',101<gap()<119,info())
                 if i==len(beats)-1:
@@ -111,7 +147,7 @@ def run():
     finally:
         down('F',False)
 
-    yield from approach(3)
+    yield from approach(7)
     yield from stage.until(lambda:'Parry now' in prompt(),1)
     down('F',True)
     yield from stage.until(lambda:mode()=='PERFECT',.4)
@@ -140,6 +176,27 @@ def run():
     yield from tap('LeftMouseButton',.27)
     check('Return after heel',mode()=='RIPOSTE' and rate()==1,info())
 
+    yield from approach(9)
+    down('F',True)
+    try:
+        colour(True)
+        yield from stage.until(lambda:kind()=='Twin palms',1.4)
+        check('Press telegraphs once from lead hand',active()==['hand_r'] and 'RED' in prompt(),info())
+        yield from stage.until(lambda:health()<100,1)
+        yield from play_time(.12)
+        check('Both palms cause only one guard break',health()==92 and not active()
+              and pc.is_move_input_ignored() and rate()==1,info())
+    finally:
+        down('F',False)
+    yield from approach(9,red=True)
+    yield from stage.until(lambda:'Dodge now' in prompt(),1)
+    down('A',True)
+    down('LeftShift',True)
+    yield from play_time(.08)
+    down('A',False)
+    down('LeftShift',False)
+    yield from stage.until(lambda:mode()=='PERFECT',.26)
+    check('Red whip evaded before press',health()==100 and not active() and rate()==.5,info())
     yield from approach(3)
     place(380)
     yield from play_time(.89)
@@ -157,7 +214,7 @@ def run():
     yield from tap('LeftMouseButton',.22)
     check('Hit interrupts tell and follow-up',not active() and not kind() and health()==100,info())
     yield from approach(0)
-    check('Default drill opens from ready',bool(kind()) and active() and prop('LabAlert')=='Chase',info())
+    check('Default drill opens with captured form',kind() in ('Whip punch','Rising punch') and active() and prop('LabAlert')=='Chase',info())
     attempt=prop('AttemptId')
     stage.call('RequestRegionDeath',attempt)
     yield from play_time(.71)

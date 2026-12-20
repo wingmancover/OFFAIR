@@ -7,12 +7,12 @@ public partial class ARegionLoopDirector
 {
     // Side belongs to the sentry. Each motion has its own preparation and
     // recovery, but every committed strike uses the same final response window.
-    private enum GuardMove { Jab, Cross, Lift, Hammer, Heel }
+    private enum GuardMove { Jab, Cross, Lift, Hammer, PlantedHeel, Reel, Brush, Whip, Press }
     private readonly record struct GuardBeat(GuardMove Move, double Contact, double Recover)
     {
-        internal int Side => Move is GuardMove.Jab or GuardMove.Lift ? -1 : 1;
-        internal bool Heavy => Move is GuardMove.Hammer or GuardMove.Heel;
-        internal string Socket => Move==GuardMove.Heel ? "foot_r" : Side>0 ? "hand_r" : "hand_l";
+        internal int Side => Move is GuardMove.Jab or GuardMove.Lift or GuardMove.Brush or GuardMove.Whip ? -1 : 1;
+        internal bool Heavy => Move is GuardMove.Hammer or GuardMove.PlantedHeel or GuardMove.Press;
+        internal string Socket => Move==GuardMove.PlantedHeel ? "foot_r" : Side>0 ? "hand_r" : "hand_l";
     }
 
     private static readonly GuardBeat[][] GuardChains =
@@ -22,8 +22,11 @@ public partial class ARegionLoopDirector
         new GuardBeat[] { new(GuardMove.Jab,.43,.19), new(GuardMove.Cross,.48,.36) },
         new GuardBeat[] { new(GuardMove.Jab,.46,.18), new(GuardMove.Cross,.43,.22), new(GuardMove.Lift,.62,.44) },
         new GuardBeat[] { new(GuardMove.Jab,.49,.24), new(GuardMove.Hammer,.94,.57) },
-        new GuardBeat[] { new(GuardMove.Lift,.54,.29), new(GuardMove.Heel,.76,.56) },
-        new GuardBeat[] { new(GuardMove.Hammer,.88,.59) }
+        new GuardBeat[] { new(GuardMove.Lift,.54,.29), new(GuardMove.PlantedHeel,.76,.56) },
+        new GuardBeat[] { new(GuardMove.Hammer,.88,.59) },
+        new GuardBeat[] { new(GuardMove.Reel,.54,.24), new(GuardMove.Brush,.48,.22), new(GuardMove.Press,.82,.54) },
+        new GuardBeat[] { new(GuardMove.Whip,.49,.23), new(GuardMove.Reel,.57,.27), new(GuardMove.PlantedHeel,.76,.56) },
+        new GuardBeat[] { new(GuardMove.Whip,.58,.27), new(GuardMove.Press,.71,.48) }
     };
 
     private enum GuardContact { Miss, Hit, Block, Broken, Parried, Evaded }
@@ -37,17 +40,16 @@ public partial class ARegionLoopDirector
     private void ChooseLabChain(bool step)
     {
         int chain=LabAttackDrill;
-        if (chain is <1 or >6)
+        if (chain<1 || chain>=GuardChains.Length)
         {
             // A retreat opens a lane for a committed step. Repeated guards
             // invite a delayed finish. Never repeat the last full pattern.
             if (step) chain=6;
-            else if (labBlocks>=2) chain=labLastChain==4 ? 5 : 4;
-            else
-            {
-                chain=Random.Shared.Next(1,6);
-                if (chain==labLastChain) chain=chain%5+1;
-            }
+            else if (labBlocks>=2) chain=labLastChain switch { 4 => 9, 9 => 5, _ => 4 };
+            // Open in the captured style and come back to it after any
+            // traditional combination. Drill 6 stays reserved for a gap.
+            else if (labLastChain<=6) chain=Random.Shared.Next(7,GuardChains.Length);
+            else chain=Random.Shared.Next(1,6);
         }
         labLastChain=chain;
         labChain=chain==1 ? Random.Shared.Next(2) : chain;

@@ -19,6 +19,8 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    # This suite exercises the parry branch on both hands, including the second swing.
+    stage.d.set_editor_property('LabAttackWeights',u.Vector(0,1,0))
     # Sample the post before the first patrol leg, independent of PIE startup time.
     yield from tap('BackSpace',.18)
     pawn,pc=stage.p,stage.pc
@@ -967,7 +969,11 @@ def run():
     yield from play_time(.27)
     drift=delta(first,pc.get_control_rotation())[0]
     check('Facing assist is limited and never moves the body',1<drift<8 and abs(gap()-136)<1 and free(),drift)
-    mouse(115,0)
+    # Reproduce the same physical turn at each player's horizontal sensitivity.
+    settings=stage.OUT.parent/'MotionLab/look.cfg'
+    values=settings.read_text().splitlines() if settings.exists() else []
+    valid=len(values)==4 and all(v.isdigit() and int(v) in range(25,251,5) for v in values)
+    mouse(11500/int(values[0]) if valid else 115,0)
     try:
         for _ in range(4):
             yield 0

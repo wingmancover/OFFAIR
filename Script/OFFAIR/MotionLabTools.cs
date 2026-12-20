@@ -15,7 +15,7 @@ public partial class ARegionLoopDirector
     private double labTakeTime;
     private double LabTakeLength => labStabbing ? StabSeconds : GroundExtraction ? GroundSeconds : labPinning ? PinSeconds : ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
     private double LabTakePhase => labTakeTime / LabTakeLength;
-    private bool LabWantsFocus => !labWaitForAimUp && !LabCarryBusy && !LabSettingsOpen && !LabSwitching && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
+    private bool LabWantsFocus => !LabDazed && !labWaitForAimUp && !LabCarryBusy && !LabSettingsOpen && !LabSwitching && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
         && (LabTool == 3 || (LabBladeEquipped && !labFGuardHeld && !LabPerfect && labStrikeSide==0
             && labBlockBeat<=0 && !LabControls))
         && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
@@ -277,7 +277,7 @@ public partial class ARegionHUD
         float x = viewW*.5f, y = viewH*.753f;
         float width = 160*fraction;
         var copper = new FLinearColor(1,.71f,.35f,1);
-        Center("PERFECT BLOCK",y-39,22,copper);
+        Center(stage.LabDodgeCounter ? "PERFECT DODGE" : "PERFECT BLOCK",y-39,22,copper);
         Center(stage.PromptText,y,32,white);
         Box(x-160,y+28,320,5,shadow);
         Box(x-width,y+28,2*width,5,copper);
@@ -322,7 +322,23 @@ public partial class ARegionHUD
             Box(0,viewH-border,viewW,border,ink);
             return;
         }
-        if (!remote) DrawLabDashLines(stage);
+        if (!remote)
+        {
+            DrawLabDashLines(stage);
+            DrawLabPunch(stage);
+            if (stage.Health<100)
+            {
+                float width = Math.Clamp(stage.Health,0,100)*2;
+                Box(46,134,200,6,shadow);
+                Box(46,134,width,6,stage.Health<=30 ? coral : mint);
+                Label($"{stage.Health:0} HP",258,143,19,white);
+            }
+            if (stage.LabStagger>0)
+            {
+                Center("GUARD BROKEN",viewH*.65f,24,coral);
+                Box(viewW*.5f-72,viewH*.65f+18,144*stage.LabStagger,4,coral);
+            }
+        }
         DrawLabEye(stage);
         Stroke(46,36,46,110,tint,3);
         Label(remote ? (stage.LabPuckRemote ? "POCKET CAM    /    LIVE" : "CAM  01    /    LIVE") : stage.LabScanning ? "SIGNAL KEY    /    SCAN" : "STAGE  03    /    MOVEMENT",66,50,22,tint);

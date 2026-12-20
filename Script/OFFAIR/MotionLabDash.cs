@@ -70,8 +70,8 @@ public partial class ARegionLoopDirector
         bool down = ShiftDown;
         bool pressed = labShiftButton.Sample(down,down || LabPress("LeftShift") || LabPress("RightShift"));
         bool held = labShiftButton.Held;
-        bool blocked = LabCarryBusy || LabSettingsOpen || LabWheelOpen || labTakeTarget is not null
-            || labClimbing || LabSliding || labLow || player.IsCrouched || LabPerfect
+        bool blocked = LabDazed || LabCarryBusy || LabSettingsOpen || LabWheelOpen || labTakeTarget is not null
+            || labClimbing || LabSliding || labLow || player.IsCrouched || (LabPerfect && !(LabDodgeCounter && labDashing && labReturnStep==0))
             || labImpact==LabImpact.Hurt || (labCounterStrike && labStrikeSide!=0);
         var input = held || pressed ? LabMoveIntent() : default;
         // Only straight ahead qualifies. A little stick drift is tolerated.
@@ -105,6 +105,7 @@ public partial class ARegionLoopDirector
         if (!labDashArmed || input.Length()<.5) return;
         labDashArmed = false;
         if (input.X>.985) return;
+        labSlipping = labSlipReady;
         labDashing = true;
         labDashHands = freeHands;
         labDashCooldown = DashCooldown;
@@ -135,7 +136,7 @@ public partial class ARegionLoopDirector
     private void EndLabDash()
     {
         if (!labDashing) return;
-        labDashing = false;
+        labDashing = labSlipping = false;
         labDashAge = 0;
         labDashAxis = default; // The settling arms still use the original local direction.
         if (!Alive(player)) return;

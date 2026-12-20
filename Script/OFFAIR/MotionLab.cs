@@ -70,6 +70,7 @@ public partial class ARegionLoopDirector
 
     private void ResetLab(bool died)
     {
+        SetLabGuardStun(0);
         CloseLabSettings(false);
         ApplyLabLook(0);
         ClearLabFight();
@@ -133,6 +134,7 @@ public partial class ARegionLoopDirector
         if (!Initialized) StartLab();
         if (!Initialized || !Alive(controller) || !Alive(player))
         {
+            SetLabGuardStun(0);
             CloseLabSettings(false);
             RestoreLabLook();
             ClearLabFight();
@@ -168,9 +170,14 @@ public partial class ARegionLoopDirector
             ResetLab(!restart);
             return;
         }
+        if (LabDazed)
+        {
+            if (labGuardStun<=delta) SetLabGuardStun(0);
+            else labGuardStun -= delta;
+        }
         // Tab still opens in 0.2 real seconds while the sentry is slowed.
         bool menu = TickLabSettings(usePressed);
-        bool selecting = menu || TickLabWheel(LabPerfect ? delta/labSlowRate : delta,alternatePressed);
+        bool selecting = menu || LabDazed || TickLabWheel(LabPerfect ? delta/labSlowRate : delta,alternatePressed);
         // The cooldown continues while using the wheel or a remote camera.
         labDashCooldown = Math.Max(0,labDashCooldown-delta);
         TickLabRespawn(delta);
@@ -231,8 +238,11 @@ public partial class ARegionLoopDirector
         bool mouseGuard = LabFistsEquipped && !labWaitForAimUp;
         bool guardPressed = labBlockButton.Sample(labFGuardHeld || (mouseGuard && labGuardHeld),
             keyGuardPressed || (mouseGuard && mouseGuardPressed));
+        int attempt = AttemptId;
         TickLabFight(delta,guardPressed,usePressed,selecting || LabCarryBusy);
-        TickLabStun(delta,interact,!selecting && !labCasting);
+        UpdateLabWarning();
+        if (AttemptId!=attempt) return;
+        TickLabStun(delta,interact,!selecting && !LabDazed && !labCasting);
         TickLabReload(delta,reload,selecting || LabCarryBusy || labCasting);
         PoseLabProps(delta);
         PoseLabCells();
@@ -255,7 +265,7 @@ public partial class ARegionLoopDirector
         PoseLabWorldBody();
         if (CarryingLabSentry) PlantLabCarryHand();
         if (labClimbing && !labStepOver) PlantLabPalms();
-        LabStance = labDashing ? "DASH" : LabCarryStance ?? LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
+        LabStance = LabDodgeCounter ? "PERFECT" : labDashing ? "DASH" : LabCarryStance ?? LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
             : labClimbing ? (labVault ? "VAULT" : "CLIMB")
             : LabSliding ? "SLIDE" : labLow ? "SNEAK" : player.CharacterMovement.IsFalling() ? "AIR"
             : bodyMotion?.Run > .35 ? "SPRINT" : LabSpeed > 8 ? "WALK" : "STAND");

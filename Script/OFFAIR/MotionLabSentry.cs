@@ -120,6 +120,7 @@ public partial class ARegionLoopDirector
         labSentryBody.SetRelativeLocation(new FVector(0,0,88),false,out _,true);
         IdleLabSentry();
         BuildLabFuse(guard);
+        BuildLabWarning(guard);
         ResetLabPatrol();
     }
 
@@ -163,6 +164,17 @@ public partial class ARegionLoopDirector
     {
         labClosing = false;
         labPunchSide = side;
+        labPunch = RollLabPunch();
+        labSlipping = labSlipReady = false;
+        if (labPunch!=LabPunch.Plain)
+        {
+            var light = labPunchLight!;
+            const EAttachmentRule snap = EAttachmentRule.SnapToTarget;
+            light.AttachToComponent(labManny!,side>0 ? "hand_r" : "hand_l",snap,snap,snap,false);
+            light.SetRelativeLocation(new FVector(0,0,side*10),false,out _,true);
+            light.SetLightColor(labPunch==LabPunch.Blue ? new FLinearColor(.008f,.15f,1,1)
+                : new FLinearColor(1,.01f,.003f,1),false);
+        }
         labParryArmed = false;
         labPunchTime = 0;
         AttachLabPlate();
@@ -207,23 +219,11 @@ public partial class ARegionLoopDirector
         labManny!.SetPosition((float)sample,false);
         if (previous<PunchContact)
         {
-            if (guardPressed && facing && exposed && t>=PunchContact-ParryLead) labParryArmed = true;
-            if (t>=PunchContact)
-            {
-                if (exposed)
-                {
-                    bool block = facing && (labBlockButton.Held || labParryArmed);
-                    if (block)
-                    {
-                        labBlockBeat = .22;
-                        if (labParryArmed) ParryLabPunch();
-                    }
-                    else player!.LaunchCharacter(FVector.Normalize(toBody)*470,true,false);
-                    bodyMotion?.Impulse(block ? .42 : .88);
-                    StartLabImpact(!block ? LabImpact.Hurt : LabPerfect ? LabImpact.Parry : LabImpact.Block,labPunchSide);
-                }
-                labParryArmed = false;
-            }
+            if (labPunch==LabPunch.Blue && guardPressed && facing && exposed && t>=PunchContact-ParryLead)
+                labParryArmed = true;
+            labSlipReady = labPunch==LabPunch.Red && exposed && facing && t>=PunchContact-ParryLead
+                && t<PunchContact && !labDashing;
+            if (t>=PunchContact) ResolveLabPunch(exposed,facing,toBody);
         }
         if (t<(right ? .90 : 1.04)) return;
         if (!labFollowUp && exposed)

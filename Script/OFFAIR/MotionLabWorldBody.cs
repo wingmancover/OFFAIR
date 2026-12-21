@@ -264,10 +264,8 @@ public partial class ARegionLoopDirector
             // need to undo the view model's special projection.
             if ((ExecutingSentry || LabClashActive || HammerHands) && bodyEye is not null)
             {
-                double seated = HammerHands ? Math.Max(HammerCross,Math.Max(HammerGrab(side),HammerReach(side)))
-                    : LabClashActive ? (side<0 ? ClashGrip : ClashFist) : labPinning ? ExtractionGrip(side) : side<0 ? (RearExtraction ? RearClamp : labStabbing
-                    ? RampLab(labTakeTime,.075,GripAt)-RampLab(labTakeTime,KnifeOutAt+.025,CollapseAt+.115) : 0)
-                    : RearExtraction ? RampLab(labTakeTime,.32,.56)-RampLab(labTakeTime,3.62,ThrowAt) : 0;
+                double seated = HammerHands ? Math.Max(HammerCross,HammerGrab(side))
+                    : LabClashActive ? (side<0 ? ClashGrip : 0) : side<0 ? FinishGrip : FinishDrive;
                 if (seated>0)
                 {
                     bodyEye.GetCameraView(0,out var camera);
@@ -280,11 +278,9 @@ public partial class ARegionLoopDirector
         Arm(1,"upperarm_r","lowerarm_r","hand_r");
         foreach (var finger in labGripBones)
             mesh.SetBoneRotationByName(finger,arms.GetBoneRotationByName(finger,space),space);
-        if ((ExecutingSentry || LabBlueKick || LabClashCombo) && bodyEye is not null)
+        if (LabClashCombo && bodyEye is not null)
         {
-            double t = labTakeTime;
-            double kick = LabClashCombo ? ClashKnee : LabBlueKick ? LabKickWeight : GroundExtraction ? GroundBoot : RearExtraction ? RampLab(t,.53,BraceAt)-RampLab(t,TearAt+.08,1.95)
-                : RampLab(t,TurnEnd,BootAt)-RampLab(t,BootAt+.12,KneelAt+.07);
+            double kick = ClashKnee;
             if (kick>0)
             {
                 bodyEye.GetCameraView(0,out var camera);

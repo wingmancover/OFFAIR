@@ -194,30 +194,13 @@ public partial class ARegionLoopDirector
             // A blade keeps the middle knuckle in line with the forearm.
             // Only HUSH needs the lateral elbow offset for its grip.
             var forearmAxis = pistol ? FVector.Normalize(palmAxis - outside*.20) : palmAxis;
-            if (guided && labStabbing)
-            {
-                double thrust = BladeDrive(labTakeTime);
-                // Leave clearance for the forearm as the edge turns toward the lens.
-                forearmAxis = FVector.Normalize(palmAxis+(up*.42-outside*.23)*thrust);
-            }
-            // Reach through the elbow on the pulling hand as well. Otherwise the
-            // arm folds under the lens and the wrist has to take all the bend.
-            bool turning = labStabbing || (KneelingExtraction && !PinFromBehind);
-            bool hook = side<0 && (labStabbing || RearExtraction || (KneelingExtraction && labTakeTime<PinLoad));
-            double guideWeight = hook ? pose.Brace : guided ? pose.Token : 0;
-            double acrossBody = hook && turning ? CrossBodyReach(labTakeTime) : 0;
-            if (hook)
-            {
-                forearmAxis = FVector.Normalize(ahead-outside*(turning ? .48+.08*ShoulderPull(labTakeTime)+.08*acrossBody : .23)
-                    +up*(turning ? .12+.29*acrossBody : .39));
-            }
+            bool hook = MotionLab && ExecutingSentry && side<0;
+            double guideWeight = hook ? FinishGrip : guided ? pose.Token : 0;
+            if (hook) forearmAxis = FVector.Normalize(ahead-outside*.23+up*.39);
             var elbowGuide = wrist - forearmAxis*forearm;
             if (MotionLab)
             {
                 var rest = eye - ahead*17.5 + outside*19 - up*23.5;
-                // Give the elbow room when reaching across the opponent's chest.
-                if (hook && turning)
-                    rest += (outside*23+up*11)*RampLab(labTakeTime,0,GrabAt)*(1-RampLab(labTakeTime,ShoveAt,TurnEnd));
                 if (guideWeight>0)
                 {
                     // Move the view-only shoulder on the upper-arm sphere, preserving both bone lengths.
@@ -271,7 +254,7 @@ public partial class ARegionLoopDirector
             if (hook)
             {
                 // Keep the palm against the shoulder as the wrist moves back to the left.
-                var press = -outside-up*(.28-.14*acrossBody);
+                var press = -outside-up*.28;
                 thumbUp += (press-thumbUp)*guideWeight;
             }
             edge -= palm * FVector.Dot(palm, edge);
@@ -333,13 +316,13 @@ public partial class ARegionLoopDirector
                     movingArms.SetBoneRotationByName(thumb,new FRotator(delta*tip),space);
                 }
             }
-            double wrap = hook ? guideWeight*(RearExtraction ? RearClamp : RampLab(labTakeTime,GripAt,.39)) : 0;
-            double tensionPull = hook ? (RearExtraction ? RearLoad : ShoulderPull(labTakeTime)) : 0;
+            double wrap = hook ? guideWeight : 0;
+            double tensionPull = hook ? FinishDrive : 0;
             if (hook)
             {
                 // The thumb stays on the near face while the fingers fold over
                 // the opposite edge. Do not pinch the thumb into the index finger.
-                double pinch = RearExtraction ? wrap : guideWeight*RampLab(labTakeTime,GripAt-.06,.39);
+                double pinch = wrap;
                 AimJoint("thumb_01_l","thumb_02_l",Joint("thumb_01_l")+ahead*.17+right*.73-up*.29,pinch);
                 AimJoint("thumb_02_l",thumb,Joint("thumb_02_l")+ahead*.79-right*.06-up*.46,pinch);
             }
@@ -385,12 +368,7 @@ public partial class ARegionLoopDirector
             }
         }
         Reach("upperarm_l", "lowerarm_l", "hand_l", "middle_01_l", -1);
-        if (labStabbing)
-            SeatLabGrip(RampLab(labTakeTime,.075,GripAt)-RampLab(labTakeTime,KnifeOutAt+.025,CollapseAt+.115));
-        else if (RearExtraction) SeatLabGrip(RearClamp);
         Reach("upperarm_r", "lowerarm_r", "hand_r", "middle_01_r", 1);
-        if (RearExtraction)
-            SeatLabGrip(RampLab(labTakeTime,.32,.56)-RampLab(labTakeTime,3.62,ThrowAt),true);
         if (posingArms) return;
         viewModel.SetVisibility(false, false);
         movingArms.SetVisibility(true);

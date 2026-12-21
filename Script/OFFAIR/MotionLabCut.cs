@@ -15,8 +15,8 @@ public partial class ARegionLoopDirector
     // socket, and the existing palm-guided arm solve carries the twist to the elbow.
     private LabHand PoseLabCut(LabHand pose)
     {
-        double guard = SmoothLab(labHighGuard);
-        double load = LabGuardLoad;
+        double guard = SlipWeight*.65;
+        double load = SlipWeight;
         var ready = BladeRestWrist+new FVector(0,0,2.25+.25*Math.Sin(labTime*3));
         var cover = new FVector(24,13,-7)+new FVector(-2,-2,-3)*load;
         var wrist = ready+(cover-ready)*guard;
@@ -51,24 +51,6 @@ public partial class ARegionLoopDirector
             double drive = 4*sweep*(1-sweep);
             var from = right ? new FVector(25,34,2) : new FVector(42,-10,7);
             var to = right ? new FVector(32,-15,-32) : new FVector(31,34,-23);
-            if (labBlueStrike)
-            {
-                if (labJoint==WeakJoint.Chest)
-                {
-                    from=new FVector(19,18,-9);
-                    to=new FVector(43,4,-6);
-                }
-                else if (labJoint is WeakJoint.KneeL or WeakJoint.KneeR)
-                {
-                    from=new FVector(22,19,4);
-                    to=new FVector(38,3,-27);
-                }
-                else
-                {
-                    from.Z-=7;
-                    to.Z+=15;
-                }
-            }
             if (labCounterStrike)
             {
                 from=new FVector(21,32,9);
@@ -83,7 +65,7 @@ public partial class ARegionLoopDirector
             var turn = FQuat.Slerp(startPalm.ToQuaternion,endPalm.ToQuaternion,sweep);
             palm = FQuat.Slerp(palm,turn,weight);
         }
-        wrist+=LabDeflectWrist(1)+LabBrokenWrist(1);
+        wrist+=LabBrokenWrist(1);
         double amount = SmoothLab(labGuard);
         return pose with {
             Wrist = pose.Wrist+(wrist-pose.Wrist)*amount,

@@ -117,7 +117,7 @@ public partial class ARegionLoopDirector
     // Both lenses use E. If their acquisition cones overlap, follow the reticle.
     private bool TickLabSignal(bool pressed,float delta)
     {
-        if (!LabLinked || LabThrowing || labCasting)
+        if (!LabLinked || labCasting)
         {
             CancelLabSignal();
             return false;

@@ -5,65 +5,81 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    // Across combinations, not across lives. Only actual blocks load the arms.
-    private double labPressure, labPressureRest, labCompression, labYield;
-    private FVector labYieldAxis;
-    private void ResetLabPressure()
+    private enum SlipMotion { Side, Duck, Lean, Recoil, Pivot }
+    private const double SlipWindow=.245, SlipLength=.39;
+    private SlipMotion slipMotion;
+    private int slipSide;
+    private double slipAge=1, counterLeft, slowLeft;
+    private float normalSpeed, slipSpeed;
+    private double SlipWeight => RampLab(slipAge,0,.085)-RampLab(slipAge,.20,SlipLength);
+
+    private void RestoreSlipSpeed()
     {
-        labPressure=labPressureRest=labCompression=labYield=0;
-        labYieldAxis=default;
-        labBreakerDue=false;
+        if (slowLeft<=0) return;
+        if (Math.Abs(UGameplayStatics.GlobalTimeDilation-slipSpeed)<.0001f)
+            UGameplayStatics.SetGlobalTimeDilation(normalSpeed);
+        slowLeft=0;
     }
 
-    private void TakeLabBlock(FVector away)
+    private void ClearLabSlip()
     {
-        labPressure=Math.Min(4,labPressure+1);
-        labPressureRest=.55;
-        // Keep the earned heavy through recovery even if the player lets go.
-        if (AdaptiveGuard && labPressure>=2)
-        {
-            // Queue the heavy for the next exchange. Blocking two jabs must
-            // leave the third beat available for its longer deflection.
-            labBreakerDue=true;
-        }
-        labCompression=(labPressure-1)/3;
-        // Centimetres of swept, horizontal displacement. Do not carry blocked
-        // displacement past a wall, or add to launch velocity on a later frame.
-        labYield=1.2+7.8*labCompression;
-        labYieldAxis=FVector.Normalize(away);
+        RestoreSlipSpeed();
+        counterLeft=0;
+        slipAge=1;
     }
 
-    private void EaseLabPressure(int amount=2)
+    private void TickLabSlip(double dt)
     {
-        labPressure=Math.Max(0,labPressure-amount);
-        labYield=labCompression=0;
+        if (slowLeft>0)
+        {
+            double real=dt*normalSpeed/Math.Max(.001,slipSpeed);
+            if (real>=slowLeft) RestoreSlipSpeed();
+            else slowLeft-=real;
+        }
+        slipAge=Math.Min(1,slipAge+dt);
+        counterLeft=Math.Max(0,counterLeft-dt);
     }
 
-    private void TickLabPressure(double dt)
+    private void BeginLabSlip()
     {
-        if (labSentryDown || !Alive(labSentry) || RemoteActive || ExecutingSentry)
+        bool incoming=labPunchSide!=0 && labPunchTime<PunchContact;
+        slipSide=incoming ? labPunchSide : slipSide>0 ? -1 : 1;
+        slipMotion=!incoming ? SlipMotion.Side : CurrentBeat.Move switch
         {
-            ResetLabPressure();
-            return;
-        }
-        labPressureRest=Math.Max(0,labPressureRest-dt);
-        if (labPressureRest<=0 && (!labBlockButton.Held || !LabGuardAggressive))
-            labPressure=Math.Max(0,labPressure-dt*1.45);
-        if (labYield<=0) return;
-        if (labImpact!=LabImpact.Block || labBlockBeat<=0 || player!.CharacterMovement.IsFalling())
+            GuardMove.Hook or GuardMove.Whip or GuardMove.Fan or GuardMove.Elbow => SlipMotion.Duck,
+            GuardMove.Lift or GuardMove.Reel => SlipMotion.Lean,
+            GuardMove.PlantedHeel or GuardMove.FrontKick or GuardMove.Wheel or GuardMove.Knee => SlipMotion.Recoil,
+            GuardMove.Hammer or GuardMove.Press => SlipMotion.Pivot,
+            _=>SlipMotion.Side
+        };
+        ClearLabSlip();
+        slipAge=0;
+        labStrikeSide=0;
+        labReadyTime=.21;
+        if (labJabAir?.Value is { } cue) UGameplayStatics.SpawnSound2D(cue,.23f,1.27f);
+    }
+
+    // View and arm motion only. No dash, teleport, or immunity to unrelated damage.
+    private void ApplySlipView(ref FVector offset)
+    {
+        double weight=SlipWeight;
+        if (weight<=0) return;
+        var shift=slipMotion switch
         {
-            labYield=0;
-            return;
-        }
-        double step=Math.Min(labYield,(1.2+7.8*labCompression)*dt/.12);
-        var origin=player.ActorLocation;
-        player.SetActorLocation(origin+labYieldAxis*step,true,out var hit,false);
-        labYield=hit.BlockingHit ? 0 : labYield-step;
+            SlipMotion.Duck=>new FVector(3,8,-22),
+            SlipMotion.Lean=>new FVector(-16,3,3),
+            SlipMotion.Recoil=>new FVector(-18,6,-6),
+            SlipMotion.Pivot=>new FVector(-4,22,-10),
+            _=>new FVector(2,16,-6)
+        };
+        shift.Y*=slipSide;
+        var view=new FRotator(0,controller!.ControlRotation.Yaw,0);
+        offset+=view.ToQuaternion.RotateVector(shift)*weight;
+        bodyEye!.FieldOfView+=(float)(2.8*weight);
     }
 
     private void PlayLabRecoil(string clip,double duration)
     {
-        labClashReturning=false;
         labFlinch=labFlinchDuration=duration;
         labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
             $"/Game/Characters/Mannequins/Anims/Death/{clip}.{clip}"),false);

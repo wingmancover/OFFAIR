@@ -92,7 +92,7 @@ public partial class ARegionLoopDirector
         if (!LabSettingsOpen)
         {
             if (!toggle || LabWheelOpen || RemoteActive || labTakeTarget is not null ||
-                labClimbing || LabSliding || LabThrowing || LabPerfect) return false;
+                labClimbing || LabSliding) return false;
             CloseLabWheel();
             CancelLabSignal();
             LabControls = false;

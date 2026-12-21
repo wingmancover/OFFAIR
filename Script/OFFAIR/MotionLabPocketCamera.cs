@@ -24,7 +24,7 @@ public partial class ARegionLoopDirector
     private bool LabHoldingCamera => LabLinked && !LabPuckOut &&
         (LabAbilities && LabWheelSlot!=0 ? LabWheelSlot==2 : LabCameraEquipped);
     private bool LabLeftOccupied => labCasting || LabHoldingCamera || LabScanning || labInspect>0 || labRaise>.12;
-    private bool LabNeedsBothHands => HammerHands || LabClashLead || labHighGuard>.05 || LabPerfect || labCounterStrike && labStrikeSide!=0
+    private bool LabNeedsBothHands => HammerHands || LabClashActive || labCounterStrike && labStrikeSide!=0
         || LabReloading || labStrikeSide<0 && LabFistsEquipped;
 
     // Shell + recessed optical stack, in centimetres. Local +X is the surface normal.
@@ -98,7 +98,7 @@ public partial class ARegionLoopDirector
             if (LabPuckLive) LabMessage("One camera   /   Hold E nearby to recover");
             return;
         }
-        if (labCasting || LabThrowing || LabNeedsBothHands || LabControls || labHoldTime>0) return;
+        if (labCasting || LabNeedsBothHands || LabControls || labHoldTime>0) return;
         CancelLabSignal();
         labInspect = labRaise = labToastTime = 0;
         LabToast = "";
@@ -214,7 +214,7 @@ public partial class ARegionLoopDirector
         var p = labPuckArc.Point(labAirTime);
         while (labAirTime<next)
         {
-            labAirTime = Math.Min(next,labAirTime+BladeStep);
+            labAirTime = Math.Min(next,labAirTime+CameraStep);
             var end = labPuckArc.Point(labAirTime);
             if (StickLabPuck(p,end)) return;
             p = end;

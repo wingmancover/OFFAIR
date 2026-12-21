@@ -6,7 +6,7 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     // Side belongs to the sentry. Contact timing drives animation and sound.
-    // LabGuardWindow controls how late a fresh guard must be.
+    // The last portion of every wind-up drives the strike.
     private enum GuardMove { Jab, Cross, Lift, Hammer, PlantedHeel, Reel, Brush, Whip, Press,
         Fan, Hook, Split, Thrust, Elbow, Knee, FrontKick, Wheel }
     private readonly record struct GuardBeat(GuardMove Move, double Contact, double Recover)
@@ -22,7 +22,7 @@ public partial class ARegionLoopDirector
             GuardMove.Elbow => "lowerarm_l",
             _ => Side>0 ? "hand_r" : "hand_l"
         };
-        // The old withdrawal continues under the next warning. At the join,
+        // The old withdrawal continues under the next wind-up. At the join,
         // frame 42 of the old strike and frame 0 of the new strike are identical.
         internal double Join => Heavy ? .16 : .125;
     }
@@ -35,7 +35,7 @@ public partial class ARegionLoopDirector
         new GuardBeat[] { new(GuardMove.Jab,.46,.18), new(GuardMove.Cross,.43,.22), new(GuardMove.Lift,.62,.44) },
         new GuardBeat[] { new(GuardMove.Jab,.49,.24), new(GuardMove.Hammer,.94,.57) },
         new GuardBeat[] { new(GuardMove.Lift,.54,.29), new(GuardMove.PlantedHeel,.76,.56) },
-        new GuardBeat[] { new(GuardMove.Hammer,.88,.59) },
+        new GuardBeat[] { new(GuardMove.Hammer,.90,.59) },
         new GuardBeat[] { new(GuardMove.Reel,.54,.24), new(GuardMove.Brush,.48,.22), new(GuardMove.Press,.82,.54) },
         new GuardBeat[] { new(GuardMove.Whip,.49,.23), new(GuardMove.Reel,.57,.27), new(GuardMove.PlantedHeel,.76,.56) },
         new GuardBeat[] { new(GuardMove.Whip,.58,.27), new(GuardMove.Press,.71,.48) },
@@ -49,36 +49,32 @@ public partial class ARegionLoopDirector
         new GuardBeat[] { new(GuardMove.Whip,.54,.20), new(GuardMove.FrontKick,.67,.52) }
     };
 
-    private enum GuardContact { Miss, Hit, Block, Broken, Deflected, Parried }
+    private enum GuardContact { Miss, Hit, Slipped }
     private GuardContact labContact;
     private int labChain, labBeat, labLastChain;
     private GuardBeat CurrentBeat => GuardChains[labChain][labBeat];
-    // The adaptive clip reuses drill 3's hand order, sockets and recovery.
-    // The original training strings and coloured wind-up bank stay unchanged.
-    private bool LabPlainAttack => AdaptiveGuard && labPunch==LabPunch.Plain;
-    private bool LabPlainString => LabPlainAttack && labChain==PlainCombination;
-    private bool LabCanDeflect => LabPlainString && labBeat<2;
-    private const double DeflectHold=.042;
-    private double PunchContact => labPunch switch
-    {
-        LabPunch.Blue => LabClashAttack ? .80 : .75,
-        LabPunch.Red => .90,
-        LabPunch.Plain when AdaptiveGuard => labBeat switch { 0 => .60, 1 => .50, _ => .66 },
-        _ => CurrentBeat.Contact
-    };
-    private bool LabOpening => labPunchSide!=0 && labPunchTime>=PunchContact
-        && !LabPerfect && (labBeat+1>=chainLimit || labContact==GuardContact.Miss);
+    private bool LabPlainAttack => AdaptiveGuard && labChain is PlainJab or PlainCombination;
+    private bool quickReply;
+    private double PunchContact => quickReply ? .365 : LabPlainAttack
+        ? labBeat switch { 0=>.54, 1=>.46, _=>.58 } : CurrentBeat.Contact;
+    private double DriveLead => CurrentBeat.Heavy ? .22 : .16;
 
     private void ChooseLabChain(bool step)
     {
         int chain=AdaptiveGuard ? PickDuelChain(step) : LabAttackDrill;
         labLastChain=chain;
-        labChain=chain==1 ? Random.Shared.Next(2) : chain;
+        quickReply=AdaptiveGuard && duel==Duel.Reply && openingTime>0;
+        labChain=!AdaptiveGuard && chain==1 ? Random.Shared.Next(2) : chain;
         chainLimit=GuardChains[labChain].Length;
         if (AdaptiveGuard)
         {
-            if (chain!=PlainCombination) chainLimit=1;
-            pressureFinish=false;
+            chainLimit=chain switch
+            {
+                PlainCombination => 3,
+                5 or 12 or 17 => chainLimit,
+                _ => 1
+            };
+            longApproach=false;
             Tactic(Duel.Attack);
             guardPose=null;
         }
@@ -93,7 +89,7 @@ public partial class ARegionLoopDirector
 
     private bool CanStartLabStep(FVector offset)
     {
-        bool longStep=AdaptiveGuard ? pressureFinish : LabAttackDrill==RedHammer;
+        bool longStep=AdaptiveGuard ? longApproach : LabAttackDrill==HammerChain;
         double gap=offset.Length();
         double height=player!.ActorLocation.Z-labSentry!.ActorLocation.Z;
         return LabGuardAggressive && gap>=StrikeReach && gap<=(longStep ? HeavyStepReach : StepReach)
@@ -117,15 +113,13 @@ public partial class ARegionLoopDirector
 
     private void AdvanceLabStep(double delta)
     {
-        if (labPunchSide==0 || labStepTaken>=labStepDistance || LabPerfect || labStun>0) return;
+        if (labPunchSide==0 || labStepTaken>=labStepDistance) return;
         if (!LabGuardAggressive) { labStepDistance=0; return; }
         var guard=labSentry!;
         var start=guard.ActorLocation;
         var axis=MathLibrary.GetRightVector(guard.ActorRotation);
         double lane=FVector.Dot(player!.ActorLocation-start,axis);
         double phase=RampLab(labPunchTime+delta,PunchContact*.14,PunchContact-.105);
-        // Meet the incoming left fist on the step the guard already committed to.
-        if (LabClashLead) phase=Math.Max(phase,RampLab(labStrikeAge,0,ClashContact));
         double travel=Math.Min(labStepDistance*phase-labStepTaken,lane-103);
         if (travel<=0) return;
         var next=start+axis*travel;
@@ -139,88 +133,23 @@ public partial class ARegionLoopDirector
         labStepTaken+=travel;
     }
 
-    // The wind-up bank contains two 24-frame slots per move, in enum order.
-    // They connect to the flow on frame 28 and rejoin it on frame 36.
-    private bool labOnWindup;
     private void PoseLabBeat(double delta)
     {
-        double t=labPunchTime, hit=PunchContact, releaseAt=hit-ParryLead;
+        double t=labPunchTime, hit=PunchContact, releaseAt=hit-DriveLead;
         if (HammerAttack) { PoseHammer(t); return; }
-        if (LabClashAttack)
-        {
-            // The straight has its own chamber and exit. On interception close
-            // the remaining gap with the fist, even if the player read it early.
-            double frame=t<releaseAt ? 27*RampLab(t,0,releaseAt)
-                : t<hit ? 27+9*RampLab(t,releaseAt,hit-Math.Min(.03,delta))
-                : 36+23*RampLab(t-hit,.055,CurrentBeat.Recover);
-            if (LabClashLead)
-                frame+=(36-frame)*RampLab(labStrikeAge,0,ClashContact-Math.Min(.03,delta));
-            labManny!.SetPosition((float)(frame/60),false);
-            return;
-        }
-        bool coloured=labPunch!=LabPunch.Plain;
-        double loadAt=releaseAt*.55;
-        bool load=coloured && t>=loadAt && t<hit && labWindups?.Value!=null;
-        if (load!=labOnWindup)
-        {
-            labManny!.PlayAnimation(load ? labWindups!.Value! : labGuardClips[labChain].Value!,false);
-            labManny.Stop();
-            labOnWindup=load;
-        }
         double sample;
         if (t<releaseAt)
         {
-            if (load)
-                sample=.2*(t-loadAt)/(releaseAt-loadAt);
-            else if (coloured)
-                sample=(28.0/60)*RampLab(t,0,loadAt);
-            else if (LabPlainAttack)
-            {
-                // Clear the previous strike early, then show the loaded shoulder
-                // through frames 23–27. The final 160 ms still drive the fist.
-                double readyAt=releaseAt*.58;
-                sample=t<readyAt ? 23*RampLab(t,0,readyAt)/60
-                    : (23+4*RampLab(t,readyAt,releaseAt))/60;
-            }
-            else
-                sample=.45*RampLab(t,0,releaseAt);
+            double readyAt=releaseAt*.58;
+            sample=t<readyAt ? 23*RampLab(t,0,readyAt)/60
+                : (23+4*RampLab(t,readyAt,releaseAt))/60;
         }
-        else if (t<hit)
-        {
-            // The mesh evaluates after this tick. Anticipate contact by one frame.
-            double drive=RampLab(t,releaseAt,hit-Math.Min(delta,.03));
-            if (labPunch==LabPunch.Red) drive*=drive;
-            sample=load ? (12+8*drive)/60 : .45+.15*drive;
-        }
+        else if (t<hit) sample=.45+.15*RampLab(t,releaseAt,hit-Math.Min(delta,.03));
         else
         {
-            double age=t-hit;
-            if (LabPlainString && labContact is GuardContact.Deflected or GuardContact.Parried)
-            {
-                // Fourth second of AS_LabFlowProbe_Straight_LeftHook. Hold the
-                // contact pose locally, then sweep to the next join or recoil.
-                double slotFrame=180+20*labBeat;
-                double phase=labContact==GuardContact.Deflected
-                    ? RampLab(age,DeflectHold,CurrentBeat.Join) : RampLab(age,.018,.12);
-                labManny!.SetPosition((float)((slotFrame+16*phase)/60),false);
-                return;
-            }
-            double hold=labContact switch
-            {
-                GuardContact.Broken => .092,
-                GuardContact.Parried => .027,
-                GuardContact.Block or GuardContact.Broken => CurrentBeat.Heavy ? .065 : .045,
-                _ => 0
-            };
-            double join=CurrentBeat.Join;
-            if (labContact==GuardContact.Parried)
-                sample=.60-.145*RampLab(age,hold,.12);
-            else if (age<=join)
-                sample=.60+.10*RampLab(age,hold,join);
-            else
-                sample=.70+.30*RampLab(age,join,CurrentBeat.Recover);
+            double age=t-hit, join=CurrentBeat.Join;
+            sample=age<=join ? .60+.10*RampLab(age,0,join) : .70+.30*RampLab(age,join,CurrentBeat.Recover);
         }
-        double slot=load ? ((int)CurrentBeat.Move*2+(labPunch==LabPunch.Red ? 1 : 0))*.4 : labBeat;
-        labManny!.SetPosition((float)(slot+Math.Min(.96,sample)),false);
+        labManny!.SetPosition((float)(labBeat+Math.Min(.96,sample)),false);
     }
 }

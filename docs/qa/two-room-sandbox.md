@@ -1,5 +1,23 @@
 # 双房间改图副本
 
+## 2026-12-21 · 简化测试场近战，移除投刀和背部核心
+
+仅限隔离工程的 `Lvl_3C_Test`。操作与参数见[测试场说明](../engineering/first-person-motion.md)。旧记录中的红蓝光、格挡、拆芯、投刀及其专项用例属于此前版本。地图、角色网格和动画资产未重建。
+
+1. 1 选拳，2 选刺刀，3 选 HUSH。持刀时右键配合左键只挥刀。守卫架防时 E 破防，贴身接肘击、稍远接膝击。连续追打会给守卫侧闪还击的机会。Alt 短闪，避开接触后再按左键反击。
+2. 守卫剩余 25 点或更低可 E 处决。潜行仍能绕背按 F。HUSH 爆头可从满血击倒，打背部按身体伤害结算。近战不投掷，Q 仍投放便携摄像头。
+3. 连点测试曾复现守卫刚侧闪就立即出拳，原因是旧架防的结束条件沿用到新动作。现在进入侧闪后从下一帧起按独立时钟推进。玩家追击挥空时有短暂收招，仍能闪避。
+
+Windows x64、UE 5.8.3、锁定版本 UnrealSharp。托管编译通过，保留 `RegionLoopDirector.cs` 原有的 CS8604 警告。以下为离屏 PIE 结果，报告位于各目录的 `puzzle-result.json`。
+
+| 专项 | 通过数 | 实测范围 | 本地目录 |
+|---|---:|---|---|
+| [近战和射击](../../Tools/unreal/validate_lab_slip.py) | 54 | 轮盘选拳刀、禁投刀、声响调查、长按 Alt、三种来招、短慢动作和重置、硬锁、两种抓取、追打挥空、正背处决、重生、开闸拾枪、背部伤害、满血爆头、搬运和放下 | `Saved/LabSlipPIE` |
+| [巡逻](../../Tools/unreal/validate_lab_patrol.py) | 48 | 往返、视野、距离与蹲姿、遮挡、调查、搜索、重新发现、追击伤害、死亡清理、移动中绕背 | `Saved/LabPatrolPIE` |
+| [便携镜头](../../Tools/unreal/validate_lab_pocket.py) | 67 | 投放、附着、瞄准接入、正常退出和回收等 | `Saved/LabPocketPIE` |
+
+通过引擎输入事件、指定站位和训练招式验证，含自动选招与部分截图检查。引擎初始化前有两条历史日志中也出现的 `LogAutomationTest: Error: Condition failed`，未计入上述用例。未做实体键鼠手感评审、全套历史脚本、主线通关、打包或 macOS 验证。
+
 ## 2026-12-21 · 过肩摔与日字冲拳视角修正
 
 - 仅修改隔离场的红光反击。新[过肩摔](../../Content/OFFAIR/MotionLab/AS_LabShoulderThrow.uasset)从原重锤接触帧开始，转肩、屈膝和落背按[独立脚本](../../Tools/unreal/build_lab_shoulder_throw.py)制作。原动画、骨架与地图未改动。[手臂显示范围](../../Script/OFFAIR/RegionBodyMotion.cs)跟随镜头的新增条件只在 Motion Lab 红光反击期间生效。格挡窗口、连打时刻、伤害和处决规则不变。
@@ -244,7 +262,7 @@
 
 ## 2026-12-17 · 拔芯时稳住支撑腿，双手交替撬动
 
-- 仅改 3C 沙盒的[地面处决](../../Script/OFFAIR/MotionLabGroundExtraction.cs)。保留短弧线击倒和翻身，复用原机器人动作。踩实后固定机位和视场角，取消前两次拔芯的镜头冲量。左手、右手先后撬起外壳并受阻回弹，第三次双手扯断连线，起身查看后丢弃。取消时复位面板朝向、位置和连线。
+- 仅改 3C 沙盒的地面处决（旧版 `MotionLabGroundExtraction.cs`）。保留短弧线击倒和翻身，复用原机器人动作。踩实后固定机位和视场角，取消前两次拔芯的镜头冲量。左手、右手先后撬起外壳并受阻回弹，第三次双手扯断连线，起身查看后丢弃。取消时复位面板朝向、位置和连线。
 - Windows UE 5.8.3 托管编译通过，40 fps 离屏 PIE [格斗回归](../../Tools/unreal/validate_lab_fight.py) 406/406，40 张截图。按已有水平灵敏度折算鼠标量，未改设置。右侧反击时前两次面板与底座的中心距离分别约 10.47 和 14.63 cm，均回弹归位。按 960 像素画宽折算，采样时主拉手分别移动约 65 和 89 像素，右脚前掌与脚踝均小于 3 像素。第三次拔离后两手位移均超过 130 像素。另以 288 帧连续录制核对动作，7.2 秒无声预览在本机 `Saved/LabPull/OFFAIR-Uppercut-Extraction.webp`。
 - 使用引擎按键事件与受控站位，骨点测量不保证每帧蒙皮都无穿插。未复测真人操作、主观音效、打包、macOS 与双房间本体。保留既有 CS8604 和两条引擎启动时的 `LogAutomationTest: Error: Condition failed`。
 
@@ -278,14 +296,14 @@
 
 ## 2026-12-17 · 背后暗杀的脚底接触
 
-沙盒 `Lvl_3C_Test`。背后 F 处决中，原来用固定镜头深度摆脚，机器人前倾时脚底没有跟随。[背甲取样](../../Script/OFFAIR/MotionLabRearExtraction.cs)和[右腿解算](../../Script/OFFAIR/MotionLabRiposte.cs)现在对齐脚跟与前脚掌。其余抓肩、扯芯、踉跄、查看和丢弃时序沿用上一版。
+沙盒 `Lvl_3C_Test`。背后 F 处决中，原来用固定镜头深度摆脚，机器人前倾时脚底没有跟随。背甲取样（旧版 `MotionLabRearExtraction.cs`）和右腿解算（旧版 `MotionLabRiposte.cs`）现在对齐脚跟与前脚掌。其余抓肩、扯芯、踉跄、查看和丢弃时序沿用上一版。
 
 - Windows UE 5.8.3 托管编译通过。[守卫专项](../../Tools/unreal/validate_lab_sentry.py) 92/92。在摆正、旋转 90°、蓄力和重置前，用第一人称缩放与视场角换算骨点后再向背部做碰撞检测。脚踝、前掌分别按 6.8、3.2 cm 鞋底厚度估算，抽测间距均在 2 cm 容差内。正常结束和重置后脚部比例恢复。[格斗专项](../../Tools/unreal/validate_lab_fight.py) 376/376，含持刀反击的踩膝。受控站位和引擎输入，格斗测试按本机水平灵敏度换算转向。
 - 30 fps 离屏 PIE 录制 6/6，处决仍为 135 帧。抽看落脚、前倾、蹬离、收脚和两步踉跄，预览 `Saved/LabBootSeat/OFFAIR-Braced-Kick.webp` 仅留本机。测试测量的是骨点与碰撞面，未验证所有站位的鞋底网格穿插、人工键鼠、打包、macOS 或本体流程。保留原有 `RegionLoopDirector.cs:804` CS8604 和编辑器启动时两条 `LogAutomationTest: Error: Condition failed`。
 
 ## 2026-12-17 · 蹲伏背后蹬开拆芯
 
-仅沙盒 `Lvl_3C_Test`。Ctrl 蹲伏绕背，对准守卫按 F。检查[背后拆芯](../../Script/OFFAIR/MotionLabRearExtraction.cs)的左手压左肩、右手扣把手、脚抵背、蹬开和断线，守卫先右后左踉跄倒地，再低头查看旧核心并向右后丢弃。时间与重置见[第一人称说明](../engineering/first-person-motion.md)。新增 [AS_LabStagger](../../Content/OFFAIR/MotionLab/AS_LabStagger.uasset)，未改地图、共享骨架或本体工程。
+仅沙盒 `Lvl_3C_Test`。Ctrl 蹲伏绕背，对准守卫按 F。检查背后拆芯（旧版 `MotionLabRearExtraction.cs`）的左手压左肩、右手扣把手、脚抵背、蹬开和断线，守卫先右后左踉跄倒地，再低头查看旧核心并向右后丢弃。时间与重置见[第一人称说明](../engineering/first-person-motion.md)。新增 [AS_LabStagger](../../Content/OFFAIR/MotionLab/AS_LabStagger.uasset)，未改地图、共享骨架或本体工程。
 
 - Windows UE 5.8.3 托管编译和单独生成踉跄动画通过。[守卫专项](../../Tools/unreal/validate_lab_sentry.py) 86/86，通过固定站位、引擎输入与中途死亡检查两次落脚、旋转 90° 后的推出方向、底座留在背部、视线指向拆下的核心、后抛、输入与装备恢复、重建和复活。
 - [格斗专项](../../Tools/unreal/validate_lab_fight.py) 376/376，含持刀完美格挡和正面硬直拆芯。仅测试输入按本机 50% 水平灵敏度换算大幅转向。两组启动脚本先到等待上限，随后 UE 正常退出，以上计数取自当次最终报告。[手臂专项](../../Tools/unreal/validate_lab_arms.py) 83/83。
@@ -294,7 +312,7 @@
 
 ## 2026-12-17 · 持刀反击的左手扣肩
 
-沙盒 `Lvl_3C_Test` 中，旧版的掌心投影能对准左肩，但第一人称网格的深度缩放为 0.4，指节仍在肩甲前。现在按第一人称渲染深度校正[抓肩姿势](../../Script/OFFAIR/MotionLabRiposte.cs)，在[左臂解算](../../Script/OFFAIR/RegionBodyMotion.cs)中分开控制拇指、其余四指和肘部。保留左肩受力、踩膝、站姿、右手刺入和拔刀时序。未改地图或共享资产。
+沙盒 `Lvl_3C_Test` 中，旧版的掌心投影能对准左肩，但第一人称网格的深度缩放为 0.4，指节仍在肩甲前。现在按第一人称渲染深度校正抓肩姿势（旧版 `MotionLabRiposte.cs`），在[左臂解算](../../Script/OFFAIR/RegionBodyMotion.cs)中分开控制拇指、其余四指和肘部。保留左肩受力、踩膝、站姿、右手刺入和拔刀时序。未改地图或共享资产。
 
 - Windows 离屏 PIE 用已有受控站位和引擎输入，按本机水平灵敏度换算测试转向。[格斗测试](../../Tools/unreal/validate_lab_fight.py)通过 377 项，[手臂测试](../../Tools/unreal/validate_lab_arms.py)通过 83 项。除投影外，检查回拉、推转、转身结束、跪稳、刺入和两次拧刀时的指节深度。回拉时拇指末节骨点比中指末节骨点靠近镜头约 8.5 cm，跪稳时约 9.3 cm。核对完成、重试、目标失效和中途死亡后左手回到普通距离。
 - 30 fps 录制通过 6 项检查，抽看接触和松手关键帧。无声预览 `Saved/LabGripContact/OFFAIR-Left-Grip.webp` 共 195 帧、6.5 秒，仅留本机。指节深度与投影均为近似检查，未测试所有站位的穿插、人工键鼠手感、打包版、macOS 和本体流程。
@@ -310,7 +328,7 @@
 
 ## 2026-12-17 · 站立反击、拉肩转身与两次拧刀
 
-仅改独立沙盒的 [3C 反击](../../Script/OFFAIR/MotionLabRiposte.cs)、第一人称持刀和相关测试。左手抓肩后先拉再推，机器人跪下后主角保持站立，俯视刺入、两次反向拧刀、拔出，随后机器人断电瘫倒。[作者脚本](../../Tools/unreal/build_motion_lab_token.py) 以 `-LabEmbeddedOnly` 单独生成 [M_LabEmbeddedBlade](../../Content/OFFAIR/MotionLab/M_LabEmbeddedBlade.uasset)。遮掉穿入部分，破口附在本轮守卫上。按[第一人称说明](../engineering/first-person-motion.md)复现。未改地图、原网格、共享骨架和投掷碰撞。
+仅改独立沙盒的 3C 反击（旧版 `MotionLabRiposte.cs`）、第一人称持刀和相关测试。左手抓肩后先拉再推，机器人跪下后主角保持站立，俯视刺入、两次反向拧刀、拔出，随后机器人断电瘫倒。[作者脚本](../../Tools/unreal/build_motion_lab_token.py) 以 `-LabEmbeddedOnly` 单独生成 [M_LabEmbeddedBlade](../../Content/OFFAIR/MotionLab/M_LabEmbeddedBlade.uasset)。遮掉穿入部分，破口附在本轮守卫上。按[第一人称说明](../engineering/first-person-motion.md)复现。未改地图、原网格、共享骨架和投掷碰撞。
 
 - Windows 离屏 PIE 以受控站位和引擎注入键鼠运行[格斗测试](../../Tools/unreal/validate_lab_fight.py)，按本机灵敏度调整测试用的大幅转身输入。最终 359 项通过，31 张截图。守卫被拉近约 22 cm，再向前推约 28 cm。跪稳及两次拧刀时眼高约 167 cm。相对刺入姿态的刀轴转角分别约 +32.6°、−32.3°。两次局部深度均为 8.8 cm，交点停在破口，拔刀时清零。覆盖拧刀期间死亡、目标丢失、重试、正常放权及原材质恢复。
 - 30 fps 录制 6 项通过。逐帧核对抓肩、前臂、刺入和抽离的关键帧。本机无声预览 `Saved/LabTwistCapture/OFFAIR-Twist-Riposte.webp` 共 180 帧、6 秒，未提交录制文件。
@@ -321,7 +339,7 @@
 
 改动只在独立沙盒 `Lvl_3C_Test`。1、2 同选近战，3 选 HUSH。轮盘仅有近战、手枪两区。开局、死亡和完整重试恢复持刀。刀实际离手后近战改为拳击，按 E 回收后恢复持刀，持枪回收保留手枪。出拳或挥刀会结束格挡，F 和拳击右键需全部松开再按。拳击反击仍用上勾拳打出硬直，再按 E 拆芯。操作见[第一人称说明](../engineering/first-person-motion.md)。
 
-[持刀反击](../../Script/OFFAIR/MotionLabRiposte.cs) 由完美格挡期间新按左键触发。机器人正面出拳后，玩家左手带它转身，右脚踩右膝窝。右膝先屈，双膝着地，左手压肩，右手正握刺入背部核心。插刀期间守卫仍跪着，拔刀后核心熄灭，守卫从跪姿瘫倒，进入原有复活计时。脚和刀尖用第一人称骨骼与投影定位，伤害按动作时序结算。新增[跪姿动画](../../Content/OFFAIR/MotionLab/AS_LabKneeBuckle.uasset)与[独立生成脚本](../../Tools/unreal/build_lab_knee_buckle.py)，复用原有骨架、声音、刀和核心。未修改共享骨架、地图和原工程。
+持刀反击（旧版 `MotionLabRiposte.cs`） 由完美格挡期间新按左键触发。机器人正面出拳后，玩家左手带它转身，右脚踩右膝窝。右膝先屈，双膝着地，左手压肩，右手正握刺入背部核心。插刀期间守卫仍跪着，拔刀后核心熄灭，守卫从跪姿瘫倒，进入原有复活计时。脚和刀尖用第一人称骨骼与投影定位，伤害按动作时序结算。新增[跪姿动画](../../Content/OFFAIR/MotionLab/AS_LabKneeBuckle.uasset)与[独立生成脚本](../../Tools/unreal/build_lab_knee_buckle.py)，复用原有骨架、声音、刀和核心。未修改共享骨架、地图和原工程。
 
 Windows 离屏 PIE 由引擎注入键鼠，带受控站位和死亡夹具。混合连击测试初版在投刀过程中遭击退，现移出攻击范围投刀，再回到近身位置。格挡恢复检查改为在重新按住期间读取。为保持本机 50% 水平灵敏度，格斗入口只放大测试用的大幅转身鼠标输入。未改玩家设置。
 

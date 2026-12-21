@@ -28,7 +28,7 @@ public partial class ARegionLoopDirector
         : LabOffline == LabDrones.Count ? "All drones offline   /   Backspace to replay"
         : LabReloading ? "HUSH   /   reloading"
         : Ammo == 0 && LabSupply ? "Select HUSH to reload"
-        : Ammo == 0 && LabCells.All(cell => cell.ActorHiddenInGame) ? "No ammo   /   recover the blade or restart"
+        : Ammo == 0 && LabCells.All(cell => cell.ActorHiddenInGame) ? "No ammo   /   sneak behind drones or restart"
         : Ammo == 0 ? "Collect pistol ammo from the floor"
         : "Practice range   /   disable the drones";
 
@@ -44,7 +44,7 @@ public partial class ARegionLoopDirector
         player = UGameplayStatics.GetPlayerCharacter(0);
         if (!Alive(controller) || !Alive(player)) return;
         if (!Alive(StartA) || !Alive(TutorialCamera) || !Alive(TutorialCameraTarget) || !Alive(TutorialGate)
-            || !Alive(LabRelay) || !Alive(LabReceiver) || !Alive(LabDisc) || !Alive(LabUnlock)
+            || !Alive(LabRelay) || !Alive(LabReceiver) || !Alive(LabUnlock)
             || LabDrones.Count == 0 || LabCells.Count == 0 || LabObstacles.Count == 0
             || BaselineActors.Count == 0 || BaselineActors.Any(item => !Alive(item)))
         {
@@ -121,7 +121,11 @@ public partial class ARegionLoopDirector
             saved.Actor.ActorHiddenInGame = saved.Hidden;
             saved.Actor.ActorEnableCollision = saved.Collision;
         }
-        LabDisc.ActorHiddenInGame = true;
+        if (Alive(LabDisc))
+        {
+            LabDisc.ActorHiddenInGame = true;
+            LabDisc.ActorEnableCollision = false;
+        }
         LabReceiver.ActorHiddenInGame = LabLinked;
         ResetLabSentry();
         ResetLabWorldBody();
@@ -146,7 +150,7 @@ public partial class ARegionLoopDirector
     // Only straight forward input can sprint. No impulse on either Shift edge.
     private bool LabSprintHeld => ShiftDown && !LabDazed && !LabCarryBusy && !LabSettingsOpen
         && !LabWheelOpen && !RemoteActive && labTakeTarget is null && !labClimbing && !LabSliding
-        && !labLow && !player!.IsCrouched && !LabPerfect && labImpact!=LabImpact.Hurt
+        && !labLow && !player!.IsCrouched && labImpact!=LabImpact.Hurt
         && !(labCounterStrike && labStrikeSide!=0) && LabMoveIntent().X>.985
         && (!player.CharacterMovement.IsFalling() || SprintEnabled);
 
@@ -155,7 +159,6 @@ public partial class ARegionLoopDirector
         if (!Initialized) StartLab();
         if (!Initialized || !Alive(controller) || !Alive(player))
         {
-            StopLabWarning();
             ClearLabInjury();
             SetLabGuardStun(0);
             CloseLabSettings(false);
@@ -175,17 +178,11 @@ public partial class ARegionLoopDirector
         bool ctrl = FreshPress("LeftControl", ref labControl);
         bool otherCtrl = FreshPress("RightControl", ref labOtherControl);
         bool interact = FreshPress("E", ref interactHeld);
-        // An E already down on the impact frame cannot claim a new opening.
-        bool finishPressed = interact && LabGuardFinishable;
         bool throwOrReturn = FreshPress("Q", ref labTerminal);
         // Consume the edge even while the tool is unavailable or the camera owns input.
         bool usePressed = FreshPress("LeftMouseButton", ref labUseHeld);
         bool mouseGuardPressed = FreshPress("RightMouseButton", ref labGuardHeld);
-        // Sample both even if one was pressed this frame. The combined guard
-        // only re-arms after both Alt keys and any mouse guard are up.
-        bool keyGuardPressed = FreshPress("LeftAlt",ref labLeftAlt) | FreshPress("RightAlt",ref labRightAlt);
-        // Releasing LMB can briefly mask RMB. Require the same two samples
-        // as combat before re-arming the mouse guard after a throw.
+        bool slipPressed = FreshPress("LeftAlt",ref labLeftAlt) | FreshPress("RightAlt",ref labRightAlt);
         bool alternatePressed = labAimButton.Sample(labGuardHeld,mouseGuardPressed);
         if (!labAimButton.Held) labWaitForAimUp = false;
         bool toggle = FreshPress("I", ref labInfiniteHeld);
@@ -202,7 +199,6 @@ public partial class ARegionLoopDirector
             if (labGuardStun<=delta) SetLabGuardStun(0);
             else labGuardStun -= delta;
         }
-        // Tab still opens in 0.2 real seconds while the sentry is slowed.
         bool menu = TickLabSettings(usePressed);
         bool toggleHint = FreshPress("H",ref labPromptHeld);
         if (!menu && !RemoteActive && toggleHint)
@@ -210,10 +206,8 @@ public partial class ARegionLoopDirector
             labHideAttackText=!labHideAttackText;
             LabMessage(labHideAttackText ? "Attack prompts off" : "Attack prompts on",.8f);
         }
-        bool selecting = menu || LabDazed || (!labHammerCombo && TickLabWheel(LabPerfect ? delta/labSlowRate : delta,alternatePressed));
+        bool selecting = menu || LabDazed || (!labHammerCombo && TickLabWheel(delta,alternatePressed));
         TickLabInjury(delta);
-        TickLabPressure(delta);
-        labBlueArc=Math.Max(0,labBlueArc-delta);
         labDamageAge=Math.Min(3,labDamageAge+delta);
         TickLabRespawn(delta);
         TickShotFeedback(delta);
@@ -269,16 +263,11 @@ public partial class ARegionLoopDirector
         }
         TickLabDamage(delta);
         TickLabPatrol(delta);
-        // F is reserved for a rear takedown.
-        bool mouseGuard = LabFistsEquipped && !labWaitForAimUp;
-        bool guardPressed = labBlockButton.Sample(LabAltHeld || (mouseGuard && labGuardHeld),
-            keyGuardPressed || (mouseGuard && mouseGuardPressed));
+        slipPressed = labBlockButton.Sample(LabAltHeld,slipPressed);
         int attempt = AttemptId;
-        TickLabFight(delta,guardPressed,usePressed,selecting || LabCarryBusy);
+        TickLabFight(delta,slipPressed,usePressed,selecting || LabCarryBusy);
         FrameLabClash();
-        UpdateLabWarning();
         if (AttemptId!=attempt) return;
-        TickLabStun(delta,finishPressed,!selecting && !LabDazed && !labCasting && !LabCarryBusy);
         TickLabReload(delta,reload,selecting || LabCarryBusy || labCasting);
         PoseLabProps(delta);
         PoseLabCells();
@@ -289,12 +278,7 @@ public partial class ARegionLoopDirector
             player.CharacterMovement.MaxWalkSpeed = 295;
             PoseLabCarry();
         }
-        if (labPinning && posingArms)
-        {
-            SeatLabGrip(ExtractionGrip(-1));
-            SeatLabGrip(ExtractionGrip(1),true);
-        }
-        if (ExecutingSentry || LabBlueKick) PoseLabStomp();
+        if (ExecutingSentry && posingArms) SeatLabFinish();
         FinishLabBoxingPose();
         if (LabClashActive && posingArms) SeatLabClash();
         if (HammerHands && posingArms) SeatHammerArms();
@@ -348,6 +332,7 @@ public partial class ARegionLoopDirector
         if (CarryingLabSentry) offset.Z -= LabCarryDip;
         if (labClimbing) ApplyLabRimView(ref offset);
         if (labGuard>0) ApplyLabFightView(ref offset);
+        ApplySlipView(ref offset);
         if (labImpact!=LabImpact.None) ApplyLabImpact(ref offset);
         if (ExecutingSentry) { ApplyLabExecutionView(ref offset); return; }
         if (labTakeTarget is not null)

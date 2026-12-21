@@ -15,15 +15,15 @@ public partial class ARegionLoopDirector
     // The two pages share dial coordinates, never equipment state.
     internal int LabWheelEquipped => LabAbilities ? (LabCameraEquipped ? 2 : 3) : LabTool;
     private float labTabTime;
-    private TStrongObjectPtr<UTexture2D>? labWheelSheet;
-    internal UTexture2D? LabWheelSheet => labWheelSheet?.Value;
+    private TStrongObjectPtr<UTexture2D>? labWheelSheet, labAbilitySheet;
+    internal UTexture2D? LabWheelSheet => (LabAbilities ? labAbilitySheet : labWheelSheet)?.Value;
     internal bool LabWheelOpen { get; private set; }
     internal int LabWheelSlot { get; private set; }
     internal double LabWheelAngle { get; private set; }
     internal float LabWheelFade => (float)RampLab(labTabTime,LabWheelDelay,LabWheelDelay+.10);
     internal bool LabAvailable(int slot) => LabAbilities
         ? slot==3 || (slot==2 && LabLinked && !LabPuckOut)
-        : slot==2 || (slot==3 && HasGun);
+        : slot is 1 or 2 || (slot==3 && HasGun);
     private double wheelX, wheelY;
 
     private void CloseLabWheel()
@@ -67,7 +67,7 @@ public partial class ARegionLoopDirector
         if (!pressed && labTabTime==0) return false; // Held through a reset.
         labTabTime += delta;
         if (labTabTime < LabWheelDelay) return false;
-        if (RemoteActive || labClimbing || LabSliding || labTakeTarget is not null || LabThrowing || LabWheelSheet is null)
+        if (RemoteActive || labClimbing || LabSliding || labTakeTarget is not null || LabWheelSheet is null)
         {
             CloseLabWheel();
             return false;
@@ -92,12 +92,15 @@ public partial class ARegionLoopDirector
         double length = Math.Sqrt(wheelX*wheelX + wheelY*wheelY);
         if (length>64) { wheelX *= 64/length; wheelY *= 64/length; }
         LabWheelAngle = Math.Atan2(wheelX, wheelY);
-        LabWheelSlot = length < 9 || Math.Abs(wheelX)<3 ? 0 : wheelX < 0 ? 2 : 3;
+        LabWheelSlot = length < 9 ? 0 : WheelSector(LabWheelAngle,LabAbilities);
         return true;
     }
 
-    // A single transient atlas. Base dial in tile 0 and one accent mask per sector.
-    private static UTexture2D MakeLabWheel()
+    private static int WheelSector(double angle,bool abilities) =>
+        !abilities && Math.Abs(angle)<Math.PI/3 ? 1 : angle<0 ? 2 : 3;
+
+    // Each page has its own atlas. Base dial in tile 0 and one accent mask per sector.
+    private static UTexture2D MakeLabWheel(bool abilities)
     {
         const int size = 704, width = size*2;
         var pixels = new byte[18+width*width*4];
@@ -125,7 +128,7 @@ public partial class ARegionLoopDirector
                 continue;
             }
             double a=Math.Abs(Math.Atan2(dx,dy));
-            double edge=Math.Abs(dx);
+            double edge=abilities ? Math.Abs(dx) : r*Math.Sin(Math.Min(Math.Abs(a-Math.PI/3),Math.PI-a));
             if (edge<3 || r<144) continue;
             if (r>320)
             {
@@ -136,7 +139,7 @@ public partial class ARegionLoopDirector
             }
             if (r>316 || r<146 || edge<4.4) Paint(160,190,194,192);
             else Paint(12,25,35,(byte)(223-.19*(r-144)));
-            int slot=dx<0 ? 2 : 3;
+            int slot=WheelSector(Math.Atan2(dx,dy),abilities);
             index+=((slot&1)+(slot>>1)*width)*size*4;
             byte alpha = r>309 || r<147 || edge<5 ? (byte)255 : (byte)(41+.50*(r-144));
             Paint(255,255,255,alpha);
@@ -164,28 +167,29 @@ public partial class ARegionHUD
         Layer(0,new FLinearColor(1,1,1,1));
         Layer(slot,accent);
         Center(ability ? "ABILITIES    /    LEFT HAND" : "WEAPONS    /    RIGHT HAND",cy-391,24,accent);
-        string name=ability ? (slot==2 ? "CAM" : "STOW") : slot==2 ? "MELEE" : "HUSH";
+        string name=ability ? (slot==2 ? "CAM" : "STOW") : slot==1 ? "FISTS" : slot==2 ? "BLADE" : "HUSH";
         string availability=slot==3 ? (stage.HasGun ? stage.LabAmmoReadout : "AT THE RANGE")
-            : stage.LabDiscReady ? "BLADE   1 / 1" : stage.LabInFlight ? "IN FLIGHT" : "RECOVER BLADE";
+            : slot==1 ? "BOXING" : "MELEE";
         if (ability) availability=slot==3 ? "FREE HAND" : !stage.LabLinked ? "SIGNAL KEY"
             : stage.LabPuckOut ? "DEPLOYED" : "Q   /   1 OF 1";
         Center(!ready ? "UNAVAILABLE" : slot==equipped ? "EQUIPPED" : "SELECT",cy-53,20,accent);
         Center(name,cy-6,43,white);
         Stroke(cx-32,cy+26,cx+32,cy+26,accent,3);
         Center(availability,cy+57,22,white);
-        for (int i=2;i<=3;i++)
+        for (int i=ability ? 2 : 1;i<=3;i++)
         {
-            float x=cx+(i==2 ? -230 : 230);
+            float x=cx+(i==1 ? 0 : (i==2 ? -1 : 1)*(ability ? 230 : 198));
+            float y=cy+(ability ? 0 : i==1 ? -228 : 112);
             bool unlocked=stage.LabAvailable(i);
             var ink=unlocked ? white : new FLinearColor(.30f,.34f,.36f,1);
             var light=i==slot ? accent : unlocked ? mint : amber;
             if (ability) LabAbilityIcon(i,x,cy-11,ink,light);
-            else LabWheelIcon(i,stage.LabDiscReady,x,cy-11,ink,light);
-            var label=i==2 ? (stage.LabDiscReady ? "1/2   BLADE" : "1/2   FISTS")
+            else LabWheelIcon(i,x,y-11,ink,light);
+            var label=i==1 ? "1   FISTS" : i==2 ? "2   BLADE"
                 : unlocked ? "3   HUSH" : "3   LOCKED";
             if (ability) label=i==2 ? "POCKET CAM" : "STOW";
-            Label(label,x,cy+40,21,unlocked ? white : amber,true);
-            if (i==equipped) Box(x-13,cy+65,26,4,mint);
+            Label(label,x,y+40,21,unlocked ? white : amber,true);
+            if (i==equipped) Box(x-13,y+65,26,4,mint);
         }
         if (hover!=0)
         {
@@ -221,12 +225,12 @@ public partial class ARegionHUD
         Stroke(x+13,y-19,x,y-6,light,6);
     }
 
-    private void LabWheelIcon(int slot,bool hasBlade,float x,float y,FLinearColor ink,FLinearColor light)
+    private void LabWheelIcon(int slot,float x,float y,FLinearColor ink,FLinearColor light)
     {
         var dark=new FLinearColor(.012f,.028f,.039f,1);
         void Line(float a,float b,float c,float d,float thickness,FLinearColor color) =>
             Stroke(x+a,y+b,x+c,y+d,color,thickness);
-        if (slot==2 && !hasBlade)
+        if (slot==1)
         {
             for(int i=0;i<4;++i)
             {

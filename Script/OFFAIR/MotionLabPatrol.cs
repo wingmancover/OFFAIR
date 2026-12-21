@@ -47,8 +47,7 @@ public partial class ARegionLoopDirector
         !SystemLibrary.LineTraceByChannel(from,to,ETraceTypeQuery.TraceTypeQuery1,
             false,labSightIgnore,EDrawDebugTrace.None,out _,true);
 
-    private FVector LabGuardHead => labHeadless ? labSensor!.GetSocketLocation(default)
-        : labManny!.GetSocketLocation("head")+new FVector(0,0,5);
+    private FVector LabGuardHead => labManny!.GetSocketLocation("head")+new FVector(0,0,5);
 
     // Visibility comes from the guard's yaw and the physical body. Looking through
     // another camera never relocates either end of the sight test.
@@ -76,9 +75,22 @@ public partial class ARegionLoopDirector
 
     // A hit from outside the cone gives a direction to check, not continuous
     // knowledge of a hidden attacker. Normal sight is needed to start a chase.
+    // Investigate one sound position. A missed shot does not grant persistent sight.
+    private void HearLabNoise(double radius)
+    {
+        if (!Alive(labSentry) || labSentryDown || ExecutingSentry || labHasSight ||
+            labSentry!.ActorHiddenInGame || labWatch==WatchMode.Chase) return;
+        var origin=player!.ActorLocation;
+        var ear=labSentry.ActorLocation+new FVector(0,0,145);
+        if ((ear-origin).Length()>radius || !ClearLabSight(ear,origin)) return;
+        labLastSeen=new FVector(origin.X,origin.Y,labSentryPost.Z);
+        labLost=0;
+        Watch(WatchMode.Investigate);
+    }
+
     private void AlertLabImpact(FVector incoming)
     {
-        if (labSentryDown || labStun>0 || ExecutingSentry) return;
+        if (labSentryDown || ExecutingSentry) return;
         LabDetection = Math.Max(LabDetection,.78f);
         if (labHasSight) return;
         incoming.Z = 0;
@@ -100,7 +112,7 @@ public partial class ARegionLoopDirector
     private void TickLabPatrol(double delta)
     {
         if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || ExecutingSentry
-            || labStun>0 || LabSettingsOpen || LabPerfect || labCounterStrike && labStrikeSide!=0) return;
+            || LabSettingsOpen || labCounterStrike && labStrikeSide!=0) return;
         var guard = labSentry!;
         var body = player!.ActorLocation;
         double exposure = LabExposure(body,out double distance);
@@ -234,7 +246,6 @@ public partial class ARegionLoopDirector
         labClosing = moving;
         labJogging = running;
         if (!moving) { IdleLabSentry(); return; }
-        AttachLabPlate();
         string gait = running ? "Jog" : "Walk";
         string clip = $"MF_Unarmed_{gait}_Fwd";
         labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
@@ -256,7 +267,7 @@ public partial class ARegionLoopDirector
         anchor = default;
         searching = labWatch is WatchMode.Investigate or WatchMode.Search;
         hostile = LabGuardAggressive;
-        if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || labStun>0
+        if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown
             || ExecutingSentry || !Alive(controller) || labManny is null) return false;
         var head = LabGuardHead;
         controller!.GetPlayerViewPoint(out var eye,out var view);

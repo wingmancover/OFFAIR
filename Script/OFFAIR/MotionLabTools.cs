@@ -13,11 +13,10 @@ public partial class ARegionLoopDirector
     private FTransform labTakePose;
     private const double LabTakeDuration = .84;
     private double labTakeTime;
-    private double LabTakeLength => labStabbing ? StabSeconds : GroundExtraction ? GroundSeconds : labPinning ? PinSeconds : ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
+    private double LabTakeLength => ExecutingSentry ? ExecuteSeconds : LabTakeDuration;
     private double LabTakePhase => labTakeTime / LabTakeLength;
     private bool LabWantsFocus => !LabDazed && !labWaitForAimUp && !LabCarryBusy && !LabSettingsOpen && !LabSwitching && !LabReloading && !LabWheelOpen && !RemoteActive && !labClimbing && labTakeTarget is null && !LabSliding
-        && (LabTool == 3 || (LabBladeEquipped && !LabAltHeld && !LabPerfect && labStrikeSide==0
-            && labBlockBeat<=0 && !LabControls))
+        && LabTool == 3
         && controller!.IsInputKeyDown(new FKey("RightMouseButton"));
     internal bool LabPanelInSight { get; private set; }
 
@@ -27,7 +26,6 @@ public partial class ARegionLoopDirector
         labReturnUp = 0;
         LabPanelInSight = false;
         labFocus = 0;
-        ReleaseLabDisc();
     }
 
     private void LabRemote(bool interact, bool exit)
@@ -70,20 +68,12 @@ public partial class ARegionLoopDirector
     private void LabInteract(int slot, bool interact, bool usePressed)
     {
         SelectLabTool(slot);
-        // An E tap on an executable robot takes priority over a pickup at its feet.
-        if (interact && LabGuardFinishable && CanPinLabSentry()) return;
-
+        if (interact && TryLabGrapple()) return;
         if (!LabLinked && LabPickup(LabReceiver,"Take earpiece + signal key",interact))
         {
             LabLinked = true;
             labInspect = 1.25f;
             LabMessage("SIGNAL KEY   /   [Q] Throw cam    [E] Hack");
-            return;
-        }
-        if (!LabDiscReady && !LabInFlight && LabPickup(LabDisc,"Recover training blade",interact))
-        {
-            RecoverLabBlade();
-            LabMessage("Training blade recovered");
             return;
         }
         if (SecurityDisabled && !HasGun && LabPickup(LabUnlock,"Take HUSH   /   suppressed pistol",interact))
@@ -125,35 +115,30 @@ public partial class ARegionLoopDirector
 
     private void LabUseWeapon(bool usePressed)
     {
-        if (LabFistsEquipped || LabSwitching || LabReloading || labRecharge > 0 || !usePressed) return;
-        bool disc = LabBladeEquipped;
-        if (disc && !LabWantsFocus) return;
-        if (!disc && (!HasGun || Ammo == 0)) { LabMessage("Empty   /   collect a floor pickup"); return; }
-        if (disc)
+        if (LabTool!=3 || LabSwitching || LabReloading || labRecharge > 0 || !usePressed) return;
+        if (!HasGun || Ammo == 0) { LabMessage("Empty   /   collect a floor pickup"); return; }
+        controller!.GetPlayerViewPoint(out var eye, out var view);
+        var forward = LabHushDirection(view);
+        labRecharge = .22f;
+        labPistolFeedback = LabPistolBeat;
+        var end = eye + forward * 4200;
+        bool contact = SystemLibrary.LineTraceByChannel(eye,end,ETraceTypeQuery.TraceTypeQuery1,false,
+            labDiscIgnore,EDrawDebugTrace.None,out var hit,true);
+        AActor? target = contact ? hit.Actor : null;
+        if (contact) end = (FVector)hit.ImpactPoint - forward * 5;
+        Ammo--;
+        if (labHushCue?.Value is { } cue) UGameplayStatics.PlaySound2D(cue,.43f);
+        if (FeedbackShape is not null && PlayerTracerMaterial is not null)
         {
-            BeginLabThrow();
+            labHushEnd = end;
+            labHushStreak = CreateEffect(end,PlayerTracerMaterial);
+            ExpireEffect(labHushStreak,.055f);
         }
+        if (target is not null && target==labSentry) ShootLabSentry(hit,forward);
         else
         {
-            controller!.GetPlayerViewPoint(out var eye, out var view);
-            var forward = LabHushDirection(view);
-            labRecharge = .22f;
-            labPistolFeedback = LabPistolBeat;
-            var end = eye + forward * 4200;
-            bool contact = SystemLibrary.LineTraceByChannel(eye,end,ETraceTypeQuery.TraceTypeQuery1,false,
-                labDiscIgnore,EDrawDebugTrace.None,out var hit,true);
-            AActor? target = contact ? hit.Actor : null;
-            if (contact) end = (FVector)hit.ImpactPoint - forward * 5;
-            Ammo--;
-            if (labHushCue?.Value is { } cue) UGameplayStatics.PlaySound2D(cue,.43f);
-            if (FeedbackShape is not null && PlayerTracerMaterial is not null)
-            {
-                labHushEnd = end;
-                labHushStreak = CreateEffect(end,PlayerTracerMaterial);
-                ExpireEffect(labHushStreak,.055f);
-            }
-            if (target is not null && target==labSentry) ShootLabSentry(hit,forward);
-            else LabTag(target);
+            HearLabNoise(475);
+            LabTag(target);
         }
     }
 
@@ -173,7 +158,7 @@ public partial class ARegionLoopDirector
     private void AdvanceLabTakedown(float delta)
     {
         var target = labTakeTarget!;
-        if (!Alive(target) || target.ActorHiddenInGame || (!labPinning && !labStabbing && !player!.IsCrouched)
+        if (!Alive(target) || target.ActorHiddenInGame || ((!ExecutingSentry || labRearFinish) && !player!.IsCrouched)
             || player!.CharacterMovement.IsFalling())
         {
             EndLabTakedown();
@@ -182,10 +167,7 @@ public partial class ARegionLoopDirector
         double previous = ExecutingSentry ? labTakeTime : LabTakePhase;
         labTakeTime = Math.Min(LabTakeLength, labTakeTime + delta);
         double t = LabTakePhase;
-        if (labStabbing) { AdvanceLabRiposte(previous,labTakeTime); return; }
-        if (RearExtraction) { AdvanceRearExtraction(previous,labTakeTime); return; }
-        if (GroundExtraction) { AdvanceGroundExtraction(previous,labTakeTime); return; }
-        if (labPinning) { AdvanceLabPin(previous,labTakeTime); return; }
+        if (ExecutingSentry) { AdvanceLabFinish(previous,labTakeTime); return; }
         double press = RampLab(t,.34,.61);
         double settle = RampLab(t,.61,.84);
         var pose = labTakePose;
@@ -212,15 +194,8 @@ public partial class ARegionLoopDirector
         if (ExecutingSentry)
         {
             if (Alive(controller)) controller!.ControlRotation = labCutView;
-            if (labStabbing) EndLabRiposte(resetting);
-            else if (!resetting && Alive(labSentry))
-            {
-                bool torn = GroundExtraction ? labTakeTime>=GroundTear : labPinning ? labTakeTime>=PinTear : labTakeTime>=TearAt;
-                if (torn) FinishLabExtraction();
-                else if (labPinning) CancelLabPin();
-                else labSentry!.SetActorTransform(labTakePose,false,out _,true);
-            }
-            labPinning = labStunLift = false;
+            if (!resetting && Alive(labSentry) && !labSentryDown) IdleLabSentry();
+            labRearFinish=false;
         }
         else if (Alive(labTakeTarget))
         {
@@ -237,13 +212,11 @@ public partial class ARegionLoopDirector
     private bool LabPickup(AActor item, string label, bool pressed)
     {
         if (!Alive(item) || item.ActorHiddenInGame || !AimAt(item,295,.95)) return false;
-        // Keep the combined tap / hold hint when a blade overlaps the ragdoll.
-        if (item!=LabDisc || PromptText.Length==0) PromptText = "[E]  " + label;
+        PromptText = "[E]  " + label;
         if (!pressed) return false;
         item.ActorHiddenInGame = true;
         item.ActorEnableCollision = false;
-        // The left-hand reach belongs to the reader and blade pickups only.
-        if (item == LabReceiver || item == LabDisc) labAction = .28f;
+        if (item == LabReceiver) labAction = .28f;
         if (CardDropSound is not null) UGameplayStatics.PlaySound2D(CardDropSound,.48f);
         return true;
     }
@@ -263,7 +236,6 @@ public partial class ARegionLoopDirector
         bool focus = LabWantsFocus;
         labFocus = Math.Clamp(labFocus + (focus ? 6 : LabSwitching ? -10 : -6)*delta,0,1);
         labPistolFeedback = Math.Max(0,labPistolFeedback-delta);
-        TickLabThrow(delta);
     }
 }
 
@@ -275,22 +247,6 @@ public partial class ARegionHUD
         float x=(float)p.X/unit, y=(float)p.Y/unit;
         Dot(x,y,9,shadow);
         Dot(x,y,6.5f,white);
-    }
-
-    private void DrawLabCounter(ARegionLoopDirector stage,float fraction)
-    {
-        // An exposure kick decays into a warm, quiet frame. Only the response cue remains.
-        float flash = MathF.Pow(fraction,13);
-        Box(0,0,viewW,viewH,new FLinearColor(.93f,.39f,.095f,.075f+.24f*flash));
-        float x = viewW*.5f, y = viewH*.753f;
-        float width = 160*fraction;
-        var copper = new FLinearColor(1,.71f,.35f,1);
-        if (stage.LabInterruptCounter) DrawLabBreakArc(stage);
-        DrawLabClash(stage);
-        Center(stage.LabInterruptCounter ? "INTERRUPT" : "PERFECT BLOCK",y-39,22,copper);
-        Center(stage.PromptText,y,32,white);
-        Box(x-160,y+28,320,5,shadow);
-        Box(x-width,y+28,2*width,5,copper);
     }
 
     private void DrawMotionLab(ARegionLoopDirector stage)
@@ -316,14 +272,6 @@ public partial class ARegionHUD
         float shade = Math.Max(stage.LabShade,stage.LabScanning ? .34f : hush ? .24f*stage.LabAim : 0);
         if (shade>0 && stage.LabEdge is { } edge)
             DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,shade));
-        float counter = stage.LabCounterFraction;
-        if (counter>0)
-        {
-            DrawLabCounter(stage,counter);
-            if (stage.LabTargetLocked) DrawLabLockPoint(stage);
-            DrawLabHealth(stage);
-            return;
-        }
         ShadeEdge(false);
         ShadeEdge(true);
         if (stage.ExecutingSentry)
@@ -337,9 +285,6 @@ public partial class ARegionHUD
         if (!remote)
         {
             DrawLabInjury(stage);
-            DrawLabPunch(stage);
-            DrawLabBreakArc(stage);
-            DrawLabClash(stage);
             if (stage.Health<100)
             {
                 float width = Math.Clamp(stage.Health,0,100)*2;
@@ -353,12 +298,12 @@ public partial class ARegionHUD
             {
                 // Keep the rear damage pointer clear of the recovery meter.
                 float y=viewH*.715f;
-                Center("GUARD BROKEN",y,24,coral);
+                Center("STAGGER",y,24,coral);
                 Box(viewW*.5f-72,y+18,144*stage.LabStagger,4,coral);
             }
         }
         bool showHealth=DrawLabHealth(stage);
-        bool inFight=showHealth && stage.LabTool==2 && !stage.LabScanning && !stage.LabSwitching;
+        bool inFight=showHealth && stage.LabTool is 1 or 2 && !stage.LabScanning && !stage.LabSwitching;
         if (!inFight)
         {
             if (!showHealth) DrawLabEye(stage);
@@ -379,14 +324,14 @@ public partial class ARegionHUD
         }
         else if (!inFight)
         {
-            string melee = stage.LabDiscReady ? "Blade  1" : stage.LabInFlight ? "Fists  /  Blade in flight" : "Fists  /  Recover blade";
             string rounds = stage.HasGun ? stage.LabAmmoReadout : "LOCKED";
             if (hush || stage.LabInfinite)
             {
                 string supply = (hush ? "[R]  Reload      " : "") + (stage.LabInfinite ? "[I]  Infinite ON" : "[I]  Infinite OFF");
                 Label(supply,viewW-48-WidthOf(supply,22),95,22,stage.LabInfinite ? amber : mint);
             }
-            float x = Key("1/2",melee,46,viewH-56,28,stage.LabTool==2);
+            float x = Key("1","Fists",46,viewH-56,28,stage.LabTool==1);
+            x = Key("2","Blade",x,viewH-56,28,stage.LabTool==2);
             x = Key("3","HUSH  " + rounds,x,viewH-56,28,stage.LabTool==3);
             if (stage.LabLinked) x = Key(stage.LabPuckOut ? "CAM" : "Q",stage.LabPuckAction,x,viewH-56);
             x = Key("TAB","Hold for gear",x,viewH-56);
@@ -418,17 +363,16 @@ public partial class ARegionHUD
             if (stage.LabPulse > 0 || stage.LabPanelInSight)
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
-        bool warning=inFight && stage.ShowingLabPunch;
-        float promptY=warning ? viewH-105 : viewH*(inFight ? .78f : .63f);
+        float promptY=viewH*(inFight ? .78f : .63f);
         if (!stage.LabSignalLocked && !string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,promptY,27,white);
-        float progress = Math.Max(stage.LabPinFraction,stage.LabCarryFraction);
+        float progress = stage.LabCarryFraction;
         if (progress>0)
         {
             Box(cx-104,promptY+35,208,4,shadow);
             Box(cx-104,promptY+35,208*progress,4,amber);
         }
         if (stage.LabToast.Length>0 && !stage.LabReloading && (!inFight || stage.LabToast!="STAGE  03   /   motion test"))
-            Center(stage.LabToast,viewH-(warning ? 60 : 123),24,mint);
+            Center(stage.LabToast,viewH-123,24,mint);
         if (stage.LabControls)
         {
             Box(cx-365,cy-246,730,492,shadow);
@@ -436,10 +380,10 @@ public partial class ARegionHUD
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "HOLD E   Recover cam     H   Attack prompts",
-                "1 / 2  Melee    3  HUSH    LMB  Slash / jab",
-                "ALT  Guard     Parry the last hit to counter",
-                "BLUE  Attack or guard    RED  Time your guard",
-                "RMB + LMB  Throw    E  Recover blade",
+                "1  Fists    2  Blade    3  HUSH",
+                "LMB  Strike    ALT  Slip    LMB  Counter",
+                "E  Break guard or finish a weak sentry",
+                "HUSH   RMB  Aim     LMB  Fire",
                 "HOLD E  Carry    E  Drop    MMB  Target lock",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-216+36*row,24,row==0 ? mint : white);

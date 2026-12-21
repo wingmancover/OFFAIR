@@ -6,14 +6,12 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     // LabTool is the player's choice. The hand changes sockets only below the frame.
-    // Keep the existing Blueprint slot IDs. Both old melee keys now select
-    // slot 2. Only the physical blade's presence determines its move set.
     private bool labMeleeHeld, labAltMeleeHeld, labPistolHeld;
     private int labHandTool = 2;
-    private bool LabMeleeEquipped => LabTool==2;
-    private bool LabBladeEquipped => LabMeleeEquipped && LabDiscReady;
-    private bool LabFistsEquipped => LabMeleeEquipped && !LabDiscReady;
-    private bool LabHandHasProp => labHandTool==2 ? LabDiscReady : labHandTool==3 && HasGun;
+    private bool LabMeleeEquipped => LabTool is 1 or 2;
+    private bool LabBladeEquipped => LabTool==2;
+    private bool LabFistsEquipped => LabTool==1;
+    private bool LabHandHasProp => labHandTool==2 || labHandTool==3 && HasGun;
     private double labDraw = 1;
     private LabHand? labCarryPose;
     internal bool LabSwitching => labHandTool != LabTool || labDraw < 1;
@@ -24,7 +22,7 @@ public partial class ARegionLoopDirector
         bool melee = FreshPress("One",ref labMeleeHeld);
         bool alternate = FreshPress("Two",ref labAltMeleeHeld);
         bool pistol = FreshPress("Three",ref labPistolHeld);
-        return pistol ? 3 : melee || alternate ? 2 : 0;
+        return pistol ? 3 : melee ? 1 : alternate ? 2 : 0;
     }
 
     private void ResetLabSwitch()
@@ -34,26 +32,12 @@ public partial class ARegionLoopDirector
         labCarryPose = null;
     }
 
-    private void RecoverLabBlade()
-    {
-        ReleaseLabDisc();
-        CancelLabThrow();
-        LabDiscReady = true;
-        // Don't take a pistol away or interrupt a draw already in progress.
-        if (!LabMeleeEquipped || labHandTool!=2) return;
-        ClearLabFight();
-        labWaitForAimUp = labAimButton.Held;
-        labCarryPose = null;
-        labDraw = 0;
-        labEquip = 1;
-    }
-
     private void TickLabSwitch(double seconds)
     {
         if (labHandTool != LabTool)
         {
             // Re-selecting the outgoing slot reverses the same curve. Never queue stale draws.
-            double stow = labHandTool switch { 3 => .18, 2 when LabDiscReady => .16, _ => .075 };
+            double stow = labHandTool switch { 3 => .18, 2 => .16, _ => .075 };
             if (seconds < labDraw*stow)
             {
                 labDraw -= seconds/stow;
@@ -67,7 +51,7 @@ public partial class ARegionLoopDirector
             if (MovementCues.Count == 6)
                 UGameplayStatics.PlaySound2D(MovementCues[5],.14f,labHandTool == 3 ? .93f : 1.15f);
         }
-        double draw = labHandTool switch { 3 => .26, 2 when LabDiscReady => .235, _ => .145 };
+        double draw = labHandTool switch { 3 => .26, 2 => .235, _ => .145 };
         labDraw = Math.Min(1,labDraw+seconds/draw);
     }
 

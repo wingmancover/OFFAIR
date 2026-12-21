@@ -13,21 +13,12 @@ public partial class ARegionLoopDirector
     private double labDamageAge;
     private int labHealthBeforeHit;
     private bool LabWeak => LabSentryHealth is >0 and <=LabFinishThreshold;
-    private int CoreLamps => (LabSentryHealth*3+LabMaxIntegrity-1)/LabMaxIntegrity;
-    private const int LabCounterDamage = 40, LabBreakDamage = 28;
+    private const int LabCounterDamage = 36;
 
     private void ResetLabIntegrity()
     {
         LabSentryHealth=labHealthBeforeHit=LabMaxIntegrity;
         labDamageAge=3;
-        ResetLabPressure();
-        labBlueArc=0;
-    }
-
-    private void ShowLabLamps()
-    {
-        for (int i=0;i<labFuseBars.Count;i++)
-            labFuseBars[i].SetVisibility(i>=labFuseBars.Count-CoreLamps);
     }
 
     private void DamageLabSentry(int damage,bool melee)
@@ -38,23 +29,18 @@ public partial class ARegionLoopDirector
         if (LabSentryHealth==previous) return;
         labHealthBeforeHit=Math.Max(previous,trail);
         labDamageAge=0;
-        ShowLabLamps();
     }
 
     internal double LabTrailHealth => LabSentryHealth+
         (labHealthBeforeHit-LabSentryHealth)*(1-RampLab(labDamageAge,.13,.54));
-    internal bool LabGuardFinishable => labStun>0
-        ? labStun>(labStunLift ? GroundRecovery : 0)
-        : LabSentryHealth==LabMeleeFloor;
+    internal bool LabGuardFinishable => LabWeak && !labHammerRising && !labHammerCombo && !LabClashActive;
     internal bool LabHealthAnchor(out FVector anchor)
     {
         anchor=default;
         if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || ExecutingSentry
             || RemoteActive || !Alive(controller) || labManny is null
-            || (!LabGuardAggressive && labDamageAge>2.6 && labStun<=0 && !LabPerfect)) return false;
+            || (!LabGuardAggressive && labDamageAge>2.6)) return false;
         controller!.GetPlayerViewPoint(out var eye,out var view);
-        // Neck sensor takes over when the shell is gone. On the ground use
-        // the higher of head and shoulders to keep the strip off the body.
         var head=LabGuardHead;
         var chest=labManny.GetSocketLocation("spine_04");
         var delta=head-eye;
@@ -90,7 +76,7 @@ public partial class ARegionHUD
         Box(left+notch-1,y-3,2,15,coral);
         Label(hp.ToString(),left+w+10,y+10,18,ink);
         if (weak && y>30)
-            Label(stage.LabGuardFinishable ? "EXPOSED" : "LAND A COUNTER",cx,y-11,17,ink,true);
+            Label(stage.LabGuardFinishable ? "EXPOSED" : "WEAK",cx,y-11,17,ink,true);
         if (stage.LabSentryGuarding)
         {
             float shield=left-20;

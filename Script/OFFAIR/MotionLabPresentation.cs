@@ -38,8 +38,8 @@ public partial class ARegionLoopDirector
     {
         labEdge = new TStrongObjectPtr<UTexture2D>(MakeLabEdge());
         labSignalBand = new TStrongObjectPtr<UTexture2D>(MakeSignalBand());
-        labClashRay = new TStrongObjectPtr<UTexture2D>(MakeClashRay());
-        labWheelSheet = new TStrongObjectPtr<UTexture2D>(MakeLabWheel());
+        labWheelSheet = new TStrongObjectPtr<UTexture2D>(MakeLabWheel(false));
+        labAbilitySheet = new TStrongObjectPtr<UTexture2D>(MakeLabWheel(true));
         var ball = ((AStaticMeshActor)LabDrones[0]).StaticMeshComponent.StaticMesh;
         var dark = ((AStaticMeshActor)LabReceiver).StaticMeshComponent.GetMaterial(0);
         var ivory = ((AStaticMeshActor)LabDrones[0]).StaticMeshComponent.GetMaterial(0);
@@ -181,30 +181,18 @@ public partial class ARegionLoopDirector
         var hush = StaticLoadObject<UStaticMesh>("/Game/OFFAIR/MotionLab/SM_LabHush.SM_LabHush");
         LoadLabContacts();
         LoadLabGuardClips();
-        labHeartCue = new TStrongObjectPtr<USoundBase>(
-            StaticLoadObject<USoundBase>("/Game/OFFAIR/MotionLab/S_LabHeartbeat.S_LabHeartbeat"));
         labHushCue = new TStrongObjectPtr<USoundBase>(
             StaticLoadObject<USoundBase>("/Game/OFFAIR/MotionLab/S_LabHush.S_LabHush"));
         Detail(LabUnlock,new(-5,-17,28),FVector.One*170,hush.GetMaterial(0),shape:hush,yaw:90);
         Detail(player!,default,FVector.One*100,hush.GetMaterial(0),anchor:labRangeView,shape:hush);
-        // Both views use the same tip-pivot asset. The authored cube supplies only the stage reference.
         var signal = StaticLoadObject<UStaticMesh>("/Game/OFFAIR/MotionLab/SM_LabBayonet.SM_LabBayonet");
-        var world = ((AStaticMeshActor)LabDisc).StaticMeshComponent;
-        world.SetStaticMesh(signal);
-        world.SetMaterial(0,signal.GetMaterial(0));
-        world.CastShadow = false;
-        labHeldBlade = Detail(player!,new(16.5,.50,.07),FVector.One*100,signal.GetMaterial(0),anchor:labTokenView,shape:signal);
-        // Only the source material can outlive the pawn. The dynamic instance
-        // belongs to its mesh and is released on every exit from the finisher.
-        labInsertionFinish = new TStrongObjectPtr<UMaterialInterface>(
-            StaticLoadObject<UMaterialInterface>("/Game/OFFAIR/MotionLab/M_LabEmbeddedBlade.M_LabEmbeddedBlade"));
-        PrepareLabFlight();
+        Detail(player!,new(16.5,.50,.07),FVector.One*100,signal.GetMaterial(0),anchor:labTokenView,shape:signal);
+        PrepareLabCameraTrace();
         HideLabProps();
     }
 
     private void HideLabProps()
     {
-        CancelLabThrow();
         ResetLabSwitch();
         labPistolFeedback = labInspect = labRaise = labEquip = 0;
         CancelLabSignal();
@@ -220,9 +208,8 @@ public partial class ARegionLoopDirector
         labTime += delta;
         labInspect = Math.Max(0,labInspect - delta);
         bool busy = CarryingLabSentry || labClimbing || labTakeTarget is not null || LabSliding;
-        if (LabThrowing && (busy || !LabMeleeEquipped)) CancelLabThrow();
         if (busy) labCasting = false;
-        bool free = !busy && !LabThrowing && !LabNeedsBothHands;
+        bool free = !busy && !LabNeedsBothHands;
         if (LabHoldingCamera) labInspect = 0;
         bool showReader = free && !labCasting && LabLinked && (labInspect > 0 || LabScanning);
         labRaise = !free ? 0 : Math.Clamp(labRaise + (showReader ? 1 : -1)*delta*5,0,1);
@@ -238,7 +225,7 @@ public partial class ARegionLoopDirector
             ResetLabSwitch();
         }
         else TickLabSwitch(delta);
-        bool showTool = (!busy || labStepOver || labStabbing) && LabHandHasProp && labHoldTime<.23;
+        bool showTool = (!busy || labStepOver) && LabHandHasProp && labHoldTime<.23;
         labEquip = Math.Clamp(labEquip + (showTool ? 1 : -1)*delta*6,0,1);
         if (LabTool != 3 || !showTool) labPistolFeedback = 0;
     }
@@ -250,9 +237,9 @@ public partial class ARegionLoopDirector
         bool draw = movingArms is not null;
         labPuckPalm?.SetVisibility(draw && (labCasting ? labCastTime<PuckRelease : labPuckRaise>.08),true);
         labReaderView.SetVisibility(draw && labRaise>.12,true);
-        bool visible = draw && !CarryingLabSentry && labDraw > .08 && labEquip > .12;
+        bool visible = draw && !ExecutingSentry && !CarryingLabSentry && labDraw > .08 && labEquip > .12;
         labRangeView!.SetVisibility(labHandTool==3 && HasGun && visible,true);
-        labTokenView!.SetVisibility(labHandTool==2 && LabDiscReady && visible && !LabClashActive && !HammerHands,true);
+        labTokenView!.SetVisibility(labHandTool==2 && visible && !LabClashActive && !HammerHands,true);
     }
 
     // Resolve each prop once in its hand socket's local space. The solved mesh owns all motion after that.
@@ -286,9 +273,6 @@ public partial class ARegionLoopDirector
         else
         {
             var palm = MathLibrary.MakeRotFromXZ(Local(forward),Local(across)).ToQuaternion;
-            labBladeAxisInPalm = FQuat.Inverse(palm).RotateVector(angle.ToQuaternion.RotateVector(new FVector(1,0,0)));
-            labBladeTipInPalm = FQuat.Inverse(palm).RotateVector(
-                Local(origin)+angle.ToQuaternion.RotateVector(new FVector(16.5*1.14,.50,.07)));
             var mount = palm * FQuat.Inverse(LabPistolPalm);
             var seat = palm.RotateVector(LabHushSeat);
             // Center of the front face of SM_LabHush, in its authored local frame.
@@ -369,17 +353,16 @@ public partial class ARegionLoopDirector
             return PoseLabPistol(wrist,pitch,open,run,low,walk,swing,rise,breath);
         double hold = side < 0 ? labRaise : labEquip;
         double reader = side < 0 ? SmoothLab(labRaise) : 0;
-        double token = side > 0 && labHandTool == 2 && LabDiscReady ? SmoothLab(labEquip) : 0;
+        double token = side > 0 && labHandTool == 2 ? SmoothLab(labEquip) : 0;
         double action = Math.Sin(labAction/.28*Math.PI);
         if (hold > 0)
         {
-            double focus = token > 0 ? SmoothLab(labFocus) : 0;
             var target = reader > 0 ? new FVector(31,20.5,-9.5)
                 : token > 0 ? BladeRestWrist
                 : new FVector(31,18,-15);
             if (reader + token > 0)
             {
-                target += new FVector(.55*swing*walk,-.6*swing*walk,breath+.65*rise*walk)*(1-.76*focus);
+                target += new FVector(.55*swing*walk,-.6*swing*walk,breath+.65*rise*walk);
                 pitch += (.06-pitch)*(reader+token);
             }
             wrist = Blend(wrist,target,SmoothLab(hold));
@@ -404,7 +387,6 @@ public partial class ARegionLoopDirector
             open += (.96-open)*reach;
             pitch += (-.04-.15*press-pitch)*reach;
         }
-        if (labStabbing) return PoseLabRiposte(new LabHand(wrist,pitch,open,brace,fist,reader,token),side);
         if (ExecutingSentry) return PoseLabExecution(new LabHand(wrist,pitch,open,brace,fist,reader,token),side);
         if (labTakeTarget is not null)
         {
@@ -427,13 +409,8 @@ public partial class ARegionLoopDirector
         }
         var pose = new LabHand(wrist,pitch,open,brace,fist,reader,token);
         if (token>0 && (!labClimbing || labStepOver) && !LabSliding && labTakeTarget is null)
-        {
-            // Keep the blade tipped forward at rest and tuck it to the outside as aim rises.
-            var drawn = new FRotator(14,4,-12).ToQuaternion;
-            pose = pose with { PistolPalm=FQuat.Slerp(BladeRestPalm,drawn,SmoothLab(labFocus)) };
-        }
+            pose = pose with { PistolPalm=BladeRestPalm };
         if (side < 0 && LabReloading) return PoseLabReloadLeft(pose);
-        bool casting = (labHandTool == 2 || LabThrowing) && (side>0 || labRaise <= .01) && !labClimbing && !LabSliding && labTakeTarget is null;
-        return casting && (LabThrowing || (LabDiscReady && labFocus > 0)) ? PoseLabThrow(pose,side) : pose;
+        return pose;
     }
 }

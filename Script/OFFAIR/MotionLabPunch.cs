@@ -180,7 +180,7 @@ public partial class ARegionLoopDirector
         bool high=facing && labBlockButton.Held;
         bool block=high && !parry && !red;
         bool broken=red && !parry;
-        int side=CurrentBeat.Move==GuardMove.Press ? 0 : labPunchSide;
+        int side=HammerAttack || CurrentBeat.Move==GuardMove.Press ? 0 : labPunchSide;
         labContact=deflect ? GuardContact.Deflected : parry ? GuardContact.Parried : block ? GuardContact.Block
             : broken ? GuardContact.Broken : GuardContact.Hit;
         if (parry || high)

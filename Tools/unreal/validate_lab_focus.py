@@ -351,15 +351,21 @@ def run():
             before=prop('LabSentryHealth')
             down('LeftMouseButton',True)
             try:
-                for n,loss in enumerate((8,16,40)):
-                    yield from stage.until(lambda:prop('LabSentryHealth')<=before-loss,.52)
-                    expected='L JAB' if n<2 else 'R UPPER' if fists else 'COUNTER CUT'
-                    if colour=='blue':
-                        expected=('WRIST PULL','KNEE','ELBOW')[n]
-                    check(colour+' '+expected+' '+str(n+1),prop('LabSentryHealth')==before-loss
-                          and mode()==expected and hp()==100 and rate()==1,[prop('LabSentryHealth'),info()])
-                    if colour=='blue':
-                        yield from action_frame(('fist' if fists else 'knife')+'-beat-'+str(n+1))
+                if colour=='red':
+                    for step,loss,wait in (('THROW',0,.2),('PIN',0,1.1),('FINISH',40,1.5)):
+                        yield from stage.until(lambda:mode()==step,wait)
+                        check('red '+step,prop('LabSentryHealth')==before-loss and hp()==100
+                              and rate()==1 and pc.is_look_input_ignored(),info())
+                else:
+                    for n,loss in enumerate((8,16,40)):
+                        yield from stage.until(lambda:prop('LabSentryHealth')<=before-loss,.52)
+                        expected='L JAB' if n<2 else 'R UPPER' if fists else 'COUNTER CUT'
+                        if colour=='blue':
+                            expected=('WRIST PULL','KNEE','ELBOW')[n]
+                        check(colour+' '+expected+' '+str(n+1),prop('LabSentryHealth')==before-loss
+                              and mode()==expected and hp()==100 and rate()==1,[prop('LabSentryHealth'),info()])
+                        if colour=='blue':
+                            yield from action_frame(('fist' if fists else 'knife')+'-beat-'+str(n+1))
                 yield from play_time(.65)
                 check('Held input cannot repeat',prop('LabSentryHealth')==before-40,info())
             finally:

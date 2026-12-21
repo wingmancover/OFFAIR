@@ -145,6 +145,7 @@ public partial class ARegionLoopDirector
     private void PoseLabBeat(double delta)
     {
         double t=labPunchTime, hit=PunchContact, releaseAt=hit-ParryLead;
+        if (HammerAttack) { PoseHammer(t); return; }
         if (LabClashAttack)
         {
             // The straight has its own chamber and exit. On interception close

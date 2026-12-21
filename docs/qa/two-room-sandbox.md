@@ -1,5 +1,11 @@
 # 双房间改图副本
 
+## 2026-12-21 · 红光双手重锤与过肩摔
+
+- 本节更新早期红光反击说明。只改隔离测试场 `Lvl_3C_Test` 的自动守卫。在 [重锤动作](../../Script/OFFAIR/MotionLabHammer.cs) 中，Alt 精准格挡后新按左键接过肩摔，十次日字冲拳后重击收尾。持刀与空手同招。训练编号保留原动作。只新增[独立动画](../../Content/OFFAIR/MotionLab/AS_LabRedHammer.uasset)，未改地图、共享骨架或旧动画。
+- Windows UE 5.8.3 托管构建成功。[生成脚本](../../Tools/unreal/build_lab_hammer.py)检查双手距离、指节交叉、接触与仰卧接缝。[重锤专项](../../Tools/unreal/validate_lab_hammer.py)以 112 cm 受控距离、强制红光权重、60 Hz 离屏 PIE 输入事件通过 47 项。实测追击开始后第 1.200–2.017 秒十次各扣 3 点，第 2.233 秒扣 10 点。满血守卫剩 60 点并起身。以五次普通刀击降至 20 点后反击，留 1 点，连打中按 E 不会跳过收尾，结束后新按 E 可翻身拆核。另查了超时、长按破防、投刀、重试、死亡、守卫消失以及镜头和输入恢复。检查了合掌、举起、架挡、转肩、翻摔与打击截图。
+- 同版 60 Hz [单守卫与锁定](../../Tools/unreal/validate_lab_focus.py)通过 186 项、[蓝光对拳](../../Tools/unreal/validate_lab_clash.py)通过 53 项、[攻防节奏](../../Tools/unreal/validate_lab_rhythm.py)通过 45 项。40 Hz [防守压力](../../Tools/unreal/validate_lab_defence.py)通过 50 项、[站立处决](../../Tools/unreal/validate_lab_pin.py)通过 65 项。含重锤共 446 项。构建仍报 `RegionLoopDirector.cs` 第 812 行 CS8604，六组 UE 启动日志各有两条既有的 `LogAutomationTest: Error: Condition failed`。未做手动试玩、狭窄地形专项、完整双房间、打包或 macOS 验证。
+
 ## 2026-12-21 · 蓝光右拳对拳与暂时收刀
 
 - 本节更新下方 12 月 20 日的对拳记录。仅在 `Lvl_3C_Test` 自动单守卫的蓝光对拳中，玩家以右拳迎击机器人右拳。点第二次左键后，左手接腕，右拳收回，右膝和右肘依次追击。持刀时第一人称和投影用的世界模型同步隐藏刀，收招恢复。手里的刀不消耗，投出的刀仍留在场内。未修改地图、骨架或原有动画资产。

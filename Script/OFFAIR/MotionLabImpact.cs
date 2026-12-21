@@ -72,7 +72,7 @@ public partial class ARegionLoopDirector
     {
         if (labImpactAge!=0 || labImpact is not (LabImpact.Block or LabImpact.Deflect or LabImpact.Parry or LabImpact.Break) || labClashPower<=0) return;
         if (!Alive(labSentry) || labManny is null) { labClashPower=0; return; }
-        labClashPoint=labManny.GetSocketLocation(CurrentBeat.Socket);
+        labClashPoint=HammerAttack ? HammerCentre : labManny.GetSocketLocation(CurrentBeat.Socket);
     }
 
     private float labClashPower;

@@ -10,17 +10,18 @@ public partial class ARegionLoopDirector
     private const double StunSeconds = 3.2;
     private double labStun;
     private FVector labStunOrigin;
-    private bool labPinQueued, labPinning, labStunLift;
+    private bool labPinQueued, labPinning, labStunLift, labOnMat;
     private bool LabKnifeFinish => !labStunLift && LabBladeEquipped &&
         FVector.Dot(player!.ActorLocation-labSentry!.ActorLocation,MathLibrary.GetRightVector(labSentry.ActorRotation))>0;
     internal float LabPinFraction { get; private set; }
 
-    private void StunLabSentry(bool uppercut)
+    private void StunLabSentry(bool uppercut,bool grounded=false)
     {
         ClearDuel();
         SetLabLock(false);
         labStunOrigin = labSentry!.ActorLocation;
-        labStunLift = uppercut && HasLabFallSpace(labStunOrigin,GroundForward,
+        labOnMat=grounded;
+        labStunLift = grounded || uppercut && HasLabFallSpace(labStunOrigin,GroundForward,
             new List<AActor>{player!,labSentry},GroundTravel);
         labStun = StunSeconds+(labStunLift ? GroundRecovery : 0);
         labPunchSide = 0;
@@ -34,7 +35,7 @@ public partial class ARegionLoopDirector
 
     private bool CanPinLabSentry()
     {
-        if (LabClashCombo || !LabWeak || !Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || labTakeTarget is not null
+        if (labHammerCombo || labHammerRising || LabClashCombo || !LabWeak || !Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || labTakeTarget is not null
             || RemoteActive || LabScanning || LabSwitching || LabReloading || LabThrowing || LabInFlight
             || labClimbing || LabSliding || labInspect>0 || labAction>0) return false;
         var to = labSentry.ActorLocation-player!.ActorLocation;
@@ -51,7 +52,7 @@ public partial class ARegionLoopDirector
         var ignore = new List<AActor>{player,labSentry};
         if (SystemLibrary.LineTraceByChannel(eye,body,ETraceTypeQuery.TraceTypeQuery1,
             false,ignore,EDrawDebugTrace.None,out _,true)) return false;
-        return labStunLift ? HasLabFallSpace(labStunOrigin,GroundForward,ignore,GroundTravel)
+        return labStunLift ? HasLabFallSpace(labStunOrigin,GroundForward,ignore,labOnMat ? 0 : GroundTravel)
             : HasLabFallSpace(labSentry.ActorLocation,FVector.Normalize(to),ignore);
     }
 
@@ -92,13 +93,13 @@ public partial class ARegionLoopDirector
         {
             // The clip supplies the vertical arc. Move the blocking capsule back
             // with the pelvis, then step back into reach during an unclaimed rise.
-            if (age<.60)
+            if (!labOnMat && age<.60)
             {
                 double f = Math.Min(1,(age+delta)/.60);
                 guard.SetActorLocation(labStunOrigin+GroundForward*(GroundTravel*f*(2-f)),false,out _,true);
             }
             double rise = Math.Max(0,age+delta-StunSeconds);
-            if (rise>0)
+            if (!labOnMat && rise>0)
             {
                 var step = labStunOrigin+GroundForward*(GroundTravel*(1-RampLab(rise,.28,GroundRecovery)));
                 var gap = player!.ActorLocation-step;
@@ -106,8 +107,8 @@ public partial class ARegionLoopDirector
                 if (gap.Length()>player.CapsuleComponent.ScaledCapsuleRadius+labSentryBody!.ScaledCapsuleRadius+2)
                     guard.SetActorLocation(step,false,out _,true);
             }
-            double sample = rise>0 ? 4.10+rise : Math.Min(GroundRest,age+delta);
-            if (age<.60 && age+delta>=.60) GroundImpact(.60,.78f);
+            double sample = rise>0 ? 4.10+rise : labOnMat ? GroundRest : Math.Min(GroundRest,age+delta);
+            if (!labOnMat && age<.60 && age+delta>=.60) GroundImpact(.60,.78f);
             labManny!.SetPosition((float)sample,false);
         }
         else
@@ -121,7 +122,7 @@ public partial class ARegionLoopDirector
             labPinQueued = false;
             IdleLabSentry();
             labPunchTime = labStunLift ? -.14 : -.3;
-            labStunLift = false;
+            labOnMat=labStunLift = false;
             return;
         }
 
@@ -132,7 +133,7 @@ public partial class ARegionLoopDirector
         }
         // Ease down only while the counter target remains in front. Leave yaw,
         // wide turns and a player's own steeper downward look alone.
-        if (labStunLift && age<GroundRest && LabFistsEquipped)
+        if (labStunLift && !labOnMat && age<GroundRest && LabFistsEquipped)
         {
             var view = controller!.ControlRotation;
             var pitch = Math.IEEERemainder(view.Pitch,360);
@@ -145,7 +146,7 @@ public partial class ARegionLoopDirector
             }
         }
         LabPinFraction = (float)((labStun-recovery)/StunSeconds);
-        OfferLabPin(guard,pressed && age>0,!labStunLift || age>=GroundRest);
+        OfferLabPin(guard,pressed && age>0,labOnMat || !labStunLift || age>=GroundRest);
     }
 
     private void OfferLabPin(ASkeletalMeshActor guard,bool pressed,bool ready)

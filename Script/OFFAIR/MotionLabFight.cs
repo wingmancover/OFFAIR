@@ -61,7 +61,7 @@ public partial class ARegionLoopDirector
     internal float LabCounterFraction => LabPerfect
         ? (float)Math.Clamp((labCounterEnd-UGameplayStatics.RealTimeSeconds)/labCounterDuration,0,1) : 0;
     private string? LabFightStance => LabDazed ? "STUNNED" : labStabbing ? "RIPOSTE"
-        : LabClashLead ? "INTERCEPT" : LabClashCombo ? ClashStance : labStrikeSide!=0
+        : labHammerCombo ? HammerStance : LabClashLead ? "INTERCEPT" : LabClashCombo ? ClashStance : labStrikeSide!=0
         ? LabCounterJab ? "L JAB" : LabBlueKick ? "LOW KICK" : LabBladeEquipped ? labCounterStrike ? "COUNTER CUT" : labStrikeSide>0 ? "R CUT" : "L CUT"
             : labCounterStrike ? "R UPPER" : (labStrikeSide>0 ? "R JAB" : "L JAB")
         : LabPerfect ? "PERFECT"
@@ -100,6 +100,7 @@ public partial class ARegionLoopDirector
 
     private void ClearLabFight(bool keepHurt = false)
     {
+        EndHammerCounter(interrupted:true);
         CancelLabClash();
         StopLabCounter();
         if (!keepHurt || labImpact!=LabImpact.Hurt) ClearLabImpact();
@@ -237,6 +238,14 @@ public partial class ARegionLoopDirector
         labBlockBeat = Math.Max(0,labBlockBeat-delta);
         bool present = Alive(labSentry) && !labSentry!.ActorHiddenInGame;
         if (!present && (LabPerfect || labStrikeSide!=0 || labBlockBeat>0 || labImpact!=LabImpact.None)) ClearLabFight();
+        if (labHammerCombo)
+        {
+            // The short paired animation owns both hands until recovery.
+            if (!present || labSentryDown) { ClearLabFight(); return; }
+            labBlockButton.ConsumeHold();
+            AdvanceHammerCounter(delta);
+            return;
+        }
         bool reachable = false;
         bool front = false;
         var chest = default(FVector);
@@ -302,7 +311,11 @@ public partial class ARegionLoopDirector
             labStrikeAge = 0;
             labBlockBeat = 0;
             if (labCounterStrike || labImpact is LabImpact.Block or LabImpact.Parry or LabImpact.Deflect) ClearLabImpact();
-            if (LabClashCombo) StartLabClashCombo();
+            if (labCounterStrike && HammerAttack)
+            {
+                if (!StartHammerCounter()) StartCounterBeat();
+            }
+            else if (LabClashCombo) StartLabClashCombo();
             else if (labCounterStrike) StartCounterBeat();
             else if (LabClashLead && labJabAir?.Value is { } wind)
                 UGameplayStatics.SpawnSound2D(wind,.52f,1.18f);
@@ -333,7 +346,9 @@ public partial class ARegionLoopDirector
         int attempt = AttemptId;
         TickLabSentry(delta,exposed,facing && !striking,guardPressed,toBody);
         if (attempt!=AttemptId || striking || LabScanning || LabDazed) return;
-        if (LabClashWindow)
+        if (HammerWindow)
+            PromptText = "[LMB]   Throw  /  chain punches";
+        else if (LabClashWindow)
             PromptText = "[LMB]   Pull  /  knee  /  elbow";
         else if (LabPerfect)
             PromptText = LabBladeEquipped ? "[LMB]   Jab  /  jab  /  slash" : "[LMB]   Jab  /  jab  /  uppercut";
@@ -484,6 +499,7 @@ public partial class ARegionLoopDirector
             bodyEye.FieldOfView -= (float)(12*focus);
             offset += forward*(3*focus);
         }
+        if (labHammerCombo) { HammerView(ref offset); return; }
         if (LabClashActive)
         {
             ApplyLabClashView(ref offset,forward,right);
@@ -546,7 +562,7 @@ public partial class ARegionLoopDirector
             var edge = Joint(digits[0].Base)-Joint(digits[3].Base);
             var hinge = FVector.Normalize(palm*FVector.Dot(palm,edge)-edge)*side;
             // Close the gaps between the curled fingers without pronating the wrist.
-            double squeeze = LabClashActive ? (side>0 ? ClashFist : 0)
+            double squeeze = HammerHands ? HammerReach(side) : LabClashActive ? (side>0 ? ClashFist : 0)
                 : (!LabBladeEquipped || LabCounterJab) && labStrikeSide==side && !LabUpper ? JabLine(labStrikeAge) : 0;
             for (int i=0;i<digits.Count;i++)
             {
@@ -558,6 +574,12 @@ public partial class ARegionLoopDirector
             // The owner-only mesh gets a fresh pose each frame. Preserve its wrist pivot.
             var scale = arms.GetBoneScaleByName(hand,space);
             arms.SetBoneScaleByName(hand,scale*(1-.10*close),space);
+        }
+        if (HammerHands)
+        {
+            if (HammerGrab(-1)<.05) Fist(-1,"hand_l","thumb_01_l");
+            if (HammerGrab(1)<.05) Fist(1,"hand_r","thumb_01_r");
+            return;
         }
         if (LabClashActive)
         {

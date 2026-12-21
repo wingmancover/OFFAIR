@@ -84,6 +84,7 @@ public partial class ARegionLoopDirector
         labSentryDown = false;
         labChain = labBeat = labLastChain = 0;
         labContact = GuardContact.Miss;
+        labHammerRising = labOnMat = false;
         labStunLift = labPinning = labPinQueued = false;
         labStun = LabPinFraction = 0;
         labReturnTime = 0;
@@ -147,6 +148,7 @@ public partial class ARegionLoopDirector
         // A counter must start below the notch to stun. Reaching the melee
         // floor also allows a standing execution without forcing a stun.
         bool finish=melee && labCounterStrike && labFinishEligible;
+        labHammerRising=false;
         int damage=!melee ? 34 : labBlueStrike ? LabBreakDamage :
             counter ? LabCounterDamage-2*LightCounterDamage : LabBladeEquipped ? 16 : 12;
         DamageLabSentry(damage,melee);
@@ -196,6 +198,8 @@ public partial class ARegionLoopDirector
     private void LoadLabGuardClips()
     {
         LoadLabSteps();
+        labHammerClip=new(StaticLoadObject<UAnimSequence>(
+            "/Game/OFFAIR/MotionLab/AS_LabRedHammer.AS_LabRedHammer"));
         labClashClip=new(StaticLoadObject<UAnimSequence>(
             "/Game/OFFAIR/MotionLab/AS_LabBlueClash.AS_LabBlueClash"));
         labPlainClip=new(StaticLoadObject<UAnimSequence>(
@@ -235,7 +239,7 @@ public partial class ARegionLoopDirector
         AttachLabPlate();
         if (labBeat==0)
         {
-            var attack=LabClashAttack ? labClashClip : LabPlainAttack ? labPlainClip : labGuardClips[labChain];
+            var attack=HammerAttack ? labHammerClip : LabClashAttack ? labClashClip : LabPlainAttack ? labPlainClip : labGuardClips[labChain];
             labManny!.PlayAnimation(attack!.Value!,false);
             labManny.Stop();
         }
@@ -256,6 +260,7 @@ public partial class ARegionLoopDirector
             HoldLabClash();
             return;
         }
+        if (labHammerRising) { RiseFromHammer(delta); return; }
         if (labFlinch>0)
         {
             if (labClashReturning)

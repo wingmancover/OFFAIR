@@ -252,7 +252,7 @@ public partial class ARegionLoopDirector
         labReaderView.SetVisibility(draw && labRaise>.12,true);
         bool visible = draw && !CarryingLabSentry && labDraw > .08 && labEquip > .12;
         labRangeView!.SetVisibility(labHandTool==3 && HasGun && visible,true);
-        labTokenView!.SetVisibility(labHandTool==2 && LabDiscReady && visible && !LabClashActive,true);
+        labTokenView!.SetVisibility(labHandTool==2 && LabDiscReady && visible && !LabClashActive && !HammerHands,true);
     }
 
     // Resolve each prop once in its hand socket's local space. The solved mesh owns all motion after that.
@@ -314,6 +314,7 @@ public partial class ARegionLoopDirector
     {
         if (CarryingLabSentry) return PoseLabCarryArm(side);
         var pose = LabBaseArmPose(motion,side);
+        if (HammerHands) return PoseHammerArm(side);
         if (LabClashActive) return PoseLabClash(side);
         if (side<0)
         {

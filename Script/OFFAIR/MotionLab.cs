@@ -210,7 +210,7 @@ public partial class ARegionLoopDirector
             labHideAttackText=!labHideAttackText;
             LabMessage(labHideAttackText ? "Attack prompts off" : "Attack prompts on",.8f);
         }
-        bool selecting = menu || LabDazed || TickLabWheel(LabPerfect ? delta/labSlowRate : delta,alternatePressed);
+        bool selecting = menu || LabDazed || (!labHammerCombo && TickLabWheel(LabPerfect ? delta/labSlowRate : delta,alternatePressed));
         TickLabInjury(delta);
         TickLabPressure(delta);
         labBlueArc=Math.Max(0,labBlueArc-delta);
@@ -218,7 +218,7 @@ public partial class ARegionLoopDirector
         TickLabRespawn(delta);
         TickShotFeedback(delta);
         TickLabEquipment(delta);
-        AdvanceLabPuck(delta,selecting || RemoteActive || labClimbing || LabSliding || labTakeTarget is not null || CarryingLabSentry);
+        AdvanceLabPuck(delta,labHammerCombo || selecting || RemoteActive || labClimbing || LabSliding || labTakeTarget is not null || CarryingLabSentry);
         // A near-wall cast can stick before the left hand has finished its follow-through.
         if (interact && labCasting && labCastTime>=PuckRelease && AimAtLabPuck(LabSignalRange)) labCasting = false;
         ApplyLabLook(LabAim);
@@ -233,7 +233,7 @@ public partial class ARegionLoopDirector
             slideTime = Math.Min(1,slideTime + delta / .85f);
             TutorialGate.SetActorLocation(closedGateLocation + new FVector(0,0,440 * SmoothLab(slideTime)),false,out _,true);
         }
-        if (selecting || RemoteActive || labTakeTarget is not null) labHoldTime = 0;
+        if (labHammerCombo || selecting || RemoteActive || labTakeTarget is not null) labHoldTime = 0;
         if (CarryingLabSentry)
         {
             if (!selecting && labCarry==CarryPhase.Shoulder) UpdateLabTraversal(delta,ctrl || otherCtrl);
@@ -241,7 +241,7 @@ public partial class ARegionLoopDirector
         }
         else if (RemoteActive) LabRemote(interact, LabReturnPressed(delta,throwOrReturn));
         else if (labTakeTarget is not null) AdvanceLabTakedown(delta);
-        else if (!selecting)
+        else if (!selecting && !labHammerCombo)
         {
             UpdateLabTraversal(delta, ctrl || otherCtrl);
             if (labClimbing || LabSliding) { labHoldTime = 0; CancelLabSignal(); }
@@ -297,6 +297,7 @@ public partial class ARegionLoopDirector
         if (ExecutingSentry || LabBlueKick) PoseLabStomp();
         FinishLabBoxingPose();
         if (LabClashActive && posingArms) SeatLabClash();
+        if (HammerHands && posingArms) SeatHammerArms();
         SeatLabPuckGrip();
         AlignLabHushLight();
         PoseLabWorldBody();

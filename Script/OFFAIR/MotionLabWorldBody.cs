@@ -157,7 +157,7 @@ public partial class ARegionLoopDirector
         var eye = bodyEye?.GetSocketLocation(default) ?? pawn.ActorLocation;
         double crouch = RemoteActive ? (pawn.IsCrouched ? 1 : 0) : SmoothLab(labBlend);
         var root = source.GetSocketLocation(default);
-        if (ExecutingSentry)
+        if (ExecutingSentry || labHammerCombo)
         {
             // Only the presentation follows the execution camera. Do not move the pawn.
             root = new FVector(eye.X,eye.Y,floor)-forward*10;
@@ -262,9 +262,10 @@ public partial class ARegionLoopDirector
             // In the remote view the hidden arms retain the last device grip.
             // Only contact poses that actually extend the first-person rig
             // need to undo the view model's special projection.
-            if ((ExecutingSentry || LabClashActive) && bodyEye is not null)
+            if ((ExecutingSentry || LabClashActive || HammerHands) && bodyEye is not null)
             {
-                double seated = LabClashActive ? (side<0 ? ClashGrip : ClashFist) : labPinning ? ExtractionGrip(side) : side<0 ? (RearExtraction ? RearClamp : labStabbing
+                double seated = HammerHands ? Math.Max(HammerCross,Math.Max(HammerGrab(side),HammerReach(side)))
+                    : LabClashActive ? (side<0 ? ClashGrip : ClashFist) : labPinning ? ExtractionGrip(side) : side<0 ? (RearExtraction ? RearClamp : labStabbing
                     ? RampLab(labTakeTime,.075,GripAt)-RampLab(labTakeTime,KnifeOutAt+.025,CollapseAt+.115) : 0)
                     : RearExtraction ? RampLab(labTakeTime,.32,.56)-RampLab(labTakeTime,3.62,ThrowAt) : 0;
                 if (seated>0)

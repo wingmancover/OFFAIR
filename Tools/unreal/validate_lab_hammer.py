@@ -1,6 +1,7 @@
 """Exercise the automatic hammer with UE input events in a disposable PIE world."""
 from pathlib import Path
 import sys
+import math
 import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -82,7 +83,10 @@ def run():
         yield from stage.until(lambda:clock()-start>=t-.026,1.20)
         yield from shot(label)
         if label=='lift':
-            check('Pelvis clears shoulder',point('pelvis').z>152,info())
+            hips=point('pelvis')
+            lateral=(hips-point('head')).dot(u.Rotator(yaw=180).get_right_vector())
+            check('Guard rolls across the shoulder',105<hips.z<135 and lateral>42,
+                  [round(hips.z,2),round(lateral,2)])
         if label=='impact':
             check('Supine, slam spends no punch damage',point('head').z<42 and hp()==100,info())
     yield from play_time(.46)
@@ -92,20 +96,53 @@ def run():
     yield from play_time(.87)
     check('Guard gets up',point('head').z>125 and hp()==60 and prop('Health')==100,info())
 
-    yield from setup(True)
-    yield from brace()
-    yield from attack()
-    hits=[]
-    before=hp()
-    t0=clock()
-    while clock()-t0<2.65:
-        if before!=hp():
-            hits.append((round(clock()-t0,3),before-hp()))
-            before=hp()
-        yield 0
-    check('Ten quick contacts and one heavy finish',[h[1] for h in hits]==[3]*10+[10]
-          and hits[9][0]-hits[0][0]<.91 and hits[-1][0]-hits[9][0]>.16,hits)
-    check('Blade still thrown',free() and hp()==60 and not prop('LabDiscReady') and not blade.is_visible(),info())
+    lens=pawn.get_component_by_class(u.CameraComponent)
+    half=math.tan(math.radians(lens.get_editor_property('first_person_field_of_view')/2))
+    for locked in (False,True):
+        yield from setup(not locked)
+        if locked:
+            yield from tap('MiddleMouseButton',.02)
+            check('Hard lock before throw',pc.is_look_input_ignored(),info())
+        yield from brace()
+        yield from attack()
+        hits=[]
+        projections=[]
+        turn=0
+        before=hp()
+        t0=clock()
+        while clock()-t0<2.65:
+            view=pc.get_control_rotation()
+            turn=max(turn,abs(view.yaw%360-180))
+            if state() in ('CHAIN','FINISH') and clock()-t0<2.30:
+                eye=lens.get_world_location()
+                radius=arms.get_world_location()-eye
+                assert arms.is_visible() and math.hypot(radius.x,radius.y)<2, str(radius)
+                def project(side):
+                    ray=arm('middle_01_'+side)-eye
+                    depth=ray.dot(view.get_forward_vector())
+                    assert depth>10,depth
+                    return (ray.dot(view.get_right_vector())/(depth*half),
+                            ray.dot(view.get_up_vector())/(depth*half))
+                lx,ly=project('l')
+                rx,ry=project('r')
+                projections.append((max(abs(lx),abs(rx)),max(abs(ly),abs(ry)),rx-lx))
+            if before!=hp():
+                hits.append((round(clock()-t0,3),before-hp()))
+                before=hp()
+            yield 0
+        check('Ten quick contacts and one heavy finish',[h[1] for h in hits]==[3]*10+[10]
+              and hits[9][0]-hits[0][0]<.91 and hits[-1][0]-hits[9][0]>.16,hits)
+        xs,ys,gaps=zip(*projections)
+        check('Both fists stay visible, never cross',len(xs)>30 and max(xs)<.68 and max(ys)<.32
+              and min(gaps)>.05,[locked,len(xs),max(xs),max(ys),min(gaps)])
+        check('Camera stays on the throw',turn<30,turn)
+        if locked:
+            check('Lock and blade restored',pc.is_look_input_ignored() and not pc.is_move_input_ignored()
+                  and blade.is_visible() and hp()==60,info())
+            yield from tap('MiddleMouseButton',.1)
+            check('One click releases lock',free(),info())
+        else:
+            check('Blade still thrown',free() and hp()==60 and not prop('LabDiscReady') and not blade.is_visible(),info())
     yield from setup()
     yield from brace()
     yield from play_time(.54)

@@ -149,7 +149,7 @@ public partial class ARegionLoopDirector
             double localZ = shoulderZ - movingArms.GetSocketLocation(default).Z;
             // During a sentry finisher the eye passes the capsule. Keep the view-only
             // mesh bounds with the hands while the world body stays in place.
-            if (ExecutingSentry) { root.X = eye.X; root.Y = eye.Y; }
+            if (ExecutingSentry || labHammerCombo) { root.X = eye.X; root.Y = eye.Y; }
             root.Z = eye.Z - 23.5 - localZ;
             movingArms.SetWorldLocation(root,false,out _,true);
         }

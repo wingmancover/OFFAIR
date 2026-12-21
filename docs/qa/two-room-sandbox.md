@@ -1,5 +1,11 @@
 # 双房间改图副本
 
+## 2026-12-21 · 过肩摔与日字冲拳视角修正
+
+- 仅修改隔离场的红光反击。新[过肩摔](../../Content/OFFAIR/MotionLab/AS_LabShoulderThrow.uasset)从原重锤接触帧开始，转肩、屈膝和落背按[独立脚本](../../Tools/unreal/build_lab_shoulder_throw.py)制作。原动画、骨架与地图未改动。[手臂显示范围](../../Script/OFFAIR/RegionBodyMotion.cs)跟随镜头的新增条件只在 Motion Lab 红光反击期间生效。格挡窗口、连打时刻、伤害和处决规则不变。
+- Windows UE 5.8.3 构建成功。60 Hz 离屏 PIE 的[重锤专项](../../Tools/unreal/validate_lab_hammer.py)通过 58 项。距离 112 cm，空手自由视角与持刀锁定分别记录 72 帧。连打至重拳收尾，两侧中指掌指关节投影均在画面内，水平方向间隔最小约为半屏宽的 32%。最大水平转角约 21.25°。另检查了第一人称回放，确认收拳与蓄力时双拳仍可见。数值检查针对骨骼投影，不能覆盖所有镜头、手指穿插或可见性问题。
+- 同版[蓝光对拳](../../Tools/unreal/validate_lab_clash.py)通过 53 项，[单守卫与锁定](../../Tools/unreal/validate_lab_focus.py)通过 186 项，三组合计 297 项。仍有既有 CS8604 和每次引擎启动的两条 `LogAutomationTest: Error: Condition failed`。本轮未手动试玩，未验证完整双房间、打包和 macOS。
+
 ## 2026-12-21 · 红光双手重锤与过肩摔
 
 - 本节更新早期红光反击说明。只改隔离测试场 `Lvl_3C_Test` 的自动守卫。在 [重锤动作](../../Script/OFFAIR/MotionLabHammer.cs) 中，Alt 精准格挡后新按左键接过肩摔，十次日字冲拳后重击收尾。持刀与空手同招。训练编号保留原动作。只新增[独立动画](../../Content/OFFAIR/MotionLab/AS_LabRedHammer.uasset)，未改地图、共享骨架或旧动画。

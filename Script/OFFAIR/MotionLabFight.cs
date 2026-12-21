@@ -287,7 +287,7 @@ public partial class ARegionLoopDirector
             labFinishEligible=labCounterStrike && LabWeak;
             labStrikeSide = labCounterStrike ? -1
                 : LabBladeEquipped ? labNextCut : LabLeftOccupied ? 1 : labNextJab;
-            if (LabClashLead) labStrikeSide=-1;
+            if (LabClashLead) labStrikeSide=1;
             else if (labBlueStrike && !LabBladeEquipped && !LabLeftOccupied)
                 labStrikeSide=labJoint==WeakJoint.ShoulderR ? -1 : 1;
             // Capture the cadence once. The next frame refreshes the ready timer.
@@ -334,7 +334,7 @@ public partial class ARegionLoopDirector
         TickLabSentry(delta,exposed,facing && !striking,guardPressed,toBody);
         if (attempt!=AttemptId || striking || LabScanning || LabDazed) return;
         if (LabClashWindow)
-            PromptText = LabBladeEquipped ? "[LMB]   Pull  /  knee  /  pommel" : "[LMB]   Pull  /  knee  /  elbow";
+            PromptText = "[LMB]   Pull  /  knee  /  elbow";
         else if (LabPerfect)
             PromptText = LabBladeEquipped ? "[LMB]   Jab  /  jab  /  slash" : "[LMB]   Jab  /  jab  /  uppercut";
         else if (melee && LabBlueWindow && LabGuardAggressive)
@@ -407,8 +407,13 @@ public partial class ARegionLoopDirector
                         ClearLabSight(bodyEye!.GetSocketLocation(default),LabJointPoint)
                     : labCounterStrike || (reachable && CanLandLabMelee(forward));
                 if (LabCounterJab) { HitCounterJab(); return; }
-                if (!landed) labBlueStrike=false;
-                if (!landed) NoteMissedSwing();
+                if (!landed)
+                {
+                    // An empty intercept must not become a blade cut on the next tick.
+                    if (LabClashLead) labStrikeSide=0;
+                    labBlueStrike=false;
+                    NoteMissedSwing();
+                }
                 else if (!labCounterStrike && GuardCatches(forward,toBody))
                 {
                     labRebounded=true;
@@ -541,7 +546,8 @@ public partial class ARegionLoopDirector
             var edge = Joint(digits[0].Base)-Joint(digits[3].Base);
             var hinge = FVector.Normalize(palm*FVector.Dot(palm,edge)-edge)*side;
             // Close the gaps between the curled fingers without pronating the wrist.
-            double squeeze = (!LabBladeEquipped || LabCounterJab) && labStrikeSide==side && !LabUpper ? JabLine(labStrikeAge) : 0;
+            double squeeze = LabClashActive ? (side>0 ? ClashFist : 0)
+                : (!LabBladeEquipped || LabCounterJab) && labStrikeSide==side && !LabUpper ? JabLine(labStrikeAge) : 0;
             for (int i=0;i<digits.Count;i++)
             {
                 Turn(digits[i].Base,hinge,.215+.07*squeeze);
@@ -556,7 +562,7 @@ public partial class ARegionLoopDirector
         if (LabClashActive)
         {
             if (!LabClashCombo || labStrikeAge>.84) Fist(-1,"hand_l","thumb_01_l");
-            if (!LabBladeEquipped) Fist(1,"hand_r","thumb_01_r");
+            Fist(1,"hand_r","thumb_01_r");
             return;
         }
         if (!LabLeftOccupied || LabNeedsBothHands) Fist(-1,"hand_l","thumb_01_l");

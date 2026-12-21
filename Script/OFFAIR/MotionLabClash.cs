@@ -17,13 +17,16 @@ public partial class ARegionLoopDirector
     private bool LabClashCombo => LabClashAttack && labCounterStrike && labStrikeSide!=0;
     private bool LabClashActive => LabClashLead || LabClashWindow || LabClashCombo;
     private bool labClashReturning;
-    private string ClashStance => labCounterBeat<=1 ? "WRIST PULL" : labCounterBeat==2 ? "KNEE"
-        : LabBladeEquipped ? "POMMEL" : "ELBOW";
+    private string ClashStance => labCounterBeat<=1 ? "WRIST PULL" : labCounterBeat==2 ? "KNEE" : "ELBOW";
     private FVector ClashAxis => MathLibrary.GetRightVector(labSentry!.ActorRotation);
     private bool FrontOfClash(FVector offset) => FVector.Dot(offset,ClashAxis)>.72*offset.Length();
     private double ClashKnee => LabClashCombo ? RampLab(labStrikeAge,.27,KneeHit)-RampLab(labStrikeAge,.60,.80) : 0;
-    private double ClashGrip => LabClashLead ? RampLab(labStrikeAge,.03,ClashContact)
-        : LabClashWindow ? 1 : LabClashCombo ? 1-RampLab(labStrikeAge,.57,.76) : 0;
+    // Meet right fist with right fist. The left hand takes the wrist only
+    // once the player confirms the follow-up, freeing the right elbow.
+    private double ClashFist => LabClashLead ? RampLab(labStrikeAge,.02,ClashContact)
+        : LabClashWindow ? 1 : LabClashCombo ? 1-RampLab(labStrikeAge,.025,.17) : 0;
+    private double ClashGrip => LabClashCombo
+        ? RampLab(labStrikeAge,0,.135)-RampLab(labStrikeAge,.57,.76) : 0;
 
     // Move along the committed attack lane. Never drag either capsule through
     // cover, the opponent, a ledge, or the patrol boundary.
@@ -42,7 +45,7 @@ public partial class ARegionLoopDirector
         guard.SetActorLocation(next,false,out _,false);
     }
 
-    private FVector LabClashPoint => labManny!.GetSocketLocation("hand_r")+ClashAxis*7;
+    private FVector LabClashPoint => labManny!.GetSocketLocation("middle_01_r");
     private void HoldLabClash()
     {
         // The first 80 ms of the real-time window are a local contact hold.
@@ -166,7 +169,7 @@ public partial class ARegionLoopDirector
             StartLabSparks(labManny.GetSocketLocation("head")+ClashAxis*5,-ClashAxis);
             StartLabImpact(LabImpact.Cut,1);
             if (labUpperCue?.Value is { } bass) UGameplayStatics.SpawnSound2D(bass,1.08f,.72f);
-            if (labClashCue?.Value is { } ring) UGameplayStatics.SpawnSound2D(ring,.78f,LabBladeEquipped ? 1.28f : .91f);
+            if (labClashCue?.Value is { } ring) UGameplayStatics.SpawnSound2D(ring,.78f,.91f);
             bodyMotion?.Impulse(1.38);
             LabPulse=.19f;
         }
@@ -190,7 +193,7 @@ public partial class ARegionLoopDirector
         double t=labStrikeAge;
         if (!LabClashCombo)
         {
-            offset+=forward*(LabClashWindow ? 1 : 4*ClashGrip)-right*(1.6*ClashGrip);
+            offset+=forward*(LabClashWindow ? 1 : 4*ClashFist)-right*(1.6*ClashFist);
             return;
         }
         double tug=RampLab(t,.05,PullHit)-RampLab(t,.29,.56);
@@ -211,7 +214,7 @@ public partial class ARegionLoopDirector
             double weight=ClashGrip;
             double open=RampLab(t,.005,.06)-RampLab(t,.065,.13);
             double clamp=RampLab(t,.055,.135)-RampLab(t,.55,.75);
-            var target=LabRipostePoint(LabClashPoint,36);
+            var target=LabRipostePoint(labManny!.GetSocketLocation("hand_r"),31);
             var fist=new FVector(27,Math.Clamp(-target.Y,-12,20),Math.Clamp(target.Z,-19,12));
             var wrist=Blend(new FVector(21,14,-11),fist,weight);
             wrist+=new FVector(2,4,2)*open+new FVector(-2,3,3)*clamp;
@@ -222,17 +225,18 @@ public partial class ARegionLoopDirector
         double wind=RampLab(t,.56,.81);
         double across=RampLab(t,.82,1.074);
         double unwind=RampLab(t,1.10,1.46);
-        var ready=LabBladeEquipped ? BladeRestWrist : new FVector(20,14,-10);
+        var ready=new FVector(20,14,-10);
         var cocked=Blend(ready,new FVector(24,35,1),wind)+new FVector(0,5,-3)*pull;
-        if (LabBladeEquipped)
+        if (ClashFist>0)
         {
-            // Turn the blade away from the skull. The butt leads the pass.
-            var arc=Blend(cocked,new FVector(29,-22,-11),across);
-            arc.X+=12*4*across*(1-across);
-            var turn=FQuat.Slerp(BladeRestPalm,new FRotator(32,18,42).ToQuaternion,wind);
-            turn=FQuat.Slerp(turn,new FRotator(5,-53,106).ToQuaternion,across);
-            return new LabHand(Blend(arc,ready,unwind),0,0,0,0,0,1,0,
-                FQuat.Slerp(turn,BladeRestPalm,unwind));
+            var p=LabRipostePoint(LabClashPoint,38);
+            // Bring the elbow across with the shoulder, keeping the wrist
+            // behind the knuckles. Unwind low to clear the left-hand grip.
+            var fist=new FVector(30,Math.Clamp(p.Y+5,-15,18),Math.Clamp(p.Z-2,-19,12));
+            double reach=ClashFist;
+            var wrist=Blend(cocked,fist,reach);
+            wrist.Z-=4*reach*(1-reach)*(LabClashCombo ? 6 : 2);
+            return new LabHand(wrist,.12,0,-1.38+2.40*reach,1,0,0);
         }
         var path=Blend(cocked,new FVector(18,-18,-12),across);
         return new LabHand(Blend(path,ready,unwind),0,0,-1.38+.62*wind*(1-unwind),1,0,0);
@@ -268,15 +272,18 @@ public partial class ARegionLoopDirector
             arms.SetBoneRotationByName(b,new FRotator(FQuat.Slerp(current,FQuat.Normalize(q)*current,weight)),space);
         }
         double t=LabClashCombo ? labStrikeAge : 0;
-        double reach=ClashGrip;
-        if (reach>0)
+        if (ClashFist>0)
         {
-            double grasp=RampLab(t,.025,.12);
-            var wrist=labManny!.GetSocketLocation("hand_r");
-            var point=LabClashPoint+(wrist+up*3.1+right*1.4-LabClashPoint)*grasp;
             double press=LabClashWindow ? Math.Max(0,labCounterDuration*(1-LabCounterFraction)-.08) : 0;
-            point+=up*(.32*Math.Sin(press*66))+right*(.22*Math.Sin(press*47));
-            Place("upperarm_l","middle_01_l",point,36-5*grasp,reach);
+            var point=LabClashPoint+up*(.32*Math.Sin(press*66))+right*(.22*Math.Sin(press*47));
+            // Swing the forearm and fist as a unit across the centreline.
+            Aim("lowerarm_r","hand_r",ahead-right*.9+up*.34,ClashFist);
+            Place("upperarm_r","middle_01_r",point,38,ClashFist);
+        }
+        if (ClashGrip>0)
+        {
+            var wrist=labManny!.GetSocketLocation("hand_r");
+            Place("upperarm_l","middle_01_l",wrist+up*3.1+right*1.4,31,ClashGrip);
         }
         if (!LabClashCombo) return;
         double knee=ClashKnee;
@@ -290,16 +297,9 @@ public partial class ARegionLoopDirector
         double hit=RampLab(t,.80,FinishHit)-RampLab(t,1.005,1.19);
         if (hit<=0) return;
         var jaw=labManny!.GetSocketLocation("head")+ClashAxis*6+right*4;
-        if (LabBladeEquipped)
-        {
-            Place("upperarm_r","pinky_01_r",jaw,42,hit);
-        }
-        else
-        {
-            // Fold the wrist back across the chest and lead with the elbow.
-            Aim("upperarm_r","lowerarm_r",ahead-right*.34+up*.22,hit);
-            Aim("lowerarm_r","hand_r",-right-ahead*.43-up*.31,hit);
-            Place("upperarm_r","lowerarm_r",jaw,43,hit);
-        }
+        // Fold the wrist back across the chest and lead with the elbow.
+        Aim("upperarm_r","lowerarm_r",ahead-right*.34+up*.22,hit);
+        Aim("lowerarm_r","hand_r",-right-ahead*.43-up*.31,hit);
+        Place("upperarm_r","lowerarm_r",jaw,43,hit);
     }
 }

@@ -36,6 +36,16 @@ def run():
     base=here()
     stage.d.set_editor_property('LabAttackWeights',u.Vector(0,1,0))
 
+    # Inspect both the owner-only and shadow meshes. The throwable is a
+    # separate actor and must not be spawned, returned or consumed by a clash.
+    def check_blade(label,owned=True,stowed=False):
+        parts=[part for part in pawn.get_components_by_class(u.StaticMeshComponent)
+               if part.static_mesh and part.static_mesh.get_name()=='SM_LabBayonet']
+        shown=[part.is_visible() for part in parts]
+        check(label,len(shown)==2 and all(v==(owned and not stowed) for v in shown)
+              and prop('LabDiscReady')==owned and prop('LabTool')==2
+              and prop('LabDisc').get_editor_property('hidden')==owned,[shown,prop('LabDiscReady'),info()])
+
     def start(fists=False):
         yield from tap('BackSpace',.22)
         if fists:
@@ -80,6 +90,7 @@ def run():
         before=gap()
         yield from stage.until(lambda:speed()==1,.40)
         yield from play_time(.34)
+        check_blade('Timeout restores both blades')
         check('Late read, holding never confirms, both separate',gap()>before+14 and hp()==100
               and health()==72 and not pc.is_move_input_ignored(),[before,info()])
     finally:
@@ -90,8 +101,16 @@ def run():
         yield from start(fists)
         yield from play_time(.42)
         yield from contact()
-        error=alignment('middle_01_l',point('hand_r')+u.Vector(7,0,0))
-        check('Knuckle contact '+label,error<5,[error,info()])
+        target=point('middle_01_r')
+        error=alignment('middle_01_r',target)
+        offhand=alignment('middle_01_l',target)
+        check('Right fist meets right fist '+label,error<5 and offhand>error+4,[error,offhand,info()])
+        check_blade('Both blades hidden at contact '+label,not fists,True)
+        joint=lambda bone:arms.get_bone_location_by_name(bone,u.BoneSpaces.WORLD_SPACE)
+        fore=joint('hand_r')-joint('lowerarm_r')
+        fist=joint('middle_01_r')-joint('hand_r')
+        straight=fore.dot(fist)/(fore.length()*fist.length())
+        check('Right wrist follows forearm '+label,straight>.94,straight)
         yield from shot(label+'-contact')
         z=point('hand_r').z
         down(click,True)
@@ -102,6 +121,9 @@ def run():
             yield from shot(label+'-grab')
             yield from stage.until(lambda:health()==64,.22)
             check('Wrist pulled down and guard steps in',point('hand_r').z<z-22 and gap()<105,info())
+            grip=alignment('middle_01_l',point('hand_r')+u.Vector(0,-1.4,3.1))
+            check('Left hand takes wrist '+label,grip<5,[grip,info()])
+            check_blade('Blade stays hidden during wrist pull '+label,not fists,True)
             yield from shot(label+'-pull')
             yield from stage.until(lambda:health()==56,.42)
             check('Knee reaction',state()=='KNEE' and hp()==100,info())
@@ -109,12 +131,15 @@ def run():
             yield from play_time(.16)
             yield from shot(label+'-wind')
             yield from stage.until(lambda:health()==32,.33)
-            check('Blunt finisher only',state()==('ELBOW' if fists else 'POMMEL') and hp()==100,info())
+            check_blade('Blade stays hidden for elbow '+label,not fists,True)
+            check('Right elbow '+label,state()=='ELBOW' and hp()==100,info())
             yield from shot(label+'-finish')
             yield from play_time(.13)
             first=gap()
             yield from shot(label+'-reel')
             yield from play_time(.48)
+            check_blade('Original equipment after recovery '+label,not fists)
+            yield from shot(label+'-restored')
             check('Two steps, no repeated damage or free finish',first>102 and gap()>first+9 and health()==32
                   and '[E]' not in prompt() and not pawn.get_movement_component().is_falling(),[first,info()])
         finally:
@@ -130,7 +155,7 @@ def run():
             yield from tap('E',.23)
             check('Early E cannot skip knee or finisher',health()==1 and state()=='KNEE'
                   and '[E]' not in prompt() and speed()==1,info())
-            yield from stage.until(lambda:state()=='POMMEL',.52)
+            yield from stage.until(lambda:state()=='ELBOW',.52)
             yield from stage.until(lambda:'[E]  Execute' in prompt(),.95)
             check('Low counter leaves a standing target',health()==1 and state()!='RIPOSTE'
                   and point('head').z-here().z>95 and not pc.is_move_input_ignored(),info())
@@ -143,6 +168,7 @@ def run():
     yield from stage.until(lambda:health()==64,.24)
     pc.set_control_rotation(u.Rotator(yaw=20))
     yield from play_time(.91)
+    check_blade('Disengaging restores blade')
     check('Disengage cancels remaining hits',health()==64 and speed()==1 and not pc.is_look_input_ignored(),info())
     # Losing the line or leaving melee range on the way in must not
     # reserve a free interrupt. No fake contact or forced camera tracking.
@@ -150,8 +176,10 @@ def run():
     down(click,True)
     try:
         yield from stage.until(lambda:state()=='INTERCEPT',.13)
+        check_blade('Intercept immediately stows blade',stowed=True)
         stage.pos(here().x+232,here().y)
         yield from play_time(.87)
+        check_blade('Whiff restores blade')
         check('Whiff has no clash or damage',speed()==1 and health()==100 and hp()==100,info())
     finally:
         down(click,False)
@@ -167,6 +195,7 @@ def run():
     yield from tap(click,.08)
     yield from stage.until(lambda:health()==56,.51)
     yield from tap('BackSpace',.80)
+    check_blade('Reset restores blade')
     check('Reset during knee cancels finisher',health()==100 and hp()==100 and speed()==1 and
           not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),info())
 

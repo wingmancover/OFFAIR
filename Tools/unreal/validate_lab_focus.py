@@ -355,7 +355,7 @@ def run():
                     yield from stage.until(lambda:prop('LabSentryHealth')<=before-loss,.52)
                     expected='L JAB' if n<2 else 'R UPPER' if fists else 'COUNTER CUT'
                     if colour=='blue':
-                        expected=('WRIST PULL','KNEE','ELBOW' if fists else 'POMMEL')[n]
+                        expected=('WRIST PULL','KNEE','ELBOW')[n]
                     check(colour+' '+expected+' '+str(n+1),prop('LabSentryHealth')==before-loss
                           and mode()==expected and hp()==100 and rate()==1,[prop('LabSentryHealth'),info()])
                     if colour=='blue':

@@ -264,7 +264,7 @@ public partial class ARegionLoopDirector
             // need to undo the view model's special projection.
             if ((ExecutingSentry || LabClashActive) && bodyEye is not null)
             {
-                double seated = LabClashActive ? (side<0 ? ClashGrip : 0) : labPinning ? ExtractionGrip(side) : side<0 ? (RearExtraction ? RearClamp : labStabbing
+                double seated = LabClashActive ? (side<0 ? ClashGrip : ClashFist) : labPinning ? ExtractionGrip(side) : side<0 ? (RearExtraction ? RearClamp : labStabbing
                     ? RampLab(labTakeTime,.075,GripAt)-RampLab(labTakeTime,KnifeOutAt+.025,CollapseAt+.115) : 0)
                     : RearExtraction ? RampLab(labTakeTime,.32,.56)-RampLab(labTakeTime,3.62,ThrowAt) : 0;
                 if (seated>0)

@@ -7,7 +7,7 @@ import unreal as u
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_motion_lab import (stage, check, prop, down, tap, position, face, play_time,
                                  shot, mouse, mouse_aim, link_camera, first_person_arms,
-                                 throw_for_fists, wheel_select)
+                                 wheel_select)
 
 stage.OUT = Path(__file__).resolve().parents[2]/'Saved/LabAbilityPIE'
 
@@ -67,7 +67,8 @@ def run():
         down('Tab',True)
         try:
             yield from play_time(.34)
-            check(name+' wheel locks only the view',pc.is_look_input_ignored() and not pc.is_move_input_ignored())
+            check(name+' wheel locks only the view',pc.is_look_input_ignored() and not pc.is_move_input_ignored(),
+                  [prop('LabStance'),prop('LabAlert'),prop('Health'),pc.is_move_input_ignored()])
             down('RightMouseButton',True)
             yield from play_time(.21)
             if not keep:
@@ -91,8 +92,8 @@ def run():
             down('Tab',False)
             try:
                 yield from play_time(.40)
-                check(name+' restores look with no aim or guard',not pc.is_look_input_ignored()
-                      and abs(lens.field_of_view-95)<.3 and prop('LabStance')!='GUARD',
+                check(name+' restores look with no aim or dodge',not pc.is_look_input_ignored()
+                      and abs(lens.field_of_view-95)<.3 and prop('LabStance')!='DODGE',
                       [prop('LabStance'),lens.field_of_view,pc.is_look_input_ignored()])
             finally:
                 down('RightMouseButton',False)
@@ -108,7 +109,7 @@ def run():
         def inventory():
             return (prop('LabTool'),prop('Ammo'),prop('LabDiscReady'))
         before = inventory()
-        check(mesh+' equipped with camera',len(parts)==2 and all(c.is_visible() for c in gear))
+        check(mesh+' equipped with camera',len(parts)==(2 if mesh=='SM_LabHush' else 0) and all(c.is_visible() for c in gear))
         down('D',True)
         down('LeftShift',True)
         try:
@@ -131,12 +132,13 @@ def run():
     yield from tap('E',1.45)
     yield from position(2640,0)
     yield from choose('ability-equip',-1,keep=True)
-    check('Pocket cam in left hand and shadow, right blade unchanged',holding()
-          and prop('LabDiscReady') and prop('LabTool')==2)
-    yield from shot('pocket-blade')
+    check('Pocket cam in left hand and shadow, right hand free',holding()
+          and not prop('LabDiscReady') and prop('LabTool')==1)
+    yield from shot('pocket-fists')
     check_grip('Five fingers stay around the camera after equipping')
     yield from strafe_with_camera('SM_LabBayonet')
-    yield from position(2640,0)
+    # Test input ownership outside the sentry patrol while posing and switching.
+    yield from position(540,0)
     for pitch in (-68,65):
         pc.set_control_rotation(u.Rotator(pitch=pitch))
         yield from play_time(.24)
@@ -146,14 +148,15 @@ def run():
     yield from play_time(.28)
     for i in range(2):
         yield from tap('LeftMouseButton',.045)
-        check('Slash while carrying camera '+str(i),holding() and prop('LabStance').endswith('CUT'),prop('LabStance'))
+        check('Jab while carrying camera '+str(i),holding() and prop('LabStance')=='R JAB',prop('LabStance'))
         if i==0:
-            check_grip('Blade swing preserves camera contact')
-            yield from shot('pocket-slash')
+            check_grip('Punch preserves camera contact')
+            yield from shot('pocket-punch')
         yield from play_time(.54)
     yield from choose('ability-stow',1)
-    check('Stowing frees left hand only',not pocket.is_visible() and not shadow.is_visible() and prop('LabTool')==2)
+    check('Stowing frees left hand only',not pocket.is_visible() and not shadow.is_visible() and prop('LabTool')==1)
     yield from choose('ability-ready',-1)
+    yield from position(2640,0)
     yield from face(target)
     check('Scanner temporarily takes over left hand',scanning())
     yield from link_camera()
@@ -179,8 +182,7 @@ def run():
     yield from choose('ability-keep-hush',-1,keep=True)
     check('Ability wheel preserves HUSH',prop('LabTool')==3 and prop('Ammo')==2 and holding())
     yield from choose('back-to-weapons',-1,twice=True)
-    check('Two clicks return to weapon page',prop('LabTool')==2 and holding())
-    yield from throw_for_fists()
+    check('Two clicks return to weapon page',prop('LabTool')==1 and holding())
     yield from play_time(.32)
     for i in range(2):
         yield from tap('LeftMouseButton',.045)
@@ -196,7 +198,7 @@ def run():
     yield from tap('LeftMouseButton',.045)
     check('Scanner permits right jab',scanning() and prop('LabStance')=='R JAB',prop('LabStance'))
     yield from play_time(.36)
-    yield from position(2640,0)
+    yield from position(540,0)
     yield from wheel_select('weapons-hush',22,0,3)
     yield from play_time(.32)
     check('Weapon wheel preserves camera',holding() and prop('LabTool')==3)
@@ -225,7 +227,7 @@ def run():
         down('E',False)
     yield from tap('BackSpace',.58)
     check('Restart clears both hands and selection',not prop('LabLinked') and not pocket.is_visible()
-          and not shadow.is_visible() and not pc.is_look_input_ignored() and prop('LabTool')==2)
+          and not shadow.is_visible() and not pc.is_look_input_ignored() and prop('LabTool')==1)
 
 
 if __name__=='__main__':

@@ -62,7 +62,7 @@ public partial class ARegionLoopDirector
     private void SelectLabTool(int slot)
     {
         if (slot == 3 && !HasGun) LabMessage("HUSH pistol at the far end of the stage");
-        else if (slot != 0) LabTool = slot;
+        else if (slot is 1 or 3) LabTool = slot;
     }
 
     private void LabInteract(int slot, bool interact, bool usePressed)
@@ -303,7 +303,7 @@ public partial class ARegionHUD
             }
         }
         bool showHealth=DrawLabHealth(stage);
-        bool inFight=showHealth && stage.LabTool is 1 or 2 && !stage.LabScanning && !stage.LabSwitching;
+        bool inFight=showHealth && stage.LabTool==1 && !stage.LabScanning && !stage.LabSwitching;
         if (!inFight)
         {
             if (!showHealth) DrawLabEye(stage);
@@ -331,7 +331,6 @@ public partial class ARegionHUD
                 Label(supply,viewW-48-WidthOf(supply,22),95,22,stage.LabInfinite ? amber : mint);
             }
             float x = Key("1","Fists",46,viewH-56,28,stage.LabTool==1);
-            x = Key("2","Blade",x,viewH-56,28,stage.LabTool==2);
             x = Key("3","HUSH  " + rounds,x,viewH-56,28,stage.LabTool==3);
             if (stage.LabLinked) x = Key(stage.LabPuckOut ? "CAM" : "Q",stage.LabPuckAction,x,viewH-56);
             x = Key("TAB","Hold for gear",x,viewH-56);
@@ -380,8 +379,8 @@ public partial class ARegionHUD
                 "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "HOLD E   Recover cam     H   Attack prompts",
-                "1  Fists    2  Blade    3  HUSH",
-                "LMB  Strike    ALT  Slip    LMB  Counter",
+                "1  Fists    3  HUSH    LMB  Strike / Counter",
+                "ALT   Dodge back    A / D + ALT   Sidestep",
                 "E  Break guard or finish a weak sentry",
                 "HUSH   RMB  Aim     LMB  Fire",
                 "HOLD E  Carry    E  Drop    MMB  Target lock",

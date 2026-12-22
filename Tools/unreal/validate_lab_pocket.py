@@ -79,7 +79,7 @@ def run():
     finally:
         down('Q',False)
     yield from play_time(.3)
-    check('Weapon and bullets unchanged',prop('LabDiscReady') and prop('LabTool')==2 and prop('Ammo')==0)
+    check('Weapon and bullets unchanged',not prop('LabDiscReady') and prop('LabTool')==1 and prop('Ammo')==0)
     yield from shot('stick')
     yield from tap('Q',.7)
     check('Second throw preserves the original camera',body() and nodes()==[cam]

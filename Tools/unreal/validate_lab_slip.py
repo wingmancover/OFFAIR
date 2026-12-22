@@ -27,8 +27,11 @@ def run():
     yield from tap('BackSpace', .18)
     post = sentry().get_actor_location()
     check('No battery hit box', not sentry().get_components_by_class(u.BoxComponent))
-    yield from wheel_select('wheel-fists', 0, 30, 1)
-    yield from wheel_select('wheel-blade', -30, 0, 2)
+    check('Fists at spawn', prop('LabTool')==1 and not prop('LabDiscReady'))
+    yield from tap('Two')
+    check('No melee blade shortcut', prop('LabTool')==1)
+    yield from wheel_select('wheel-fists', -30, 0, 1)
+    yield from wheel_select('wheel-locked', 30, 0, 1)
     yield from play_time(.12)
     lens = stage.p.get_component_by_class(u.CameraComponent)
     fov = lens.field_of_view
@@ -37,18 +40,16 @@ def run():
         yield from play_time(.35)
         check('No knife zoom', abs(lens.field_of_view-fov)<.5)
         yield from tap('LeftMouseButton', .10)
-        check('RMB and LMB still cut', 'CUT' in mode() and prop('LabTool')==2, state())
+        check('RMB and LMB still punch', 'JAB' in mode() and prop('LabTool')==1, state())
         yield from play_time(.65)
-        check('No thrown pickup or follow-through', prop('LabDiscReady') and
+        check('No thrown pickup or follow-through', not prop('LabDiscReady') and
               prop('LabDisc').get_editor_property('hidden') and not prop('LabDisc').get_actor_enable_collision())
     finally:
         down('RightMouseButton', False)
 
-    def reset(drill, fists=True, gap=112):
+    def reset(drill, gap=112):
         stage.d.set_editor_property('LabAttackDrill', drill)
         yield from tap('BackSpace', .20)
-        if fists:
-            yield from tap('One', .38)
         stage.pos(post.x+gap, post.y)
         pc.set_control_rotation(u.Rotator(yaw=180, pitch=-10))
         yield from stage.until(lambda: prop('LabAlert')=='Chase', 2)
@@ -59,16 +60,58 @@ def run():
     yield from tap('LeftMouseButton', .04)
     check('Nearby whiff prompts investigation', prop('LabAlert')=='Investigate' and hp()==100, state())
 
+    def travel(direction, x=400):
+        yield from tap('BackSpace', .24)
+        stage.pos(x,0)
+        pc.set_control_rotation(u.Rotator())
+        yield from play_time(.14)
+        start = stage.p.get_actor_location()
+        label=direction or 'neutral'
+        if direction:
+            down(direction, True)
+        down('LeftAlt', True)
+        try:
+            yield from play_time(.09)
+            if direction:
+                down(direction, False)
+            if direction=='W':
+                check('Forward input excluded', mode()!='DODGE', state())
+            else:
+                check('Dodge begins '+label, mode()=='DODGE', state())
+            yield from play_time(.28)
+            move = stage.p.get_actor_location()-start
+            if direction in ('A','D'):
+                check('Real lateral travel '+label, 96<move.y*(1 if direction=='D' else -1)<134
+                      and abs(move.x)<10 and free(), str(move))
+            elif x<100:
+                check('Wall stops swept movement', -38<move.x<0 and free(), str(move))
+            elif direction!='W':
+                check('Real backward travel '+label, -134<move.x<-98 and abs(move.y)<10 and free(), str(move))
+            yield from play_time(.55)
+            check('Held Alt does not repeat '+label,
+                  (stage.p.get_actor_location()-start-move).length()<4 and free(),state())
+        finally:
+            down('LeftAlt',False)
+            if direction:
+                down(direction,False)
+
+    for direction in ('A','D','S','','W'):
+        yield from travel(direction)
+    yield from travel('',88)
+
+    yield from tap('BackSpace', .24)
+    yield from tap('LeftAlt', .33)
+    mark = stage.p.get_actor_location()
+    yield from tap('LeftAlt', .08)
+    check('Cooldown rejects a second press', (stage.p.get_actor_location()-mark).length()<3 and free(),state())
+    yield from tap('BackSpace', .24)
+    yield from tap('LeftAlt', .01)
+    yield from tap('BackSpace', .20)
+    check('Reset during dodge restores movement',free() and prop('LabTool')==1, state())
+
     yield from reset(2)
-    check('Hands independent of blade', prop('LabTool')==1 and prop('LabDiscReady'))
-    down('LeftAlt', True)
-    try:
-        yield from play_time(.16)
-        check('Alt slip', mode()=='SLIP', state())
-        yield from play_time(.40)
-        check('Held Alt does not guard', prop('Health')==82 and rate()==1, state())
-    finally:
-        down('LeftAlt', False)
+    yield from play_time(.55)
+    check('An undodged punch still hits', prop('Health')==82 and rate()==1, state())
 
     def slip():
         down('LeftAlt', True)
@@ -77,15 +120,33 @@ def run():
         finally:
             down('LeftAlt', False)
 
-    for drill, wait, fists in [(2,.325,True), (14,.44,False), (6,.77,True)]:
-        yield from reset(drill, fists)
+    for drill, wait in [(2,.325), (14,.44), (6,.77)]:
+        yield from reset(drill)
         yield from play_time(wait)
         yield from slip()
         check('Timed slip '+str(drill), prop('Health')==100 and rate()<.8, state())
         yield from tap('LeftMouseButton', .07)
+        yield from play_time(.066)
         check('One counter input '+str(drill), mode()==('THROW' if drill==6 else 'COUNTER') and rate()==1, state())
         yield from play_time(1)
         check('Hit and return '+str(drill), hp()==64 and free() and prop('Health')==100, state())
+
+    yield from reset(2)
+    yield from tap('MiddleMouseButton', .22)
+    start = stage.p.get_actor_location()
+    down('A', True)
+    try:
+        yield from slip()
+    finally:
+        down('A', False)
+    move = stage.p.get_actor_location()-start
+    check('Locked sidestep clears lane', move.y>48 and abs(move.x)<10 and prop('Health')==100,
+          [str(move),state()])
+    yield from tap('LeftMouseButton', .42)
+    check('Step back into reach on counter input', hp()==64 and rate()==1 and
+          pc.is_look_input_ignored() and not pc.is_move_input_ignored(), state())
+    yield from tap('MiddleMouseButton', .08)
+    check('Manual unlock after return',free(),state())
 
     yield from reset(2)
     yield from play_time(.325)

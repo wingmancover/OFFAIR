@@ -6,12 +6,10 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     // LabTool is the player's choice. The hand changes sockets only below the frame.
-    private bool labMeleeHeld, labAltMeleeHeld, labPistolHeld;
-    private int labHandTool = 2;
-    private bool LabMeleeEquipped => LabTool is 1 or 2;
-    private bool LabBladeEquipped => LabTool==2;
-    private bool LabFistsEquipped => LabTool==1;
-    private bool LabHandHasProp => labHandTool==2 || labHandTool==3 && HasGun;
+    private bool labMeleeHeld, labPistolHeld;
+    private int labHandTool = 1;
+    private bool LabMeleeEquipped => LabTool==1;
+    private bool LabHandHasProp => labHandTool==3 && HasGun;
     private double labDraw = 1;
     private LabHand? labCarryPose;
     internal bool LabSwitching => labHandTool != LabTool || labDraw < 1;
@@ -20,9 +18,8 @@ public partial class ARegionLoopDirector
     private int ReadLabSlot()
     {
         bool melee = FreshPress("One",ref labMeleeHeld);
-        bool alternate = FreshPress("Two",ref labAltMeleeHeld);
         bool pistol = FreshPress("Three",ref labPistolHeld);
-        return pistol ? 3 : melee ? 1 : alternate ? 2 : 0;
+        return pistol ? 3 : melee ? 1 : 0;
     }
 
     private void ResetLabSwitch()
@@ -37,7 +34,7 @@ public partial class ARegionLoopDirector
         if (labHandTool != LabTool)
         {
             // Re-selecting the outgoing slot reverses the same curve. Never queue stale draws.
-            double stow = labHandTool switch { 3 => .18, 2 => .16, _ => .075 };
+            double stow = labHandTool==3 ? .18 : .075;
             if (seconds < labDraw*stow)
             {
                 labDraw -= seconds/stow;
@@ -51,7 +48,7 @@ public partial class ARegionLoopDirector
             if (MovementCues.Count == 6)
                 UGameplayStatics.PlaySound2D(MovementCues[5],.14f,labHandTool == 3 ? .93f : 1.15f);
         }
-        double draw = labHandTool switch { 3 => .26, 2 => .235, _ => .145 };
+        double draw = labHandTool==3 ? .26 : .145;
         labDraw = Math.Min(1,labDraw+seconds/draw);
     }
 
@@ -64,8 +61,7 @@ public partial class ARegionLoopDirector
             return pose;
         }
         if (labHandTool != LabTool && labCarryPose is { } carry) pose = carry;
-
-        // A short lift leads the stow and settles the draw. The grip stays closed until
+        // The pistol passes below the frame before changing hands.
         // both long silhouettes are clear, even while the running hand swings forward.
         // Spend the fast part of the arc below the frame, leaving time for the visible draw.
         double lower = Math.Max(0,1-labDraw/.82);

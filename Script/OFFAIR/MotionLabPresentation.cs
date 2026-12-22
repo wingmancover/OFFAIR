@@ -7,7 +7,7 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    private USceneComponent? labReaderView, labRangeView, labTokenView;
+    private USceneComponent? labReaderView, labRangeView;
     private float labInspect, labRaise, labEquip, labTime;
     private readonly Dictionary<AActor,UStaticMeshComponent> labBackLights = new();
 
@@ -177,7 +177,6 @@ public partial class ARegionLoopDirector
         labReaderView = HandAnchor("hand_l");
         Receiver(player!,labReaderView,.85);
         labRangeView = HandAnchor("hand_r");
-        labTokenView = HandAnchor("hand_r");
         var hush = StaticLoadObject<UStaticMesh>("/Game/OFFAIR/MotionLab/SM_LabHush.SM_LabHush");
         LoadLabContacts();
         LoadLabGuardClips();
@@ -185,8 +184,6 @@ public partial class ARegionLoopDirector
             StaticLoadObject<USoundBase>("/Game/OFFAIR/MotionLab/S_LabHush.S_LabHush"));
         Detail(LabUnlock,new(-5,-17,28),FVector.One*170,hush.GetMaterial(0),shape:hush,yaw:90);
         Detail(player!,default,FVector.One*100,hush.GetMaterial(0),anchor:labRangeView,shape:hush);
-        var signal = StaticLoadObject<UStaticMesh>("/Game/OFFAIR/MotionLab/SM_LabBayonet.SM_LabBayonet");
-        Detail(player!,new(16.5,.50,.07),FVector.One*100,signal.GetMaterial(0),anchor:labTokenView,shape:signal);
         PrepareLabCameraTrace();
         HideLabProps();
     }
@@ -199,7 +196,6 @@ public partial class ARegionLoopDirector
         labReaderView?.SetVisibility(false,true);
         labPuckPalm?.SetVisibility(false,true);
         labRangeView?.SetVisibility(false,true);
-        labTokenView?.SetVisibility(false,true);
     }
 
     private void PoseLabProps(float delta)
@@ -239,7 +235,6 @@ public partial class ARegionLoopDirector
         labReaderView.SetVisibility(draw && labRaise>.12,true);
         bool visible = draw && !ExecutingSentry && !CarryingLabSentry && labDraw > .08 && labEquip > .12;
         labRangeView!.SetVisibility(labHandTool==3 && HasGun && visible,true);
-        labTokenView!.SetVisibility(labHandTool==2 && visible && !LabClashActive && !HammerHands,true);
     }
 
     // Resolve each prop once in its hand socket's local space. The solved mesh owns all motion after that.
@@ -248,21 +243,16 @@ public partial class ARegionLoopDirector
     {
         bool left = side < 0;
         if (left ? labLeftBound : labRightBound) return;
-        var anchor = left ? labReaderView : labTokenView;
-        if (anchor is null || movingArms is null) return;
+        if (movingArms is null) return;
         var inverse = FQuat.Inverse(new FQuat(movingArms.GetBoneRotationByName(hand,EBoneSpaces.WorldSpace)));
         FVector Local(FVector direction) => inverse.RotateVector(direction);
-        var origin = left ? forward*6.5 + inward*4.9 + across*2.1
-            : forward*8.1 + inward*3.3 + across*3.1;
-        // Bayonet local +X points to the tip. Point the sharpened +Y edge
-        // along the knuckles and the toothed spine back toward the wrist.
-        var angle = left ? MathLibrary.MakeRotFromXZ(Local(forward),Local(across))
-            : MathLibrary.MakeRotFromXZ(Local(across+forward*.34),Local(-inward+forward*.28));
-        var grip = new FTransform(angle,Local(origin),left ? FVector.One : new FVector(1.14,1,1));
-        anchor.SetRelativeTransform(grip,false,out _,true);
-        (left ? labWorldReader : labWorldBlade)?.SetRelativeTransform(grip,false,out _,true);
         if (left)
         {
+            var origin = forward*6.5 + inward*4.9 + across*2.1;
+            var angle = MathLibrary.MakeRotFromXZ(Local(forward),Local(across));
+            var grip = new FTransform(angle,Local(origin),FVector.One);
+            labReaderView!.SetRelativeTransform(grip,false,out _,true);
+            labWorldReader?.SetRelativeTransform(grip,false,out _,true);
             labLeftBound = true;
             var cast = MathLibrary.MakeRotFromXZ(Local(inward),Local(across));
             // Seat the back plate against the left palm, below the line of the knuckles.
@@ -353,17 +343,15 @@ public partial class ARegionLoopDirector
             return PoseLabPistol(wrist,pitch,open,run,low,walk,swing,rise,breath);
         double hold = side < 0 ? labRaise : labEquip;
         double reader = side < 0 ? SmoothLab(labRaise) : 0;
-        double token = side > 0 && labHandTool == 2 ? SmoothLab(labEquip) : 0;
         double action = Math.Sin(labAction/.28*Math.PI);
         if (hold > 0)
         {
             var target = reader > 0 ? new FVector(31,20.5,-9.5)
-                : token > 0 ? BladeRestWrist
                 : new FVector(31,18,-15);
-            if (reader + token > 0)
+            if (reader > 0)
             {
                 target += new FVector(.55*swing*walk,-.6*swing*walk,breath+.65*rise*walk);
-                pitch += (.06-pitch)*(reader+token);
+                pitch += (.06-pitch)*(reader);
             }
             wrist = Blend(wrist,target,SmoothLab(hold));
             open *= 1-hold;
@@ -387,7 +375,7 @@ public partial class ARegionLoopDirector
             open += (.96-open)*reach;
             pitch += (-.04-.15*press-pitch)*reach;
         }
-        if (ExecutingSentry) return PoseLabExecution(new LabHand(wrist,pitch,open,brace,fist,reader,token),side);
+        if (ExecutingSentry) return PoseLabExecution(new LabHand(wrist,pitch,open,brace,fist,reader,0),side);
         if (labTakeTarget is not null)
         {
             double t = LabTakePhase;
@@ -407,9 +395,7 @@ public partial class ARegionLoopDirector
             open += (.9-.54*press-open)*reach;
             brace = (side < 0 ? .18 : .68)*reach;
         }
-        var pose = new LabHand(wrist,pitch,open,brace,fist,reader,token);
-        if (token>0 && (!labClimbing || labStepOver) && !LabSliding && labTakeTarget is null)
-            pose = pose with { PistolPalm=BladeRestPalm };
+        var pose = new LabHand(wrist,pitch,open,brace,fist,reader,0);
         if (side < 0 && LabReloading) return PoseLabReloadLeft(pose);
         return pose;
     }

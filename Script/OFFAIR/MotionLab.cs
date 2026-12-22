@@ -75,12 +75,12 @@ public partial class ARegionLoopDirector
         CloseLabSettings(false);
         ApplyLabLook(0);
         ClearLabFight();
+        dodgeCooldown=0;
         labGuardHeld = controller!.IsInputKeyDown(new FKey("RightMouseButton"));
         labLeftAlt = controller.IsInputKeyDown(new FKey("LeftAlt"));
         labRightAlt = controller.IsInputKeyDown(new FKey("RightAlt"));
         labPromptHeld = controller.IsInputKeyDown(new FKey("H"));
         labWaitForAimUp = labGuardHeld;
-        labNextCut = 1;
         labAimButton = labBlockButton = labJabButton = default;
         labAimButton.Sample(labGuardHeld,false);
         if (RemoteActive) ExitRemote(false);
@@ -89,7 +89,7 @@ public partial class ARegionLoopDirector
         labHushStreak = null;
         CloseLabWheel();
         labTabHeld = controller!.IsInputKeyDown(new FKey("Tab"));
-        LabTool = 2;
+        LabTool = 1;
         ResetLabEquipment();
         EndLabTakedown(resetting:true);
         if (labClimbing) EndClimb();
@@ -103,7 +103,7 @@ public partial class ARegionLoopDirector
         labAction = labRecharge = LabPulse = slideTime = 0;
         labBlend = labSlideTime = 0;
         ResetLabSupply();
-        LabDiscReady = true;
+        LabDiscReady = false; // Legacy map property. The blade is no longer inventory.
         LabStance = "STAND";
         PromptText = FailureText = "";
         var body = player!;
@@ -148,7 +148,7 @@ public partial class ARegionLoopDirector
     }
 
     // Only straight forward input can sprint. No impulse on either Shift edge.
-    private bool LabSprintHeld => ShiftDown && !LabDazed && !LabCarryBusy && !LabSettingsOpen
+    private bool LabSprintHeld => ShiftDown && !LabDazed && !labDodgeMoving && !LabCarryBusy && !LabSettingsOpen
         && !LabWheelOpen && !RemoteActive && labTakeTarget is null && !labClimbing && !LabSliding
         && !labLow && !player!.IsCrouched && labImpact!=LabImpact.Hurt
         && !(labCounterStrike && labStrikeSide!=0) && LabMoveIntent().X>.985
@@ -199,6 +199,7 @@ public partial class ARegionLoopDirector
             if (labGuardStun<=delta) SetLabGuardStun(0);
             else labGuardStun -= delta;
         }
+        dodgeCooldown=Math.Max(0,dodgeCooldown-delta);
         bool menu = TickLabSettings(usePressed);
         bool toggleHint = FreshPress("H",ref labPromptHeld);
         if (!menu && !RemoteActive && toggleHint)

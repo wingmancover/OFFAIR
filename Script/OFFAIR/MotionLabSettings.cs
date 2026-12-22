@@ -153,7 +153,7 @@ public partial class ARegionHUD
 {
     private static readonly string[] LookLabels = {"Horizontal","Vertical","Weapon aim","Remote camera"};
     private static readonly string[] LookHints = {"Turn left and right","Look up and down",
-        "Multiplier while aiming a blade or HUSH","Camera pan and tilt, independent of body look"};
+        "Multiplier while aiming HUSH","Camera pan and tilt, independent of body look"};
 
     private void DrawLabSettings(ARegionLoopDirector stage)
     {

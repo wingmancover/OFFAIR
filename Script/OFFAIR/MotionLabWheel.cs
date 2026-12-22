@@ -23,7 +23,7 @@ public partial class ARegionLoopDirector
     internal float LabWheelFade => (float)RampLab(labTabTime,LabWheelDelay,LabWheelDelay+.10);
     internal bool LabAvailable(int slot) => LabAbilities
         ? slot==3 || (slot==2 && LabLinked && !LabPuckOut)
-        : slot is 1 or 2 || (slot==3 && HasGun);
+        : slot==1 || (slot==3 && HasGun);
     private double wheelX, wheelY;
 
     private void CloseLabWheel()
@@ -92,12 +92,12 @@ public partial class ARegionLoopDirector
         double length = Math.Sqrt(wheelX*wheelX + wheelY*wheelY);
         if (length>64) { wheelX *= 64/length; wheelY *= 64/length; }
         LabWheelAngle = Math.Atan2(wheelX, wheelY);
-        LabWheelSlot = length < 9 ? 0 : WheelSector(LabWheelAngle,LabAbilities);
+        LabWheelSlot = length < 9 || Math.Abs(wheelX)<1 ? 0 : WheelSector(LabWheelAngle,LabAbilities);
         return true;
     }
 
     private static int WheelSector(double angle,bool abilities) =>
-        !abilities && Math.Abs(angle)<Math.PI/3 ? 1 : angle<0 ? 2 : 3;
+        angle<0 ? (abilities ? 2 : 1) : 3;
 
     // Each page has its own atlas. Base dial in tile 0 and one accent mask per sector.
     private static UTexture2D MakeLabWheel(bool abilities)
@@ -128,7 +128,7 @@ public partial class ARegionLoopDirector
                 continue;
             }
             double a=Math.Abs(Math.Atan2(dx,dy));
-            double edge=abilities ? Math.Abs(dx) : r*Math.Sin(Math.Min(Math.Abs(a-Math.PI/3),Math.PI-a));
+            double edge=Math.Abs(dx);
             if (edge<3 || r<144) continue;
             if (r>320)
             {
@@ -167,25 +167,25 @@ public partial class ARegionHUD
         Layer(0,new FLinearColor(1,1,1,1));
         Layer(slot,accent);
         Center(ability ? "ABILITIES    /    LEFT HAND" : "WEAPONS    /    RIGHT HAND",cy-391,24,accent);
-        string name=ability ? (slot==2 ? "CAM" : "STOW") : slot==1 ? "FISTS" : slot==2 ? "BLADE" : "HUSH";
+        string name=ability ? (slot==2 ? "CAM" : "STOW") : slot==1 ? "FISTS" : "HUSH";
         string availability=slot==3 ? (stage.HasGun ? stage.LabAmmoReadout : "AT THE RANGE")
-            : slot==1 ? "BOXING" : "MELEE";
+            : "BOXING";
         if (ability) availability=slot==3 ? "FREE HAND" : !stage.LabLinked ? "SIGNAL KEY"
             : stage.LabPuckOut ? "DEPLOYED" : "Q   /   1 OF 1";
         Center(!ready ? "UNAVAILABLE" : slot==equipped ? "EQUIPPED" : "SELECT",cy-53,20,accent);
         Center(name,cy-6,43,white);
         Stroke(cx-32,cy+26,cx+32,cy+26,accent,3);
         Center(availability,cy+57,22,white);
-        for (int i=ability ? 2 : 1;i<=3;i++)
+        for (int i=ability ? 2 : 1;i<=3;i+=ability ? 1 : 2)
         {
-            float x=cx+(i==1 ? 0 : (i==2 ? -1 : 1)*(ability ? 230 : 198));
-            float y=cy+(ability ? 0 : i==1 ? -228 : 112);
+            float x=cx+(i==3 ? 230 : -230);
+            float y=cy;
             bool unlocked=stage.LabAvailable(i);
             var ink=unlocked ? white : new FLinearColor(.30f,.34f,.36f,1);
             var light=i==slot ? accent : unlocked ? mint : amber;
             if (ability) LabAbilityIcon(i,x,cy-11,ink,light);
             else LabWheelIcon(i,x,y-11,ink,light);
-            var label=i==1 ? "1   FISTS" : i==2 ? "2   BLADE"
+            var label=i==1 ? "1   FISTS"
                 : unlocked ? "3   HUSH" : "3   LOCKED";
             if (ability) label=i==2 ? "POCKET CAM" : "STOW";
             Label(label,x,y+40,21,unlocked ? white : amber,true);
@@ -245,16 +245,6 @@ public partial class ARegionHUD
             Line(17,-7,-3,-7,13,dark);
             Line(17,-7,-3,-7,8,ink);
             Box(x-20,y+27,42,5,light);
-        }
-        else if (slot==2)
-        {
-            Line(-39,28,-12,8,13,ink);
-            Line(-26,-2,-7,22,6,light);
-            Line(-13,7,19,-14,17,ink);
-            Line(16,-12,35,-23,10,ink);
-            Line(29,-19,44,-28,4,ink);
-            Line(-8,6,20,-13,4,dark);
-            Line(-35,21,-28,30,3,dark);
         }
         else
         {

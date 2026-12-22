@@ -134,7 +134,7 @@ public partial class ARegionLoopDirector
         var elbow=labManny.GetSocketLocation(left ? "lowerarm_l" : "lowerarm_r");
         var point=wrist+(elbow-wrist)*.14-forward*4;
         StartLabSparks(point,forward);
-        if (LabBladeEquipped && labClashCue?.Value is { } ring) UGameplayStatics.SpawnSound2D(ring,.72f,1.08f);
+        if (labBlockCue?.Value is { } block) UGameplayStatics.SpawnSound2D(block,.43f,.94f);
         bodyMotion?.Impulse(.47);
         LabMessage("Guarded",.34f);
         return true;

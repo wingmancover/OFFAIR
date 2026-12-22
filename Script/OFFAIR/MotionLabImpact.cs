@@ -26,8 +26,8 @@ public partial class ARegionLoopDirector
     private ULabImpactCamera? labImpactCamera;
 
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue, labBlockCue;
-    private TStrongObjectPtr<USoundBase>? labClashCue, labStepCue, labServoCue;
-    private enum LabImpact { None, Jab, Upper, Cut, Hurt, Break, Rebound }
+    private TStrongObjectPtr<USoundBase>? labStepCue, labServoCue;
+    private enum LabImpact { None, Jab, Upper, Hurt, Break, Rebound }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
     private int labImpactSide;
@@ -41,17 +41,14 @@ public partial class ARegionLoopDirector
         labJabCrack = Cue("S_LabJabCrack");
         labUpperCue = Cue("S_LabUppercut");
         labBlockCue = Cue("S_LabBlock");
-        labClashCue = Cue("S_LabGuardClash");
         labStepCue = Cue("S_LabGuardSlip");
         labServoCue = Cue("S_LabGuardServo");
     }
 
-    private bool labHeavyImpact;
 
     // Facing the sentry, its right fist arrives from screen left. Positive roll leans right.
     private void StartLabImpact(LabImpact hit,int side)
     {
-        labHeavyImpact=hit==LabImpact.Cut && labCounterStrike;
         labImpact = hit;
         labImpactSide = side;
         labImpactAge = 0;
@@ -59,7 +56,6 @@ public partial class ARegionLoopDirector
         {
             LabImpact.Jab   => (.165,labJabCue,.91f,.92f),
             LabImpact.Upper => (.26,labUpperCue,1f,.91f),
-            LabImpact.Cut => (.19,labJabCrack,.87f,1.21f),
             LabImpact.Break => (GuardStunTime,labUpperCue,1.12f,.65f),
             LabImpact.Rebound => (.16,labBlockCue,.9f,.80f),
             _               => (.34,labJabCue,.94f,.72f)
@@ -114,18 +110,11 @@ public partial class ARegionLoopDirector
         {
             LabImpact.Jab   => (0.0, .42, 1.35, 3.35, .55, 3.35),
             LabImpact.Upper => (3.20, .62, 2.05, 3.4, .85, 4.6),
-            LabImpact.Cut => (-.80, 1.3, 2.2, 2.1, .85, 1.9),
             LabImpact.Break => (7.8, 4.4, 8.6, 8.4, 5.5, -6.0),
             LabImpact.Rebound => (1.35, -1.1, -1.85, 2.8, -1.25, -.8),
             _               => (4.15, 3.1, 6.25, 5.2, 4.4, -4.2)
         };
         var view = controller!.ControlRotation;
-        if (labHeavyImpact)
-        {
-            back *= 1.26;
-            pitch *= 1.38;
-            roll *= 1.14;
-        }
         if (labImpact==LabImpact.Break)
         {
             // Initial snap, weight settling, then one small recovery overshoot.
@@ -135,8 +124,7 @@ public partial class ARegionLoopDirector
         }
         double lean = labImpactSide*recoil;
         offset += MathLibrary.GetRightVector(view)*(lean*side)-MathLibrary.GetForwardVector(view)*(back*recoil);
-        // Aiming with a blade or HUSH retains the equipment's own zoom curve.
-        if (LabFistsEquipped || LabBladeEquipped && labFocus<=0) bodyEye!.FieldOfView -= (float)(zoom*recoil);
+        if (LabMeleeEquipped) bodyEye!.FieldOfView -= (float)(zoom*recoil);
         if (labImpactCamera is not null && SystemLibrary.IsValid(labImpactCamera))
             labImpactCamera.Kick = new FRotator(pitch*recoil,yaw*lean,roll*lean);
     }

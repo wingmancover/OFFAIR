@@ -39,9 +39,7 @@ def run():
     normal=stats()[2:6]
     blades=[c for c in pawn.get_components_by_class(u.StaticMeshComponent)
             if c.static_mesh and c.static_mesh.get_name()=='SM_LabBayonet']
-    def blade_state():
-        return [c.is_visible() for c in blades]
-    check('Bayonet visible in hand and world',blade_state()==[True,True],blade_state())
+    check('No bayonet in hand or shadow',not blades and prop('LabTool')==1)
 
     for i,buttons in enumerate(('A','S','D','SA','SD','WA','WD','W')):
         yield from mark(y=820 if buttons=='W' else 0)
@@ -51,7 +49,7 @@ def run():
         try:
             for interval in (.1,.14,.19):
                 yield from play_time(interval)
-                check(buttons+' preserves friction and gear',mode()!='DASH' and all(blade_state())
+                check(buttons+' preserves friction and gear',mode()!='DODGE' and prop('LabTool')==1
                       and stats()[3:6]==normal[1:] and speed()<(750 if buttons=='W' else 425),stats())
             check('Speed '+buttons,(mode()=='SPRINT' and speed()>720) if buttons=='W'
                   else (mode()=='WALK' and abs(speed()-420)<6),stats())
@@ -72,7 +70,7 @@ def run():
     yield from mark()
     for key in ('LeftShift','RightShift'):
         yield from tap(key,.12)
-        check('No impulse at rest '+key,mode()=='STAND' and speed()<1 and all(blade_state()),stats())
+        check('No impulse at rest '+key,mode()=='STAND' and speed()<1 and prop('LabTool')==1,stats())
 
 
 if __name__=='__main__':

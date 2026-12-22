@@ -96,7 +96,7 @@ public partial class ARegionLoopDirector
         if (labSentryDown) return;
         bool counter=melee && labCounterStrike;
         labHammerRising=false;
-        int damage=!melee ? 34 : counter ? LabCounterDamage : LabBladeEquipped ? 18 : 14;
+        int damage=!melee ? 34 : counter ? LabCounterDamage : 14;
         DamageLabSentry(damage,melee);
         if (LabSentryHealth<=0)
         {
@@ -202,7 +202,7 @@ public partial class ARegionLoopDirector
             if (t>=PunchContact)
             {
                 int attempt = AttemptId;
-                ResolveLabPunch(exposed,facing,toBody);
+                ResolveLabPunch(exposed,toBody);
                 if (AttemptId!=attempt || labPunchSide==0) return;
             }
         }

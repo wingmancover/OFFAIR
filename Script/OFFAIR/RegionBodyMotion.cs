@@ -185,14 +185,11 @@ public partial class ARegionLoopDirector
             if (MotionLab)
                 wrist = eye + ahead * pose.Wrist.X + outside * pose.Wrist.Y + up * pose.Wrist.Z;
             double frame = Math.Max(pose.Token,pose.Gesture);
-            // A cut and a pistol both steer the forearm from the palm. Only
-            // the pistol uses a trigger finger and its own thumb placement.
+            // HUSH steers the forearm from the palm and keeps a separate trigger finger.
             bool guided = pose.Token > 0 && pose.PistolPalm.Length() > .5;
             bool pistol = guided && labHandTool==3;
             FVector InView(FVector local) => ahead*local.X + outside*local.Y + up*local.Z;
             var palmAxis = guided ? InView(pose.PistolPalm.RotateVector(new FVector(1,0,0))) : default;
-            // A blade keeps the middle knuckle in line with the forearm.
-            // Only HUSH needs the lateral elbow offset for its grip.
             var forearmAxis = pistol ? FVector.Normalize(palmAxis - outside*.20) : palmAxis;
             bool hook = MotionLab && ExecutingSentry && side<0;
             double guideWeight = hook ? FinishGrip : guided ? pose.Token : 0;
@@ -332,17 +329,7 @@ public partial class ARegionLoopDirector
                 var (baseJoint, middle, tip) = digits[digit];
                 double relaxed = (.54 + digit * .08) * (1 - .57 * pose.Open) + tension
                     + .09*digit*pose.Gesture;
-                // The middle and ring fingers start further from the bayonet
-                // than the index and little fingers. Wrap each phalanx around
-                // the grip without forcing the last joint back into the palm.
-                var bladeCurl = digit switch
-                {
-                    0 => (Base:1.34, Middle:2.91, Tip:.62),
-                    1 => (Base:1.53, Middle:2.97, Tip:.60),
-                    2 => (Base:1.55, Middle:2.89, Tip:.64),
-                    _ => (Base:1.41, Middle:2.80, Tip:.62)
-                };
-                double gripCurl = pistol ? 1.50 - digit*.032 : bladeCurl.Base;
+                double gripCurl = 1.50 - digit*.032;
                 double curl = BlendGrip(relaxed,1.61 + digit*.035,gripCurl,1.38 - digit*.12);
                 if (hook)
                     curl += (.50+.055*digit+.12*tensionPull-curl)*wrap;
@@ -350,7 +337,7 @@ public partial class ARegionLoopDirector
                     (MotionLab ? BlendGrip(.044-.095*pose.Open-.07*pose.Gesture,.15,pistol ? .075 : .060,.036) : .095));
                 var proximal = forward * Math.Cos(curl) + inward * Math.Sin(curl) + gather;
                 double bendAngle = BlendGrip(relaxed + (.72 + digit*.05)*(1-.61*pose.Open) + tension,
-                    3.52 + digit*.043,pistol ? 3.15 - digit*.07 : bladeCurl.Middle,1.7 - digit*.08);
+                    3.52 + digit*.043,3.15 - digit*.07,1.7 - digit*.08);
                 if (hook)
                     bendAngle += (1.47+.06*digit+.23*tensionPull-bendAngle)*wrap;
                 var distal = forward * Math.Cos(bendAngle) + inward * Math.Sin(bendAngle) + gather;
@@ -363,7 +350,7 @@ public partial class ARegionLoopDirector
                 AimJoint(baseJoint, middle, Joint(baseJoint) + proximal);
                 AimJoint(middle, tip, Joint(middle) + distal);
                 var tipRotation = new FQuat(movingArms.GetBoneRotationByName(tip, space));
-                var tipCurl = FQuat.CreateFromAxisAngle(hinge, BlendGrip(.23+tension,1.01,pistol ? 1.23 : bladeCurl.Tip,.74)*weight);
+                var tipCurl = FQuat.CreateFromAxisAngle(hinge, BlendGrip(.23+tension,1.01,1.23,.74)*weight);
                 movingArms.SetBoneRotationByName(tip, new FRotator(tipCurl * tipRotation), space);
             }
         }

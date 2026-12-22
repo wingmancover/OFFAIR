@@ -6,7 +6,10 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     private enum SlipMotion { Side, Duck, Lean, Recoil, Pivot }
-    private const double SlipWindow=.245, SlipLength=.39;
+    private const double SlipWindow=.245, SlipLength=.39, DodgeTravel=.215, DodgeRange=110, DodgeCooldown=.68;
+    private double dodgeCooldown, dodgeTravelAge, dodgeDuration;
+    private bool labDodgeMoving, labDodgeReturning, dodgeThreat;
+    private FVector dodgeOrigin, dodgePath;
     private SlipMotion slipMotion;
     private int slipSide;
     private double slipAge=1, counterLeft, slowLeft;
@@ -23,6 +26,8 @@ public partial class ARegionLoopDirector
 
     private void ClearLabSlip()
     {
+        StopDodgeTravel();
+        labDodgeReturning=dodgeThreat=false;
         RestoreSlipSpeed();
         counterLeft=0;
         slipAge=1;
@@ -38,12 +43,25 @@ public partial class ARegionLoopDirector
         }
         slipAge=Math.Min(1,slipAge+dt);
         counterLeft=Math.Max(0,counterLeft-dt);
+        if (labDodgeMoving) AdvanceDodgeTravel(dt);
     }
+
+    private bool CanDodgeDirection() =>
+        !controller!.IsInputKeyDown(new UnrealSharp.InputCore.FKey("W")) && LabMoveIntent().X<=0;
 
     private void BeginLabSlip()
     {
+        var intent=LabMoveIntent();
+        if (intent.Length()<.01) intent=new FVector(-1,0,0);
+        ClearLabSlip();
+        var pawn=player!;
+        dodgeOrigin=pawn.ActorLocation;
+        var yaw=new FRotator(0,controller!.ControlRotation.Yaw,0);
+        dodgeCooldown=DodgeCooldown;
+        StartDodgeTravel(yaw.ToQuaternion.RotateVector(intent)*DodgeRange,DodgeTravel);
         bool incoming=labPunchSide!=0 && labPunchTime<PunchContact;
-        slipSide=incoming ? labPunchSide : slipSide>0 ? -1 : 1;
+        dodgeThreat=incoming && LabGuardAggressive && DodgeFacesSentry();
+        slipSide=Math.Abs(intent.Y)>.1 ? Math.Sign(intent.Y) : 0;
         slipMotion=!incoming ? SlipMotion.Side : CurrentBeat.Move switch
         {
             GuardMove.Hook or GuardMove.Whip or GuardMove.Fan or GuardMove.Elbow => SlipMotion.Duck,
@@ -52,30 +70,99 @@ public partial class ARegionLoopDirector
             GuardMove.Hammer or GuardMove.Press => SlipMotion.Pivot,
             _=>SlipMotion.Side
         };
-        ClearLabSlip();
         slipAge=0;
         labStrikeSide=0;
         labReadyTime=.21;
+        if (labStepCue?.Value is { } step) UGameplayStatics.SpawnSound2D(step,.37f,1.04f);
         if (labJabAir?.Value is { } cue) UGameplayStatics.SpawnSound2D(cue,.23f,1.27f);
     }
 
-    // View and arm motion only. No dash, teleport, or immunity to unrelated damage.
+    private bool DodgeFacesSentry()
+    {
+        var offset=dodgeOrigin-labSentry!.ActorLocation;
+        offset.Z=0;
+        return LookingAtLabAttack(offset);
+    }
+
+    // Commit to the original world heading even when the hard lock rotates the camera.
+    private void StartDodgeTravel(FVector path,double duration)
+    {
+        if (!labDodgeMoving) controller!.IgnoreMoveInput=true;
+        labDodgeMoving=true;
+        player!.CharacterMovement.StopMovementImmediately();
+        dodgePath=path;
+        dodgeTravelAge=0;
+        dodgeDuration=duration;
+    }
+
+    private void StopDodgeTravel()
+    {
+        if (!labDodgeMoving) return;
+        labDodgeMoving=false;
+        if (Alive(controller)) controller!.IgnoreMoveInput=false;
+    }
+
+    private void AdvanceDodgeTravel(double dt)
+    {
+        var pawn=player!;
+        if (pawn.CharacterMovement.IsFalling()) { ClearLabSlip(); return; }
+        double before=dodgeTravelAge/dodgeDuration;
+        dodgeTravelAge=Math.Min(dodgeDuration,dodgeTravelAge+dt);
+        double after=dodgeTravelAge/dodgeDuration;
+        // Front-load the push and ease to a stop. Substeps also check the deck on long frames.
+        var delta=dodgePath*((after-before)*(2-before-after));
+        int count=Math.Max(1,(int)Math.Ceiling(delta.Length()/12));
+        var rise=new FVector(0,0,1);
+        for (int i=0;i<count;i++)
+        {
+            var next=pawn.ActorLocation+delta/count;
+            var floor=next-rise*pawn.CapsuleComponent.ScaledCapsuleHalfHeight;
+            if (!SystemLibrary.LineTraceByChannel(floor+rise*12,floor-rise*13,ETraceTypeQuery.TraceTypeQuery1,
+                false,labSightIgnore,EDrawDebugTrace.None,out var deck,true) || deck.ImpactNormal.Z<.7)
+            {
+                StopDodgeTravel();
+                return;
+            }
+            pawn.SetActorLocation(next,true,out var hit,false);
+            if (hit.BlockingHit) { StopDodgeTravel(); return; }
+        }
+        if (after>=1) StopDodgeTravel();
+    }
+
+    // A physical dodge can already have left the hit volume. Test the threatened
+    // start point against this same swing and require real travel, even at a wall.
+    private bool DodgedLabPunch()
+    {
+        if (!dodgeThreat || slipAge>=SlipWindow || labDodgeReturning) return false;
+        var origin=dodgeOrigin-labSentry!.ActorLocation;
+        var moved=player!.ActorLocation-dodgeOrigin;
+        if (origin.Z is <=35 or >=145 || Math.Abs(moved.Z)>18) return false;
+        origin.Z=moved.Z=0;
+        return moved.Length()>=12 && origin.Length()<StrikeReach && InGuardArc(origin)
+            && ClearLabSight(labSentry.ActorLocation+new FVector(0,0,146),dodgeOrigin);
+    }
+
+    private void StartDodgeReturn()
+    {
+        RestoreSlipSpeed();
+        counterLeft=0;
+        labDodgeReturning=true;
+        var path=dodgeOrigin-player!.ActorLocation;
+        path.Z=0;
+        if (path.Length()>DodgeRange+32) { ClearLabSlip(); return; }
+        StartDodgeTravel(path,Math.Clamp(path.Length()/780,.065,.18));
+    }
+
     private void ApplySlipView(ref FVector offset)
     {
         double weight=SlipWeight;
         if (weight<=0) return;
-        var shift=slipMotion switch
-        {
-            SlipMotion.Duck=>new FVector(3,8,-22),
-            SlipMotion.Lean=>new FVector(-16,3,3),
-            SlipMotion.Recoil=>new FVector(-18,6,-6),
-            SlipMotion.Pivot=>new FVector(-4,22,-10),
-            _=>new FVector(2,16,-6)
-        };
-        shift.Y*=slipSide;
+        // The capsule supplies the displacement. The head trails the push and dips.
+        double dip=slipMotion==SlipMotion.Duck ? 10 : 5;
         var view=new FRotator(0,controller!.ControlRotation.Yaw,0);
-        offset+=view.ToQuaternion.RotateVector(shift)*weight;
-        bodyEye!.FieldOfView+=(float)(2.8*weight);
+        var lag=labDodgeMoving ? -dodgePath*(.055*(1-dodgeTravelAge/dodgeDuration)) : default;
+        offset+=(lag+view.ToQuaternion.RotateVector(new FVector(-2,-3*slipSide,-dip)))*weight;
+        bodyEye!.FieldOfView+=(float)(3.6*weight);
     }
 
     private void PlayLabRecoil(string clip,double duration)

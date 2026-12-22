@@ -26,16 +26,15 @@ public partial class ARegionLoopDirector
         CancelLabSignal();
     }
 
-    private void ResolveLabPunch(bool exposed,bool facing,FVector toBody)
+    private void ResolveLabPunch(bool exposed,FVector toBody)
     {
-        if (!exposed) return;
-        if (facing && slipAge<SlipWindow)
+        if (DodgedLabPunch())
         {
             labContact=GuardContact.Slipped;
             chainLimit=labBeat+1;
             // Contact is consumed once. Follow-ups require a new attack edge.
             counterLeft=.44;
-            slipAge=Math.Max(slipAge,.082);
+            dodgeThreat=false;
             if (slipAge<=.16)
             {
                 normalSpeed=UGameplayStatics.GlobalTimeDilation;
@@ -47,6 +46,7 @@ public partial class ARegionLoopDirector
             return;
         }
 
+        if (!exposed) return;
         labContact=GuardContact.Hit;
         ClearLabSlip();
         bool heavy=CurrentBeat.Heavy;

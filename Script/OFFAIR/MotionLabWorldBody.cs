@@ -155,6 +155,8 @@ public partial class ARegionLoopDirector
         var eye = bodyEye?.GetSocketLocation(default) ?? pawn.ActorLocation;
         double crouch = RemoteActive ? (pawn.IsCrouched ? 1 : 0) : SmoothLab(labBlend);
         var root = source.GetSocketLocation(default);
+        double dodge=DodgeSwing;
+        crouch+=.12*dodge*(1-crouch);
         if (ExecutingSentry || labHammerCombo)
         {
             // Only the presentation follows the execution camera. Do not move the pawn.
@@ -216,6 +218,12 @@ public partial class ARegionLoopDirector
             Rotate(bone,FQuat.CreateFromAxisAngle(right,degrees*Math.PI/180)*Rotation(bone));
         Tilt("spine_01",lean-.27*spinePitch);
         Tilt("spine_04",-.19*spinePitch);
+        if (dodge>0)
+        {
+            var twist=FQuat.CreateFromAxisAngle(up,slipSide*.24*dodge);
+            var leanSide=FQuat.CreateFromAxisAngle(forward,-slipSide*.16*dodge);
+            Rotate("spine_01",leanSide*twist*Rotation("spine_01"));
+        }
         Tilt("neck_01",-.54*pitch-.22*(pitch-spinePitch)-lean*.88);
 
         if (labClimbing)
@@ -262,7 +270,8 @@ public partial class ARegionLoopDirector
             // need to undo the view model's special projection.
             if ((ExecutingSentry || LabClashActive || HammerHands) && bodyEye is not null)
             {
-                double seated = HammerHands ? Math.Max(HammerCross,HammerGrab(side))
+                double seated = ChainFists ? ChainSeat
+                    : HammerHands ? Math.Max(HammerCross,HammerGrab(side))
                     : LabClashActive ? (side<0 ? ClashGrip : 0) : side<0 ? FinishGrip : FinishDrive;
                 if (seated>0)
                 {

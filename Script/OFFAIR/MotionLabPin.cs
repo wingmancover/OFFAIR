@@ -7,11 +7,13 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    private const double ExecuteSeconds=1.02, FinishContact=.58;
+    private const double FinishContact=.58, FinishFirst=.40;
+    private double ExecuteSeconds => labRearFinish ? 1.02 : 1.74;
+    private bool StandingChain => ExecutingSentry && !labRearFinish;
     private bool labRearFinish;
     private FRotator labCutView;
     private FVector finishAxis, finishShoulder, finishHead;
-    private double FinishGrip => RampLab(labTakeTime,.03,.25)-RampLab(labTakeTime,FinishContact,.82);
+    private double FinishGrip => !labRearFinish ? 0 : RampLab(labTakeTime,.03,.25)-RampLab(labTakeTime,FinishContact,.82);
     private double FinishDrive => RampLab(labTakeTime,.39,FinishContact)-RampLab(labTakeTime,.63,.94);
 
     // A tap only belongs to melee when a real, unobstructed opponent is in reach.
@@ -73,7 +75,14 @@ public partial class ARegionLoopDirector
         var to=labSentry!.ActorLocation-player!.ActorLocation;
         to.Z=0;
         finishAxis=FVector.Normalize(to);
-        IdleLabSentry();
+        if (rear) IdleLabSentry();
+        else
+        {
+            labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
+                "/Game/Characters/Mannequins/Anims/Death/MM_Death_Back_01.MM_Death_Back_01"),false);
+            labManny.Stop();
+            labManny.SetPosition(0,false);
+        }
         BeginLabTakedown(labSentry);
         UpdateFinishContacts();
     }
@@ -93,7 +102,17 @@ public partial class ARegionLoopDirector
         if (!labSentryDown) UpdateFinishContacts();
         if (previous<.36 && t>=.36 && labJabAir?.Value is { } air)
             UGameplayStatics.SpawnSound2D(air,.48f,.82f);
-        if (previous<FinishContact && t>=FinishContact)
+        if (!labRearFinish)
+        {
+            if (!labSentryDown)
+            {
+                // Recoil between contacts, without advancing into the death animation.
+                double recoil=RampLab(ChainFrame,0,5)*.042+Math.Min(.12,ChainPulse)*.49;
+                labManny!.SetPosition((float)recoil,false);
+                AdvanceChain(previous-FinishFirst,t-FinishFirst,true);
+            }
+        }
+        else if (previous<FinishContact && t>=FinishContact)
         {
             StartLabSparks(finishHead,finishAxis);
             bodyMotion?.Impulse(1.1);
@@ -106,21 +125,33 @@ public partial class ARegionLoopDirector
     private void ApplyLabExecutionView(ref FVector offset)
     {
         double t=labTakeTime;
-        double follow=RampLab(t,.02,.32)-RampLab(t,.66,ExecuteSeconds);
-        double load=RampLab(t,.22,.39)-RampLab(t,.39,FinishContact);
-        var look=MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),finishHead-new FVector(0,0,11));
+        double follow=RampLab(t,.02,.32)-RampLab(t,labRearFinish ? .66 : 1.49,ExecuteSeconds);
+        double load=labRearFinish ? RampLab(t,.22,.39)-RampLab(t,.39,FinishContact)
+            : RampLab(ChainFrame,49,55)-RampLab(ChainFrame,55,62);
+        double drive=labRearFinish ? FinishDrive : ChainPulse;
+        // On rapid hits the knuckles track the live head socket, but the camera
+        // holds a stable point just below it instead of chasing every recoil.
+        var focus=labRearFinish ? finishHead-new FVector(0,0,11)
+            : labTakePose.Location+new FVector(0,0,155);
+        var look=MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),focus);
         var view=labCutView;
         view.Pitch+=Math.IEEERemainder(look.Pitch-view.Pitch,360)*follow;
         view.Yaw+=Math.IEEERemainder(look.Yaw-view.Yaw,360)*follow;
-        view.Roll+=4*load-3*FinishDrive;
+        view.Roll+=4*load-3*drive;
         controller!.ControlRotation=view;
-        offset+=finishAxis*(9*FinishDrive-4*load);
-        offset.Z+=labRearFinish ? 13*follow : -3*FinishGrip;
+        offset+=finishAxis*(9*drive-4*load);
+        if (labRearFinish) offset.Z+=13*follow;
+        else
+        {
+            offset+=finishAxis*(13*follow);
+            offset.Z+=follow*(player!.IsCrouched ? 18 : -3);
+        }
         bodyEye!.FieldOfView-=(float)(6*follow);
     }
 
     private LabHand PoseLabExecution(LabHand pose,int side)
     {
+        if (StandingChain) return PoseChainFist(side);
         if (side<0) return new LabHand(new FVector(22+9*FinishGrip,15,-14+10*FinishGrip),
             .1,.8*(1-FinishGrip),.5,0,0,0);
         double wind=RampLab(labTakeTime,.12,.39)*(1-FinishDrive);
@@ -130,6 +161,7 @@ public partial class ARegionLoopDirector
 
     private void SeatLabFinish()
     {
+        if (StandingChain) { SeatChainFists(); return; }
         var arms=movingArms!;
         const EBoneSpaces space=EBoneSpaces.WorldSpace;
         var eye=bodyEye!.GetSocketLocation(default);

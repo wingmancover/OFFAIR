@@ -311,8 +311,9 @@ public partial class ARegionLoopDirector
             double carry = side>0 && LabHandHasProp ? .5 : 1;
             pose = pose with { Wrist=pose.Wrist+new FVector(7*reach,3*lift,5*reach-2*lift)*carry };
         }
-        if (labGuard>0) return PoseLabFight(pose,side);
-        return side > 0 ? PoseLabSwitch(pose) : pose;
+        if (labGuard>0) pose=PoseLabFight(pose,side);
+        else if (side>0) pose=PoseLabSwitch(pose);
+        return DodgeSwing>0 ? PoseDodgeArm(pose,side) : pose;
     }
 
     private LabHand LabBaseArmPose(FirstPersonMotion motion, int side)

@@ -6,7 +6,7 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     private enum SlipMotion { Side, Duck, Lean, Recoil, Pivot }
-    private const double SlipWindow=.245, SlipLength=.39, DodgeTravel=.215, DodgeRange=110, DodgeCooldown=.68;
+    private const double SlipWindow=.245, SlipLength=.39, DodgeTravel=.215, DodgeRange=125, DodgeCooldown=.68;
     private double dodgeCooldown, dodgeTravelAge, dodgeDuration;
     private bool labDodgeMoving, labDodgeReturning, dodgeThreat;
     private FVector dodgeOrigin, dodgePath;
@@ -72,7 +72,7 @@ public partial class ARegionLoopDirector
         };
         slipAge=0;
         labStrikeSide=0;
-        labReadyTime=.21;
+        labReadyTime=0;
         if (labStepCue?.Value is { } step) UGameplayStatics.SpawnSound2D(step,.37f,1.04f);
         if (labJabAir?.Value is { } cue) UGameplayStatics.SpawnSound2D(cue,.23f,1.27f);
     }
@@ -151,6 +151,30 @@ public partial class ARegionLoopDirector
         path.Z=0;
         if (path.Length()>DodgeRange+32) { ClearLabSlip(); return; }
         StartDodgeTravel(path,Math.Clamp(path.Length()/780,.065,.18));
+    }
+
+    // Swing low across the push, then trail outwards as the feet catch up.
+    // Returning into a counter blends straight from the sweep into the strike.
+    private double DodgeSwing => slipAge>=SlipLength || labStrikeSide!=0 ? 0 :
+        SlipWeight*(labDodgeReturning ? 1-RampLab(dodgeTravelAge,0,dodgeDuration) : 1);
+
+    private LabHand PoseDodgeArm(LabHand pose,int side)
+    {
+        double swing=DodgeSwing;
+        bool back=slipSide==0;
+        bool lead=side==(back ? -1 : slipSide);
+        double sweep=RampLab(slipAge,.06,.27);
+        var wrist=!lead ? new FVector(16,26,-33)
+            : back ? new FVector(36-6*sweep,10+10*sweep,-9-5*sweep)
+            : new FVector(33-5*sweep,14+9*sweep,-10-4*sweep);
+        return pose with
+        {
+            Wrist=pose.Wrist+(wrist-pose.Wrist)*swing,
+            Fist=pose.Fist*(1-swing), Open=pose.Open+(.76-pose.Open)*swing,
+            Pitch=pose.Pitch+(-.045-pose.Pitch)*swing,
+            Brace=pose.Brace+(.68-.23*sweep-pose.Brace)*swing,
+            Gesture=.36*swing
+        };
     }
 
     private void ApplySlipView(ref FVector offset)

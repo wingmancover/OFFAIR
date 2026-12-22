@@ -1,12 +1,13 @@
 """Short melee rules in the isolated map. UE input edges, fixed starts, no GM."""
 from pathlib import Path
+import math
 import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from validate_lab_sentry import sentry
 from validate_motion_lab import (stage, check, prop, down, play_time, tap, position, face,
-                                 shot, link_camera, mouse_aim, wheel_select)
+                                 shot, link_camera, mouse_aim, wheel_select, first_person_arms)
 
 stage.OUT = Path(__file__).resolve().parents[2]/'Saved/LabSlipPIE'
 stage.report['input'] = 'PIE key edges, staged positions and drill selection. No physical keyboard.'
@@ -60,6 +61,23 @@ def run():
     yield from tap('LeftMouseButton', .04)
     check('Nearby whiff prompts investigation', prop('LabAlert')=='Investigate' and hp()==100, state())
 
+    arms=first_person_arms(stage.p)
+    bone=lambda name: arms.get_bone_location_by_name(name,u.BoneSpaces.WORLD_SPACE)
+    clock=lambda: u.GameplayStatics.get_time_seconds(stage.w)
+
+    def joint(name):
+        ray=bone(name)-lens.get_world_location()
+        return (ray.dot(lens.get_forward_vector()),ray.dot(lens.get_right_vector()),ray.dot(lens.get_up_vector()))
+
+    def dodge_pose(label):
+        side='r' if label=='D' else 'l'
+        other='l' if side=='r' else 'r'
+        lead=joint('hand_'+side)
+        trail=joint('hand_'+other)
+        spread=(bone('middle_03_'+side)-bone('hand_'+side)).length()
+        check('Low open sweep '+label, lead[0]>25 and lead[2]<-9 and
+              trail[2]<-23 and spread>10, [lead,trail,spread])
+
     def travel(direction, x=400):
         yield from tap('BackSpace', .24)
         stage.pos(x,0)
@@ -78,15 +96,18 @@ def run():
                 check('Forward input excluded', mode()!='DODGE', state())
             else:
                 check('Dodge begins '+label, mode()=='DODGE', state())
+            if direction in ('A','D','S'):
+                dodge_pose(direction)
+                yield from shot('dodge-'+direction)
             yield from play_time(.28)
             move = stage.p.get_actor_location()-start
             if direction in ('A','D'):
-                check('Real lateral travel '+label, 96<move.y*(1 if direction=='D' else -1)<134
+                check('Real lateral travel '+label, 118<move.y*(1 if direction=='D' else -1)<137
                       and abs(move.x)<10 and free(), str(move))
             elif x<100:
                 check('Wall stops swept movement', -38<move.x<0 and free(), str(move))
             elif direction!='W':
-                check('Real backward travel '+label, -134<move.x<-98 and abs(move.y)<10 and free(), str(move))
+                check('Real backward travel '+label, -137<move.x<-118 and abs(move.y)<10 and free(), str(move))
             yield from play_time(.55)
             check('Held Alt does not repeat '+label,
                   (stage.p.get_actor_location()-start-move).length()<4 and free(),state())
@@ -120,6 +141,37 @@ def run():
         finally:
             down('LeftAlt', False)
 
+    def punches(label,duration):
+        half=math.tan(math.radians(lens.get_editor_property('first_person_field_of_view')/2))
+        peaks=[]
+        hits=[]
+        pitch=[]
+        xs=[]
+        ys=[]
+        gaps=[]
+        before=hp()
+        end=clock()+duration
+        while clock()<end:
+            if hp()!=before:
+                hits.append(before-hp())
+                before=hp()
+            l,r=joint('middle_01_l'),joint('middle_01_r')
+            lead='l' if l[0]>r[0] else 'r'
+            if max(l[0],r[0])>40 and (not peaks or peaks[-1][0]!=lead):
+                peaks.append((lead,round(clock()+duration-end,3)))
+            if peaks and len(peaks)<11 and min(l[0],r[0])>0:
+                pitch.append((pc.get_control_rotation().pitch+180)%360-180)
+                xs.append(max(abs(a[1]/(a[0]*half)) for a in (l,r)))
+                ys.append(max(abs(a[2]/(a[0]*half)) for a in (l,r)))
+                gaps.append((r[1]/r[0]-l[1]/l[0])/half)
+            yield 0
+        check('Alternating chain '+label, ''.join(s for s,t in peaks)=='lr'*5+'l'
+              and peaks[9][1]-peaks[0][1]<.92 and peaks[-1][1]-peaks[9][1]>.16, peaks)
+        check('Both hands in frame '+label, len(xs)>30 and max(xs)<.68 and max(ys)<.34 and min(gaps)>.04,
+              [len(xs),max(xs,default=0),max(ys,default=0),min(gaps,default=0)])
+        check('Stable focus '+label, max(pitch)-min(pitch)<5, [min(pitch),max(pitch)])
+        check('Damage per contact '+label, hits==([3]*10+[6] if label=='mat' else [16]), hits)
+
     for drill, wait in [(2,.325), (14,.44), (6,.77)]:
         yield from reset(drill)
         yield from play_time(wait)
@@ -128,8 +180,22 @@ def run():
         yield from tap('LeftMouseButton', .07)
         yield from play_time(.066)
         check('One counter input '+str(drill), mode()==('THROW' if drill==6 else 'COUNTER') and rate()==1, state())
-        yield from play_time(1)
+        if drill==6:
+            yield from play_time(.94)
+            yield from punches('mat',1.60)
+        else:
+            yield from play_time(1)
         check('Hit and return '+str(drill), hp()==64 and free() and prop('Health')==100, state())
+
+    yield from reset(6)
+    yield from play_time(.77)
+    yield from slip()
+    yield from tap('LeftMouseButton', 1.26)
+    check('Ground chain running', 64<hp()<100 and not free(), state())
+    yield from shot('mat-chain')
+    yield from tap('BackSpace', .21)
+    yield from play_time(1.28)
+    check('Reset on mat clears controls and contacts', free() and hp()==100 and rate()==1, state())
 
     yield from reset(2)
     yield from tap('MiddleMouseButton', .22)
@@ -142,6 +208,7 @@ def run():
     move = stage.p.get_actor_location()-start
     check('Locked sidestep clears lane', move.y>48 and abs(move.x)<10 and prop('Health')==100,
           [str(move),state()])
+    dodge_pose('locked')
     yield from tap('LeftMouseButton', .42)
     check('Step back into reach on counter input', hp()==64 and rate()==1 and
           pc.is_look_input_ignored() and not pc.is_move_input_ignored(), state())
@@ -194,13 +261,21 @@ def run():
     for i in range(6):
         yield from tap('LeftMouseButton', .24)
     check('Weak at 16 without counter', hp()==16 and 'Finish' in prop('PromptText'), state())
-    yield from tap('E', .34)
+    yield from tap('E', .18)
     check('Front finisher begins', not free() and hp()==16, state())
-    yield from shot('front-finish')
-    yield from play_time(.82)
+    yield from punches('standing',1.62)
     check('Front finisher releases input', hp()==0 and free(), state())
 
+    yield from reset(2)
+    for i in range(6):
+        yield from tap('LeftMouseButton', .24)
+    yield from tap('E', .32)
+    yield from shot('front-finish')
+    yield from play_time(.09)
+    yield from shot('front-return')
     yield from tap('BackSpace', .21)
+    yield from play_time(1.28)
+    check('Reset mid-chain cancels pending hits', hp()==100 and rate()==1 and free(), state())
     stage.pos(post.x-110, post.y)
     pc.set_control_rotation(u.Rotator())
     yield from tap('LeftControl', .25)

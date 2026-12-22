@@ -185,7 +185,7 @@ public partial class ARegionLoopDirector
 
         bool striking=labStrikeSide!=0 || labDodgeReturning;
         labReadyTime=!melee ? 0 : striking ? .22 : Math.Max(0,labReadyTime-delta);
-        labGuard=Math.Clamp(labGuard+(boxing || striking || labReadyTime>0 || slipAge<SlipLength
+        labGuard=Math.Clamp(labGuard+(boxing || striking || labReadyTime>0
             ? striking ? 19 : 11 : -8)*delta,0,1);
         if (LabDazed && LabMeleeEquipped) labGuard=Math.Max(labGuard,RampLab(labGuardStun,0,.21));
         if (striking && !LabScanning) PromptText="";
@@ -303,11 +303,11 @@ public partial class ARegionLoopDirector
     // the knuckles and keep the thumb against the outside of the curled fingers.
     private void FinishLabBoxingPose()
     {
-        if (labGuard<=0 || !posingArms || movingArms is null) return;
+        if ((!StandingChain && labGuard<=0) || !posingArms || movingArms is null) return;
         const EBoneSpaces space = EBoneSpaces.WorldSpace;
         var arms = movingArms;
         FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
-        double close = SmoothLab(labGuard);
+        double close = StandingChain ? 1 : SmoothLab(labGuard)*(1-DodgeSwing);
         void Turn(FName bone,FVector axis,double angle)
         {
             var q = new FQuat(arms.GetBoneRotationByName(bone,space));
@@ -321,18 +321,19 @@ public partial class ARegionLoopDirector
             var edge = Joint(digits[0].Base)-Joint(digits[3].Base);
             var hinge = FVector.Normalize(palm*FVector.Dot(palm,edge)-edge)*side;
             // Close the gaps between the curled fingers without pronating the wrist.
-            double squeeze = HammerHands || LabClashActive ? 0
+            double squeeze = ChainFists ? .74
+                : HammerHands || LabClashActive ? 0
                 : labStrikeSide==side && !LabUpper ? JabLine(labStrikeAge) : 0;
             for (int i=0;i<digits.Count;i++)
             {
                 Turn(digits[i].Base,hinge,.215+.07*squeeze);
                 if (squeeze>0) Turn(digits[i].Base,palm,side*(1.5-i)*.085*squeeze);
             }
-            Turn(thumb,hinge,-.145);
+            Turn(thumb,hinge,ChainFists ? -.24 : -.145);
             if (squeeze>0) Turn(thumb,palm,side*.155*squeeze);
             // The owner-only mesh gets a fresh pose each frame. Preserve its wrist pivot.
             var scale = arms.GetBoneScaleByName(hand,space);
-            arms.SetBoneScaleByName(hand,scale*(1-.10*close),space);
+            arms.SetBoneScaleByName(hand,scale*(1-(ChainFists ? .17 : .10)*close),space);
         }
         if (HammerHands)
         {
@@ -346,7 +347,7 @@ public partial class ARegionLoopDirector
             Fist(1,"hand_r","thumb_01_r");
             return;
         }
-        if (!LabLeftOccupied || LabNeedsBothHands) Fist(-1,"hand_l","thumb_01_l");
+        if (StandingChain || !LabLeftOccupied || LabNeedsBothHands) Fist(-1,"hand_l","thumb_01_l");
         Fist(1,"hand_r","thumb_01_r");
         if (labStrikeSide==0) return;
 
@@ -395,13 +396,10 @@ public partial class ARegionLoopDirector
     private LabHand PoseLabFight(LabHand pose,int side)
     {
         double amount = SmoothLab(labGuard);
-        double high = SlipWeight*.52;
         double breath = .22*Math.Sin(labTime*3+side*.35);
         var chin = new FVector(20+(side<0 ? 1.5 : 0),14.2,-11.8+breath);
-        var temple = new FVector(18,10.6,-4.08+breath);
-        var wrist = chin+(temple-chin)*high;
-        double brace = -1.38-.30*high;
-        wrist+=new FVector(-1.8,2.3*side*slipSide,1.8)*SlipWeight;
+        var wrist = chin;
+        double brace = -1.38;
         if (labStrikeSide==side)
         {
             double t = LabPunchPoseTime;

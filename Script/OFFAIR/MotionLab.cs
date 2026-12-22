@@ -76,6 +76,7 @@ public partial class ARegionLoopDirector
         ApplyLabLook(0);
         ClearLabFight();
         dodgeCooldown=0;
+        ResetJumpPose();
         labGuardHeld = controller!.IsInputKeyDown(new FKey("RightMouseButton"));
         labCrouchHeld = controller.IsInputKeyDown(new FKey("C"));
         labControl = controller.IsInputKeyDown(new FKey("LeftControl"));
@@ -274,6 +275,7 @@ public partial class ARegionLoopDirector
         TickLabReload(delta,reload,selecting || LabCarryBusy || labCasting);
         PoseLabProps(delta);
         PoseLabCells();
+        if (RemoteActive) ResetJumpPose();
         TickBodyMotion(delta);
         ShowLabHandProps();
         if (CarryingLabSentry)
@@ -309,6 +311,7 @@ public partial class ARegionLoopDirector
         labBlend = Math.Clamp(labBlend + (labLow ? 1 : -1) * delta / LabDuckSeconds,0,1);
         double crouch = SmoothLab(labBlend);
         var motion = bodyMotion!;
+        TickJumpPose(delta,motion);
         double run = motion.Run * (1 - crouch) * (1 - labFocus);
         if (run > 0 && !labClimbing && !player!.CharacterMovement.IsFalling())
         {

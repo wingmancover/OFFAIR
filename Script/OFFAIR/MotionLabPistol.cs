@@ -81,6 +81,10 @@ public partial class ARegionLoopDirector
             + new FVector(-1.35*pulse,0,.87*pulse-.18*settle+breath*(.7-.62*focus));
         var facing = new FRotator(2.65*(1-focus)-1.35*carry+4.6*pulse-.75*settle+.42*rise*gait,
             -6.4*(1-focus)-2*carry+1.15*gait*swing,-1.5*(1-focus)-6*carry+.8*rise*gait);
+        // Carry the complete pistol rig; aiming and magazine contacts retain their own anchors.
+        if (!LabSwitching)
+            origin+=new FVector(-1.4*jumpRise,1.7,1.8*jumpFall-2.5*jumpRise-3*JumpCatch)
+                *(SmoothLab(jumpWeight)*(1-focus)*(1-LabReloadSupport));
         var rotation = facing.ToQuaternion;
         if (LabReloading) BlendLabSwap(ref origin,ref rotation);
         var palm = rotation*LabPistolPalm;

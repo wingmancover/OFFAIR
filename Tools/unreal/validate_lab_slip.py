@@ -84,6 +84,7 @@ def run():
         pc.set_control_rotation(u.Rotator())
         yield from play_time(.14)
         start = stage.p.get_actor_location()
+        base_fov=lens.field_of_view
         label=direction or 'neutral'
         if direction:
             down(direction, True)
@@ -95,6 +96,8 @@ def run():
             check('Dodge begins '+label, mode()=='DODGE', state())
             if direction in ('A','D','S','W'):
                 dodge_pose(direction)
+                check('Burst widens view '+direction,lens.field_of_view>base_fov+7,
+                      [base_fov,lens.field_of_view])
                 yield from shot('dodge-'+direction)
             yield from play_time(.28)
             move = stage.p.get_actor_location()-start
@@ -108,6 +111,8 @@ def run():
             else:
                 check('Real backward travel '+label, -137<move.x<-118 and abs(move.y)<10 and free(), str(move))
             yield from play_time(.55)
+            check('Dodge view recovers '+label,abs(lens.field_of_view-base_fov)<.6 and
+                  abs(pc.get_control_rotation().yaw)<.01,[base_fov,lens.field_of_view,str(pc.get_control_rotation())])
             check('Held Ctrl does not repeat '+label,
                   (stage.p.get_actor_location()-start-move).length()<4 and free(),state())
         finally:
@@ -220,7 +225,7 @@ def run():
     yield from play_time(.36)
     yield from tap('LeftMouseButton',.16)
     check('Expired dodge never pulls the player back in',hp()==100 and free()
-          and mode()!='TAKEDOWN' and '[LMB]  Finish' not in prop('PromptText'),state())
+          and mode() not in ('TAKEDOWN','THROW') and '[LMB]  Finish' not in prop('PromptText'),state())
 
     yield from reset(6,190)
     down('W',True)
@@ -243,14 +248,48 @@ def run():
     check('Forward stops at the sentry and earns a finish',64<math.hypot(gap.x,gap.y)<102
           and prop('Health')==100 and '[LMB]  Finish' in prop('PromptText'),[str(gap),state()])
     mark=stage.p.get_actor_location()
-    yield from tap('LeftMouseButton',.19)
+    yield from tap('LeftMouseButton',.06)
     delta=stage.p.get_actor_location()-mark
-    yield from play_time(.32)
-    yield from shot('forward-finish')
-    check('Forward finishes in place',mode()=='TAKEDOWN' and not free() and rate()==1
+    check('Forward finishes in place',mode()=='THROW' and not free() and rate()==1
           and delta.length()<4, [str(delta),free(),state()])
-    yield from play_time(1.32)
+    start=clock()
+    heights=[]
+    yaws=[]
+    depths=[]
+    sight=-sentry().get_actor_right_vector()
+    for name, at in [('grip',0),('step',.20),('load',.48),('lift',.61),('cast',.70),
+                     ('invert',.77),('drop',.87),('impact',.97)]:
+        while clock()-start<at:
+            yield 0
+        heights.append([round(mesh().get_socket_location(b).z) for b in ('head','pelvis','foot_l','foot_r')])
+        yaws.append(round((pc.get_control_rotation().yaw%360)-180,1))
+        eye=lens.get_world_location()
+        depths.append([round((mesh().get_socket_location(b)-eye).dot(sight)) for b in ('pelvis','foot_l','foot_r')])
+        yield from shot('shoulder-'+name)
+    check('Hips pass above head, both boots follow',
+          any(hip>head+36 and min(l,r)>hip+17 for head,hip,l,r in heights),heights)
+    check('Back reaches mat before punches',heights[-1][1]<38 and hp()==100,heights)
+    check('Hips and both feet pass from behind the shoulder to the front',
+          max(depths[2])<-24 and min(depths[-1])>90 and
+          all(a[0]<b[0] for a,b in zip(depths[2:6],depths[3:7])),depths)
+    check('Camera keeps original heading through the throw',max(map(abs,yaws))<35,yaws)
+    yield from play_time(1.86)
     check('Forward finisher releases control',hp()==0 and free(),state())
+
+    # A shutter in the forward landing lane should keep the reward without a wall clip.
+    yield from reset(2)
+    yield from play_time(.325)
+    yield from slip()
+    shutter=prop('TutorialGate')
+    saved=shutter.get_actor_transform()
+    try:
+        shutter.set_actor_location(post+u.Vector(-105,0,195),False,True)
+        yield from tap('LeftMouseButton',.29)
+        check('Blocked landing chooses standing finish',mode()=='TAKEDOWN' and hp()==100 and not free(),state())
+        yield from play_time(1.68)
+        check('Standing fallback completes once and releases input',hp()==0 and rate()==1 and free(),state())
+    finally:
+        shutter.set_actor_transform(saved,False,True)
 
     # An attack held across the dodge cannot spend the new opportunity.
     yield from reset(2)
@@ -302,18 +341,18 @@ def run():
         yield from tap('LeftMouseButton', .07)
         yield from play_time(.066)
         check('One click starts the finisher '+str(drill),
-              mode()==('THROW' if drill==6 else 'TAKEDOWN') and rate()==1 and not free(), state())
+              mode()=='THROW' and rate()==1 and not free(), state())
         if drill==6:
-            yield from play_time(.94)
+            yield from play_time(1.14)
             yield from punches('mat',1.60)
         else:
-            yield from play_time(1.85)
+            yield from play_time(2.72)
         check('Finish and return '+str(drill), hp()==0 and free() and prop('Health')==100, state())
 
     yield from reset(6)
     yield from play_time(.77)
     yield from slip()
-    yield from tap('LeftMouseButton', 1.26)
+    yield from tap('LeftMouseButton', 1.46)
     check('Ground chain awaits final blow', hp()==100 and mode()=='THROW' and not free(), state())
     yield from shot('mat-chain')
     yield from tap('BackSpace', .21)
@@ -334,8 +373,8 @@ def run():
     dodge_pose('locked')
     yield from tap('LeftMouseButton', .42)
     check('Locked sidestep returns to finisher range', hp()==100 and rate()==1 and
-          mode()=='TAKEDOWN' and pc.is_look_input_ignored() and pc.is_move_input_ignored(), state())
-    yield from play_time(1.62)
+          mode()=='THROW' and pc.is_look_input_ignored() and pc.is_move_input_ignored(), state())
+    yield from play_time(2.38)
     check('Locked dodge finish releases both inputs', hp()==0 and free(),state())
 
     yield from reset(2)
@@ -392,17 +431,22 @@ def run():
     yield from reset(2)
     for i in range(6):
         yield from tap('LeftMouseButton', .24)
+    stage.pos(post.x+94,post.y)
+    yield from play_time(.05)
     yield from tap('E', .32)
+    check('Close weak E loads shoulder',mode()=='THROW' and hp()==16 and not free(),state())
     yield from shot('front-finish')
     yield from play_time(.09)
     yield from shot('front-return')
     yield from tap('BackSpace', .21)
-    yield from play_time(1.28)
+    yield from play_time(2.36)
     check('Reset mid-chain cancels pending hits', hp()==100 and rate()==1 and free(), state())
-    stage.pos(post.x-110, post.y)
-    pc.set_control_rotation(u.Rotator())
+    # A full throw exceeds the opening patrol pause. Approach the live guard
+    # from behind instead of assuming it is still on its spawn marker.
     yield from tap('C', .25)
-    stage.look(post+u.Vector(0,0,128))
+    rear=sentry().get_actor_location()-sentry().get_actor_right_vector()*99
+    stage.pos(rear.x,rear.y,stage.p.get_actor_location().z)
+    stage.look(sentry().get_actor_location()+u.Vector(0,0,128))
     yield from play_time(.13)
     check('Rear sneak prompt', 'Silent takedown' in prop('PromptText'), state())
     yield from tap('F', .39)

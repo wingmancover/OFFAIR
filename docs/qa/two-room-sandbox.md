@@ -1,5 +1,15 @@
 # 双房间改图副本
 
+## 2026-12-22 · 肩后向前摔、方向闪避和跳跃手臂
+
+仅用于隔离工程 `Lvl_3C_Test`。下文较早的处决选择和闪避表现以本节及[操作说明](../engineering/first-person-motion.md)为准。使用 UE [生成脚本](../../Tools/unreal/build_lab_shoulder_throw.py)单独生成[向前摔动画](../../Content/OFFAIR/MotionLab/AS_LabForwardCast.uasset)。未改地图、共享骨架、旧动画或双房间流程。
+
+- 无光、红光来招均可在完美闪避后重新点左键，优先过肩摔接地面日字冲拳。空手正对血量不超过 25 的守卫，双方间距小于 104 cm 时，E 处决也优先摔投。较远或空间不足时保留站立连拳。普通闪避后左键仍扣 36，守卫最低留 1 点血。
+- [近战测试](../../Tools/unreal/validate_lab_slip.py)在前闪处决中沿原交战方向采样。上肩时守卫髋部位于镜头后方 40 cm，双脚在后方 87 和 88 cm。翻过后髋部落在镜头前方 150 cm。八个采样点中镜头水平偏转最大 24.3°。另在 PIE 中临时把闸门移到落点，确认切换为站立处决，结束后恢复控制，并在测试内还原闸门。
+- 侧闪和后撤时视野从 95° 扩至 105°，前闪扩至 107°，随后复位。检查了锁定下侧闪回步、超时、持续按住、处决中重试、背后 F、爆头和搬运。重试清理闪避镜头、连拳时钟与输入限制。
+- [移动测试](../../Tools/unreal/validate_lab_sprint.py)检查起跳时左手前探、下落双手分开、落地缓冲和空中重试。[手臂专项](../../Tools/unreal/validate_lab_arms.py)按现有拳击和 HUSH 装备测试，保留对换弹、冲刺跳、转身和低头的旋转上限检查。持枪跳跃时右手掌朝向最大偏差为 0°，收势后再检查双臂。[世界模型测试](../../Tools/unreal/validate_lab_world.py)覆盖影子、监控进出、设备失效与死亡恢复。
+- Windows x64、UE 5.8.3，托管编译通过。离屏 PIE 使用固定 60 帧、受控站位、指定来招及引擎按键事件。近战 137/137，移动 48/48，手臂 78/78，世界模型 35/35。四组报告在 `Saved/Lab{Slip,Sprint,Arms,World}PIE/puzzle-result.json`。未验证实体键鼠手感、全部地形、打包版和 macOS。编译仍有既有 CS8604，离屏进程启动时仍出现两条既有的 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-22 · 仅完美闪避可接左键处决
 
 本节取代下方普通闪避也能处决的规则。仅调整隔离测试场 `Lvl_3C_Test` 的[反击选择](../../Script/OFFAIR/MotionLabFight.cs)与提示，未改地图、蓝图、共享资产或依赖。见[操作与判定](../engineering/first-person-motion.md)。

@@ -21,7 +21,14 @@ public partial class ARegionLoopDirector
     internal int LabSentryCountdown => labSentryDown && !LabCarryBusy ? (int)Math.Ceiling(labReturnTime) : -1;
     private double labPunchTime, labFlinch, labFlinchDuration;
     internal bool ExecutingSentry => labTakeTarget is not null && labTakeTarget == labSentry;
-    internal float LabCutWeight => (float)(RampLab(LabTakePhase,0,.17)-RampLab(LabTakePhase,.83,1));
+    internal float LabCutWeight
+    {
+        get
+        {
+            double phase=labHammerCombo ? HammerTime/HammerEnd : LabTakePhase;
+            return (float)(RampLab(phase,0,.17)-RampLab(phase,.83,1));
+        }
+    }
 
     private FVector labSparkOrigin, labSparkForward, labSparkRight;
     private double labSparkAge;

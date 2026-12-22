@@ -41,7 +41,9 @@ public partial class ARegionLoopDirector
         if (!CanReachLabGuard()) return false;
         if (LabGuardFinishable)
         {
-            BeginLabFinish(false);
+            var gap=player!.ActorLocation-labSentry!.ActorLocation;
+            gap.Z=0;
+            BeginFrontFinish(throwFirst:gap.Length()<104 && InGuardArc(gap));
             return true;
         }
         if (!LabMeleeEquipped || !LabGuardAggressive || labCounterStrike || labFlinch>0) return false;

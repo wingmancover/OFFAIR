@@ -10,13 +10,13 @@ namespace Offair.Managed;
 [UClass]
 public partial class ULabImpactCamera : UCameraModifier
 {
-    internal FRotator Kick, Framing;
+    internal FRotator Kick, Framing, Rush;
     public override void BlueprintModifyCamera(float deltaTime, FVector viewLocation, FRotator viewRotation,
         float fov, out FVector newViewLocation, out FRotator newViewRotation, out float newFov)
     {
         newViewLocation = viewLocation;
-        newViewRotation = new FRotator(viewRotation.Pitch+Kick.Pitch+Framing.Pitch,
-            viewRotation.Yaw+Kick.Yaw+Framing.Yaw,viewRotation.Roll+Kick.Roll+Framing.Roll);
+        newViewRotation = new FRotator(viewRotation.Pitch+Kick.Pitch+Framing.Pitch+Rush.Pitch,
+            viewRotation.Yaw+Kick.Yaw+Framing.Yaw+Rush.Yaw,viewRotation.Roll+Kick.Roll+Framing.Roll+Rush.Roll);
         newFov = fov;
     }
 }

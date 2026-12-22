@@ -274,7 +274,7 @@ public partial class ARegionHUD
             DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,shade));
         ShadeEdge(false);
         ShadeEdge(true);
-        if (stage.ExecutingSentry)
+        if (stage.LabFinishing)
         {
             float border = viewH*.037f*stage.LabCutWeight;
             var ink = new FLinearColor(.003f,.004f,.006f,1);

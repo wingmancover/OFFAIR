@@ -4,7 +4,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from validate_motion_lab import (stage,check,prop,down,tap,play_time,position)
+from validate_motion_lab import (stage,check,prop,down,tap,play_time,position,first_person_arms,shot)
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabSprintPIE'
 stage.report['input']='Engine WASD and both Shift keys, controlled positions, fists and C slide'
@@ -91,6 +91,35 @@ def run():
     yield from tap('C',.42)
     check('C stands after slide',not pawn.is_crouched,stats())
 
+    yield from mark()
+    # Sample the actual pose at three vertical speeds, independent of jump duration.
+    arms=first_person_arms(pawn)
+    def wrist(side):
+        v=arms.get_bone_location_by_name('hand_'+side,u.BoneSpaces.WORLD_SPACE)-lens.get_world_location()
+        return [round(v.dot(axis),2) for axis in (lens.get_forward_vector(),lens.get_right_vector(),lens.get_up_vector())]
+    rest=wrist('l'),wrist('r')
+    yield from tap('SpaceBar',.05)
+    drive=wrist('l'),wrist('r')
+    check('Jump drives the left hand ahead',mode()=='AIR' and move.velocity.z>0 and
+          drive[0][0]>drive[1][0]+3 and drive[0][2]>drive[1][2]+4,drive)
+    yield from shot('jump-drive')
+    yield from stage.until(lambda: move.velocity.z<-260,1.6)
+    spread=wrist('l'),wrist('r')
+    check('Both hands open on descent',spread[1][2]>drive[1][2]+4 and
+          spread[1][1]-spread[0][1]>40,spread)
+    yield from shot('jump-catch')
+    yield from stage.until(lambda: not move.is_falling(),1.6)
+    yield from play_time(.06)
+    absorb=wrist('l'),wrist('r')
+    check('Landing compresses wrists',all(a[2]<b[2]-5 for a,b in zip(absorb,spread)),absorb)
+    yield from shot('jump-land')
+    yield from play_time(.32)
+    check('Landing releases pose',mode()=='STAND' and all(abs(a-b)<1 for side,base in zip('lr',rest)
+          for a,b in zip(wrist(side),base)),[rest,wrist('l'),wrist('r')])
+    yield from tap('SpaceBar',.06)
+    yield from tap('BackSpace',.34)
+    check('Restart in flight clears pose',not move.is_falling() and
+          abs(wrist('l')[2]-rest[0][2])<1 and not pc.is_move_input_ignored(),stats())
     yield from mark()
     for key in ('LeftShift','RightShift'):
         yield from tap(key,.12)

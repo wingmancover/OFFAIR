@@ -177,7 +177,7 @@ public partial class ARegionLoopDirector
                 // Recheck reach for both follow-ups after stepping back in.
                 if (reachable && CanReachLabGuard(chest))
                 {
-                    if (perfectSlip) BeginDodgeFinish();
+                    if (perfectSlip) BeginFrontFinish(throwFirst:true);
                     else BeginLabStrike(true);
                     return;
                 }
@@ -211,19 +211,17 @@ public partial class ARegionLoopDirector
         else if (boxing && !striking && PromptText.Length==0) PromptText="[LMB]  Strike      [CTRL]  Dodge";
     }
 
-    private void BeginDodgeFinish()
+    private void BeginFrontFinish(bool throwFirst)
     {
-        if (slipMotion==SlipMotion.Pivot && HammerAttack)
+        if (throwFirst && LabMeleeEquipped && StartHammerCounter())
         {
             ClearLabSlip();
+            SetLabLock(false);
             labStrikeAge=0;
             labGuard=1;
-            if (StartHammerCounter())
-            {
-                labStrikeSide=1;
-                labCounterStrike=true;
-                return;
-            }
+            labStrikeSide=1;
+            labCounterStrike=true;
+            return;
         }
         BeginLabFinish(false);
     }

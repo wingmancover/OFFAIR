@@ -312,9 +312,71 @@ public partial class ARegionLoopDirector
             double carry = side>0 && LabHandHasProp ? .5 : 1;
             pose = pose with { Wrist=pose.Wrist+new FVector(7*reach,3*lift,5*reach-2*lift)*carry };
         }
+        if (jumpWeight>0 && !LabSwitching && labAction<=0 && (side>0 || !LabLeftOccupied)
+            && !(side>0 && LabHandHasProp))
+            pose=PoseJumpHand(pose,side);
         if (labGuard>0) pose=PoseLabFight(pose,side);
         else if (side>0) pose=PoseLabSwitch(pose);
         return DodgeSwing>0 ? PoseDodgeArm(pose,side) : pose;
+    }
+
+    private double jumpWeight, jumpRise, jumpFall, jumpLanding, jumpStrength;
+
+    private void ResetJumpPose()
+    {
+        jumpWeight=jumpRise=jumpFall=jumpStrength=0;
+        jumpLanding=1;
+    }
+
+    // Blend at takeoff, follow vertical velocity through the apex, then catch the landing.
+    private void TickJumpPose(double delta,FirstPersonMotion motion)
+    {
+        if (labClimbing || LabSliding || labTakeTarget is not null || LabCarryBusy || HammerHands || LabClashActive)
+        {
+            ResetJumpPose();
+            return;
+        }
+        var movement=player!.CharacterMovement;
+        if (movement.IsFalling())
+        {
+            jumpWeight=Math.Min(1,jumpWeight+delta/.135);
+            jumpRise=RampLab(movement.Velocity.Z,0,300);
+            jumpFall=RampLab(-movement.Velocity.Z,0,360);
+            jumpLanding=1;
+            jumpStrength=0;
+        }
+        else
+        {
+            if (motion.Landing>0 && jumpWeight>0)
+            {
+                jumpLanding=0;
+                jumpStrength=motion.Landing;
+            }
+            jumpLanding=Math.Min(1,jumpLanding+delta);
+            jumpWeight=Math.Max(0,jumpWeight-delta/.24);
+        }
+    }
+
+    private double JumpCatch => jumpStrength*(RampLab(jumpLanding,0,.075)-RampLab(jumpLanding,.075,.20));
+
+    private LabHand PoseJumpHand(LabHand pose,int side)
+    {
+        // The support arm has less room to swing when the right hand holds HUSH.
+        double w=SmoothLab(jumpWeight)*(1-LabReloadSupport)*(LabHandHasProp ? .58 : 1);
+        bool left=side<0;
+        var target=new FVector(31,20,-12);
+        var drive=left ? new FVector(34,14,-6) : new FVector(24,24,-18);
+        target+=(drive-target)*jumpRise;
+        target+=(new FVector(left ? 35 : 32,23,-8)-target)*jumpFall;
+        target+=new FVector(-6,2,-13)*JumpCatch;
+        return pose with
+        {
+            Wrist=pose.Wrist+(target-pose.Wrist)*w,
+            Brace=pose.Brace+(.45+.32*jumpFall-pose.Brace)*w,
+            Open=pose.Open+(.56+.3*jumpFall-.29*jumpRise-pose.Open)*w,
+            Pitch=pose.Pitch+(.04-.16*jumpFall-pose.Pitch)*w,
+            Fist=pose.Fist*(1-w), Gesture=pose.Gesture+(.4-pose.Gesture)*w
+        };
     }
 
     private LabHand LabBaseArmPose(FirstPersonMotion motion, int side)

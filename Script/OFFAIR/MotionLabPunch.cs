@@ -159,6 +159,17 @@ public partial class ARegionHUD
 {
     private void DrawHammerWarning(ARegionLoopDirector stage)
     {
+        float incoming=stage.BlindAttackSide();
+        if (incoming!=0)
+        {
+            float x=viewW*(incoming<0 ? .064f : .936f), y=viewH*.53f;
+            float side=Math.Sign(incoming), length=10+14*Math.Abs(incoming);
+            for (int sign=-1;sign<=1;sign+=2)
+            {
+                Stroke(x,y,x-side*length,y+sign*length*.68f,shadow,9);
+                Stroke(x,y,x-side*length,y+sign*length*.68f,amber,5);
+            }
+        }
         if (stage.LabPunchGlow(out float charge,out float flare,out float bearing) is not { } glow) return;
         float cx=viewW*.5f, cy=viewH*.5f;
         var tint=new FLinearColor(1,.026f,.009f,1);

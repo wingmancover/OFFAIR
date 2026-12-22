@@ -1,5 +1,16 @@
 # 双房间改图副本
 
+## 2026-12-22 · 主攻、侧翼和外围补位
+
+测试范围为隔离工程 `Lvl_3C_Test` 的[三人分工](../../Script/OFFAIR/MotionLabFormation.cs)、移动与出招调度。见[操作说明](../engineering/first-person-motion.md)。保留默认主角无敌，未改地图或蓝图。
+
+- [三人测试](../../Tools/unreal/validate_lab_squad.py) 47/47。开放场地采样中，主攻、侧翼、外围分别距玩家 1.83、2.58、4.36 m。主攻按出生序号 2 → 0 → 1 → 2 交接。连续记录到 7 次受击，生命维持 100，未发生重开。此顺序和距离是本次记录，实际取决于站位、遮挡和招式。
+- 受控近身站位下，主攻受拳后 0 → 1 接替，原侧翼从 2.07 m 推进到 1.36 m，原主攻从 1.12 m 退到 1.56 m。手枪击倒主攻后，另两人依次接管主攻和侧翼。再击倒一人，最后一人只占主攻。重开清除分工。固定重击演练无红光重叠，完美闪避处决仍对应实际出招者。
+- 靠墙转向 108° 后，正面的侧翼接手，随后 3.2 秒内最小守卫间距约 1.24 m。背后攻击测试自站位开始约 1.83 秒受击，含发现和起手时间。检查了 `Saved/LabSquadPIE` 中的 `formation.png`、`wall-turn.png`、`blind-warning.png`，背后提示位于来拳侧。
+- 单人可扣血回归中，[巡逻与视线](../../Tools/unreal/validate_lab_patrol.py) 48/48，[拳击与受击](../../Tools/unreal/validate_lab_reactions.py) 30/30。三组结果在 `Saved/LabSquadPIE`、`Saved/LabPatrolPIE`、`Saved/LabReactionsPIE` 的 `puzzle-result.json`。
+
+Windows x64、UE 5.8.3、.NET SDK 10.0.403。托管构建成功，原有 CS8604 警告仍在。使用 60 FPS 固定步长、有渲染的离屏 PIE 和引擎按键事件。日志仍有引擎启动阶段的两条 `LogAutomationTest: Error: Condition failed` 和阴影队列溢出警告。未做实体键鼠试玩、音效听感、完整双房间、打包或 macOS 验证。
+
 ## 2026-12-22 · 三人对练与主角无敌
 
 隔离工程 `Lvl_3C_Test` 默认生成一名精英和两名普通守卫，主角无敌。见[多人逻辑](../../Script/OFFAIR/MotionLabSquad.cs)与[操作说明](../engineering/first-person-motion.md)。未修改地图、蓝图、共享资产、依赖和正式双房间流程。

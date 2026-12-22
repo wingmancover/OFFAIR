@@ -113,6 +113,7 @@ public partial class ARegionLoopDirector
         foreach (var member in squad)
             if (Alive(member.Actor)) member.Actor!.DestroyActor();
         squad.Clear();
+        ResetFormation();
         attackTurn=lastAttacker=-1;
         nextAttackDelay=0;
         squad.Add(new(0,homePost));
@@ -198,6 +199,7 @@ public partial class ARegionLoopDirector
 
     private void UpdateLabPatrols(double dt)
     {
+        PlanFormation(dt);
         for (int i=0;i<squad.Count;i++)
         {
             using var visit=new GuardVisit(this,i);
@@ -221,10 +223,15 @@ public partial class ARegionLoopDirector
         if (attackTurn>=0)
         {
             var active=squad[attackTurn];
-            if (active.PunchSide!=0 && Alive(active.Actor) && !active.Actor!.ActorHiddenInGame) return;
+            if (active.PunchSide!=0 && Alive(active.Actor) && !active.Actor!.ActorHiddenInGame)
+            {
+                using var visit=new GuardVisit(this,attackTurn);
+                if (!AdaptiveGuard || active==leadGuard || !Withdrawing) return;
+            }
             lastAttacker=attackTurn;
             attackTurn=-1;
-            nextAttackDelay=.22;
+            blindTell=0;
+            nextAttackDelay=active.PunchSide!=0 ? .10 : .22;
         }
         nextAttackDelay=Math.Max(0,nextAttackDelay-dt);
         if (nextAttackDelay>0 || LabFinishing || LabClashActive || LabSettingsOpen ||
@@ -233,14 +240,17 @@ public partial class ARegionLoopDirector
         {
             int slot=(lastAttacker+n)%squad.Count;
             using var visit=new GuardVisit(this,slot);
+            if (AdaptiveGuard && opponent!=leadGuard) continue;
             if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || !LabGuardAggressive || !CanCommit ||
                 LabWeak || opponent.Flinch>0 || opponent.PunchTime>0 || opponent.PunchTime < -dt) continue;
             var offset=player!.ActorLocation-labSentry!.ActorLocation;
             offset.Z=0;
             if (offset.Length()<StrikeReach ? !InGuardArc(offset) : !CanStartLabStep(offset)) continue;
+            if (WaitForBlindAttack(dt)) return;
             attackTurn=slot;
-            break;
+            return;
         }
+        blindTell=0;
     }
 
     private void TickLabPartners(double dt)

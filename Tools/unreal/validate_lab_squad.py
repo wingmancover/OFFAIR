@@ -30,6 +30,21 @@ def run():
     def aim(a,z=140):
         stage.look(a.get_actor_location()+u.Vector(0,0,z))
 
+    def roles():
+        return tuple(int(item.split('=')[1]) for item in prop('LabFormation').split())
+
+    def ranges():
+        p=pawn.get_actor_location()
+        return [round(u.Vector(a.get_actor_location().x-p.x,a.get_actor_location().y-p.y,0).length()) for a in trio]
+
+    def arrange(points,center_y=-775):
+        stage.pos(3100,center_y)
+        pc.set_control_rotation(u.Rotator(yaw=180,pitch=-9))
+        for a,(x,y) in zip(trio,points):
+            mark=u.Vector(3100+x,center_y+y,posts[0].z)
+            yaw=u.MathLibrary.find_look_at_rotation(mark,pawn.get_actor_location()).yaw-90
+            a.set_actor_location_and_rotation(mark,u.Rotator(yaw=yaw),False,True)
+
     def reset():
         yield from tap('BackSpace',.20)
         check('Exactly three guards after retry',len(guards())==3 and all(not downed(a) for a in guards()),state())
@@ -60,11 +75,26 @@ def run():
     check('All three close on the same player',min(shifts)>60,shifts)
     yield from shot('pursuit')
     current=attempt()
+    changes=[]
+    spread=[]
+    sample=[]
     hits=[]
     minimum=10000
     start=clock()
     prev=False
     while clock()-start<14 and len(hits)<7:
+        jobs=roles()
+        assert len(set(j for j in jobs if j>=0))==sum(j>=0 for j in jobs),jobs
+        gaps=ranges()
+        if not changes or jobs!=changes[-1][1]:
+            changes.append((round(clock()-start,2),jobs,gaps))
+        if not sample or clock()-start>sample[-1][0]+.35:
+            sample.append([round(clock()-start,2),jobs,gaps])
+        if min(jobs)>=0:
+            l,w,o=(gaps[i] for i in jobs)
+            if 85<=l<=185 and 195<=w<=310 and 335<=o<=505 and not spread:
+                spread=[jobs,l,w,o]
+                yield from shot('formation')
         v=pawn.get_velocity()
         struck=v.length()>155
         if struck and not prev:
@@ -75,19 +105,68 @@ def run():
         assert prop('Health')==100 and attempt()==current and prop('DeathCount')==deaths,state()
         yield 0
     yield from shot('surrounded')
+    stage.report['formation_samples']=sample
     check('Guard capsules keep separate',minimum>75,minimum)
     check('Repeated impacts leave the player alive at full health',len(hits)>=6 and prop('Health')==100
           and attempt()==current,[hits,state()])
 
+    check('Leader, wing and reserve occupy different ranges',bool(spread),spread or sample)
+    check('Wing takes point and reserve moves in',any(min(a[1])>=0 and b[1]==(a[1][1],a[1][2],a[1][0])
+          for a,b in zip(changes,changes[1:])),changes)
+    check('Each guard gets a lead turn',{r[1][0] for r in changes if min(r[1])>=0}=={0,1,2},changes)
+    check('Different guard contacts stay separated',all(b[0]-a[0]>.29 for a,b in zip(hits,hits[1:])),hits)
+
+    # Strike before even a randomly chosen armoured wind-up can start.
+    trio=yield from reset()
+    arrange([(-112,0),(-95,145),(-132,-162)])
+    yield from play_time(.625)
+    before=roles()
+    yield from tap('LeftMouseButton',.15)
+    after=roles()
+    check('Pressed guard yields to the wing',before==(0,1,2) and after==(1,2,0) and hp()==82,
+          [before,after,ranges(),state()])
+    near=ranges()[1]
+    yield from play_time(.53)
+    check('New lead closes while former lead gives space',ranges()[1]<near and ranges()[0]>133,
+          [near,ranges(),roles()])
+
+    # A single fighter outside the view must wind up audibly before contact.
+    trio=yield from reset()
+    arrange([(-112,0),(-685,390),(-699,-359)])
+    pc.set_control_rotation(u.Rotator(yaw=18))
+    start=clock()
+    yield from play_time(1.045)
+    yield from shot('blind-warning')
+    yield from stage.until(lambda:pawn.get_velocity().length()>155,1.9)
+    delay=clock()-start
+    check('Rear attack leaves a warning interval',delay>1.58 and prop('Health')==100,[delay,roles(),state()])
+
+    # Shift view by 108 degrees before the opener commits. The left guard now
+    # has the clear approach while the reserve is up against the outer wall.
+    trio=yield from reset()
+    arrange([(-182,0),(-150,170),(-214,-198)],-1335)
+    yield from play_time(.86)
+    before=roles()
+    pc.set_control_rotation(u.Rotator(yaw=72,pitch=-9))
+    yield from play_time(.27)
+    check('Turn hands the approach to a visible wing',before==(0,1,2) and roles()==(1,2,0),
+          [before,roles(),ranges()])
+    start=clock()
+    wall=0
+    spacing=10000
+    while clock()-start<3.2:
+        loc=[a.get_actor_location() for a in trio]
+        wall=min(wall,*(p.y for p in loc))
+        spacing=min(spacing,*[(loc[i]-loc[j]).length() for i,j in [(0,1),(0,2),(1,2)]])
+        yield 0
+    check('Wall-side exchange stays on deck and separated',wall>-1565 and spacing>75 and prop('Health')==100,
+          [round(wall),round(spacing),roles()])
+    yield from shot('wall-turn')
+
     # Pin the test marks only in this drill. Isolate the three attack clocks from pushback.
     stage.d.set_editor_property('LabAttackDrill',6)
     trio=yield from reset()
-    stage.pos(3100,-775)
-    pc.set_control_rotation(u.Rotator(yaw=180,pitch=-9))
-    for a,(x,y) in zip(trio,[(-112,0),(-52,100),(-52,-100)]):
-        mark=u.Vector(3100+x,-775+y,posts[0].z)
-        yaw=u.MathLibrary.find_look_at_rotation(mark,pawn.get_actor_location()).yaw-90
-        a.set_actor_location_and_rotation(mark,u.Rotator(yaw=yaw),False,True)
+    arrange([(-112,0),(-52,100),(-52,-100)])
 
     def warned(actor):
         return any(c.get_editor_property('intensity')>.1 for c in actor.get_components_by_class(u.PointLightComponent)
@@ -183,18 +262,32 @@ def run():
         yield from play_time(.33)
         for index in (2,1):
             a=trio[index]
-            behind=a.get_actor_location()-a.get_actor_right_vector()*265
-            stage.pos(behind.x,behind.y)
+            if index==2:
+                arrange([(-174,254),(-129,-168),(-140,0)])
+                yield from stage.until(lambda:roles()==(2,1,0),1.3)
+            else:
+                behind=a.get_actor_location()-a.get_actor_right_vector()*265
+                stage.pos(behind.x,behind.y)
             for _ in range(9):
                 stage.look(mesh(a).get_socket_location('head')+u.Vector(0,0,5))
                 yield 0
             yield from tap('LeftMouseButton',.24)
             check('HUSH targets guard '+str(index),downed(a) and not downed(trio[0]),state())
+            if index==2:
+                check('Fallen lead is replaced by wing and reserve fills the vacant wing',
+                      roles()==(1,0,-1),[roles(),ranges()])
     finally:
         down('RightMouseButton',False)
     check('Two fallen guards, one still standing',sum(downed(a) for a in trio)==2 and prop('Ammo')==1,state())
+    a=trio[0]
+    p=a.get_actor_location()+a.get_actor_right_vector()*180
+    stage.pos(p.x,p.y)
+    aim(a)
+    yield from stage.until(lambda:roles()==(0,-1,-1),2)
+    check('Last fighter owns only the lead role',roles()==(0,-1,-1),roles())
     current=attempt()
     fresh=yield from reset()
+    check('Retry clears every formation assignment',roles()==(-1,-1,-1),roles())
     check('Retry destroys old actors and restores inputs',attempt()==current+1 and
           not any(a in fresh for a in trio) and not pc.is_look_input_ignored() and not pc.is_move_input_ignored()
           and prop('Health')==100 and u.GameplayStatics.get_global_time_dilation(stage.w)==1,state())

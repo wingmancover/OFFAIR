@@ -10,7 +10,7 @@ public partial class ARegionLoopDirector
     // Patrol owns perception. A positive drill still plays the fixed choreography
     // from a marked distance, without the opponent choosing a different move.
     private bool AdaptiveGuard => LabAttackDrill<=0 || LabAttackDrill>=GuardChains.Length;
-    private enum Duel { None, Watch, Circle, Slip, Close, Brace, Guard, Catch, Reply, Break, Attack, Recover }
+    private enum Duel { None, Watch, Circle, Slip, Close, Brace, Guard, Catch, Reply, Break, Attack, Recover, Support }
     private enum Footwork { Ready, Left, Right, In, Out, Feint, Brace, Catch }
     private readonly Dictionary<Footwork,TStrongObjectPtr<UAnimSequence>> labSteps = new();
     private const double GuardQuietTime=.56;
@@ -83,7 +83,9 @@ public partial class ARegionLoopDirector
         // circles towards its unprotected side. Swap feet near a wall.
         var toPost=labSentryPost-labSentry!.ActorLocation;
         double along=FVector.Dot(flank,toPost);
-        opponent.CircleSide=Math.Abs(along)>62 ? Math.Sign(along)
+        double bearing=opponent==leadGuard && wingGuard is not null ? GuardBearing(opponent) : 0;
+        opponent.CircleSide=Math.Abs(bearing) is >12 and <80 ? Math.Sign(bearing)
+            : Math.Abs(along)>62 ? Math.Sign(along)
             : opponent.CircleSide!=0 ? -opponent.CircleSide : Random.Shared.Next(2)==0 ? -1 : 1;
         if (labStepCue?.Value is { } step) UGameplayStatics.SpawnSound2D(step,.19f,.72f);
         Tactic(Duel.Circle,.48+.23*Random.Shared.NextDouble());
@@ -199,7 +201,7 @@ public partial class ARegionLoopDirector
         var forward=FVector.Normalize(offset);
         var flank=FVector.Cross(new FVector(0,0,1),forward);
         opponent.Closing=false;
-        if (opponent.Tactic==Duel.None)
+        if (opponent.Tactic is Duel.None or Duel.Support)
         {
             Tactic(Duel.Watch,gap<135 ? .32 : .44+.18*Random.Shared.NextDouble());
             if (labServoCue?.Value is { } servo) UGameplayStatics.SpawnSound2D(servo,.37f,.82f);
@@ -280,7 +282,10 @@ public partial class ARegionLoopDirector
                     if (opponent.DuelAge>1.65) Tactic(Duel.Watch,.35);
                     break;
                 }
-                if (!StepOnDeck(forward,Math.Min(gap-StepReach+1,dt*(opponent.Tactic==Duel.Reply ? 224 : 167)),Footwork.In))
+                var approach=forward;
+                if (opponent==leadGuard && wingGuard is not null && gap>185 && Math.Abs(GuardBearing(opponent))<80)
+                    approach=FVector.Normalize(forward+flank*Math.Clamp(GuardBearing(opponent)/34,-.65,.65));
+                if (!StepOnDeck(approach,Math.Min(gap-StepReach+1,dt*(opponent.Tactic==Duel.Reply ? 224 : 167)),Footwork.In))
                 {
                     if (opponent.DuelAge>.18) PickFlank(flank);
                 }

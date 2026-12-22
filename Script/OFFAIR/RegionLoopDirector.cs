@@ -29,6 +29,7 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial string LabAlert { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial int LabSentryHealth { get; set; }
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial string LabTactic { get; set; }
+    [UProperty(PropertyFlags.BlueprintReadOnly)] public partial string LabFormation { get; set; }
     // Serialized by older Motion Lab maps. Combat now selects moves by distance and opportunity.
     [UProperty(PropertyFlags.EditAnywhere)] public partial FVector LabAttackWeights { get; set; }
     // Motion Lab defaults to three opponents and an invulnerable player.

@@ -116,7 +116,7 @@ public partial class ARegionLoopDirector
         if (t<at+.23) return;
         CancelLabClash();
         ReactLab(LabReaction.Open,.32);
-        labPunchTime=-.38;
+        opponent.PunchTime=-.38;
     }
 
     private void ApplyLabClashView(ref FVector offset,FVector forward,FVector right)

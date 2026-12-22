@@ -134,8 +134,7 @@ public partial class ARegionLoopDirector
             labHushStreak = CreateEffect(end,PlayerTracerMaterial);
             ExpireEffect(labHushStreak,.055f);
         }
-        if (target is not null && target==labSentry) ShootLabSentry(hit,forward);
-        else
+        if (!HitLabOpponent(target,hit,forward))
         {
             HearLabNoise(475);
             LabTag(target);
@@ -286,7 +285,6 @@ public partial class ARegionHUD
         {
             DrawDodgeRush(stage);
             DrawLabInjury(stage);
-            DrawHammerWarning(stage);
             if (stage.Health<100)
             {
                 float width = Math.Clamp(stage.Health,0,100)*2;
@@ -304,11 +302,19 @@ public partial class ARegionHUD
                 Box(viewW*.5f-72,y+18,144*stage.LabStagger,4,coral);
             }
         }
-        bool showHealth=DrawLabHealth(stage);
+        bool showHealth=false;
+        for (int i=0;i<stage.LabGuardCount;i++)
+        {
+            using var visit=new ARegionLoopDirector.GuardVisit(stage,i);
+            if (!remote) DrawHammerWarning(stage);
+            if (DrawLabHealth(stage)) showHealth=true;
+            else DrawLabEye(stage);
+        }
+        if (stage.LabInvulnerable && !remote)
+            Label("INVULNERABLE",46,145,18,mint);
         bool inFight=showHealth && stage.LabTool==1 && !stage.LabScanning && !stage.LabSwitching;
         if (!inFight)
         {
-            if (!showHealth) DrawLabEye(stage);
             Stroke(46,36,46,110,tint,3);
             Label(remote ? (stage.LabPuckRemote ? "POCKET CAM    /    LIVE" : "CAM  01    /    LIVE") : stage.LabScanning ? "SIGNAL KEY    /    SCAN" : "STAGE  03    /    MOVEMENT",66,50,22,tint);
             Label(remote ? "Mouse to pan    /    Q to disconnect" : stage.LabScanning ? (stage.LabPuckScan ? "Pocket camera" : "Overhead camera") : stage.LabObjective,66,90,29,white);

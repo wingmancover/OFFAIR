@@ -4,6 +4,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+from validate_motion_lab import solo_drill
 from validate_motion_lab import (stage, check, prop, down, play_time, tap, position, face,
                                  shot, link_camera, mouse, delta)
 from validate_remote_look import swipe, aim as aim_feed
@@ -30,6 +31,7 @@ def verify():
         stage.L.editor_request_begin_play()
         yield 3
         stage.setup()
+        yield from solo_drill()
         yield from play_time(.65)
 
     def read():

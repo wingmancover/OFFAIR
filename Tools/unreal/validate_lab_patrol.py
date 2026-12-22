@@ -5,6 +5,7 @@ import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_lab_sentry import sentry
+from validate_motion_lab import solo_drill
 from validate_motion_lab import stage,prop,check,play_time,tap,shot
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabPatrolPIE'
@@ -16,6 +17,7 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    yield from solo_drill()
     pawn,pc=stage.p,stage.pc
     # The patrol can already be in motion by the end of the editor startup wait.
     yield from tap('BackSpace',.20)

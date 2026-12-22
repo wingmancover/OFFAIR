@@ -7,26 +7,23 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    private bool WindingUp => labPunchSide!=0 && labPunchTime<PunchContact && !labSentryDown;
+    private bool WindingUp => opponent.PunchSide!=0 && opponent.PunchTime<PunchContact && !labSentryDown;
     private bool UnlitWindup => WindingUp && !HammerAttack;
     private bool HammerWinding => WindingUp && HammerAttack;
-    private double LabCharge => RampLab(labPunchTime,0,PunchContact-PerfectSlipLead);
-    private double LabFlare => RampLab(labPunchTime,PunchContact-PerfectSlipLead-.085,PunchContact-PerfectSlipLead);
-    private UPointLightComponent? labPunchLight;
-    private UAudioComponent? labChargeSound;
-    private bool labCharging, labChargePaused;
+    private double LabCharge => RampLab(opponent.PunchTime,0,PunchContact-PerfectSlipLead);
+    private double LabFlare => RampLab(opponent.PunchTime,PunchContact-PerfectSlipLead-.085,PunchContact-PerfectSlipLead);
 
     private void StartHammerWarning()
     {
-        labCharging=true;
+        opponent.Charging=true;
         if (labLoadCue?.Value is { } load)
-            labChargeSound=UGameplayStatics.SpawnSound2D(load,.72f);
+            opponent.ChargeSound=UGameplayStatics.SpawnSound2D(load,.72f);
     }
 
     private void BuildHammerWarning(ASkeletalMeshActor guard)
     {
         labPunchGlow ??= new(MakePunchGlow());
-        labPunchLight=guard.AddComponentByClass<UPointLightComponent>(true,FTransform.Identity,c =>
+        opponent.PunchLight=guard.AddComponentByClass<UPointLightComponent>(true,FTransform.Identity,c =>
         {
             c.Mobility=EComponentMobility.Movable;
             c.CastShadows=false;
@@ -39,12 +36,12 @@ public partial class ARegionLoopDirector
 
     private void StopHammerWarning()
     {
-        if (!labCharging) return;
-        labCharging=labChargePaused=false;
-        if (labChargeSound is not null && SystemLibrary.IsValid(labChargeSound))
-            labChargeSound.Stop();
-        labChargeSound=null;
-        if (labPunchLight is { } light && SystemLibrary.IsValid(light))
+        if (!opponent.Charging) return;
+        opponent.Charging=opponent.ChargePaused=false;
+        if (opponent.ChargeSound is not null && SystemLibrary.IsValid(opponent.ChargeSound))
+            opponent.ChargeSound.Stop();
+        opponent.ChargeSound=null;
+        if (opponent.PunchLight is { } light && SystemLibrary.IsValid(light))
             light.Intensity=0;
     }
 
@@ -55,12 +52,12 @@ public partial class ARegionLoopDirector
             StopHammerWarning();
             return;
         }
-        if (labChargePaused!=LabSettingsOpen && labChargeSound is { } cue && SystemLibrary.IsValid(cue))
+        if (opponent.ChargePaused!=LabSettingsOpen && opponent.ChargeSound is { } cue && SystemLibrary.IsValid(cue))
         {
-            labChargePaused=LabSettingsOpen;
-            cue.Paused=labChargePaused;
+            opponent.ChargePaused=LabSettingsOpen;
+            cue.Paused=opponent.ChargePaused;
         }
-        if (labPunchLight is { } light && SystemLibrary.IsValid(light))
+        if (opponent.PunchLight is { } light && SystemLibrary.IsValid(light))
         {
             var chest=LabLockPoint+MathLibrary.GetRightVector(labSentry.ActorRotation)*26;
             light.SetWorldLocation(chest,false,out _,true);
@@ -125,8 +122,8 @@ public partial class ARegionLoopDirector
     {
         if (DodgedLabPunch())
         {
-            labContact=GuardContact.Slipped;
-            chainLimit=labBeat+1;
+            opponent.Contact=GuardContact.Slipped;
+            opponent.ChainLimit=opponent.Beat+1;
             // Contact is consumed once. Follow-ups require a new attack edge.
             counterLeft=.44;
             dodgeThreat=false;
@@ -137,7 +134,7 @@ public partial class ARegionLoopDirector
         }
 
         if (!exposed) return;
-        labContact=GuardContact.Hit;
+        opponent.Contact=GuardContact.Hit;
         ClearLabSlip();
         bool heavy=CurrentBeat.Heavy;
         if (heavy)
@@ -150,11 +147,11 @@ public partial class ARegionLoopDirector
             bodyMotion?.Impulse(1.1);
         }
         player!.LaunchCharacter(FVector.Normalize(toBody)*(heavy ? 530 : 260),true,false);
-        StartLabImpact(heavy ? LabImpact.Break : LabImpact.Hurt,labPunchSide);
+        StartLabImpact(heavy ? LabImpact.Break : LabImpact.Hurt,opponent.PunchSide);
         float before=Health;
         int attempt=AttemptId;
         ApplyRegionDamage(heavy ? 28 : 18,attempt);
-        if (attempt==AttemptId && Health>0 && Health<before) RecordLabInjury(-toBody,heavy);
+        if (attempt==AttemptId && Health>0 && (LabInvulnerable || Health<before)) RecordLabInjury(-toBody,heavy);
     }
 }
 

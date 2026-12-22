@@ -27,7 +27,7 @@ public partial class ARegionLoopDirector
     }
 
     // Separate the local pose clock from movement, input, camera and perfect-dodge dilation.
-    private double contactStop, strikeDelta, faultAge;
+    private double contactStop, strikeDelta;
     private FVector? pendingFall;
     private int nextBeat, fistBeat;
     private double stringLeft;
@@ -64,8 +64,8 @@ public partial class ARegionLoopDirector
 
     private void ReactLab(LabReaction reaction,double seconds)
     {
-        faultAge=0;
-        labFlinch=labFlinchDuration=seconds;
+        opponent.FaultAge=0;
+        opponent.Flinch=opponent.FlinchDuration=seconds;
         labManny!.PlayAnimation(labReactions[reaction].Value!,false);
         labManny.Stop();
         // Show the first displaced pose during hit stop. Don't freeze the neutral stance.
@@ -74,21 +74,21 @@ public partial class ARegionLoopDirector
 
     private void TickLabFault(double dt)
     {
-        if (faultAge==0)
+        if (opponent.FaultAge==0)
         {
             ClearDuel();
-            labClosing=false;
+            opponent.Closing=false;
             labManny!.PlayAnimation(labReactions[LabReaction.Fault].Value!,false);
             labManny.Stop();
         }
-        if (faultAge==0 || (int)(faultAge/1.7)!=(int)((faultAge+dt)/1.7))
+        if (opponent.FaultAge==0 || (int)(opponent.FaultAge/1.7)!=(int)((opponent.FaultAge+dt)/1.7))
         {
-            PlayShell(LabShell.Fault,faultAge==0 ? .6f : .23f);
+            PlayShell(LabShell.Fault,opponent.FaultAge==0 ? .6f : .23f);
             StartLabSparks(labManny!.GetSocketLocation("upperarm_l"),
                 MathLibrary.GetRightVector(labSentry!.ActorRotation));
         }
-        faultAge+=dt;
-        labManny!.SetPosition((float)(faultAge<.5 ? faultAge : .5+(faultAge-.5)%1),false);
+        opponent.FaultAge+=dt;
+        labManny!.SetPosition((float)(opponent.FaultAge<.5 ? opponent.FaultAge : .5+(opponent.FaultAge-.5)%1),false);
     }
 
     private bool BodyHook => fistBeat==1 && !labCounterStrike && !LabAirStrike && !powerFist;

@@ -7,36 +7,34 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     internal const int LabMaxIntegrity = 100, LabFinishThreshold = 25;
-    private double labDamageAge;
-    private int labHealthBeforeHit;
-    private bool LabWeak => LabSentryHealth is >0 and <=LabFinishThreshold;
+    private bool LabWeak => opponent.Health is >0 and <=LabFinishThreshold;
     private const int LabCounterDamage = 40;
 
     private void ResetLabIntegrity()
     {
-        LabSentryHealth=labHealthBeforeHit=LabMaxIntegrity;
-        labDamageAge=3;
+        opponent.Health=opponent.HealthBeforeHit=LabMaxIntegrity;
+        opponent.DamageAge=3;
     }
 
     private void DamageLabSentry(int damage)
     {
-        int previous=LabSentryHealth;
+        int previous=opponent.Health;
         int trail=(int)Math.Ceiling(LabTrailHealth);
-        LabSentryHealth=Math.Max(0,previous-damage);
-        if (LabSentryHealth==previous) return;
-        labHealthBeforeHit=Math.Max(previous,trail);
-        labDamageAge=0;
+        opponent.Health=Math.Max(0,previous-damage);
+        if (opponent.Health==previous) return;
+        opponent.HealthBeforeHit=Math.Max(previous,trail);
+        opponent.DamageAge=0;
     }
 
-    internal double LabTrailHealth => LabSentryHealth+
-        (labHealthBeforeHit-LabSentryHealth)*(1-RampLab(labDamageAge,.13,.54));
-    internal bool LabGuardFinishable => LabWeak && !HammerWinding && !labHammerRising && !labHammerCombo && !LabClashActive;
+    internal double LabTrailHealth => opponent.Health+
+        (opponent.HealthBeforeHit-opponent.Health)*(1-RampLab(opponent.DamageAge,.13,.54));
+    internal bool LabGuardFinishable => LabWeak && !HammerWinding && !opponent.HammerRising && !labHammerCombo && !LabClashActive;
     internal bool LabHealthAnchor(out FVector anchor)
     {
         anchor=default;
         if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || ExecutingSentry
             || RemoteActive || !Alive(controller) || labManny is null
-            || (!LabGuardAggressive && labDamageAge>2.6)) return false;
+            || (!LabGuardAggressive && opponent.DamageAge>2.6)) return false;
         controller!.GetPlayerViewPoint(out var eye,out var view);
         var head=LabGuardHead;
         var chest=labManny.GetSocketLocation("spine_04");
@@ -60,7 +58,7 @@ public partial class ARegionHUD
         float w=Math.Min(192,viewW*.21f), left=cx-w*.5f;
         const float max=ARegionLoopDirector.LabMaxIntegrity;
         float notch=w*ARegionLoopDirector.LabFinishThreshold/max;
-        int hp=stage.LabSentryHealth;
+        int hp=stage.CurrentGuardHealth;
         bool weak=hp<=ARegionLoopDirector.LabFinishThreshold;
         var ink=stage.LabGuardFinishable ? amber : weak ? coral : white;
         var dark=new FLinearColor(.008f,.014f,.021f,.88f);

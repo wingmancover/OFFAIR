@@ -31,7 +31,10 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial string LabTactic { get; set; }
     // Serialized by older Motion Lab maps. Combat now selects moves by distance and opportunity.
     [UProperty(PropertyFlags.EditAnywhere)] public partial FVector LabAttackWeights { get; set; }
-    // The lab sparring partner is elite by default. Standard guards block but never slip punches.
+    // Motion Lab defaults to three opponents and an invulnerable player.
+    [UProperty(PropertyFlags.EditAnywhere)] public partial bool LabSoloDrill { get; set; }
+    [UProperty(PropertyFlags.EditAnywhere)] public partial bool LabDamageEnabled { get; set; }
+    // The lead guard is elite by default. Standard guards block but never slip punches.
     [UProperty(PropertyFlags.EditAnywhere)] public partial bool LabStandardGuard { get; set; }
     // 0 adapts to the exchange. 1..17 select a fixed training pattern.
     [UProperty(PropertyFlags.EditAnywhere)] public partial int LabAttackDrill { get; set; }
@@ -355,7 +358,12 @@ public partial class ARegionLoopDirector : AActor
     public bool RequestRegionDeath(int expectedAttempt)
     {
         if (!Initialized || Transition != 0 || expectedAttempt != AttemptId || !Alive(player) || !Alive(controller)) return false;
-        if (MotionLab) { ResetLab(true); return true; }
+        if (MotionLab)
+        {
+            if (LabInvulnerable) return false;
+            ResetLab(true);
+            return true;
+        }
         BeginDeath(false); return true;
     }
 
@@ -445,7 +453,7 @@ public partial class ARegionLoopDirector : AActor
     public void ApplyRegionDamage(float damage, int expectedAttempt)
     {
         if (!Initialized || Transition != 0 || expectedAttempt != AttemptId || damage <= 0) return;
-        Health = Math.Max(0, Health - damage);
+        if (!LabInvulnerable) Health = Math.Max(0, Health - damage);
         if (Health > 0 && CanDriveBodyView) bodyMotion?.Impulse(.72);
         if (Health == 0) RequestRegionDeath(expectedAttempt);
     }

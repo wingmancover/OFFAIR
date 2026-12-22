@@ -10,7 +10,7 @@ public partial class ARegionLoopDirector
     // The adaptive guard has its own two-hand clip. Numbered drills share
     // their original hammer and can still link into other moves.
     private TStrongObjectPtr<UAnimSequence>? labHammerClip;
-    private bool HammerAttack => labChain==HammerChain;
+    private bool HammerAttack => opponent.Chain==HammerChain;
     private const double GroundRecovery=.90;
     // In guard space +Y is behind the player's shoulder, -Y is straight ahead.
     private FVector GroundForward => -MathLibrary.GetRightVector(labSentry!.ActorRotation);
@@ -46,7 +46,7 @@ public partial class ARegionLoopDirector
         bodyMotion?.Impulse(strength);
         if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.66f,pitch);
     }
-    private bool labHammerCombo, labHammerRising;
+    private bool labHammerCombo;
     private bool HammerHands => labHammerCombo;
     internal bool LabFinishing => ExecutingSentry || labHammerCombo;
     private FRotator labHammerView;
@@ -85,9 +85,9 @@ public partial class ARegionLoopDirector
         controller.IgnoreLookInput=true;
         pawn.CharacterMovement.StopMovementImmediately();
         pawn.StopJumping();
-        labPunchSide=0;
-        labStepTaken=labStepDistance=0;
-        labFlinch=0;
+        opponent.PunchSide=0;
+        opponent.StepTaken=opponent.StepDistance=0;
+        opponent.Flinch=0;
         labManny!.PlayAnimation(cast,false);
         labManny.Stop();
         labManny.SetPosition(0,false);
@@ -107,7 +107,7 @@ public partial class ARegionLoopDirector
         }
         labCounterStrike=false;
         labStrikeSide=0;
-        labPunchTime=-.42;
+        opponent.PunchTime=-.42;
         if (!Alive(labSentry) || labSentryDown || labManny is null || !SystemLibrary.IsValid(labManny)) return;
         if (interrupted)
         {
@@ -116,8 +116,8 @@ public partial class ARegionLoopDirector
         }
         else
         {
-            labHammerRising=true;
-            labFlinch=labFlinchDuration=GroundRecovery;
+            opponent.HammerRising=true;
+            opponent.Flinch=opponent.FlinchDuration=GroundRecovery;
             Tactic(Duel.Recover,GroundRecovery+.20);
             labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
                 "/Game/OFFAIR/MotionLab/AS_LabUppercutRoll.AS_LabUppercutRoll"),false);
@@ -128,12 +128,12 @@ public partial class ARegionLoopDirector
 
     private void RiseFromHammer(double delta)
     {
-        labFlinch=Math.Max(0,labFlinch-delta);
-        labManny!.SetPosition((float)(5-labFlinch),false);
-        if (labFlinch>0) return;
-        labHammerRising=false;
+        opponent.Flinch=Math.Max(0,opponent.Flinch-delta);
+        labManny!.SetPosition((float)(5-opponent.Flinch),false);
+        if (opponent.Flinch>0) return;
+        opponent.HammerRising=false;
         IdleLabSentry();
-        labPunchTime=-.24;
+        opponent.PunchTime=-.24;
     }
 
     private void AdvanceHammerCounter(double delta)

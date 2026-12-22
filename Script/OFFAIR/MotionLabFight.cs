@@ -58,7 +58,7 @@ public partial class ARegionLoopDirector
     private double labGuard, labReadyTime;
     internal bool LabTargetLocked { get; private set; }
     internal FVector LabLockPoint => labManny!.GetSocketLocation("spine_04");
-    private int labPunchSide, labStrikeSide;
+    private int labStrikeSide;
     private double labStrikeAge, labUpperLane;
     private string? LabFightStance => LabDazed ? "STAGGER" : labHammerCombo ? "THROW"
         : LabClashActive ? ClashStance : labStrikeSide!=0
@@ -71,7 +71,7 @@ public partial class ARegionLoopDirector
     {
         if (MotionLab)
         {
-            StopHammerWarning();
+            StopSquadWarnings();
             ClearLabInjury();
             SetLabGuardStun(0);
             ClearLabCarry();
@@ -173,7 +173,7 @@ public partial class ARegionLoopDirector
             AdvanceLabStep(delta);
             var guard=labSentry!;
             // Follow the sustained drop into a fault without chasing the initial recoil.
-            chest=guard.ActorLocation+new FVector(0,0,146-39*RampLab(faultAge,0,.5));
+            chest=guard.ActorLocation+new FVector(0,0,146-39*RampLab(opponent.FaultAge,0,.5));
             toBody=player!.ActorLocation-guard.ActorLocation;
             double height=toBody.Z;
             toBody.Z=0;
@@ -346,7 +346,7 @@ public partial class ARegionLoopDirector
         PlayLabSwing();
         // At low frame rates this tick can also land the punch. Give the guard
         // its one visible follow-up decision before resolving that contact.
-        if (labHasSight && toBody.Length()>1 && !powerFist)
+        if (opponent.HasSight && toBody.Length()>1 && !powerFist)
         {
             var axis=FVector.Normalize(toBody);
             TryGuardSlip(axis,FVector.Cross(new FVector(0,0,1),axis),toBody.Length());
@@ -366,7 +366,7 @@ public partial class ARegionLoopDirector
             var view=controller!.ControlRotation;
             var forward=MathLibrary.GetForwardVector(view);
             var across=MathLibrary.GetRightVector(view)*-labStrikeSide;
-            if (!reachable || !CanLandLabMelee(forward) || duel==Duel.Slip && InGuardArc(toBody))
+            if (!reachable || !CanLandLabMelee(forward) || opponent.Tactic==Duel.Slip && InGuardArc(toBody))
                 NoteMissedSwing();
             else if (!labCounterStrike && !powerFist && GuardCatches(forward,toBody))
             {

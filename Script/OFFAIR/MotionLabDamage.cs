@@ -7,7 +7,6 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     private UStaticMesh? labShellShape;
-    private bool labClosing;
 
     private UStaticMeshComponent SentryPart(USceneComponent parent,FVector center,FVector size,
         UMaterialInterface ink,UStaticMesh? shape = null)
@@ -47,8 +46,8 @@ public partial class ARegionLoopDirector
 
     private void TickLabDamage(double delta)
     {
-        if (!Alive(labSentry) || labSparkAge<0) return;
-        PoseLabSparks(labSparkAge);
-        labSparkAge = labSparkAge>=.30 ? -1 : labSparkAge+delta;
+        if (!Alive(labSentry) || opponent.SparkAge<0) return;
+        PoseLabSparks(opponent.SparkAge);
+        opponent.SparkAge = opponent.SparkAge>=.30 ? -1 : opponent.SparkAge+delta;
     }
 }

@@ -5,6 +5,7 @@ import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_lab_sentry import sentry
+from validate_motion_lab import solo_drill
 from validate_motion_lab import (stage, check, prop, down, play_time, tap, position, face,
                                  shot, first_person_arms, link_camera, mouse_aim)
 
@@ -17,6 +18,7 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    yield from solo_drill()
     # Keep the AI active but off the test deck for this static pose comparison.
     # In melee range a hit before camera entry can displace the whole pawn.
     guard = sentry()

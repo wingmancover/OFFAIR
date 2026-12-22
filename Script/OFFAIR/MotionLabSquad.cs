@@ -1,0 +1,283 @@
+using UnrealSharp;
+using UnrealSharp.CoreUObject;
+using UnrealSharp.Engine;
+
+namespace Offair.Managed;
+
+public partial class ARegionLoopDirector
+{
+    // One actor, independent perception, health, attack, reactions and respawn per slot.
+    // Animation libraries, the input stream and the camera belong to the player.
+    private sealed class LabOpponent(int slot, FVector post)
+    {
+        internal readonly int Slot=slot;
+        internal int Health;
+        internal float Detection;
+        internal string Alert="", TacticText="";
+        internal UCapsuleComponent? Capsule;
+        internal ASkeletalMeshActor? Actor;
+        internal readonly FVector Post=post;
+        internal USkeletalMeshComponent? Mesh;
+        internal UPointLightComponent? Flash;
+        internal readonly List<UStaticMeshComponent> Sparks = new();
+        internal bool Down;
+        internal double ReturnTime;
+        internal double PunchTime, Flinch, FlinchDuration;
+        internal FVector SparkOrigin, SparkForward, SparkRight;
+        internal double SparkAge;
+        internal int PunchSide;
+        internal bool Closing, HammerRising;
+        internal double FaultAge, DamageAge;
+        internal int HealthBeforeHit;
+        internal UPointLightComponent? PunchLight;
+        internal UAudioComponent? ChargeSound;
+        internal bool Charging, ChargePaused;
+        internal WatchMode Watch;
+        internal double Pause, Lost, SearchYaw, SearchAge, Blocked;
+        internal bool Outbound, Jogging, HasSight;
+        internal FVector LastSeen;
+        internal readonly List<FVector> GuardTrail = new();
+        internal readonly List<AActor> SightIgnore = new();
+        internal Duel Tactic;
+        internal Footwork? GuardPose;
+        internal double DuelAge, DuelDuration, GuardTravel, GunTime, OpeningTime;
+        internal int CircleSide, Exchange, ChainLimit;
+        internal double RecentHit;
+        internal int ContactRun;
+        internal bool EvadeNext, HammerPlanned;
+        internal FVector SlipStep;
+        internal GuardContact Contact;
+        internal int Chain, Beat, LastChain;
+        internal bool QuickReply;
+        internal double StepDistance, StepTaken;
+    }
+
+    private ASkeletalMeshActor? labSentry => opponent.Actor;
+    private USkeletalMeshComponent? labManny => opponent.Mesh;
+    private bool labSentryDown => opponent.Down;
+    private FVector labSentryPost => opponent.Post;
+
+    private readonly List<LabOpponent> squad=new();
+    private LabOpponent opponent=new(0,default);
+    private LabOpponent? focus;
+    private FVector homePost;
+    private int attackTurn=-1, lastAttacker=-1;
+    private double nextAttackDelay;
+    internal int LabGuardCount => squad.Count;
+    internal bool LabInvulnerable => MotionLab && !LabDamageEnabled;
+    internal int CurrentGuardHealth => opponent.Health;
+    internal float CurrentDetection => opponent.Detection;
+    private bool Focused => opponent==focus;
+    private bool BasicGuard => LabStandardGuard || opponent.Slot!=0;
+
+    // Only the selected target may own a grapple, held body, dodge return or camera.
+    // A temporary visit runs AI, an impact or HUD projection on exactly one other actor.
+    internal readonly struct GuardVisit : IDisposable
+    {
+        private readonly ARegionLoopDirector stage;
+        private readonly LabOpponent previous;
+        internal GuardVisit(ARegionLoopDirector owner,int index)
+        {
+            stage=owner;
+            previous=stage.opponent;
+            stage.opponent=stage.squad[index];
+        }
+        public void Dispose()
+        {
+            // Damage-enabled drills can replace the squad during a background attack.
+            if (previous.Slot<stage.squad.Count && stage.squad[previous.Slot]==previous)
+                stage.opponent=previous;
+        }
+    }
+
+    private void PublishFocus()
+    {
+        LabSentryHealth=opponent.Health;
+        LabAlert=opponent.Alert;
+        LabDetection=opponent.Detection;
+        LabTactic=opponent.TacticText;
+    }
+
+    private void StopSquadWarnings()
+    {
+        for (int i=0;i<squad.Count;i++)
+        {
+            using var visit=new GuardVisit(this,i);
+            StopHammerWarning();
+        }
+    }
+
+    private void ResetLabSquad()
+    {
+        StopSquadWarnings();
+        foreach (var member in squad)
+            if (Alive(member.Actor)) member.Actor!.DestroyActor();
+        squad.Clear();
+        attackTurn=lastAttacker=-1;
+        nextAttackDelay=0;
+        squad.Add(new(0,homePost));
+        if (!LabSoloDrill)
+        {
+            // These parallel patrols stay on the open deck between the kit and the range gate.
+            squad.Add(new(1,homePost+new FVector(10,380,0)));
+            squad.Add(new(2,homePost+new FVector(270,-350,0)));
+        }
+        opponent=focus=squad[0];
+        for (int i=0;i<squad.Count;i++)
+        {
+            using var visit=new GuardVisit(this,i);
+            ResetLabSentry();
+        }
+        PublishFocus();
+    }
+
+    private void UpdateLabGroup(double dt)
+    {
+        for (int i=0;i<squad.Count;i++)
+        {
+            using var visit=new GuardVisit(this,i);
+            opponent.DamageAge=Math.Min(3,opponent.DamageAge+dt);
+            TickLabRespawn((float)dt);
+        }
+    }
+
+    private void SelectLabTarget(bool dodging)
+    {
+        if (squad.Count<=1 || LabTargetLocked || LabCarryBusy || LabFinishing || LabClashActive ||
+            labTakeTarget is not null || RemoteActive || labStrikeSide!=0 || labDodgeReturning ||
+            counterLeft>0 || slipAge<SlipLength || pendingFall is not null) return;
+
+        controller!.GetPlayerViewPoint(out var eye,out var look);
+        var aim=MathLibrary.GetForwardVector(look);
+        LabOpponent? best=null;
+        double high=double.NegativeInfinity;
+        for (int i=0;i<squad.Count;i++)
+        {
+            using var visit=new GuardVisit(this,i);
+            if (!Alive(labSentry) || labSentry!.ActorHiddenInGame) continue;
+            if (labSentryDown)
+            {
+                if (LookingAtLabBody()) { best=opponent; break; }
+                continue;
+            }
+            var point=labSentry.ActorLocation+new FVector(0,0,146-39*RampLab(opponent.FaultAge,0,.5));
+            var ray=point-eye;
+            double gap=ray.Length();
+            if (gap<1 || !ClearLabSight(eye,point)) continue;
+            double dot=FVector.Dot(ray,aim)/gap;
+            // Aimed-at targets win across the room. A reachable one beats a distant one in melee.
+            double score=dot+(LabMeleeEquipped && gap<148 && dot>.77 ? .34 : 0)
+                + (Focused ? .008 : 0) - .00012*Math.Min(1500,gap);
+            if (dodging && WindingUp && dot>.76) score+=2;
+            if (score>high) { high=score; best=opponent; }
+        }
+        if (best is not null) opponent=focus=best;
+    }
+
+    private bool HitLabOpponent(AActor? actor,FHitResult hit,FVector forward)
+    {
+        if (actor is null) return false;
+        for (int i=0;i<squad.Count;i++)
+        {
+            if (squad[i].Actor!=actor) continue;
+            using var visit=new GuardVisit(this,i);
+            ShootLabSentry(hit,forward);
+            return true;
+        }
+        return false;
+    }
+
+    private void HearLabNoise(double radius)
+    {
+        for (int i=0;i<squad.Count;i++)
+        {
+            using var visit=new GuardVisit(this,i);
+            ListenForLabNoise(radius);
+        }
+    }
+
+    private void UpdateLabPatrols(double dt)
+    {
+        for (int i=0;i<squad.Count;i++)
+        {
+            using var visit=new GuardVisit(this,i);
+            TickLabDamage(dt);
+            // Don't resume a frozen, half-finished punch as a paired animation lets go.
+            if (!Focused && (labTakeTarget is not null || labHammerCombo || LabClashActive) &&
+                opponent.PunchSide!=0 && Alive(labSentry))
+            {
+                StopHammerWarning();
+                opponent.PunchSide=0;
+                opponent.StepDistance=opponent.StepTaken=0;
+                opponent.PunchTime=-.35;
+                opponent.GuardPose=null;
+                Tactic(Duel.Recover,.35);
+                IdleLabSentry();
+            }
+            if (contactStop<=0 || HammerWinding) TickLabPatrol(dt);
+        }
+        if (squad.Count<=1) return;
+        // Admit one committed chain at a time, rotating only among opponents actually in range.
+        if (attackTurn>=0)
+        {
+            var active=squad[attackTurn];
+            if (active.PunchSide!=0 && Alive(active.Actor) && !active.Actor!.ActorHiddenInGame) return;
+            lastAttacker=attackTurn;
+            attackTurn=-1;
+            nextAttackDelay=.22;
+        }
+        nextAttackDelay=Math.Max(0,nextAttackDelay-dt);
+        if (nextAttackDelay>0 || LabFinishing || LabClashActive || LabSettingsOpen ||
+            labDodgeReturning || counterLeft>0 || labCounterStrike) return;
+        for (int n=1;n<=squad.Count;n++)
+        {
+            int slot=(lastAttacker+n)%squad.Count;
+            using var visit=new GuardVisit(this,slot);
+            if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || !LabGuardAggressive || !CanCommit ||
+                LabWeak || opponent.Flinch>0 || opponent.PunchTime>0 || opponent.PunchTime < -dt) continue;
+            var offset=player!.ActorLocation-labSentry!.ActorLocation;
+            offset.Z=0;
+            if (offset.Length()<StrikeReach ? !InGuardArc(offset) : !CanStartLabStep(offset)) continue;
+            attackTurn=slot;
+            break;
+        }
+    }
+
+    private void TickLabPartners(double dt)
+    {
+        // The focused opponent already ran in TickLabFight, in player-contact order.
+        for (int i=0;i<squad.Count;i++)
+        {
+            using var visit=new GuardVisit(this,i);
+            if (!Focused && Alive(labSentry) && !labSentryDown && !labSentry!.ActorHiddenInGame &&
+                !LabSettingsOpen && !labHammerCombo && !LabClashActive && labTakeTarget is null)
+            {
+                var step=HammerWinding ? dt : contactStop>0 ? 0 : strikeDelta;
+                AdvanceLabStep(step);
+                var offset=player!.ActorLocation-labSentry.ActorLocation;
+                double height=offset.Z;
+                offset.Z=0;
+                var chest=labSentry.ActorLocation+new FVector(0,0,146);
+                bool exposed=height is >35 and <145 && offset.Length() is >1 and <StrikeReach &&
+                    LabGuardAggressive && InGuardArc(offset) && ClearLabSight(chest,player.ActorLocation);
+                int attempt=AttemptId;
+                TickLabSentry(step,exposed,LookingAtLabAttack(offset),offset);
+                if (attempt!=AttemptId) return;
+            }
+            UpdateHammerWarning();
+        }
+        PublishFocus();
+    }
+
+    private bool Crowded(FVector next,FVector? from=null)
+    {
+        foreach (var member in squad)
+        {
+            if (member==opponent || member.Down || !Alive(member.Actor)) continue;
+            var position=member.Actor!.ActorLocation;
+            double gap=(next-position).Length();
+            if (gap<93 && (from is null || gap<(from.Value-position).Length())) return true;
+        }
+        return false;
+    }
+}

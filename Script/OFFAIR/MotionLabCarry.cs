@@ -192,7 +192,7 @@ public partial class ARegionLoopDirector
         mesh.SetAllPhysicsAngularVelocityInDegrees(default,false);
         mesh.SetAllPhysicsLinearVelocity(new FVector(0,0,-80),false);
         labCarry = CarryPhase.Free;
-        labReturnTime = SentryDelay;
+        opponent.ReturnTime = SentryDelay;
         if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.36f,.69f);
     }
 

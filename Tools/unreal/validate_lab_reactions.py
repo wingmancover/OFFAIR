@@ -5,6 +5,7 @@ import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_lab_sentry import sentry
+from validate_motion_lab import solo_drill
 from validate_motion_lab import stage, check, prop, down, tap, play_time, first_person_arms, shot
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabReactionsPIE'
@@ -16,6 +17,7 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    yield from solo_drill()
     pc=stage.pc
     arms=first_person_arms(stage.p)
     lens=stage.p.get_component_by_class(u.CameraComponent)

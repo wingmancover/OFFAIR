@@ -4,6 +4,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+from validate_motion_lab import solo_drill
 from validate_motion_lab import (stage, check, prop, down, tap, position, face, play_time,
                                  shot, mouse, mouse_aim, link_camera, first_person_arms)
 
@@ -15,6 +16,7 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    yield from solo_drill()
     pawn,pc = stage.p,stage.pc
     fixed = prop('TutorialCamera')
     target = prop('TutorialCameraTarget')

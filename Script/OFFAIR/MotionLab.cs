@@ -59,8 +59,8 @@ public partial class ARegionLoopDirector
         var lens = player!.GetComponentsByClass<UCameraComponent>().First();
         lens.FieldOfView = 95;
         // Cache the post once. The training drone can be destroyed during an attempt.
-        labSentryPost = LabDrones[0].ActorLocation + new FVector(710,0,0);
-        labSentryPost.Z = StartA.ActorLocation.Z - 99;
+        homePost = LabDrones[0].ActorLocation + new FVector(710,0,0);
+        homePost.Z = StartA.ActorLocation.Z - 99;
         BuildLabWorldBody();
         BuildLabProps(lens);
         BuildLabInjury();
@@ -130,7 +130,7 @@ public partial class ARegionLoopDirector
             LabDisc.ActorEnableCollision = false;
         }
         LabReceiver.ActorHiddenInGame = LabLinked;
-        ResetLabSentry();
+        ResetLabSquad();
         ResetLabWorldBody();
         LabMessage(died ? "REWIND   /   gear reset" : "STAGE  03   /   motion test");
     }
@@ -162,7 +162,7 @@ public partial class ARegionLoopDirector
         if (!Initialized) StartLab();
         if (!Initialized || !Alive(controller) || !Alive(player))
         {
-            StopHammerWarning();
+            StopSquadWarnings();
             ClearLabInjury();
             SetLabGuardStun(0);
             CloseLabSettings(false);
@@ -194,6 +194,15 @@ public partial class ARegionLoopDirector
         bool restart = FreshPress("BackSpace", ref labRestartHeld);
         if (restart || player!.ActorLocation.Z < -220)
         {
+            if (!restart && LabInvulnerable)
+            {
+                // Rescue a fallen tester without erasing the current fight, gear or camera puzzle.
+                ClearLabFight();
+                if (RemoteActive) ExitRemote(false);
+                player!.CharacterMovement.StopMovementImmediately();
+                player.SetActorLocation(StartA.ActorLocation,false,out _,true);
+                return;
+            }
             ResetLab(!restart);
             return;
         }
@@ -213,8 +222,8 @@ public partial class ARegionLoopDirector
         bool selecting = menu || LabDazed || (!labHammerCombo && TickLabWheel(delta,alternatePressed));
         TickContactClock(delta);
         TickLabInjury(delta);
-        labDamageAge=Math.Min(3,labDamageAge+delta);
-        TickLabRespawn(delta);
+        UpdateLabGroup(delta);
+        SelectLabTarget(slipPressed);
         TickShotFeedback(delta);
         TickLabEquipment(delta);
         AdvanceLabPuck(delta,labHammerCombo || selecting || RemoteActive || labClimbing || LabSliding || labTakeTarget is not null || CarryingLabSentry);
@@ -266,14 +275,14 @@ public partial class ARegionLoopDirector
                 }
             }
         }
-        TickLabDamage(delta);
-        if (contactStop<=0 || HammerWinding) TickLabPatrol(delta);
+        UpdateLabPatrols(delta);
         slipPressed = labDodgeButton.Sample(labControl || labOtherControl,slipPressed);
         int attempt = AttemptId;
         TickLabFight(delta,slipPressed,usePressed,selecting || LabCarryBusy);
-        UpdateHammerWarning();
+        if (attempt!=AttemptId) return;
+        TickLabPartners(delta);
+        if (attempt!=AttemptId) return;
         FrameLabClash();
-        if (AttemptId!=attempt) return;
         TickLabReload(delta,reload,selecting || LabCarryBusy || labCasting);
         PoseLabProps(delta);
         PoseLabCells();

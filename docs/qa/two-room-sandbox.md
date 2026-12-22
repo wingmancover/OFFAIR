@@ -1,5 +1,15 @@
 # 双房间改图副本
 
+## 2026-12-22 · 三人对练与主角无敌
+
+隔离工程 `Lvl_3C_Test` 默认生成一名精英和两名普通守卫，主角无敌。见[多人逻辑](../../Script/OFFAIR/MotionLabSquad.cs)与[操作说明](../engineering/first-person-motion.md)。未修改地图、蓝图、共享资产、依赖和正式双房间流程。
+
+- [三人对练](../../Tools/unreal/validate_lab_squad.py) 32/32。默认三人均发现并接近主角，实测最小间距约 93 cm。记录到连续 7 次受击，生命始终为 100，死亡数和本轮编号未变。另行注入 250 点伤害、直接请求死亡、模拟跌出场地，均未重开本轮。
+- 固定站位和重击演练中，三名守卫依次蓄力，红光没有重叠。侧面完美闪避后，左键仅处决出招者。检查独立血量、锁定与解锁、侧方潜行击倒、单独复活、摄像头接入、手枪依次命中两名守卫，以及 Backspace 后场内仍只有三名新守卫。截图见 `Saved/LabSquadPIE/detect.png`、`pursuit.png`、`surrounded.png`。
+- 单人回归在 PIE 中开启 `LabSoloDrill` 和 `LabDamageEnabled` 后重开。[拳击](../../Tools/unreal/validate_lab_reactions.py) 30/30，[近战与射击](../../Tools/unreal/validate_lab_slip.py) 183/183。结果分别见 `Saved/LabSquadPIE`、`Saved/LabReactionsPIE`、`Saved/LabSlipPIE` 下的 `puzzle-result.json`。
+
+Windows x64、UE 5.8.3、.NET SDK 10.0.403。托管构建通过，保留原有 CS8604 警告。三组有渲染离屏 PIE 使用 60 FPS 固定步长、受控站位和引擎按键事件。启动日志仍有两条 `LogAutomationTest: Error: Condition failed`，三人场景出现 VSM 队列溢出警告。未做实体键鼠试玩、全套单人专项、正式双房间全流程、打包或 macOS 验证。
+
 ## 2026-12-22 · 蓄力破防与两种守卫
 
 本次局限在隔离工程 `Lvl_3C_Test` 的运行时逻辑。地图、蓝图和骨架资产未改。测试场沿用一名守卫，默认精英，`LabStandardGuard` 启用普通行为。配置、按键和重置范围见[操作说明](../engineering/first-person-motion.md#近战攻防)。

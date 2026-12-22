@@ -19,7 +19,7 @@ public partial class ARegionLoopDirector
     // A tap only belongs to melee when a real, unobstructed opponent is in reach.
     private bool CanReachLabGuard(FVector? stableChest=null)
     {
-        if (labHammerCombo || labHammerRising || LabClashActive || !Alive(labSentry) ||
+        if (labHammerCombo || opponent.HammerRising || LabClashActive || !Alive(labSentry) ||
             labSentry!.ActorHiddenInGame || labSentryDown || labTakeTarget is not null ||
             RemoteActive || LabScanning || LabSwitching || LabReloading || labCasting ||
             labClimbing || LabSliding || labInspect>0 || labAction>0 || LabControls ||
@@ -46,7 +46,7 @@ public partial class ARegionLoopDirector
             BeginFrontFinish(throwFirst:gap.Length()<104 && InGuardArc(gap));
             return true;
         }
-        if (!LabMeleeEquipped || !LabGuardAggressive || labCounterStrike || labFlinch>0) return false;
+        if (!LabMeleeEquipped || !LabGuardAggressive || labCounterStrike || opponent.Flinch>0) return false;
         var delta=player!.ActorLocation-labSentry!.ActorLocation;
         delta.Z=0;
         if (!InGuardArc(delta)) return false;
@@ -61,7 +61,7 @@ public partial class ARegionLoopDirector
             SetLabGuardStun(.28);
             StartLabImpact(LabImpact.Rebound,-1);
             player.LaunchCharacter(FVector.Normalize(delta)*245,true,false);
-            if (labPunchSide==0 && AdaptiveGuard) Tactic(Duel.Reply);
+            if (opponent.PunchSide==0 && AdaptiveGuard) Tactic(Duel.Reply);
             LabMessage("Grab evaded",.35f);
         }
         return true;
@@ -71,9 +71,9 @@ public partial class ARegionLoopDirector
     {
         ClearLabFight();
         ClearDuel();
-        labPunchSide=0;
-        labPunchTime=labFlinch=0;
-        labClosing=false;
+        opponent.PunchSide=0;
+        opponent.PunchTime=opponent.Flinch=0;
+        opponent.Closing=false;
         labRearFinish=rear;
         labCutView=controller!.ControlRotation;
         var to=labSentry!.ActorLocation-player!.ActorLocation;

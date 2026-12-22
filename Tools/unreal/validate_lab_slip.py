@@ -6,6 +6,7 @@ import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from validate_lab_sentry import sentry
+from validate_motion_lab import solo_drill
 from validate_motion_lab import (stage, check, prop, down, play_time, tap, position, face,
                                  shot, link_camera, mouse_aim, wheel_select, first_person_arms)
 
@@ -18,6 +19,7 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    yield from solo_drill()
     pc = stage.pc
     rate = lambda: u.GameplayStatics.get_global_time_dilation(stage.w)
     mode = lambda: prop('LabStance')

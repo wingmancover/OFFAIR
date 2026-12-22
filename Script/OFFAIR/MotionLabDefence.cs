@@ -125,7 +125,7 @@ public partial class ARegionLoopDirector
         var yaw=new FRotator(0,controller!.ControlRotation.Yaw,0);
         dodgeCooldown=DodgeCooldown;
         StartDodgeTravel(yaw.ToQuaternion.RotateVector(intent)*DodgeRange,DodgeTravel);
-        bool incoming=labPunchSide!=0 && labPunchTime<PunchContact;
+        bool incoming=opponent.PunchSide!=0 && opponent.PunchTime<PunchContact;
         dodgeThreat=incoming && LabGuardAggressive && DodgeFacesSentry();
         forwardSlip=intent.X>.1;
         slipSide=Math.Abs(intent.Y)>.1 ? Math.Sign(intent.Y) : 0;
@@ -187,7 +187,7 @@ public partial class ARegionLoopDirector
             var next=pawn.ActorLocation+delta/count;
             var floor=next-rise*pawn.CapsuleComponent.ScaledCapsuleHalfHeight;
             if (!SystemLibrary.LineTraceByChannel(floor+rise*12,floor-rise*13,ETraceTypeQuery.TraceTypeQuery1,
-                false,labSightIgnore,EDrawDebugTrace.None,out var deck,true) || deck.ImpactNormal.Z<.7)
+                false,opponent.SightIgnore,EDrawDebugTrace.None,out var deck,true) || deck.ImpactNormal.Z<.7)
             {
                 StopDodgeTravel();
                 return;
@@ -202,7 +202,7 @@ public partial class ARegionLoopDirector
     // start point against this same swing and require real travel, even at a wall.
     private bool DodgedLabPunch()
     {
-        if (!dodgeThreat || slipAge>=SlipWindow || labDodgeReturning) return false;
+        if (!Focused || !dodgeThreat || slipAge>=SlipWindow || labDodgeReturning) return false;
         var origin=dodgeOrigin-labSentry!.ActorLocation;
         var moved=player!.ActorLocation-dodgeOrigin;
         if (origin.Z is <=35 or >=145 || Math.Abs(moved.Z)>18) return false;

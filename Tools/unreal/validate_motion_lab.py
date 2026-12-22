@@ -64,6 +64,13 @@ def tap(name, delay=.18):
     yield from play_time(delay)
 
 
+def solo_drill():
+    """Select the original single-target, damage-enabled fixture in PIE only."""
+    stage.d.set_editor_property('LabSoloDrill',True)
+    stage.d.set_editor_property('LabDamageEnabled',True)
+    yield from tap('BackSpace',.2)
+
+
 def position(x,y,z=100):
     stage.pos(x,y,z)
     stage.pc.set_control_rotation(u.Rotator())
@@ -342,6 +349,7 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    yield from solo_drill()
     pawn,pc = stage.p,stage.pc
     movement = pawn.character_movement
     lens = pawn.get_component_by_class(u.CameraComponent)

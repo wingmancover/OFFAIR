@@ -50,45 +50,41 @@ public partial class ARegionLoopDirector
     };
 
     private enum GuardContact { Miss, Hit, Slipped }
-    private GuardContact labContact;
-    private int labChain, labBeat, labLastChain;
-    private GuardBeat CurrentBeat => GuardChains[labChain][labBeat];
-    private bool LabPlainAttack => AdaptiveGuard && labChain is PlainJab or PlainCombination;
-    private bool quickReply;
-    private double PunchContact => quickReply ? .365 : LabPlainAttack
-        ? labBeat switch { 0=>.54, 1=>.46, _=>.58 } : CurrentBeat.Contact;
+    private GuardBeat CurrentBeat => GuardChains[opponent.Chain][opponent.Beat];
+    private bool LabPlainAttack => AdaptiveGuard && opponent.Chain is PlainJab or PlainCombination;
+    private double PunchContact => opponent.QuickReply ? .365 : LabPlainAttack
+        ? opponent.Beat switch { 0=>.54, 1=>.46, _=>.58 } : CurrentBeat.Contact;
     private double DriveLead => CurrentBeat.Heavy ? .22 : .16;
 
     private void ChooseLabChain()
     {
         int chain=AdaptiveGuard ? PickDuelChain() : LabAttackDrill;
-        labLastChain=chain;
-        quickReply=AdaptiveGuard && duel==Duel.Reply && openingTime>0;
-        labChain=!AdaptiveGuard && chain==1 ? Random.Shared.Next(2) : chain;
-        chainLimit=GuardChains[labChain].Length;
+        opponent.LastChain=chain;
+        opponent.QuickReply=AdaptiveGuard && opponent.Tactic==Duel.Reply && opponent.OpeningTime>0;
+        opponent.Chain=!AdaptiveGuard && chain==1 ? Random.Shared.Next(2) : chain;
+        opponent.ChainLimit=GuardChains[opponent.Chain].Length;
         if (AdaptiveGuard)
         {
-            chainLimit=chain switch
+            opponent.ChainLimit=chain switch
             {
                 PlainCombination => 3,
-                5 or 12 or 17 => chainLimit,
+                5 or 12 or 17 => opponent.ChainLimit,
                 _ => 1
             };
             Tactic(Duel.Attack);
-            guardPose=null;
+            opponent.GuardPose=null;
         }
-        labBeat=0;
+        opponent.Beat=0;
         StartLabPunch();
     }
 
     // Metres on the engagement line are spent as real footwork. The short
     // contact test is separate, so leaving the lane can still make a fist miss.
     private const double StepReach=165, HeavyStepReach=205, StrikeReach=132;
-    private double labStepDistance, labStepTaken;
 
     private bool CanStartLabStep(FVector offset)
     {
-        bool longStep=AdaptiveGuard ? hammerPlanned : LabAttackDrill==HammerChain;
+        bool longStep=AdaptiveGuard ? opponent.HammerPlanned : LabAttackDrill==HammerChain;
         double gap=offset.Length();
         double height=player!.ActorLocation.Z-labSentry!.ActorLocation.Z;
         return LabGuardAggressive && gap>=StrikeReach && gap<=(longStep ? HeavyStepReach : StepReach)
@@ -104,37 +100,37 @@ public partial class ARegionLoopDirector
         var axis=MathLibrary.GetRightVector(labSentry.ActorRotation);
         double lane=FVector.Dot(delta,axis);
         // Do not re-acquire a retreating player between links in one chain.
-        labStepDistance=labBeat==0 && lane>119 && lane>delta.Length()*.96
+        opponent.StepDistance=opponent.Beat==0 && lane>119 && lane>delta.Length()*.96
             ? Math.Clamp(lane-112,0,(CurrentBeat.Move==GuardMove.Hammer ? HeavyStepReach : StepReach)-112)
             : 0;
-        labStepTaken=0;
+        opponent.StepTaken=0;
     }
 
     private void AdvanceLabStep(double delta)
     {
-        if (labPunchSide==0 || labStepTaken>=labStepDistance) return;
-        if (!LabGuardAggressive) { labStepDistance=0; return; }
+        if (opponent.PunchSide==0 || opponent.StepTaken>=opponent.StepDistance) return;
+        if (!LabGuardAggressive) { opponent.StepDistance=0; return; }
         var guard=labSentry!;
         var start=guard.ActorLocation;
         var axis=MathLibrary.GetRightVector(guard.ActorRotation);
         double lane=FVector.Dot(player!.ActorLocation-start,axis);
-        double phase=RampLab(labPunchTime+delta,PunchContact*.14,PunchContact-.105);
-        double travel=Math.Min(labStepDistance*phase-labStepTaken,lane-103);
+        double phase=RampLab(opponent.PunchTime+delta,PunchContact*.14,PunchContact-.105);
+        double travel=Math.Min(opponent.StepDistance*phase-opponent.StepTaken,lane-103);
         if (travel<=0) return;
         var next=start+axis*travel;
         if (!CanStepLabGuard(start,next) || AdaptiveGuard && (next-labSentryPost).Length()>PostRadius)
         {
-            labStepDistance=0;
+            opponent.StepDistance=0;
             return;
         }
         RememberLabStep(start);
         guard.SetActorLocation(next,false,out _,false);
-        labStepTaken+=travel;
+        opponent.StepTaken+=travel;
     }
 
     private void PoseLabBeat(double delta)
     {
-        double t=labPunchTime, hit=PunchContact, releaseAt=hit-DriveLead;
+        double t=opponent.PunchTime, hit=PunchContact, releaseAt=hit-DriveLead;
         if (HammerAttack) { PoseHammer(t); return; }
         double sample;
         if (t<releaseAt)
@@ -149,6 +145,6 @@ public partial class ARegionLoopDirector
             double age=t-hit, join=CurrentBeat.Join;
             sample=age<=join ? .60+.10*RampLab(age,0,join) : .70+.30*RampLab(age,join,CurrentBeat.Recover);
         }
-        labManny!.SetPosition((float)(labBeat+Math.Min(.96,sample)),false);
+        labManny!.SetPosition((float)(opponent.Beat+Math.Min(.96,sample)),false);
     }
 }

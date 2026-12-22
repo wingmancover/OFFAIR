@@ -1,0 +1,205 @@
+"""Rendered group sparring in the isolated Motion Lab. No map edits or GM skips."""
+from pathlib import Path
+import sys
+import unreal as u
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from validate_motion_lab import stage, prop, check, tap, down, play_time, shot, face, position, link_camera, mouse_aim
+
+stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabSquadPIE'
+stage.report['input']='Default trio, controlled player starts, UE key events, direct damage and death probes.'
+
+
+def guards():
+    return [a for a in u.GameplayStatics.get_all_actors_of_class(stage.w,u.SkeletalMeshActor)
+            if a.get_owner()==stage.d]
+
+
+def run():
+    assert stage.L.load_level('/Game/OFFAIR/Levels/Lvl_3C_Test')
+    stage.L.editor_request_begin_play()
+    yield 3
+    stage.setup()
+    pawn,pc=stage.p,stage.pc
+    attempt=lambda:prop('AttemptId')
+    hp=lambda:prop('LabSentryHealth')
+    clock=lambda:u.GameplayStatics.get_time_seconds(stage.w)
+    mesh=lambda a:a.skeletal_mesh_component
+    downed=lambda a:mesh(a).is_simulating_physics('pelvis')
+    state=lambda:[prop(k) for k in ('LabStance','LabTactic','LabAlert','LabSentryHealth','Health','AttemptId')]
+    def aim(a,z=140):
+        stage.look(a.get_actor_location()+u.Vector(0,0,z))
+
+    def reset():
+        yield from tap('BackSpace',.20)
+        check('Exactly three guards after retry',len(guards())==3 and all(not downed(a) for a in guards()),state())
+        return sorted(guards(),key=lambda a:a.get_actor_location().x)
+
+    check('Default trio and invulnerability',len(guards())==3 and not prop('LabSoloDrill')
+          and not prop('LabDamageEnabled'),state())
+    original=attempt()
+    deaths=prop('DeathCount')
+    stage.call('ApplyRegionDamage',250.,original)
+    check('Lethal damage rejected',prop('Health')==100 and attempt()==original,state())
+    stage.call('RequestRegionDeath',original)
+    check('No forced death while invulnerable',attempt()==original and prop('DeathCount')==deaths,state())
+    stage.pos(320,-90,-350)
+    yield from play_time(.15)
+    check('Fall rescue keeps the attempt',pawn.get_actor_location().z>0 and attempt()==original and
+          prop('DeathCount')==deaths,state())
+
+    trio=yield from reset()
+    posts=[a.get_actor_location() for a in trio]
+    stage.pos(3380,-795)
+    pc.set_control_rotation(u.Rotator(yaw=180,pitch=-7))
+    yield from play_time(.35)
+    yield from shot('detect')
+    # At 8.3 m, full standing detection takes about two seconds before pursuit.
+    yield from play_time(2.32)
+    shifts=[round((a.get_actor_location()-p).length()) for a,p in zip(trio,posts)]
+    check('All three close on the same player',min(shifts)>60,shifts)
+    yield from shot('pursuit')
+    current=attempt()
+    hits=[]
+    minimum=10000
+    start=clock()
+    prev=False
+    while clock()-start<14 and len(hits)<7:
+        v=pawn.get_velocity()
+        struck=v.length()>155
+        if struck and not prev:
+            hits.append([round(clock()-start,2),round(v.x),round(v.y),prop('Health')])
+        prev=struck
+        loc=[a.get_actor_location() for a in trio]
+        minimum=min(minimum,*[(loc[i]-loc[j]).length() for i,j in [(0,1),(0,2),(1,2)]])
+        assert prop('Health')==100 and attempt()==current and prop('DeathCount')==deaths,state()
+        yield 0
+    yield from shot('surrounded')
+    check('Guard capsules keep separate',minimum>75,minimum)
+    check('Repeated impacts leave the player alive at full health',len(hits)>=6 and prop('Health')==100
+          and attempt()==current,[hits,state()])
+
+    # Pin the test marks only in this drill. Isolate the three attack clocks from pushback.
+    stage.d.set_editor_property('LabAttackDrill',6)
+    trio=yield from reset()
+    stage.pos(3100,-775)
+    pc.set_control_rotation(u.Rotator(yaw=180,pitch=-9))
+    for a,(x,y) in zip(trio,[(-112,0),(-52,100),(-52,-100)]):
+        mark=u.Vector(3100+x,-775+y,posts[0].z)
+        yaw=u.MathLibrary.find_look_at_rotation(mark,pawn.get_actor_location()).yaw-90
+        a.set_actor_location_and_rotation(mark,u.Rotator(yaw=yaw),False,True)
+
+    def warned(actor):
+        return any(c.get_editor_property('intensity')>.1 for c in actor.get_components_by_class(u.PointLightComponent)
+                   if c.get_editor_property('light_color').r>c.get_editor_property('light_color').b)
+
+    turns=[]
+    start=clock()
+    overlap=False
+    while clock()-start<7 and len(turns)<3:
+        stage.pos(3100,-775)
+        active=[i for i,a in enumerate(trio) if warned(a)]
+        if len(active)>1:
+            overlap=True
+        if active and (not turns or turns[-1]!=active[0]):
+            turns.append(active[0])
+        yield 0
+    check('Three distinct red windups do not overlap',not overlap and turns==[0,1,2] and prop('Health')==100,turns)
+    stage.d.set_editor_property('LabAttackDrill',2)
+    trio=yield from reset()
+    victim=trio[1]
+    p=victim.get_actor_location()
+    stage.pos(p.x+112,p.y)
+    aim(victim)
+    yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
+    yield from play_time(.325)
+    rate=lambda:u.GameplayStatics.get_global_time_dilation(stage.w)
+    down('LeftControl',True)
+    try:
+        yield from stage.until(lambda:rate()<.8,.28)
+    finally:
+        down('LeftControl',False)
+    check('Side guard earns perfect dodge',prop('LabStance')=='PERFECT' and .19<rate()<.21,state())
+    yield from tap('LeftMouseButton',.42)
+    check('Finisher locks to the attacker',prop('LabStance') in ('THROW','TAKEDOWN') and rate()==1,state())
+    yield from play_time(2.57)
+    check('Only the dodged guard is finished',downed(victim) and sum(downed(a) for a in trio)==1
+          and not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),state())
+    stage.d.set_editor_property('LabAttackDrill',0)
+
+    trio=yield from reset()
+    first,second,third=trio
+    here=first.get_actor_location()+u.Vector(112,0,0)
+    stage.pos(here.x,here.y)
+    aim(first)
+    yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
+    yield from tap('MiddleMouseButton',.04)
+    check('Front target locked',pc.is_look_input_ignored(),state())
+    yield from tap('LeftMouseButton',.25)
+    check('Only first takes jab',hp()==82,state())
+    yield from tap('MiddleMouseButton',.03)
+    check('Manual unlock',not pc.is_look_input_ignored(),state())
+    aim(second)
+    yield from play_time(.07)
+    check('Looking at second shows untouched health',hp()==100,state())
+    aim(first)
+    yield from play_time(.07)
+    check('Original guard keeps damage',hp()==82,state())
+
+    trio=yield from reset()
+    victim=trio[1]
+    yield from tap('C',.25)
+    spot=victim.get_actor_location()-victim.get_actor_right_vector()*100
+    stage.pos(spot.x,spot.y,pawn.get_actor_location().z)
+    aim(victim,121)
+    yield from play_time(.11)
+    check('Rear prompt selects a side guard','Silent takedown' in prop('PromptText'),state())
+    yield from tap('F',1.25)
+    check('Rear takedown disables one guard',downed(victim) and sum(downed(a) for a in trio)==1
+          and not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),state())
+    stage.pos(218,0)
+    yield from stage.until(lambda:victim not in guards(),6.5)
+    check('Only the fallen guard respawns',len(guards())==3 and trio[0] in guards() and trio[2] in guards()
+          and all(not downed(a) for a in guards()),state())
+
+    trio=yield from reset()
+    yield from position(2070,0)
+    yield from face(prop('LabReceiver'))
+    yield from tap('E')
+    yield from face(prop('TutorialCameraTarget'))
+    yield from link_camera()
+    yield from mouse_aim(prop('TutorialCamera'),prop('LabRelay').get_actor_location())
+    yield from tap('E')
+    yield from tap('Q',1)
+    yield from position(3915,0)
+    yield from face(prop('LabUnlock'))
+    yield from tap('E',.45)
+    yield from position(4010,-332)
+    yield from face(prop('LabCells')[0])
+    yield from tap('E')
+    yield from stage.until(lambda:prop('Ammo')==3,2)
+    down('RightMouseButton',True)
+    try:
+        yield from play_time(.33)
+        for index in (2,1):
+            a=trio[index]
+            behind=a.get_actor_location()-a.get_actor_right_vector()*265
+            stage.pos(behind.x,behind.y)
+            for _ in range(9):
+                stage.look(mesh(a).get_socket_location('head')+u.Vector(0,0,5))
+                yield 0
+            yield from tap('LeftMouseButton',.24)
+            check('HUSH targets guard '+str(index),downed(a) and not downed(trio[0]),state())
+    finally:
+        down('RightMouseButton',False)
+    check('Two fallen guards, one still standing',sum(downed(a) for a in trio)==2 and prop('Ammo')==1,state())
+    current=attempt()
+    fresh=yield from reset()
+    check('Retry destroys old actors and restores inputs',attempt()==current+1 and
+          not any(a in fresh for a in trio) and not pc.is_look_input_ignored() and not pc.is_move_input_ignored()
+          and prop('Health')==100 and u.GameplayStatics.get_global_time_dilation(stage.w)==1,state())
+
+
+if __name__=='__main__':
+    stage.run=run
+    stage.start()

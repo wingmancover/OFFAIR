@@ -131,15 +131,6 @@ public partial class ARegionLoopDirector
         return blindTell<BlindLead;
     }
 
-    internal float BlindAttackSide()
-    {
-        if (opponent!=leadGuard || !Alive(labSentry) || labSentryDown ||
-            (blindTell<=0 && !WindingUp) || LabFinishing || LabClashActive) return 0;
-        double angle=GuardBearing(opponent);
-        if (Math.Abs(angle)<=80) return 0;
-        return (float)(Math.Sign(angle)*(.42+.58*Math.Clamp(blindTell/BlindLead,0,1)));
-    }
-
     // Follow separate arcs. Keep the body facing the player while using the
     // existing forward/back/side clips, floor probes and guard separation.
     private bool HoldFormation(double dt,FVector offset,double gap)

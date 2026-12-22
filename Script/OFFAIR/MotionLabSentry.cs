@@ -16,7 +16,8 @@ public partial class ARegionLoopDirector
     {
         get
         {
-            double phase=labHammerCombo ? HammerTime/HammerEnd : LabTakePhase;
+            double phase=clashFinish ? (labStrikeAge+ClashLead)/(ClashLead+FinishHit) :
+                labHammerCombo ? HammerTime/HammerEnd : LabTakePhase;
             return (float)(RampLab(phase,0,.17)-RampLab(phase,.83,1));
         }
     }
@@ -56,7 +57,7 @@ public partial class ARegionLoopDirector
         opponent.Chain = opponent.Beat = opponent.LastChain = 0;
         opponent.Contact = GuardContact.Miss;
         opponent.HammerRising = false;
-        opponent.CompactHammer = null;
+        opponent.DriveContactFrame = 0;
         opponent.ReturnTime = 0;
         opponent.FaultAge=0;
         ResetLabIntegrity();
@@ -163,10 +164,6 @@ public partial class ARegionLoopDirector
     private void LoadLabGuardClips()
     {
         LoadLabSteps();
-        labHammerClip=new(StaticLoadObject<UAnimSequence>(
-            "/Game/OFFAIR/MotionLab/AS_LabOverheadDrive.AS_LabOverheadDrive"));
-        labHammerShortClip=new(StaticLoadObject<UAnimSequence>(
-            "/Game/OFFAIR/MotionLab/AS_LabOverheadShort.AS_LabOverheadShort"));
         labCrouchedJabClip=new(StaticLoadObject<UAnimSequence>(
             "/Game/OFFAIR/MotionLab/AS_LabCrouchedJab.AS_LabCrouchedJab"));
         labStandingJabClip=new(StaticLoadObject<UAnimSequence>(
@@ -197,7 +194,7 @@ public partial class ARegionLoopDirector
         {
             // Sample the height once. Ducking after the wind-up won't snap the arm to a new pose.
             var jab=labBlend switch { <.2 => labStandingJabClip, >.7 => labCrouchedJabClip, _ => labPlainClip };
-            var attack=HammerAttack ? labHammerClip : LabPlainAttack ? jab : labGuardClips[opponent.Chain];
+            var attack=HammerAttack ? labClashClip : LabPlainAttack ? jab : labGuardClips[opponent.Chain];
             labManny!.PlayAnimation(attack!.Value!,false);
             labManny.Stop();
         }
@@ -206,7 +203,7 @@ public partial class ARegionLoopDirector
         labManny!.SetPosition(opponent.Beat,false);
         if (HammerAttack)
         {
-            opponent.CompactHammer=null;
+            opponent.DriveContactFrame=0;
             StartHammerWarning();
         }
         else if (beat.Heavy && labServoCue?.Value is { } servo)

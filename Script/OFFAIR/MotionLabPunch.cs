@@ -22,7 +22,6 @@ public partial class ARegionLoopDirector
 
     private void BuildHammerWarning(ASkeletalMeshActor guard)
     {
-        labPunchGlow ??= new(MakePunchGlow());
         opponent.PunchLight=guard.AddComponentByClass<UPointLightComponent>(true,FTransform.Identity,c =>
         {
             c.Mobility=EComponentMobility.Movable;
@@ -65,38 +64,37 @@ public partial class ARegionLoopDirector
         }
     }
 
-    private TStrongObjectPtr<UTexture2D>? labPunchGlow;
-    private static UTexture2D MakePunchGlow()
+    // Read the active beat, not the selected target or moving fist. When
+    // interrupted the windup ceases immediately, including between chain links.
+    internal bool LabThreat(out float angle,out float progress,out float flash,out bool red,out bool pending)
     {
-        const int size=64;
-        var pixels=new byte[18+size*size*4];
-        pixels[2]=2; pixels[12]=pixels[14]=size; pixels[16]=32; pixels[17]=40;
-        for (int y=0;y<size;y++)
-        for (int x=0;x<size;x++)
+        angle=progress=flash=0;
+        red=pending=false;
+        if (LabFinishing || LabClashActive || LabSettingsOpen || !Alive(controller) ||
+            !Alive(labSentry) || labSentryDown || labSentry!.ActorHiddenInGame) return false;
+        if (!WindingUp)
         {
-            double u=2*(x+.5)/size-1, v=2*(y+.5)/size-1;
-            int p=18+4*(y*size+x);
-            pixels[p]=pixels[p+1]=pixels[p+2]=255;
-            pixels[p+3]=(byte)(255*Math.Exp(-5*(u*u+v*v)));
+            // Outside the field of view the guard gives a brief approach cue
+            // before committing. Don't predict an attack that hasn't been chosen.
+            if (opponent!=leadGuard || opponent.PunchSide!=0 || blindTell<=0 ||
+                attackTurn>=0 || Math.Abs(GuardBearing(opponent))<=80) return false;
+            pending=true;
+            progress=(float)Math.Clamp(blindTell/BlindLead,0,1);
         }
-        return RenderingLibrary.ImportBufferAsTexture2D(pixels);
-    }
-
-    // Use the bearing of the attacker, never the side of a swinging limb.
-    internal UTexture2D? LabPunchGlow(out float charge,out float flare,out float bearing)
-    {
-        charge=flare=bearing=0;
-        if (!HammerWinding || !Alive(controller) || !Alive(labSentry) || labSentry!.ActorHiddenInGame) return null;
-        controller!.GetPlayerViewPoint(out var eye,out var view);
-        var chest=labSentry!.ActorLocation+new FVector(0,0,146);
-        var delta=chest-eye;
-        if (delta.Length()>380 || FVector.Dot(delta,MathLibrary.GetForwardVector(view))<=0
-            || !ClearLabSight(eye,chest)) return null;
-        charge=(float)LabCharge;
-        flare=(float)LabFlare;
-        double yaw=Math.IEEERemainder(MathLibrary.MakeRotFromX(delta).Yaw-view.Yaw,360);
-        bearing=(float)(Math.Sign(yaw)*RampLab(Math.Abs(yaw),15,33));
-        return labPunchGlow?.Value;
+        else
+        {
+            red=HammerWinding;
+            progress=(float)LabCharge;
+            // Don't invite a dodge early. The outer crescent finishes closing
+            // just as a new Ctrl press qualifies for the perfect outcome.
+            flash=PunchContact-opponent.PunchTime<=PerfectSlipLead ? 1 : 0;
+        }
+        var from=labSentry.ActorLocation-player!.ActorLocation;
+        from.Z=0;
+        if (from.Length()>380 || !ClearLabSight(labSentry.ActorLocation+new FVector(0,0,136),
+            player.ActorLocation)) return false;
+        angle=(float)GuardBearing(opponent);
+        return true;
     }
 
     private bool labHideAttackText;
@@ -157,65 +155,40 @@ public partial class ARegionLoopDirector
 
 public partial class ARegionHUD
 {
-    private void DrawHammerWarning(ARegionLoopDirector stage)
+    // Degrees clockwise from screen right. The centre stays free for the
+    // reticle and lock dot, including on a close approach or a wide viewport.
+    private void ThreatArc(UTexture2D texture,float degrees,float radius,float height,FLinearColor color)
     {
-        float incoming=stage.BlindAttackSide();
-        if (incoming!=0)
+        float a=degrees*MathF.PI/180;
+        float w=height*.4f;
+        DrawTexture(texture,(viewW*.5f+radius*MathF.Cos(a)-w*.5f)*unit,
+            (viewH*.5f+radius*MathF.Sin(a)-height*.5f)*unit,w*unit,height*unit,
+            0,0,1,1,color,EBlendMode.BLEND_Translucent,1,false,degrees,new FVector2D(.5,.5));
+    }
+
+    private void DrawLabThreat(ARegionLoopDirector stage)
+    {
+        if (stage.LabThreatArc is not { } arc ||
+            !stage.LabThreat(out float angle,out float progress,out float flash,out bool red,out bool pending)) return;
+        float yaw=Math.Abs(angle);
+        // A pair in front, one on the threatening side, bending down behind
+        // the player. Both sides meet at the back without a +/-180 degree pop.
+        float rear=Math.Clamp((yaw-95)/85,0,1);
+        float opposite=1-Math.Clamp((yaw-12)/24,0,1)+Math.Clamp((yaw-154)/25,0,1);
+        float radius=pending ? 139-14*progress : 125-47*progress;
+        float length=pending ? 57+18*progress : (red ? 107 : 86)+35*progress;
+        for (int sign=-1;sign<=1;sign+=2)
         {
-            float x=viewW*(incoming<0 ? .064f : .936f), y=viewH*.53f;
-            float side=Math.Sign(incoming), length=10+14*Math.Abs(incoming);
-            for (int sign=-1;sign<=1;sign+=2)
-            {
-                Stroke(x,y,x-side*length,y+sign*length*.68f,shadow,9);
-                Stroke(x,y,x-side*length,y+sign*length*.68f,amber,5);
-            }
-        }
-        if (stage.LabPunchGlow(out float charge,out float flare,out float bearing) is not { } glow) return;
-        float cx=viewW*.5f, cy=viewH*.5f;
-        var tint=new FLinearColor(1,.026f,.009f,1);
-        var hot=new FLinearColor(1,.51f,.28f,1);
-        for (int s=-1;s<=1;s+=2)
-        {
-            float side=1+Math.Min(0,s*bearing);
+            float side=angle*sign>=0 ? 1 : opposite;
             if (side<=0) continue;
-            float x=cx+s*(79-33*charge);
-            float strength=side*(.48f+.52f*charge);
-            void Glow(float w,float h,FLinearColor color,float opacity)
-            {
-                color.A=side*opacity;
-                DrawTexture(glow,(x-w*.5f)*unit,(cy-h*.5f)*unit,w*unit,h*unit,0,0,1,1,color);
-            }
-            void Slash(float ax,float ay,float bx,float by)
-            {
-                ax=x+s*ax;
-                bx=x+s*bx;
-                ay+=cy;
-                by+=cy;
-                // HUD line primitives draw opaque on some renderers. Sample the
-                // white centre of the glow so both bearing and charge fade smoothly.
-                float dx=bx-ax,dy=by-ay;
-                float length=MathF.Sqrt(dx*dx+dy*dy)*unit;
-                float angle=MathF.Atan2(dy,dx)*180/MathF.PI;
-                void Band(FLinearColor colour,float opacity,float width)
-                {
-                    float height=width*unit, span=length+height*.48f;
-                    colour.A=opacity;
-                    DrawTexture(glow,unit*.5f*(ax+bx)-span*.5f,unit*.5f*(ay+by)-height*.5f,
-                        span,height,.48f,.48f,.04f,.04f,colour,EBlendMode.BLEND_Translucent,1,false,
-                        angle,new FVector2D(.5,.5));
-                }
-                Band(shadow,.84f*strength,11);
-                Band(tint,strength,8);
-                Band(hot,side*(.18f+.68f*charge),4);
-                if (flare>0) Band(white,side*flare,3);
-            }
-            Glow(97,82,tint,.30f+.46f*charge);
-            Slash(-11,-19,3,-10);
-            Slash(3,-10,3,10);
-            Slash(3,10,-11,19);
-            Glow(96,18,tint,charge*.75f);
-            Glow(100,7,white,flare);
-            Glow(30,30,white,flare);
+            float a=90-sign*(90-54*rear);
+            float alpha=side*(pending ? .28f+.31f*progress : .65f+.35f*progress);
+            var tint=red ? new FLinearColor(.82f+.18f*progress,.014f,.006f,alpha)
+                         : new FLinearColor(1,1,1,alpha);
+            ThreatArc(arc,a,radius,length,tint);
+            // The short inner stroke lights at the actual perfect-dodge boundary.
+            if (flash>0)
+                ThreatArc(arc,a,radius-15,59+12*flash,new FLinearColor(1,red ? .35f : 1,red ? .2f : 1,side*flash));
         }
     }
 }

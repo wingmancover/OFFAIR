@@ -7,9 +7,7 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    // The adaptive guard has its own two-hand clip. Numbered drills share
-    // their original hammer and can still link into other moves.
-    private TStrongObjectPtr<UAnimSequence>? labHammerClip, labHammerShortClip;
+    // Chain 6 keeps the heavy hit rules and uses the original right straight.
     private bool HammerAttack => opponent.Chain==HammerChain;
     private const double GroundRecovery=.90;
     // In guard space +Y is behind the player's shoulder, -Y is straight ahead.
@@ -48,7 +46,7 @@ public partial class ARegionLoopDirector
     }
     private bool labHammerCombo;
     private bool HammerHands => labHammerCombo;
-    internal bool LabFinishing => ExecutingSentry || labHammerCombo;
+    internal bool LabFinishing => ExecutingSentry || labHammerCombo || clashFinish;
     private FRotator labHammerView;
     private FVector labHammerEye;
     private const double HammerLand=1.05, HammerFirst=1.40, HammerEnd=2.70;
@@ -63,25 +61,33 @@ public partial class ARegionLoopDirector
     private FVector HammerCentre => (labManny!.GetSocketLocation("middle_01_l")
         +labManny.GetSocketLocation("middle_01_r"))*.5;
 
-    private void PoseHammer(double time)
+    // The first second of the clash clip is the full right-hand drive.
+    // Frame 36 meets the player. Frame 60 duplicates the same pose for the
+    // follow-up, so a miss must finish its recovery before that boundary.
+    private void PoseChargedStraight(double time)
     {
-        // 0..12 clasp, 12..40 lift, 41..54 swing, then branch at contact.
-        double f = time<PunchContact ? time*60 :
-            54+34*RampLab(time-PunchContact,.045,CurrentBeat.Recover);
-        // Both arcs have the same lift. Commit once when the clasp starts to
-        // descend, so a wall behind this guard never forces a full extension.
-        if (f>=40 && opponent.CompactHammer is null)
+        double release=PunchContact-DriveLead;
+        double frame;
+        if (time<release)
+            frame=26*RampLab(time,0,release);
+        else
         {
-            var gap=player!.ActorLocation-labSentry!.ActorLocation;
-            gap.Z=0;
-            opponent.CompactHammer=gap.Length()<105;
-            if (opponent.CompactHammer==true && labHammerShortClip?.Value is { } close)
+            if (opponent.DriveContactFrame==0)
             {
-                labManny!.PlayAnimation(close,false);
-                labManny.Stop();
+                var gap=GuardOffset(opponent).Length();
+                // The knuckle advances about 10 cm per frame from 34 to 36.
+                // Leave about 26 cm to the lens when the guard cannot step back.
+                opponent.DriveContactFrame=Math.Clamp(36+(gap-96)/10,34,36);
             }
+            double hit=opponent.DriveContactFrame;
+            if (time<PunchContact)
+                frame=26+(hit-26)*RampLab(time,release,PunchContact);
+            else if (Focused && perfectSlip && (counterLeft>0 || labDodgeReturning))
+                frame=hit;
+            else
+                frame=hit+(hit<36 ? -hit : 58-hit)*RampLab(time-PunchContact,.045,CurrentBeat.Recover);
         }
-        labManny!.SetPosition((float)(f/60),false);
+        labManny!.SetPosition((float)(frame/60),false);
     }
 
     private bool StartHammerCounter()

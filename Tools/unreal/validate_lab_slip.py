@@ -290,7 +290,7 @@ def run():
         check('One click starts a punch '+label,mode()=='COUNTER' and free() and rate()==1,state())
         yield from play_time(.83)
         check('Counter deals 40 without a finisher '+label,hp()==60 and free() and prop('Health')==100
-              and mode() not in ('TAKEDOWN','THROW') and rate()==1,state())
+              and mode() not in ('TAKEDOWN','THROW','CLASH') and rate()==1,state())
 
     yield from reset(2)
     yield from play_time(.325)
@@ -311,7 +311,7 @@ def run():
     yield from play_time(.36)
     yield from tap('LeftMouseButton',.16)
     check('Expired dodge never pulls the player back in',hp()==100 and free()
-          and mode() not in ('TAKEDOWN','THROW') and '[LMB]  Finish' not in prop('PromptText'),state())
+          and mode() not in ('TAKEDOWN','THROW','CLASH') and '[LMB]  Finish' not in prop('PromptText'),state())
 
     yield from reset(6,190)
     down('W',True)
@@ -336,33 +336,14 @@ def run():
     mark=stage.p.get_actor_location()
     yield from tap('LeftMouseButton',.06)
     delta=stage.p.get_actor_location()-mark
-    check('Forward finishes in place',mode()=='THROW' and not free() and rate()==1
+    check('Forward clash stays in place',mode()=='CLASH' and not free() and rate()==1
           and delta.length()<4, [str(delta),free(),state()])
-    start=clock()
-    heights=[]
-    yaws=[]
-    depths=[]
-    sight=-sentry().get_actor_right_vector()
-    for name, at in [('grip',0),('step',.20),('load',.48),('lift',.61),('cast',.70),
-                     ('invert',.77),('drop',.87),('impact',.97)]:
-        while clock()-start<at:
-            yield 0
-        heights.append([round(mesh().get_socket_location(b).z) for b in ('head','pelvis','foot_l','foot_r')])
-        yaws.append(round((pc.get_control_rotation().yaw%360)-180,1))
-        eye=lens.get_world_location()
-        depths.append([round((mesh().get_socket_location(b)-eye).dot(sight)) for b in ('pelvis','foot_l','foot_r')])
-        yield from shot('shoulder-'+name)
-    check('Hips pass above head, both boots follow',
-          any(hip>head+36 and min(l,r)>hip+17 for head,hip,l,r in heights),heights)
-    check('Back reaches mat before punches',heights[-1][1]<38 and hp()==100,heights)
-    check('Hips and both feet pass from behind the shoulder to the front',
-          max(depths[2])<-24 and min(depths[-1])>90 and
-          all(a[0]<b[0] for a,b in zip(depths[2:6],depths[3:7])),depths)
-    check('Camera keeps original heading through the throw',max(map(abs,yaws))<35,yaws)
-    yield from play_time(2.02)
+    yield from play_time(.11)
+    yield from shot('forward-clash')
+    yield from play_time(1.63)
     check('Forward finisher releases control',hp()==0 and free(),state())
 
-    # A shutter in the forward landing lane should keep the reward without a wall clip.
+    # The fist clash does not require a free shoulder-throw landing lane.
     yield from reset(2)
     yield from play_time(.325)
     yield from slip()
@@ -371,9 +352,9 @@ def run():
     try:
         shutter.set_actor_location(post+u.Vector(-105,0,195),False,True)
         yield from tap('LeftMouseButton',.29)
-        check('Blocked landing chooses standing finish',mode()=='TAKEDOWN' and hp()==100 and not free(),state())
+        check('Blocked landing still allows fist clash',mode()=='CLASH' and hp()==100 and not free(),state())
         yield from play_time(1.86)
-        check('Standing fallback completes once and releases input',hp()==0 and rate()==1 and free(),state())
+        check('Wall clash completes once and releases input',hp()==0 and rate()==1 and free(),state())
     finally:
         shutter.set_actor_transform(saved,False,True)
 
@@ -417,7 +398,7 @@ def run():
         check('Both hands in frame '+label, len(xs)>30 and max(xs)<.68 and max(ys)<.34 and min(gaps)>.04,
               [len(xs),max(xs,default=0),max(ys,default=0),min(gaps,default=0)])
         check('Stable focus '+label, max(pitch)-min(pitch)<5, [min(pitch),max(pitch)])
-        check('Damage per contact '+label, hits==([100] if label=='mat' else [20]), hits)
+        check('Damage per contact '+label, hits==[20], hits)
 
     for drill, wait in [(2,.325), (14,.44), (6,.77)]:
         yield from reset(drill)
@@ -427,23 +408,34 @@ def run():
         yield from tap('LeftMouseButton', .07)
         yield from play_time(.066)
         check('One click starts the finisher '+str(drill),
-              mode()=='THROW' and rate()==1 and not free(), state())
-        if drill==6:
-            yield from play_time(1.14)
-            yield from punches('mat',1.78)
-        else:
-            yield from play_time(2.88)
+              mode()=='CLASH' and rate()==1 and not free(), state())
+        yield from stage.until(lambda:mesh().get_position()>=1, .28)
+        yield from play_time(.032)
+        eye=lens.get_world_location()
+        ray=bone('middle_01_r')-eye
+        view=pc.get_control_rotation().get_forward_vector()
+        scale=math.tan(math.radians(lens.field_of_view/2))/math.tan(math.radians(lens.get_editor_property('first_person_field_of_view')/2))
+        ray=ray*scale+view*(ray.dot(view)*(1-scale))
+        target=mesh().get_socket_location('middle_01_r')-eye
+        error=(target-ray*(target.dot(view)/ray.dot(view))).length()
+        check('Right fists align '+str(drill),error<3 and target.dot(view)>12 and hp()==100,
+              [round(error,2),round(target.dot(view),1),state()])
+        yield from shot('fist-contact-'+str(drill))
+        for name,at in [('pull',1.25),('knee',1.55),('elbow',1.96)]:
+            yield from stage.until(lambda:mesh().get_position()>=at,.60)
+            if drill==6:
+                yield from shot('clash-'+name)
+        yield from play_time(.45)
         check('Finish and return '+str(drill), hp()==0 and free() and prop('Health')==100, state())
 
     yield from reset(6)
     yield from play_time(.77)
     yield from slip()
-    yield from tap('LeftMouseButton', 1.46)
-    check('Ground chain awaits final blow', hp()==100 and mode()=='THROW' and not free(), state())
-    yield from shot('mat-chain')
+    yield from tap('LeftMouseButton', .60)
+    check('Knee follows the wrist pull', hp()==100 and mode()=='CLASH' and not free(), state())
     yield from tap('BackSpace', .21)
     yield from play_time(1.28)
-    check('Reset on mat clears controls and contacts', free() and hp()==100 and rate()==1, state())
+    check('Reset during clash clears controls and contacts', free() and hp()==100 and rate()==1, state())
 
     yield from reset(2)
     yield from tap('MiddleMouseButton', .22)
@@ -459,7 +451,7 @@ def run():
     dodge_pose('locked')
     yield from tap('LeftMouseButton', .42)
     check('Locked sidestep returns to finisher range', hp()==100 and rate()==1 and
-          mode()=='THROW' and pc.is_look_input_ignored() and pc.is_move_input_ignored(), state())
+          mode()=='CLASH' and pc.is_look_input_ignored() and pc.is_move_input_ignored(), state())
     yield from play_time(2.56)
     check('Locked dodge finish releases both inputs', hp()==0 and free(),state())
 
@@ -560,8 +552,39 @@ def run():
         yield from tap('LeftMouseButton', .31)
     stage.pos(post.x+94,post.y)
     yield from play_time(.05)
-    yield from tap('E', .32)
+    yield from tap('E', .06)
     check('Close weak E loads shoulder',mode()=='THROW' and hp()==20 and not free(),state())
+    start=clock()
+    heights=[]
+    yaws=[]
+    depths=[]
+    sight=-sentry().get_actor_right_vector()
+    for name, at in [('grip',0),('step',.20),('load',.48),('lift',.61),('cast',.70),
+                     ('invert',.77),('drop',.87),('impact',.97)]:
+        while clock()-start<at:
+            yield 0
+        heights.append([round(mesh().get_socket_location(b).z) for b in ('head','pelvis','foot_l','foot_r')])
+        yaws.append(round((pc.get_control_rotation().yaw%360)-180,1))
+        eye=lens.get_world_location()
+        depths.append([round((mesh().get_socket_location(b)-eye).dot(sight)) for b in ('pelvis','foot_l','foot_r')])
+        yield from shot('shoulder-'+name)
+    check('Hips pass above head, both boots follow',
+          any(hip>head+36 and min(l,r)>hip+17 for head,hip,l,r in heights),heights)
+    check('Back reaches mat before punches',heights[-1][1]<38 and hp()==20,heights)
+    check('Hips and both feet pass from behind the shoulder to the front',
+          max(depths[2])<-24 and min(depths[-1])>90 and
+          all(a[0]<b[0] for a,b in zip(depths[2:6],depths[3:7])),depths)
+    check('Camera keeps original heading through the throw',max(map(abs,yaws))<35,yaws)
+    yield from play_time(.22)
+    yield from punches('mat',1.78)
+    check('Shoulder releases control',hp()==0 and free(),state())
+
+    yield from reset(2)
+    for i in range(4):
+        yield from tap('LeftMouseButton', .31)
+    stage.pos(post.x+94,post.y)
+    yield from play_time(.05)
+    yield from tap('E', .32)
     yield from shot('front-finish')
     yield from play_time(.09)
     yield from shot('front-return')

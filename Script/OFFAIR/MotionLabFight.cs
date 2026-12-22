@@ -166,6 +166,11 @@ public partial class ARegionLoopDirector
             AdvanceHammerCounter(strikeDelta);
             return;
         }
+        if (clashFinish && present)
+        {
+            AdvanceClashFinish(strikeDelta);
+            return;
+        }
         if (!present && (labHammerCombo || LabClashActive || counterLeft>0 || labDodgeReturning)) ClearLabFight();
         bool reachable=false, front=false, inPunchRange=false;
         FVector chest=default,toBody=default;
@@ -212,7 +217,7 @@ public partial class ARegionLoopDirector
                 // Recheck reach for both follow-ups after stepping back in.
                 if (reachable && CanReachLabGuard(chest))
                 {
-                    if (perfectSlip) BeginFrontFinish(throwFirst:true);
+                    if (perfectSlip) BeginClashFinish();
                     else BeginLabStrike(true);
                     return;
                 }
@@ -529,7 +534,7 @@ public partial class ARegionLoopDirector
         }
         if (LabClashActive)
         {
-            if (!LabClashCombo || labStrikeAge>.84) Fist(-1,"hand_l","thumb_01_l");
+            if (labStrikeAge<=0 || labStrikeAge>.84) Fist(-1,"hand_l","thumb_01_l");
             Fist(1,"hand_r","thumb_01_r");
             return;
         }

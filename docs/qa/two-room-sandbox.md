@@ -1,5 +1,16 @@
 # 双房间改图副本
 
+## 2026-12-22 · 白色与红色来招预警、蓄力直拳和拳锋对撞
+
+仅改隔离测试场的近战代码。[操作和动作说明](../engineering/first-person-motion.md)包含方向、时机和取消条件。复用已有动画，地图和二进制资产未改动。
+
+- [五人擂台](../../Tools/unreal/validate_melee_arena.py) 20/20。先测默认编队与补位，再在同一 PIE 会话指定训练 2、6。白弧和红弧均可接 Ctrl 完美闪避、左键对拳。每次只有原出招者倒地，恢复正常时间与转向、移动。查看 `Saved/MeleeArenaPIE/` 的 `white-tell.png`、`red-tell.png`、`clash-6.png`。
+- [距离与接触](../../Tools/unreal/validate_lab_reach.py) 35/35。核对正面、左右和背后预警与命中后的方向弧。红光右直拳第 36、60 帧的接触骨骼位置一致。用门限制退路时，击退前间距 84.4 cm，取第 34.8 帧，拳峰距原玩家位置沿出拳轴约 25 cm，扣血一次。提前后撤到范围外可避开攻击。
+- [闪避与反击](../../Tools/unreal/validate_lab_slip.py) 187/187。演练 2、14、6 均检查双方右拳在第一人称视野内的投影对齐。普通闪避后还击造成 40 点伤害，完美闪避后需要新一次点击。检查了前闪、锁定侧闪、贴墙、超时、对撞中重开、低血 E 摔投与背后处决。可查看 `Saved/LabSlipPIE/fist-contact-6.png`。
+- [三人场](../../Tools/unreal/validate_lab_squad.py) 47/47。覆盖主攻交接、背后起手、反击对象、复活和重置。补位测试在守卫观察期间出拳，避免随机进入有抗打断效果的红光。红光承伤后仍出拳的行为在闪避测试中单独检查。
+
+Windows x64、UE 5.8.3、.NET SDK 10.0.403。托管构建通过，原有 CS8604 警告仍在。使用 60 FPS 固定步长、有渲染的离屏 PIE 和引擎输入事件。每轮引擎初始化前仍有两条既有的 `LogAutomationTest: Error: Condition failed`。未覆盖实体键鼠手感、双房间全流程、打包及 macOS。
+
 ## 2026-12-22 · 五人近战擂台
 
 隔离工程新增 [Lvl_Melee_Arena](../../Content/OFFAIR/Levels/Lvl_Melee_Arena.umap)。[使用与重置说明](../engineering/first-person-motion.md)记录入场、编队和重新开局方式。保留原三人场、双房间地图和配置。

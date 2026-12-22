@@ -19,10 +19,10 @@ public partial class ARegionLoopDirector
     internal float LabCriticalPulse => Health is >0 and <=30
         ? (float)((.21+.20*(1-Health/30))*(1+.29*Math.Cos(labTime*5.8))) : 0;
 
-    private TStrongObjectPtr<UTexture2D>? injuryEdge,injuryDrops,injuryPointer;
+    private TStrongObjectPtr<UTexture2D>? injuryEdge,injuryDrops,threatArc;
     internal UTexture2D? LabInjuryEdge => injuryEdge?.Value;
     internal UTexture2D? LabInjuryDrops => injuryDrops?.Value;
-    internal UTexture2D? LabInjuryPointer => injuryPointer?.Value;
+    internal UTexture2D? LabThreatArc => threatArc?.Value;
 
     private void ClearLabInjury()
     {
@@ -86,17 +86,24 @@ public partial class ARegionLoopDirector
         }
         injuryEdge=new(RenderingLibrary.ImportBufferAsTexture2D(edge));
 
-        var arrow=Sheet(160,80);
-        for (int y=0;y<80;y++)
-        for (int x=0;x<160;x++)
+        // One antialiased, tapered arc. Tint and rotate it in the HUD. The
+        // dark keyline stays legible against the ring floor and white armour.
+        const int aw=128,ah=320;
+        var blade=Sheet(aw,ah);
+        for (int y=0;y<ah;y++)
+        for (int x=0;x<aw;x++)
         {
-            double a=Math.Abs(x-79.5)/75;
-            double outside=5+66*a,inside=43+28*a;
-            double distance=Math.Max(outside-y,y-inside);
-            Ink(arrow,y*160+x,48,3,9,.83*(1-RampLab(distance,1,5)));
-            Ink(arrow,y*160+x,255,x<80 ? 28 : 56,24,1-RampLab(distance,-1,1));
+            double v=Math.Abs(y+.5-ah*.5)/146;
+            double u=x+.5-(84-51*v*v);
+            double taper=Math.Max(0,1-v*v);
+            double edgeDistance=Math.Max(Math.Abs(u)-14*taper,146*(v-1));
+            double core=1-RampLab(edgeDistance,-1.5,1.5);
+            double rim=1-RampLab(edgeDistance,3,6);
+            double halo=Math.Exp(-Math.Abs(u)*.048)*taper;
+            int ink=(int)(255*(core+(1-core)*(1-rim)));
+            Ink(blade,y*aw+x,ink,ink,ink,Math.Max(core,.86*rim+.52*halo*(1-rim)));
         }
-        injuryPointer=new(RenderingLibrary.ImportBufferAsTexture2D(arrow));
+        threatArc=new(RenderingLibrary.ImportBufferAsTexture2D(blade));
 
         // Clusters of elongated droplets with uneven edges and a dark rim.
         const int width=960,height=256;
@@ -139,7 +146,7 @@ public partial class ARegionHUD
         float radians=angle*(MathF.PI/180);
         float dx=MathF.Sin(radians),dy=-MathF.Cos(radians);
         float flash=Math.Clamp(1-age/(heavy ? .55f : .38f),0,1);
-        float pointer=Math.Clamp((.86f-age)/.38f,0,1);
+        float pointer=Math.Clamp((.36f-age)/.25f,0,1);
         float spots=Math.Clamp((1.03f-age)/.84f,0,1);
         float w=CanvasWidth,h=CanvasHeight;
         bool directed=stage.LabInjuryDirected;
@@ -165,10 +172,8 @@ public partial class ARegionHUD
             if (stage.LabInjuryDrops is { } blood)
                 Strip(blood,h*(heavy ? .34f : .24f),spots*weight*(heavy ? .93f : .66f)+low*.22f,white);
         }
-        if (!directed || pointer<=0 || stage.LabInjuryPointer is not { } marker) return;
-        float span=(heavy ? 112 : 86)*unit*(1+.34f*flash);
-        float distance=(94+31*flash)*unit;
-        DrawTexture(marker,(w-span)*.5f+dx*distance,h*.5f-span*.25f+dy*distance,span,span*.5f,
-            0,0,1,1,new FLinearColor(1,1,1,pointer),EBlendMode.BLEND_Translucent,1,false,angle,new FVector2D(.5,.5));
+        if (directed && pointer>0 && stage.LabThreatArc is { } marker)
+            ThreatArc(marker,angle-90,145+32*(1-pointer),heavy ? 134 : 106,
+                new FLinearColor(1,.042f,.022f,pointer));
     }
 }

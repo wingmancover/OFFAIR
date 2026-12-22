@@ -116,12 +116,14 @@ def run():
     check('Each guard gets a lead turn',{r[1][0] for r in changes if min(r[1])>=0}=={0,1,2},changes)
     check('Different guard contacts stay separated',all(b[0]-a[0]>.29 for a,b in zip(hits,hits[1:])),hits)
 
-    # Strike before even a randomly chosen armoured wind-up can start.
+    # Form up early enough for the jab to land during Watch. A red wind-up
+    # starting before contact correctly resists interruption and cannot test handoff.
     trio=yield from reset()
-    arrange([(-112,0),(-95,145),(-132,-162)])
-    yield from play_time(.625)
+    arrange([(-112,0),(-85,120),(-106,-140)])
+    yield from stage.until(lambda:min(roles())>=0,.62)
     before=roles()
-    yield from tap('LeftMouseButton',.15)
+    yield from tap('LeftMouseButton',.10)
+    yield from stage.until(lambda:roles()!=before,.24)
     after=roles()
     check('Pressed guard yields to the wing',before==(0,1,2) and after==(1,2,0) and hp()==82,
           [before,after,ranges(),state()])
@@ -200,7 +202,8 @@ def run():
         down('LeftControl',False)
     check('Side guard earns perfect dodge',prop('LabStance')=='PERFECT' and .19<rate()<.21,state())
     yield from tap('LeftMouseButton',.42)
-    check('Finisher locks to the attacker',prop('LabStance') in ('THROW','TAKEDOWN') and rate()==1,state())
+    check('Finisher locks to the attacker',prop('LabStance')=='CLASH' and rate()==1 and
+          pc.is_move_input_ignored() and pc.is_look_input_ignored(),state())
     yield from play_time(2.57)
     check('Only the dodged guard is finished',downed(victim) and sum(downed(a) for a in trio)==1
           and not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),state())

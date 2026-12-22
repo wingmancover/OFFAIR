@@ -147,7 +147,7 @@ public partial class ARegionLoopDirector
     private void PoseLabBeat(double delta)
     {
         double t=opponent.PunchTime, hit=PunchContact, releaseAt=hit-DriveLead;
-        if (HammerAttack) { PoseHammer(t); return; }
+        if (HammerAttack) { PoseChargedStraight(t); return; }
         double sample;
         if (t<releaseAt)
         {

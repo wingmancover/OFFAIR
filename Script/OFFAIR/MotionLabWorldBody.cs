@@ -287,7 +287,7 @@ public partial class ARegionLoopDirector
             {
                 double seated = ChainFists ? ChainSeat
                     : HammerHands ? Math.Max(HammerCross,HammerGrab(side))
-                    : LabClashActive ? (side<0 ? ClashGrip : 0) : side<0 ? FinishGrip : FinishDrive;
+                    : LabClashActive ? (side<0 ? ClashGrip : ClashFist) : side<0 ? FinishGrip : FinishDrive;
                 if (seated>0)
                 {
                     bodyEye.GetCameraView(0,out var camera);

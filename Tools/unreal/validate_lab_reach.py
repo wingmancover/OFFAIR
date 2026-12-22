@@ -28,23 +28,14 @@ def animation_checks():
             check(name+' fist leads at eye height '+side,
                   fist.y>wrist.y+6 and wrist.y>elbow.y+20 and abs(fist.x)<13 and abs(fist.z-z)<6,
                   [round(v.y,1) for v in (elbow,wrist,fist)]+[round(fist.z,1)])
-    for name in ('AS_LabOverheadDrive','AS_LabOverheadShort'):
-        check_helmet(name)
-
-
-def check_helmet(name):
-    clip=u.load_asset(FOLDER+'/'+name)
-    closest=1000
-    for frame in range(90):
-        sample=pose(clip,frame/FPS)
-        # Bone-segment clearance to a helmet reference, not an exact mesh intersection test.
-        helmet=world(sample,'head').translation+u.Vector(0,4,9)
-        for side in 'lr':
-            a=world(sample,'lowerarm_'+side).translation
-            ray=world(sample,'hand_'+side).translation-a
-            t=max(0,min(1,ray.dot(helmet-a)/ray.dot(ray)))
-            closest=min(closest,(a+ray*t-helmet).length())
-    check('Clasp clears the helmet reference on lift and downswing '+name,closest>16,round(closest,2))
+    drive=u.load_asset(FOLDER+'/AS_LabBlueClash')
+    load,hit,catch=[pose(drive,f/FPS) for f in (26,36,60)]
+    wrist=lambda p:world(p,'hand_r').translation
+    check('Right fist drives forward',wrist(hit).y>wrist(load).y+48 and
+          wrist(hit).y>world(hit,'hand_l').translation.y+20,[str(wrist(load)),str(wrist(hit))])
+    check('Contact and catch share the same pose',all(
+          (world(hit,b).translation-world(catch,b).translation).length()<1
+          for b in ('hand_r','middle_01_r','lowerarm_r','head')),str(wrist(catch)))
 
 
 def run():
@@ -64,6 +55,17 @@ def run():
         stage.pc.set_control_rotation(u.Rotator(yaw=180 if dist>0 else 0,pitch=-9))
         if dist>0:
             yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
+
+    # The same opponent crosses both sides and the rear of the lens.
+    for d,offset in [(2,0),(2,-75),(2,75),(6,0),(6,166)]:
+        yield from reset(d,112)
+        stage.pc.set_control_rotation(u.Rotator(yaw=180+offset,pitch=-9))
+        yield from play_time(.30 if d==2 else .755)
+        yield from shot(f'tell-{d}-{offset}')
+        check('Telegraph precedes impact '+str((d,offset)),prop('Health')==100,prop('Health'))
+        if offset==0:
+            yield from play_time(.17)
+            yield from shot(f'hurt-{d}')
 
     # Strike the stationary guard from behind to isolate the reach from his step-in.
     for dist,hp_after in [(142,82),(153,100)]:
@@ -95,9 +97,9 @@ def run():
         yield from reset(d,dist)
         m=sentry().skeletal_mesh_component
         first=gap()
-        ready=36 if d==2 else 54
+        ready=36
         samples=[]
-        for f in ([24,32,36] if d==2 else [24,40,47,53,68]):
+        for f in ([24,32,36] if d==2 else [12,24,30,36,43]):
             yield from stage.until(lambda:m.get_position()*FPS>=f-.8,2)
             samples.append([f,gap()])
             if dist<=112:
@@ -114,12 +116,18 @@ def run():
     try:
         shutter.set_actor_location(post+u.Vector(-72,0,195),False,True)
         m=sentry().skeletal_mesh_component
-        yield from stage.until(lambda:m.get_position()*FPS>=52,2)
-        depth=stage.p.get_actor_location().x-m.get_socket_location('middle_01_r').x
-        check('Wall forces short hammer before contact',gap()<92 and 14<depth<37,[gap(),round(depth,1)])
+        # Snapshot the strike plane before the heavy hit launches the player.
+        strike_x=stage.p.get_actor_location().x
+        yield from stage.until(lambda:prop('Health')<100,1.2)
+        distance=strike_x-sentry().get_actor_location().x
+        frame=m.get_position()*FPS
+        yield 0  # let the skeletal component evaluate the contact pose
+        depth=strike_x-m.get_socket_location('middle_01_r').x
+        check('Wall shortens drive before contact',distance<92 and 34<=frame<36 and 14<depth<37,
+              [round(n,1) for n in (distance,frame,depth)])
         yield from shot('wall-release')
         yield from play_time(.15)
-        check('Short hammer applies one hit',prop('Health')==72,prop('Health'))
+        check('Short drive applies one hit',prop('Health')==72,prop('Health'))
     finally:
         shutter.set_actor_transform(saved,False,True)
     # Once committed, a step cannot home in on a retreating player.

@@ -100,6 +100,8 @@ def run():
     # Clear the other four at separate marks so fallen bodies stay out of
     # subsequent reach checks. Keep actual input, target selection and finish timers.
     for i,guard in enumerate(team[1:]):
+        # Random heavy hits during the respawn wait briefly lock input.
+        yield from stage.until(lambda:prop('LabStance')!='STAGGER',1)
         point=u.Vector(820,(i-1.5)*235,1)
         guard.set_actor_location_and_rotation(point,u.Rotator(yaw=90),False,True)
         stage.pos(point.x+99,point.y,here().z)
@@ -115,6 +117,35 @@ def run():
     yield from tap('BackSpace',.28)
     check('Fresh five after takedown',len(guards())==5 and roles()==(-1,-1,-1) and here().x<0 and
           all((g.get_actor_location()-m).length()<1 for g,m in zip(at_posts(),marks)),status())
+
+    # Force a single move type in this PIE session only. The other four
+    # remain live while the player dodges and counters the middle attacker.
+    for drill,wait in ((2,.31),(6,.78)):
+        stage.d.set_editor_property('LabAttackDrill',drill)
+        yield from tap('BackSpace',.24)
+        team=at_posts()
+        lead=team[0]
+        stage.pos(82,0)
+        stage.pc.set_control_rotation(u.Rotator(yaw=0,pitch=-10))
+        yield from play_time(wait)
+        yield from shot('white-tell' if drill==2 else 'red-tell')
+        rate=lambda:u.GameplayStatics.get_global_time_dilation(stage.w)
+        down('LeftControl',True)
+        try:
+            yield from stage.until(lambda:rate()<.8,.25)
+        finally:
+            down('LeftControl',False)
+        check('Ring perfect dodge '+str(drill),prop('LabStance')=='PERFECT' and .19<rate()<.21,status())
+        yield from tap('LeftMouseButton',.03)
+        yield from stage.until(lambda:prop('LabStance')=='CLASH' and
+                               lead.skeletal_mesh_component.get_position()>=1,.5)
+        yield from shot('clash-'+str(drill))
+        yield from play_time(1.45)
+        fallen=[g for g in team if g.skeletal_mesh_component.is_simulating_physics('pelvis')]
+        check('Ring clash singles out attacker '+str(drill),fallen==[lead] and rate()==1 and
+              not stage.pc.is_look_input_ignored() and not stage.pc.is_move_input_ignored(),status())
+    stage.d.set_editor_property('LabAttackDrill',0)
+    yield from tap('BackSpace',.22)
 
 
 if __name__=='__main__':

@@ -308,7 +308,7 @@ public partial class ARegionHUD
         for (int i=0;i<stage.LabGuardCount;i++)
         {
             using var visit=new ARegionLoopDirector.GuardVisit(stage,i);
-            if (!remote) DrawHammerWarning(stage);
+            if (!remote) DrawLabThreat(stage);
             if (DrawLabHealth(stage)) showHealth=true;
             else if (!stage.LabArena) DrawLabEye(stage);
         }

@@ -27,7 +27,7 @@ public partial class ARegionLoopDirector
         internal double SparkAge;
         internal int PunchSide;
         internal bool Closing, HammerRising;
-        internal bool? CompactHammer;
+        internal double DriveContactFrame;
         internal double FaultAge, DamageAge;
         internal int HealthBeforeHit;
         internal UPointLightComponent? PunchLight;

@@ -10,7 +10,7 @@ public partial class ARegionLoopDirector
     private enum SlipMotion { Side, Duck, Lean, Recoil, Pivot }
     private const double SlipWindow=.245, SlipLength=.39, DodgeTravel=.215, DodgeRange=125, DodgeCooldown=.68;
     private double dodgeCooldown, dodgeTravelAge, dodgeDuration;
-    private bool labDodgeMoving, labDodgeReturning, dodgeThreat;
+    private bool labDodgeMoving, labDodgeReturning, dodgeThreat, forwardSlip;
     private FVector dodgeOrigin, dodgePath;
     private SlipMotion slipMotion;
     private int slipSide;
@@ -24,6 +24,7 @@ public partial class ARegionLoopDirector
     internal float LabRush => labDodgeReturning ? 0 : (float)SlipWeight;
     internal float LabRushPhase => (float)Math.Min(1,slipAge/SlipLength);
     internal int LabRushSide => slipSide;
+    internal bool LabRushForward => forwardSlip;
 
 
     // Preserve the player's camera values, including any pre-existing blend and overrides.
@@ -83,7 +84,7 @@ public partial class ARegionLoopDirector
     private void ClearLabSlip()
     {
         StopDodgeTravel();
-        labDodgeReturning=dodgeThreat=false;
+        labDodgeReturning=dodgeThreat=forwardSlip=false;
         RestoreSlipSpeed();
         counterLeft=0;
         slipAge=1;
@@ -102,9 +103,6 @@ public partial class ARegionLoopDirector
         if (labDodgeMoving) AdvanceDodgeTravel(dt);
     }
 
-    private bool CanDodgeDirection() =>
-        !controller!.IsInputKeyDown(new UnrealSharp.InputCore.FKey("W")) && LabMoveIntent().X<=0;
-
     private void BeginLabSlip()
     {
         var intent=LabMoveIntent();
@@ -117,6 +115,7 @@ public partial class ARegionLoopDirector
         StartDodgeTravel(yaw.ToQuaternion.RotateVector(intent)*DodgeRange,DodgeTravel);
         bool incoming=labPunchSide!=0 && labPunchTime<PunchContact;
         dodgeThreat=incoming && LabGuardAggressive && DodgeFacesSentry();
+        forwardSlip=intent.X>.1;
         slipSide=Math.Abs(intent.Y)>.1 ? Math.Sign(intent.Y) : 0;
         slipMotion=!incoming ? SlipMotion.Side : CurrentBeat.Move switch
         {
@@ -217,11 +216,12 @@ public partial class ARegionLoopDirector
     private LabHand PoseDodgeArm(LabHand pose,int side)
     {
         double swing=DodgeSwing;
-        bool back=slipSide==0;
-        bool lead=side==(back ? -1 : slipSide);
+        bool straight=slipSide==0;
+        bool lead=side==(straight ? -1 : slipSide);
         double sweep=RampLab(slipAge,.06,.27);
         var wrist=!lead ? new FVector(16,26,-33)
-            : back ? new FVector(36-6*sweep,10+10*sweep,-9-5*sweep)
+            : straight && forwardSlip ? new FVector(39-8*sweep,12+7*sweep,-12-6*sweep)
+            : straight ? new FVector(36-6*sweep,10+10*sweep,-9-5*sweep)
             : new FVector(33-5*sweep,14+9*sweep,-10-4*sweep);
         return pose with
         {
@@ -238,7 +238,7 @@ public partial class ARegionLoopDirector
         double weight=SlipWeight;
         if (weight<=0) return;
         // The capsule supplies the displacement. The head trails the push and dips.
-        double dip=slipMotion==SlipMotion.Duck ? 10 : 5;
+        double dip=forwardSlip ? 12 : slipMotion==SlipMotion.Duck ? 10 : 5;
         var view=new FRotator(0,controller!.ControlRotation.Yaw,0);
         var lag=labDodgeMoving ? -dodgePath*(.082*(1-dodgeTravelAge/dodgeDuration)) : default;
         offset+=(lag+view.ToQuaternion.RotateVector(new FVector(-2,-3*slipSide,-dip)))*weight;
@@ -298,6 +298,7 @@ public partial class ARegionHUD
         // Stable lanes sweep opposite a sidestep. On retreat they converge at the edges
         // of the sight picture, leaving the opponent and the aiming point clear.
         int side=stage.LabRushSide;
+        bool retreat=side==0 && !stage.LabRushForward;
         float t=stage.LabRushPhase;
         for (int i=0;i<56;i++)
         {
@@ -306,10 +307,10 @@ public partial class ARegionHUD
             float edgeScale=1/Math.Max(Math.Abs(dx),Math.Abs(dy));
             float lane=(i*19%31)/30f;
             float phase=(t*1.32f+i*.618034f)%1;
-            float distance=.69f+.5f*(side==0 ? 1-phase : phase);
+            float distance=.69f+.5f*(retreat ? 1-phase : phase);
             float x=CanvasWidth*(.5f+.5f*dx*edgeScale*distance);
             float y=CanvasHeight*(.5f+.5f*dy*edgeScale*distance);
-            float tilt=side==0 ? MathF.Atan2(-dy*CanvasHeight,-dx*CanvasWidth)
+            float tilt=side==0 ? MathF.Atan2(dy*CanvasHeight,dx*CanvasWidth)+(retreat ? MathF.PI : 0)
                 : MathF.Atan2(dy*.23f,-side);
             float length=(155+lane*345)*unit*(.55f+.45f*power);
             float height=(9+lane*23)*unit;

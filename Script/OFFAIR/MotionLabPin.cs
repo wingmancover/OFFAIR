@@ -17,7 +17,7 @@ public partial class ARegionLoopDirector
     private double FinishDrive => RampLab(labTakeTime,.39,FinishContact)-RampLab(labTakeTime,.63,.94);
 
     // A tap only belongs to melee when a real, unobstructed opponent is in reach.
-    private bool CanReachLabGuard()
+    private bool CanReachLabGuard(FVector? stableChest=null)
     {
         if (labHammerCombo || labHammerRising || LabClashActive || !Alive(labSentry) ||
             labSentry!.ActorHiddenInGame || labSentryDown || labTakeTarget is not null ||
@@ -30,7 +30,8 @@ public partial class ARegionLoopDirector
         to.Z=0;
         if (to.Length() is < 1 or > 142) return false;
         var eye=bodyEye!.GetSocketLocation(default);
-        var chest=labManny!.GetSocketLocation("spine_04");
+        // At point blank the attacking spine may pass under the lens. Use the lock anchor for a dodge finish.
+        var chest=stableChest ?? labManny!.GetSocketLocation("spine_04");
         return FVector.Dot(FVector.Normalize(chest-eye),MathLibrary.GetForwardVector(controller!.ControlRotation))>.81
             && ClearLabSight(eye,chest);
     }

@@ -92,11 +92,8 @@ def run():
             yield from play_time(.09)
             if direction:
                 down(direction, False)
-            if direction=='W':
-                check('Forward input excluded', mode()!='DODGE', state())
-            else:
-                check('Dodge begins '+label, mode()=='DODGE', state())
-            if direction in ('A','D','S'):
+            check('Dodge begins '+label, mode()=='DODGE', state())
+            if direction in ('A','D','S','W'):
                 dodge_pose(direction)
                 yield from shot('dodge-'+direction)
             yield from play_time(.28)
@@ -106,7 +103,9 @@ def run():
                       and abs(move.x)<10 and free(), str(move))
             elif x<100:
                 check('Wall stops swept movement', -38<move.x<0 and free(), str(move))
-            elif direction!='W':
+            elif direction=='W':
+                check('Real forward travel', 118<move.x<137 and abs(move.y)<10 and free(), str(move))
+            else:
                 check('Real backward travel '+label, -137<move.x<-118 and abs(move.y)<10 and free(), str(move))
             yield from play_time(.55)
             check('Held Ctrl does not repeat '+label,
@@ -183,12 +182,16 @@ def run():
     try:
         yield from stage.until(lambda: mode()=='DODGE',.10)
         start=clock()
-        yield from stage.until(lambda: 'Counter' in prop('PromptText'),.26)
+        yield from stage.until(lambda: '[LMB]  Finish' in prop('PromptText'),.26)
         elapsed=clock()-start
         check('Earlier dodge avoids damage without slow time',rate()==1 and prop('Health')==100
               and .16<elapsed<.245,[elapsed,state()])
     finally:
         down('LeftControl', False)
+    yield from tap('LeftMouseButton', .25)
+    check('Normal timed dodge opens execution too',mode()=='TAKEDOWN' and hp()==100,state())
+    yield from play_time(1.85)
+    check('Normal timed dodge can finish a full sentry',hp()==0 and free(),state())
 
     yield from reset(2)
     yield from play_time(.325)
@@ -204,6 +207,52 @@ def run():
     grade=lens.get_editor_property('post_process_settings').get_editor_property('vignette_intensity')
     check('No input restores speed and grade', .15<interval<.22 and free() and abs(grade-original_grade)<.001,
           [interval,grade,original_grade,state()])
+
+    yield from play_time(.36)
+    yield from tap('LeftMouseButton',.16)
+    check('Expired dodge never pulls the player back in',hp()==100 and free()
+          and mode()!='TAKEDOWN' and '[LMB]  Finish' not in prop('PromptText'),state())
+
+    yield from reset(6,190)
+    down('W',True)
+    try:
+        yield from tap('LeftControl',.025)
+    finally:
+        down('W',False)
+    yield from play_time(.19)
+    yield from tap('LeftMouseButton',.14)
+    check('Early forward dodge only allows a jab',hp()==86 and free() and rate()==1,state())
+
+    yield from reset(2)
+    yield from play_time(.325)
+    down('W', True)
+    try:
+        yield from slip()
+    finally:
+        down('W', False)
+    gap=stage.p.get_actor_location()-sentry().get_actor_location()
+    check('Forward stops at the sentry and earns a finish',64<math.hypot(gap.x,gap.y)<102
+          and prop('Health')==100 and '[LMB]  Finish' in prop('PromptText'),[str(gap),state()])
+    mark=stage.p.get_actor_location()
+    yield from tap('LeftMouseButton',.19)
+    delta=stage.p.get_actor_location()-mark
+    yield from play_time(.32)
+    yield from shot('forward-finish')
+    check('Forward finishes in place',mode()=='TAKEDOWN' and not free() and rate()==1
+          and delta.length()<4, [str(delta),free(),state()])
+    yield from play_time(1.32)
+    check('Forward finisher releases control',hp()==0 and free(),state())
+
+    # An attack held across the dodge cannot spend the new opportunity.
+    yield from reset(2)
+    yield from play_time(.325)
+    down('LeftMouseButton', True)
+    try:
+        yield from slip()
+        yield from play_time(.085)
+        check('Fresh click required after dodge',hp()==100 and mode()=='PERFECT',state())
+    finally:
+        down('LeftMouseButton', False)
 
     def punches(label,duration):
         half=math.tan(math.radians(lens.get_editor_property('first_person_field_of_view')/2))
@@ -234,7 +283,7 @@ def run():
         check('Both hands in frame '+label, len(xs)>30 and max(xs)<.68 and max(ys)<.34 and min(gaps)>.04,
               [len(xs),max(xs,default=0),max(ys,default=0),min(gaps,default=0)])
         check('Stable focus '+label, max(pitch)-min(pitch)<5, [min(pitch),max(pitch)])
-        check('Damage per contact '+label, hits==([3]*10+[6] if label=='mat' else [16]), hits)
+        check('Damage per contact '+label, hits==([100] if label=='mat' else [16]), hits)
 
     for drill, wait in [(2,.325), (14,.44), (6,.77)]:
         yield from reset(drill)
@@ -243,19 +292,20 @@ def run():
         check('Timed slip '+str(drill), prop('Health')==100 and rate()<.8, state())
         yield from tap('LeftMouseButton', .07)
         yield from play_time(.066)
-        check('One counter input '+str(drill), mode()==('THROW' if drill==6 else 'COUNTER') and rate()==1, state())
+        check('One click starts the finisher '+str(drill),
+              mode()==('THROW' if drill==6 else 'TAKEDOWN') and rate()==1 and not free(), state())
         if drill==6:
             yield from play_time(.94)
             yield from punches('mat',1.60)
         else:
-            yield from play_time(1)
-        check('Hit and return '+str(drill), hp()==64 and free() and prop('Health')==100, state())
+            yield from play_time(1.85)
+        check('Finish and return '+str(drill), hp()==0 and free() and prop('Health')==100, state())
 
     yield from reset(6)
     yield from play_time(.77)
     yield from slip()
     yield from tap('LeftMouseButton', 1.26)
-    check('Ground chain running', 64<hp()<100 and not free(), state())
+    check('Ground chain awaits final blow', hp()==100 and mode()=='THROW' and not free(), state())
     yield from shot('mat-chain')
     yield from tap('BackSpace', .21)
     yield from play_time(1.28)
@@ -274,15 +324,15 @@ def run():
           [str(move),state()])
     dodge_pose('locked')
     yield from tap('LeftMouseButton', .42)
-    check('Step back into reach on counter input', hp()==64 and rate()==1 and
-          pc.is_look_input_ignored() and not pc.is_move_input_ignored(), state())
-    yield from tap('MiddleMouseButton', .08)
-    check('Manual unlock after return',free(),state())
+    check('Locked sidestep returns to finisher range', hp()==100 and rate()==1 and
+          mode()=='TAKEDOWN' and pc.is_look_input_ignored() and pc.is_move_input_ignored(), state())
+    yield from play_time(1.62)
+    check('Locked dodge finish releases both inputs', hp()==0 and free(),state())
 
     yield from reset(2)
     yield from play_time(.325)
     yield from slip()
-    check('Counter window', rate()<1, state())
+    check('Dodge finish window', rate()<1, state())
     yield from tap('BackSpace', .28)
     check('Reset restores time and control', hp()==100 and free() and rate()==1, state())
 

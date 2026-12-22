@@ -126,7 +126,7 @@ public partial class ARegionLoopDirector
     {
         double from=labStrikeAge;
         double t=labStrikeAge=Math.Min(HammerEnd,from+delta);
-        labManny!.SetPosition((float)t,false);
+        if (!labSentryDown) labManny!.SetPosition((float)t,false);
         if (from<.31 && t>=.31 && labJabAir?.Value is { } air)
             UGameplayStatics.SpawnSound2D(air,.85f,.62f);
         if (from<HammerLand && t>=HammerLand)
@@ -135,7 +135,7 @@ public partial class ARegionLoopDirector
             StartLabImpact(LabImpact.Upper,1);
             StartLabSparks(labSentry!.ActorLocation+GroundForward*55+new FVector(0,0,9),GroundForward);
         }
-        AdvanceChain(from-HammerFirst,t-HammerFirst,false);
+        if (!labSentryDown) AdvanceChain(from-HammerFirst,t-HammerFirst,false);
         if (t>=HammerEnd) EndHammerCounter(false);
     }
 
@@ -177,9 +177,8 @@ public partial class ARegionLoopDirector
         bodyEye.FieldOfView+=(float)(-11*(1-load)+4*(load-kneel)-3*ChainPulse);
     }
 
-    // Cross each authored beat once even on a long frame. The ordinary counter
-    // spends 36 damage in total, while only a deliberate E can finish the target.
-    private void AdvanceChain(double before,double now,bool execute)
+    // Both finishers commit the takedown only on the last authored contact.
+    private void AdvanceChain(double before,double now,bool standing)
     {
         for (int n=0;n<ChainHits.Length;n++)
         {
@@ -187,20 +186,16 @@ public partial class ARegionLoopDirector
             if (before>=at || now<at) continue;
             bool last=n==ChainHits.Length-1;
             int sign=n%2==0 ? -1 : 1;
-            var axis=execute ? finishAxis : GroundForward;
-            var point=execute ? finishHead : LabGuardHead+new FVector(0,0,2);
+            var axis=standing ? finishAxis : GroundForward;
+            var point=standing ? finishHead : LabGuardHead+new FVector(0,0,2);
             if (n%3==0 || last) StartLabSparks(point,axis);
-            if (!execute) DamageLabSentry(last ? LabCounterDamage-3*n : 3,true);
             if (last)
             {
                 GroundImpact(1.45,.68f);
                 LabPulse=.18f;
-                if (execute)
-                {
-                    if (labUpperCue?.Value is { } hit) UGameplayStatics.SpawnSound2D(hit,.92f,.86f);
-                    DropLabSentry(axis);
-                }
-                else StartLabImpact(LabImpact.Upper,sign);
+                if (!standing) StartLabImpact(LabImpact.Upper,sign);
+                if (labUpperCue?.Value is { } hit) UGameplayStatics.SpawnSound2D(hit,.92f,.86f);
+                DropLabSentry(axis);
             }
             else
             {

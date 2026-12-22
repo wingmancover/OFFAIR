@@ -133,8 +133,13 @@ public partial class ARegionLoopDirector
             if (labImpactAge>=labImpactLength) ClearLabImpact();
         }
         bool present=Alive(labSentry) && !labSentry!.ActorHiddenInGame && !labSentryDown;
+        // The throw still owns the camera during the follow-through after its lethal hit.
+        if (labHammerCombo && Alive(labSentry) && !labSentry!.ActorHiddenInGame)
+        {
+            AdvanceHammerCounter(delta);
+            return;
+        }
         if (!present && (labHammerCombo || LabClashActive || counterLeft>0 || labDodgeReturning)) ClearLabFight();
-        if (labHammerCombo) { AdvanceHammerCounter(delta); return; }
         bool reachable=false, front=false;
         FVector chest=default,toBody=default;
         double distance=0;
@@ -164,22 +169,26 @@ public partial class ARegionLoopDirector
             AdvanceLabClash(delta,facing);
             return;
         }
-        if (labDodgeReturning)
+        if (labDodgeReturning || melee && usePressed && counterLeft>0)
         {
             if (!counterTarget) ClearLabSlip();
-            else if (!labDodgeMoving)
+            else if (!labDodgeReturning || !labDodgeMoving)
             {
-                if (reachable && LookingAtLabAttack(toBody)) BeginLabStrike(true);
-                else ClearLabSlip();
+                // Finish in place after a forward dodge, recheck reach after a swept step back in.
+                if (reachable && CanReachLabGuard(chest))
+                {
+                    BeginDodgeFinish();
+                    return;
+                }
+                if (labDodgeReturning || forwardSlip && distance<=142) ClearLabSlip();
+                else StartDodgeReturn();
             }
         }
         else if (melee && slipPressed && !labCounterStrike && dodgeCooldown<=0 && slipAge>=SlipLength
-            && !player!.CharacterMovement.IsFalling() && !labCasting && CanDodgeDirection())
+            && !player!.CharacterMovement.IsFalling() && !labCasting)
             BeginLabSlip();
         else if (labStrikeSide!=0)
             AdvanceLabStrike(delta,reachable && (distance<125 || labCounterStrike || UnlitWindup && distance<StrikeReach),toBody);
-        else if (melee && usePressed && counterLeft>0)
-            StartDodgeReturn();
         else if (melee && usePressed && slipAge>=.26 && labMissRecovery<=0)
             BeginLabStrike(false);
 
@@ -193,12 +202,29 @@ public partial class ARegionLoopDirector
         int attempt=AttemptId;
         TickLabSentry(delta,exposed,facing && !striking,toBody);
         if (attempt!=AttemptId || labDodgeReturning || LabScanning || LabDazed || labCasting || labHideAttackText) return;
-        if (LabGuardFinishable && CanReachLabGuard()) PromptText="[E]  Finish";
+        if (counterLeft>0) PromptText="[LMB]  Finish";
+        else if (LabGuardFinishable && CanReachLabGuard()) PromptText="[E]  Finish";
         else if (facing && LabSentryGuarding && CanReachLabGuard()) PromptText="[E]  Break guard";
-        else if (counterLeft>0) PromptText="[LMB]  Counter";
         else if (boxing && HammerWinding) PromptText="[CTRL]  Dodge";
         else if (boxing && labMissRecovery>0) PromptText="[CTRL]  Dodge";
         else if (boxing && !striking && PromptText.Length==0) PromptText="[LMB]  Strike      [CTRL]  Dodge";
+    }
+
+    private void BeginDodgeFinish()
+    {
+        if (slipMotion==SlipMotion.Pivot && HammerAttack)
+        {
+            ClearLabSlip();
+            labStrikeAge=0;
+            labGuard=1;
+            if (StartHammerCounter())
+            {
+                labStrikeSide=1;
+                labCounterStrike=true;
+                return;
+            }
+        }
+        BeginLabFinish(false);
     }
 
     private void BeginLabStrike(bool counter)
@@ -212,7 +238,6 @@ public partial class ARegionLoopDirector
         {
             ClearLabSlip();
             labStrikeSide=1;
-            if (slipMotion==SlipMotion.Pivot && HammerAttack && StartHammerCounter()) return;
             if (slipMotion==SlipMotion.Side && !LabLeftOccupied)
                 labStrikeSide=-1;
             if (LabUpper)

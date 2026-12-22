@@ -156,7 +156,7 @@ public partial class ARegionLoopDirector
         double crouch = RemoteActive ? (pawn.IsCrouched ? 1 : 0) : SmoothLab(labBlend);
         var root = source.GetSocketLocation(default);
         double dodge=DodgeSwing;
-        crouch+=.12*dodge*(1-crouch);
+        crouch+=(forwardSlip ? .19 : .12)*dodge*(1-crouch);
         if (ExecutingSentry || labHammerCombo)
         {
             // Only the presentation follows the execution camera. Do not move the pawn.
@@ -220,6 +220,7 @@ public partial class ARegionLoopDirector
         Tilt("spine_04",-.19*spinePitch);
         if (dodge>0)
         {
+            if (forwardSlip) Tilt("spine_01",12*dodge);
             var twist=FQuat.CreateFromAxisAngle(up,slipSide*.24*dodge);
             var leanSide=FQuat.CreateFromAxisAngle(forward,-slipSide*.16*dodge);
             Rotate("spine_01",leanSide*twist*Rotation("spine_01"));

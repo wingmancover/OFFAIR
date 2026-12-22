@@ -72,7 +72,16 @@ def run():
     try:
         yield from play_time(.45)
         yield from tap('LeftControl',.04)
-        check('Ctrl while sprinting neither crouches nor dodges',mode()=='SPRINT' and not pawn.is_crouched,stats())
+        check('Ctrl dodges forward from sprint',mode()=='DODGE' and not pawn.is_crouched,stats())
+        yield from play_time(.38)
+        check('Held W and Shift resume sprint',mode()=='SPRINT' and speed()>650,stats())
+    finally:
+        keys(['W','LeftShift'],False)
+
+    yield from mark(y=420)
+    keys(['W','LeftShift'],True)
+    try:
+        yield from play_time(.45)
         yield from tap('C',.045)
         check('C slides during sprint',mode()=='SLIDE' and pawn.is_crouched,stats())
     finally:

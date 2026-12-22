@@ -9,7 +9,7 @@ public partial class ARegionLoopDirector
 {
     // The adaptive guard has its own two-hand clip. Numbered drills share
     // their original hammer and can still link into other moves.
-    private TStrongObjectPtr<UAnimSequence>? labHammerClip;
+    private TStrongObjectPtr<UAnimSequence>? labHammerClip, labHammerShortClip;
     private bool HammerAttack => opponent.Chain==HammerChain;
     private const double GroundRecovery=.90;
     // In guard space +Y is behind the player's shoulder, -Y is straight ahead.
@@ -68,6 +68,19 @@ public partial class ARegionLoopDirector
         // 0..12 clasp, 12..40 lift, 41..54 swing, then branch at contact.
         double f = time<PunchContact ? time*60 :
             54+34*RampLab(time-PunchContact,.045,CurrentBeat.Recover);
+        // Both arcs have the same lift. Commit once when the clasp starts to
+        // descend, so a wall behind this guard never forces a full extension.
+        if (f>=40 && opponent.CompactHammer is null)
+        {
+            var gap=player!.ActorLocation-labSentry!.ActorLocation;
+            gap.Z=0;
+            opponent.CompactHammer=gap.Length()<105;
+            if (opponent.CompactHammer==true && labHammerShortClip?.Value is { } close)
+            {
+                labManny!.PlayAnimation(close,false);
+                labManny.Stop();
+            }
+        }
         labManny!.SetPosition((float)(f/60),false);
     }
 

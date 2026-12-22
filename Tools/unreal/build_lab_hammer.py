@@ -5,16 +5,17 @@ import sys
 import unreal as u
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_lab_flows import BONES, FPS, V, axis, pose, world, plant, ramp, write_clip
+from build_lab_flows import BONES, FPS, V, axis, axes, pose, world, plant, ramp, write_clip
 from build_lab_knee_buckle import aim, unit
 
-NAME = 'AS_LabRedHammer'
+NAME = 'AS_LabOverheadDrive'
 # 0..89 attack, 90 repeats contact. All reaction times below are relative to 90.
 CONTACT, START, LAND, REST = 54, 90, 51, 150
+SHORT = 'AS_LabOverheadShort'
 HITS = (72,77,83,88,94,99,104,110,115,121,134)
 
 
-def build():
+def build(compact=False):
     source=u.load_asset('/Game/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_01')
     ground=u.load_asset('/Game/OFFAIR/MotionLab/AS_LabUppercutRoll')
     ready=pose(source,0)
@@ -32,14 +33,6 @@ def build():
             p.append(base[b].translation)
             q.append(base[b].rotation)
             s.append(base[b].scale3d)
-    def axes(q,a,b,forward,edge):
-        # Map two non-collinear axes to the desired wrist frame, without Euler flips.
-        result=aim(q.rotate_vector(a),forward)*q
-        ref=unit(forward)
-        def plane(v): return unit(v-ref*v.dot(ref))
-        old,new=plane(result.rotate_vector(b)),plane(edge)
-        return axis(ref.x,ref.y,ref.z,math.atan2(ref.dot(old.cross(new)),old.dot(new)))*result
-
     def clasp(side,d,pitch,w):
         # The two index-to-pinky rows line up a half finger apart. Each
         # knuckle chain wraps inwards and back over the opposing hand.
@@ -79,9 +72,9 @@ def build():
         hit=ramp(f,42,54)-ramp(f,60,84)
         step=ramp(f,35,53)-ramp(f,64,87)
         settle=ramp(f,0,10)-ramp(f,77,89)
-        shift=V(0,-6*raise_up+21*hit,10*raise_up-9*hit-4*fold)
+        shift=V(0,-4*raise_up+(7 if compact else 18)*hit,8*raise_up-8*hit-3*fold)
         curves['pelvis'][0][-1]=base['pelvis'].translation+shift
-        lean=.28*raise_up-.48*hit
+        lean=.20*raise_up-(.18 if compact else .34)*hit
         hips=axis(1,0,0,lean*.35)
         turn('pelvis',hips*base['pelvis'].rotation)
         prev=hips
@@ -93,30 +86,54 @@ def build():
         turn('neck_01',neck.inversed()*axis(1,0,0,-lean*.83)*neck*base['neck_01'].rotation)
         # Limit the common palm centre to the intersection of both reach
         # spheres. Clamping each arm independently would part the hands.
-        arc=4*raise_up*(1-raise_up)
-        pitch=.10-.67*raise_up+1.35*hit
-        hands=V(0,39-42*raise_up+12*arc+28*hit,137+62*raise_up+23*hit+9*arc)
-        gap=V(3.6,-.54*math.cos(pitch),.54*math.sin(pitch))
+        # Drive the clasp out in front of the helmet before dropping it.
+        # The hands move first, the torso follows and the elbows stay wide.
+        drive=ramp(f,40,51)-ramp(f,61,82)
+        lifted=ramp(f,12,38)-ramp(f,40,51)
+        arc=4*lifted*(1-lifted)
+        pitch=.13-.43*lifted+1.39*drive
+        hands=V(0,41-34*lifted+15*arc+(12 if compact else 40)*drive,139+50*raise_up+8*hit+5*arc)
+        gap=V(4.1,-.77*math.cos(pitch),.77*math.sin(pitch))
         for side,d in (('l',1),('r',-1)):
+            # Elevate both shoulders with the overhead wind-up. Do not stretch the elbows.
+            shoulder='clavicle_'+side
+            shrug=axis(0,1,0,-d*.65*raise_up)
+            turn(shoulder,neck.inversed()*shrug*neck*base[shoulder].rotation)
             centre=V(0,0,0)
             basis=base['root'].rotation
             for b in BONES[1:]+['clavicle_'+side,'upperarm_'+side]:
                 centre=centre+basis.rotate_vector(curves[b][0][-1])
                 basis=basis*rot(b)
             delta=hands+gap*d-centre
-            reach=sum(base[b+side].translation.length() for b in ('lowerarm_','hand_'))-.65
+            reach=sum(base[b+side].translation.length() for b in ('lowerarm_','hand_'))-2.2-3.6*raise_up
             if delta.length()>reach: hands=centre+unit(delta)*reach-gap*d
         for side,d in (('l',1),('r',-1)):
             foot=model['foot_'+side]
             advance=step if d<0 else 0
             leg=['root','pelvis','thigh_'+side,'calf_'+side,'foot_'+side]
-            plant(curves,leg,foot.translation+V(0,32*advance,8*math.sin(math.pi*advance)),
+            stride=32-12*hit if compact else 32
+            plant(curves,leg,foot.translation+V(0,stride*advance,8*math.sin(math.pi*advance)),
                   V(.21*d,1,0),settle,foot.rotation)
             # Pass in front of the face on the way up and arc out on release.
             target=hands+gap*d
             arm=BONES+[b+'_'+side for b in ('clavicle','upperarm','lowerarm','hand')]
             q=clasp(side,d,pitch,fold)
-            plant(curves,arm,target,V(1.15*d,.02,-.65),fold,q)
+            plant(curves,arm,target,V(1.4*d,.9*lifted,-.48),fold,q)
+
+    if compact:
+        # The short release uses the very same lift. Branch after frame 40.
+        for track in curves.values():
+            for keys in track: keys.append(keys[-1])
+        anim=write_clip(SHORT,source,curves,START)
+        normal=u.load_asset('/Game/OFFAIR/MotionLab/'+NAME)
+        at=lambda seq,f,b:world(pose(seq,f/FPS),b).translation
+        for b in ('head','pelvis','hand_l','hand_r','foot_l','foot_r'):
+            assert (at(anim,40,b)-at(normal,40,b)).length()<1,b
+        assert at(anim,CONTACT,'middle_01_r').y<65
+        assert u.EditorAssetLibrary.save_loaded_asset(anim,False)
+        u.log('LAB_HAMMER saved '+SHORT)
+        return
+
     # Continue from the exact parry pose. Tuck at the waist, load the
     # shoulder, carry the legs overhead and finish on the existing roll's back pose.
     for f in range(REST+1):
@@ -187,3 +204,4 @@ def build():
 
 if __name__=='__main__':
     build()
+    build(compact=True)

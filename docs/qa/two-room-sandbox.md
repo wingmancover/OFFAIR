@@ -1,5 +1,17 @@
 # 双房间改图副本
 
+## 2026-12-22 · 拳距、刺拳与红光重砸
+
+仅改隔离工程 `Lvl_3C_Test` 所用的近战代码和专用动画。保留原有伤害、闪避、三人分工、默认无敌和近身处决要求。地图、蓝图、共享骨架及旧动作均未改。见[攻击与生成说明](../engineering/first-person-motion.md)。
+
+- [距离与动作专项](../../Tools/unreal/validate_lab_reach.py) 30/30。单人可扣血模式下，玩家在 142 cm 轻拳、蓄力拳均命中，153 cm 普通轻拳挥空，142 cm 隔门无伤害。以 158 cm 起步抢断无光，守卫剩 82。守卫分别从 185 cm、225 cm 踏入，第一击间距约 118 cm，红光起手后退到范围外不受伤。
+- [刺拳](../../Tools/unreal/build_lab_flows.py)检查自动组合和五套训练动作。站立目标左右直拳接触帧，拳峰分别比肘部前伸约 28、29 cm。[重砸](../../Tools/unreal/build_lab_hammer.py)两种轨迹逐帧检查前臂骨段，距头盔参考点最小约 16.9 cm。这是骨骼参考距离，不能据此保证所有表面和视角都无穿插。
+- 82 cm 起手，空场退让到约 112 cm。临时将闸门置于守卫背后，受限时实际间距 84.4 cm，短程下砸的右拳峰与玩家轴线纵向间隔约 23.6 cm，生命从 100 降至 72。检查了 `Saved/LabReachPIE` 中的 `wall-release.png`、`attack-6-82-53.png` 和 `attack-2-112-32.png`。闸门在测试结束后恢复。
+- 临时离屏检查让守卫自动选招，分别捕捉站立和蹲下时的左刺拳。接近命中时拳峰高度为 164.5 和 111.7 cm，比肘部靠前 27.8 和 33.5 cm。对照 `Saved/LabJabLookPIE/standing-impact.png` 和 `crouched-impact.png` 检查画面。此项只记录观测结果，未固定随机招式。
+- 增补低位动作前，[三人协作](../../Tools/unreal/validate_lab_squad.py) 47/47，[闪避与近战](../../Tools/unreal/validate_lab_slip.py) 183/183。三组结果在 `Saved/LabReachPIE`、`Saved/LabSquadPIE`、`Saved/LabSlipPIE` 的 `puzzle-result.json`。
+
+Windows x64、UE 5.8.3、.NET SDK 10.0.403，托管构建成功。60 FPS 固定步长离屏 PIE，使用引擎按键事件。原有 CS8604 警告及每次引擎启动的两条 `LogAutomationTest: Error: Condition failed` 仍在，另有 VSM 队列警告。未覆盖物理键鼠、打包、macOS 或双房间全流程。
+
 ## 2026-12-22 · 主攻、侧翼和外围补位
 
 测试范围为隔离工程 `Lvl_3C_Test` 的[三人分工](../../Script/OFFAIR/MotionLabFormation.cs)、移动与出招调度。见[操作说明](../engineering/first-person-motion.md)。保留默认主角无敌，未改地图或蓝图。

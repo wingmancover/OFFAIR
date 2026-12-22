@@ -131,7 +131,7 @@ public partial class ARegionLoopDirector
         var ahead=MathLibrary.GetForwardVector(view);
         var right=MathLibrary.GetRightVector(view);
         double distance=Math.Max(36,FVector.Dot(ray,ahead));
-        double x=Math.Clamp(20+distance*.065,23,29)-(blocked ? 3 : 0);
+        double x=Math.Clamp(20+distance*.065,23,31)-(blocked ? 3 : 0);
         // The wrist trails the knuckles. Keep the opposite cheek visible through impact.
         double edge=BodyHook ? 1.6 : LabAirStrike ? 5 : fistBeat switch
             { 2=>7.5, 3=>7.1, _=>5.8 };
@@ -148,9 +148,9 @@ public partial class ARegionLoopDirector
         var spot=labManny.GetSocketLocation(BodyHook ? "spine_02" : "head");
         var ray=spot-bodyEye!.GetSocketLocation(default);
         double distance=ray.Length();
-        if (distance<1 || distance>175) return fallback;
+        if (distance<1 || distance>InterceptReach+30) return fallback;
         double align=FVector.Dot(ray,MathLibrary.GetForwardVector(controller!.ControlRotation))/distance;
-        double blend=RampLab(align,.66,.85)*(1-RampLab(distance,153,175));
+        double blend=RampLab(align,.66,.85)*(1-RampLab(distance,InterceptReach+8,InterceptReach+30));
         return fallback+(ProjectFist(spot,false)-fallback)*blend;
     }
 

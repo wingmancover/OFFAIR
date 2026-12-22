@@ -1,6 +1,7 @@
 """Bake Motion Lab attack strings in UE Python. No map or skeleton changes.
 
-Pass -LabPlainOnly to write only the isolated unlit combination.
+Pass -LabPlainOnly for just the regular combo, or -LabJabOnly to include
+every authored combination whose first strike is a jab.
 Frames 0..59 make one strike with an optional exit. A link takes the pose
 at frame 42 into the next slot, then overlaps the old return and new attack.
 """
@@ -12,7 +13,7 @@ import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from build_lab_guard_strikes import FOLDER, FPS, V, Q, pose, world, ramp, plant, sample, write_clip
-from build_lab_knee_buckle import axis
+from build_lab_knee_buckle import axis, aim, unit
 
 # New strikes use local centimetres with Manny facing +Y. Keys describe a
 # wind-up, loaded pose, passage, impact and follow-through, not root motion.
@@ -21,10 +22,10 @@ from build_lab_knee_buckle import axis
 ARMS = {
     'BlueDrive': ('r',.56,-.79, [
         (-30,10,125),(-30,-3,111),(-19,31,137),(-11,64,155),(-12,50,143)]),
-    'Probe': ('l',-.32,.62, [
-        (26,19,143),(31,9,151),(18,49,150),(7,78,148),(13,54,145)]),
-    'Straight': ('r', .40,-.71, [
-        (-26,19,144),(-31,8,147),(-13,53,147),(-5,81,147),(-8,57,144)]),
+    'Probe': ('l',-.16,.51, [
+        (17,33,142),(19,28,144),(12,61,146),(6,91,148),(12,57,145)]),
+    'Straight': ('r', .23,-.56, [
+        (-18,32,142),(-21,27,144),(-13,61,146),(-6,91,148),(-12,57,145)]),
     'LeftHook': ('l',-.42,1.05, [
         (32,25,132),(54,23,138),(47,52,146),(5,76,148),(-26,62,141)]),
     'Fan': ('r', .48,-.91, [
@@ -57,14 +58,50 @@ def mix(a,b,w):
     return a+(b-a)*w
 
 
-def power_tracks(ready,move,bones):
+def axes(q,a,b,forward,edge):
+    # Map two non-collinear axes to the desired wrist frame, without Euler flips.
+    result=aim(q.rotate_vector(a),forward)*q
+    ref=unit(forward)
+    def plane(v): return unit(v-ref*v.dot(ref))
+    old,new=plane(result.rotate_vector(b)),plane(edge)
+    return axis(ref.x,ref.y,ref.z,math.atan2(ref.dot(old.cross(new)),old.dot(new)))*result
+
+
+def straight_arm(curves,arm,model,base,side,d,goal,w,release):
+    """Keep a soft elbow and the fist in line with the forearm. Manny faces +Y."""
+    pos,rot=V(0,0,0),Q(0,0,0,1)
+    for b in arm[:-2]:
+        pos+=rot.rotate_vector(curves[b][0][-1])
+        rot=rot*curves[b][1][-1]
+    reach=sum(base[b].translation.length() for b in arm[-2:])-.65
+    ray=goal-pos
+    plant(curves,arm,pos+unit(ray)*min(ray.length(),reach),V(.22*d,-.6,-1),w)
+    # Use the solved forearm rather than rotating the palm toward a camera.
+    parent=rot*curves[arm[-2]][1][-1]
+    hand=arm[-1]
+    neutral=model[hand]
+    def local(name):
+        return neutral.rotation.inversed().rotate_vector(model[name+'_01_'+side].translation-neutral.translation)
+    forward=parent.rotate_vector(base[hand].translation)
+    edge=V(-d,.7*(1-release),.15*(1-release))
+    grip=axes(neutral.rotation,local('middle'),local('index')-local('pinky'),forward,edge)
+    curves[hand][1][-1]=base[hand].rotation.slerp_quat(parent.inversed()*grip,w)
+
+
+def power_tracks(ready,move,bones,stance=None):
     """Author contrasting arm paths, counterweight and planted-foot leg work."""
     model={b:world(ready,b) for b in bones}
     base={b:ready.get_bone_pose(b) for b in bones}
     curves={b:([],[],[]) for b in bones}
+    straight=move in ('Probe','Straight')
     kick=move in LEGS
     knee=move=='Knee'
     side,coil,drive,path=ARMS.get(move,('r',.37,-.73 if move=='Wheel' else -.32,()))
+    if stance=='standing' and straight:
+        path=[(x,y,z+lift) for (x,y,z),lift in zip(path,(0,0,6,17,5))]
+    if stance=='crouched':
+        # Follow the lowered head with a level change, not just a bent wrist.
+        path=[(x,y,z-drop) for (x,y,z),drop in zip(path,(10,14,26,42,20))]
     sign=1 if side=='l' else -1
     for f in range(61):
         for b,(ps,rs,ss) in curves.items():
@@ -87,10 +124,16 @@ def power_tracks(ready,move,bones):
                 # Leave the forearm room to extend past the chest before contact.
                 shift-=V(0,9*effort,0)
                 pitch=-.17*effort+.05*w
+            if straight:
+                shift=V(sign*(2*effort-w),-3*w+16*effort,-3*w+2*effort)
+                pitch=.035*w-.21*effort
+            if stance=='crouched':
+                shift-=V(0,0,12*w+10*effort)
+                pitch-=.08*w+.10*effort
         curves['pelvis'][0][-1]=base['pelvis'].translation+shift
         hips=axis(0,0,1,angle*.57)
         curves['pelvis'][1][-1]=hips*base['pelvis'].rotation
-        torso=axis(0,1,0,sign*.12*w)*axis(1,0,0,pitch)*axis(0,0,1,angle)
+        torso=axis(0,1,0,sign*(.025 if straight else .12)*w)*axis(1,0,0,pitch)*axis(0,0,1,angle)
         previous=hips
         for i,b in enumerate(BONES[2:],1):
             q=hips.slerp_quat(torso,i/5)
@@ -115,7 +158,13 @@ def power_tracks(ready,move,bones):
             # Opposite fist protects the jaw before being pulled back for torque.
             goal=V(d*21,33,141)+shift+V(d*7,-20,-8)*effort
             pole=V(d*.84,.05,-1)
-            if kick:
+            if straight:
+                if s==side:
+                    straight_arm(curves,arm,model,base,s,d,target(f,path),w,release)
+                    continue
+                goal=V(23*d,32,139)+shift+V(0,3,1)*effort
+                pole=V(.36*d,-.33,-1)
+            elif kick:
                 if s=='l':
                     goal=V(6,36,137)+shift
                 else:
@@ -243,18 +292,34 @@ def add_parry_poses(curves):
                 plant(curves,arm,goal,V(d,.28,-.42),weight)
 
 
-def build(plain_only=False):
+def flow_name(route):
+    # Isolate the adjusted first-person strike set from the older source clips.
+    prefix='AS_LabBoxing' if route[0] in ('Jab','Probe') else 'AS_LabFlow'
+    return prefix+'_'.join(route)
+
+
+def build(plain_only=False,jab_only=False,stance=None):
     clip=u.load_asset('/Game/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_01')
     ready=pose(clip,0.)
     anchor=world(ready,'foot_l')
     bones=[str(b) for b in ready.get_bone_names()
            if not str(b).startswith(('ik_', 'VB ', 'weapon_', 'interaction', 'center_of_mass'))]
     routes=[PLAIN] if plain_only else plans()+[PLAIN]
-    sources={m:power_tracks(ready,m,bones) if m in ARMS or m in LEGS else sequence(m,bones)
-             for m in sorted({m for route in routes for m in route})}
-    for i,route in enumerate(routes):
-        name='AS_LabFlow'+'_'.join(route)
-        curves=joined(route,sources,bones,anchor)
+    if jab_only:
+        routes=[r for r in routes if r==PLAIN or r[0]=='Jab']
+    # Standard AI and fixed attack drills must use the same left lead.
+    sources={}
+    for m in sorted({m for route in routes for m in route}):
+        name='Probe' if m=='Jab' else m
+        sources[m]=power_tracks(ready,name,bones) if name in ARMS or name in LEGS else sequence(name,bones)
+    # The three heights share timing, beat links and recovery.
+    clips=[(r,flow_name(r),sources) for r in routes] if stance is None else []
+    for level in ('standing','crouched'):
+        if stance is not None and level!=stance: continue
+        tracks={m:power_tracks(ready,m,bones,level) for m in PLAIN}
+        clips.append((PLAIN,'AS_Lab'+level.title()+'Jab',tracks))
+    for i,(route,name,tracks) in enumerate(clips):
+        curves=joined(route,tracks,bones,anchor)
         if route==PLAIN:
             add_parry_poses(curves)
         anim=write_clip(name,clip,curves,(len(route)+int(route==PLAIN))*60)
@@ -264,6 +329,11 @@ def build(plain_only=False):
                   'FrontKick':'foot_r','PlantedHeel':'foot_r'}.get(m,'hand_l' if m in LEFT else 'hand_r')
             v=world(p,limb).translation
             u.log(f'LAB_CONTACT {i} {m} {v.x:.1f} {v.y:.1f} {v.z:.1f}')
+            if m in ('Jab','Probe','Straight'):
+                side=limb[-1]
+                elbow=world(p,'lowerarm_'+side).translation
+                fist=world(p,'middle_01_'+side).translation
+                assert v.y-elbow.y>20 and fist.y>v.y+6 and abs(fist.x)<13,(name,m,elbow,v,fist)
             if route==PLAIN:
                 loaded=world(pose(anim,(j*60+23)/FPS),limb).translation
                 u.log(f'LAB_LOAD {m} {loaded.x:.1f} {loaded.y:.1f} {loaded.z:.1f} travel={v.y-loaded.y:.1f}')
@@ -291,4 +361,5 @@ def build(plain_only=False):
 
 
 if __name__=='__main__':
-    build(plain_only='-LabPlainOnly' in u.SystemLibrary.get_command_line())
+    flags=u.SystemLibrary.get_command_line()
+    build(plain_only='-LabPlainOnly' in flags,jab_only='-LabJabOnly' in flags)

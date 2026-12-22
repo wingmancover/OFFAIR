@@ -80,7 +80,7 @@ public partial class ARegionLoopDirector
 
     // Metres on the engagement line are spent as real footwork. The short
     // contact test is separate, so leaving the lane can still make a fist miss.
-    private const double StepReach=165, HeavyStepReach=205, StrikeReach=132;
+    private const double StepReach=190, HeavyStepReach=230, StrikeReach=148, ImpactGap=118;
 
     private bool CanStartLabStep(FVector offset)
     {
@@ -100,22 +100,38 @@ public partial class ARegionLoopDirector
         var axis=MathLibrary.GetRightVector(labSentry.ActorRotation);
         double lane=FVector.Dot(delta,axis);
         // Do not re-acquire a retreating player between links in one chain.
-        opponent.StepDistance=opponent.Beat==0 && lane>119 && lane>delta.Length()*.96
-            ? Math.Clamp(lane-112,0,(CurrentBeat.Move==GuardMove.Hammer ? HeavyStepReach : StepReach)-112)
+        opponent.StepDistance=opponent.Beat==0 && lane>ImpactGap && lane>delta.Length()*.96
+            ? Math.Clamp(lane-ImpactGap,0,(CurrentBeat.Move==GuardMove.Hammer ? HeavyStepReach : StepReach)-ImpactGap)
             : 0;
         opponent.StepTaken=0;
     }
 
     private void AdvanceLabStep(double delta)
     {
-        if (opponent.PunchSide==0 || opponent.StepTaken>=opponent.StepDistance) return;
+        if (opponent.PunchSide==0 || delta<=0) return;
         if (!LabGuardAggressive) { opponent.StepDistance=0; return; }
         var guard=labSentry!;
         var start=guard.ActorLocation;
         var axis=MathLibrary.GetRightVector(guard.ActorRotation);
-        double lane=FVector.Dot(player!.ActorLocation-start,axis);
+        var offset=player!.ActorLocation-start;
+        offset.Z=0;
+        double lane=FVector.Dot(offset,axis);
+        // Room for the fists and the view near plane. Never move the player or
+        // slide backwards in response to an in-progress dodge.
+        if (WindingUp && (HammerAttack || CurrentBeat.Move is GuardMove.Jab or GuardMove.Cross)
+            && !labDodgeMoving && slipAge>=SlipLength && lane>0 && offset.Length()<112)
+        {
+            var back=start-axis*Math.Min(112-offset.Length(),delta*145);
+            if ((back-labSentryPost).Length()<=PostRadius && CanStepLabGuard(start,back))
+            {
+                RememberLabStep(start);
+                guard.SetActorLocation(back,false,out _,false);
+            }
+            return;
+        }
+        if (opponent.StepTaken>=opponent.StepDistance) return;
         double phase=RampLab(opponent.PunchTime+delta,PunchContact*.14,PunchContact-.105);
-        double travel=Math.Min(opponent.StepDistance*phase-opponent.StepTaken,lane-103);
+        double travel=Math.Min(opponent.StepDistance*phase-opponent.StepTaken,lane-112);
         if (travel<=0) return;
         var next=start+axis*travel;
         if (!CanStepLabGuard(start,next) || AdaptiveGuard && (next-labSentryPost).Length()>PostRadius)

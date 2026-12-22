@@ -248,7 +248,7 @@ def run():
     yield from tap('LeftMouseButton',.40)
     check('Interrupt approaching combo',hp()==82 and prop('Health')==100, state())
 
-    # At 128 cm only a real wind-up in striking range may extend the jab.
+    # Inside the extended normal reach, a jab should still interrupt an unlit start.
     yield from reset(3,128)
     yield from play_time(.11)
     check('No red cue on plain combo', warning()==0 and '[CTRL]' in prop('PromptText'),state())

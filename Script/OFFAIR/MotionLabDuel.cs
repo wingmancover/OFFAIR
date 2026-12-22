@@ -160,7 +160,7 @@ public partial class ARegionLoopDirector
     // React to the wind-up of a visible follow-up only after the preceding recoil.
     private bool TryGuardSlip(FVector forward,FVector flank,double gap)
     {
-        if (!Focused || BasicGuard || !opponent.EvadeNext || !HoldingGuard || !LabSentryGuarding || gap>143 ||
+        if (!Focused || BasicGuard || !opponent.EvadeNext || !HoldingGuard || !LabSentryGuarding || gap>InterceptReach-2 ||
             labCounterStrike || LabAirStrike || windingFist || powerFist ||
             labStrikeSide==0 || labStrikeAge<=0 || labStrikeAge>=LabStrikeContact ||
             !InGuardArc(forward) || !LookingAtLabAttack(forward)) return false;

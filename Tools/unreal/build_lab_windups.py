@@ -8,7 +8,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from build_lab_flows import plans, LEFT, BONES
+from build_lab_flows import plans, LEFT, BONES, flow_name
 from build_lab_guard_strikes import FOLDER, FPS, V, pose, world, ramp, plant, write_clip
 from build_lab_knee_buckle import axis
 from build_lab_impacts import import_sounds, RATE
@@ -95,7 +95,7 @@ def build():
     moves=re.findall(r'\w+',re.search(r'enum GuardMove\s*{([^}]+)}',header).group(1))
     sources={}
     for route in plans():
-        clip=u.load_asset(FOLDER+'/AS_LabFlow'+'_'.join(route))
+        clip=u.load_asset(FOLDER+'/'+flow_name(route))
         assert clip
         for j,m in enumerate(route):
             sources.setdefault(m,(clip,j))

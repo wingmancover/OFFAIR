@@ -27,6 +27,7 @@ public partial class ARegionLoopDirector
         internal double SparkAge;
         internal int PunchSide;
         internal bool Closing, HammerRising;
+        internal bool? CompactHammer;
         internal double FaultAge, DamageAge;
         internal int HealthBeforeHit;
         internal UPointLightComponent? PunchLight;
@@ -167,7 +168,7 @@ public partial class ARegionLoopDirector
             if (gap<1 || !ClearLabSight(eye,point)) continue;
             double dot=FVector.Dot(ray,aim)/gap;
             // Aimed-at targets win across the room. A reachable one beats a distant one in melee.
-            double score=dot+(LabMeleeEquipped && gap<148 && dot>.77 ? .34 : 0)
+            double score=dot+(LabMeleeEquipped && gap<InterceptReach+3 && dot>.77 ? .34 : 0)
                 + (Focused ? .008 : 0) - .00012*Math.Min(1500,gap);
             if (dodging && WindingUp && dot>.76) score+=2;
             if (score>high) { high=score; best=opponent; }

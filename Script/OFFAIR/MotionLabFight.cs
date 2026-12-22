@@ -10,6 +10,8 @@ public partial class ARegionLoopDirector
     private bool LabUpper => labCounterStrike && labStrikeSide>0;
     private const double JabContact = .115, JabLength = .285, UpperContact = .29, UpperLength = .78;
     private const int AirDamage=36, PowerDamage=32;
+    // Horizontal punch ranges in cm. Grabs and executions still require close contact.
+    private const double FistReach=145, InterceptReach=165, JumpReach=160;
     private const double FistChargeTime=.42, PowerContact=.145, PowerLength=.455;
     private bool windingFist, powerFist;
     private double fistHold;
@@ -178,13 +180,15 @@ public partial class ARegionLoopDirector
             double height=toBody.Z;
             toBody.Z=0;
             distance=toBody.Length();
-            reachable=distance>1 && distance<145 && height>35 && height<145 && ClearLabSight(chest,player.ActorLocation);
-            front=reachable && InGuardArc(toBody);
+            bool clear=distance is >1 and <InterceptReach && height is >35 and <145 &&
+                ClearLabSight(chest,player.ActorLocation);
+            reachable=clear && distance<145;
+            front=clear && InGuardArc(toBody);
             // A descending fist reaches below the normal height band. This must
             // not extend the sentry's reach or the player's execution range.
             inPunchRange=LabAirStrike
-                ? distance is >1 and <140 && height is >35 and <205 && ClearLabSight(chest,player.ActorLocation)
-                : reachable && (distance<125 || labCounterStrike || UnlitWindup);
+                ? distance is >1 and <JumpReach && height is >35 and <205 && ClearLabSight(chest,player.ActorLocation)
+                : clear && (distance<FistReach || UnlitWindup);
         }
         bool exposed=LabGuardAggressive && front && distance<StrikeReach;
         TickLabLock(melee,present,distance,chest);

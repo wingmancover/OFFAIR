@@ -56,6 +56,7 @@ public partial class ARegionLoopDirector
         opponent.Chain = opponent.Beat = opponent.LastChain = 0;
         opponent.Contact = GuardContact.Miss;
         opponent.HammerRising = false;
+        opponent.CompactHammer = null;
         opponent.ReturnTime = 0;
         opponent.FaultAge=0;
         ResetLabIntegrity();
@@ -158,19 +159,26 @@ public partial class ARegionLoopDirector
 
     private readonly Dictionary<int,TStrongObjectPtr<UAnimSequence>> labGuardClips = new();
 
-    private TStrongObjectPtr<UAnimSequence>? labPlainClip;
+    private TStrongObjectPtr<UAnimSequence>? labPlainClip, labStandingJabClip, labCrouchedJabClip;
     private void LoadLabGuardClips()
     {
         LoadLabSteps();
         labHammerClip=new(StaticLoadObject<UAnimSequence>(
-            "/Game/OFFAIR/MotionLab/AS_LabRedHammer.AS_LabRedHammer"));
+            "/Game/OFFAIR/MotionLab/AS_LabOverheadDrive.AS_LabOverheadDrive"));
+        labHammerShortClip=new(StaticLoadObject<UAnimSequence>(
+            "/Game/OFFAIR/MotionLab/AS_LabOverheadShort.AS_LabOverheadShort"));
+        labCrouchedJabClip=new(StaticLoadObject<UAnimSequence>(
+            "/Game/OFFAIR/MotionLab/AS_LabCrouchedJab.AS_LabCrouchedJab"));
+        labStandingJabClip=new(StaticLoadObject<UAnimSequence>(
+            "/Game/OFFAIR/MotionLab/AS_LabStandingJab.AS_LabStandingJab"));
         labClashClip=new(StaticLoadObject<UAnimSequence>(
             "/Game/OFFAIR/MotionLab/AS_LabBlueClash.AS_LabBlueClash"));
         labPlainClip=new(StaticLoadObject<UAnimSequence>(
-            "/Game/OFFAIR/MotionLab/AS_LabFlowProbe_Straight_LeftHook.AS_LabFlowProbe_Straight_LeftHook"));
+            "/Game/OFFAIR/MotionLab/AS_LabBoxingProbe_Straight_LeftHook.AS_LabBoxingProbe_Straight_LeftHook"));
         for (int i=0;i<GuardChains.Length;i++)
         {
-            var clip = "AS_LabFlow"+string.Join("_",Array.ConvertAll(GuardChains[i],b=>b.Move.ToString()));
+            var prefix=GuardChains[i][0].Move==GuardMove.Jab ? "AS_LabBoxing" : "AS_LabFlow";
+            var clip=prefix+string.Join("_",Array.ConvertAll(GuardChains[i],b=>b.Move.ToString()));
             labGuardClips[i] = new(StaticLoadObject<UAnimSequence>(
                 $"/Game/OFFAIR/MotionLab/{clip}.{clip}"));
         }
@@ -187,14 +195,20 @@ public partial class ARegionLoopDirector
         PlanLabStep();
         if (opponent.Beat==0)
         {
-            var attack=HammerAttack ? labHammerClip : LabPlainAttack ? labPlainClip : labGuardClips[opponent.Chain];
+            // Sample the height once. Ducking after the wind-up won't snap the arm to a new pose.
+            var jab=labBlend switch { <.2 => labStandingJabClip, >.7 => labCrouchedJabClip, _ => labPlainClip };
+            var attack=HammerAttack ? labHammerClip : LabPlainAttack ? jab : labGuardClips[opponent.Chain];
             labManny!.PlayAnimation(attack!.Value!,false);
             labManny.Stop();
         }
         // A link stays on the same sequence. Its first key is the outgoing
         // strike's withdrawal, never the neutral stance.
         labManny!.SetPosition(opponent.Beat,false);
-        if (HammerAttack) StartHammerWarning();
+        if (HammerAttack)
+        {
+            opponent.CompactHammer=null;
+            StartHammerWarning();
+        }
         else if (beat.Heavy && labServoCue?.Value is { } servo)
             UGameplayStatics.SpawnSound2D(servo,.46f,beat.Move==GuardMove.PlantedHeel ? 1.18f : .91f);
         else if (LabPlainAttack && labServoCue?.Value is { } prepare)

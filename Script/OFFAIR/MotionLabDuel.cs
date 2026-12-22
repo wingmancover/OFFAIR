@@ -127,7 +127,7 @@ public partial class ARegionLoopDirector
         if (!LabSentryGuarding || !InGuardArc(toBody)) return false;
         recentHit=GuardQuietTime;
         contactRun++;
-        evadeNext=contactRun>=3 || Random.Shared.NextDouble()<.52;
+        evadeNext=!LabStandardGuard && (contactRun>=3 || Random.Shared.NextDouble()<.52);
         Tactic(Duel.Catch);
         ShowStep(Footwork.Catch,0);
         bool left=labStrikeSide>0;
@@ -154,7 +154,7 @@ public partial class ARegionLoopDirector
             labFlinch=labFlinchDuration=.153;
             double defend=contactRun switch { 1=>0, 2=>.20, 3=>.50, _=>1 };
             bool brace=Random.Shared.NextDouble()<defend;
-            evadeNext=brace && Random.Shared.NextDouble()<.32;
+            evadeNext=!LabStandardGuard && brace && Random.Shared.NextDouble()<.32;
             if (brace) Tactic(Duel.Guard);
             else Tactic(Duel.Watch,.25);
             openingTime=0;
@@ -166,7 +166,8 @@ public partial class ARegionLoopDirector
     // React to the wind-up of a visible follow-up only after the preceding recoil.
     private bool TryGuardSlip(FVector forward,FVector flank,double gap)
     {
-        if (!evadeNext || !HoldingGuard || !LabSentryGuarding || gap>143 || labCounterStrike ||
+        if (LabStandardGuard || !evadeNext || !HoldingGuard || !LabSentryGuarding || gap>143 ||
+            labCounterStrike || LabAirStrike || windingFist || powerFist ||
             labStrikeSide==0 || labStrikeAge<=0 || labStrikeAge>=LabStrikeContact ||
             !InGuardArc(forward) || !LookingAtLabAttack(forward)) return false;
         var start=labSentry!.ActorLocation;
@@ -261,8 +262,9 @@ public partial class ARegionLoopDirector
             case Duel.Guard:
             case Duel.Catch:
                 ShowStep(duel==Duel.Guard ? Footwork.Brace : Footwork.Catch,duelAge/.26);
-                // Finish judging a swing already in motion at the timeout.
-                if (recentHit>0 || labStrikeSide!=0 && labStrikeAge<LabStrikeContact) break;
+                // Give an incoming wind-up time to arrive, but don't let a held fist pin the guard.
+                if (recentHit>0 || labStrikeSide!=0 && labStrikeAge<LabStrikeContact &&
+                    (!windingFist || duelAge<.88)) break;
                 Tactic(Duel.Reply);
                 break;
             case Duel.Recover:

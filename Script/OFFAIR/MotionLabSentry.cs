@@ -64,6 +64,8 @@ public partial class ARegionLoopDirector
         labReturnTime = 0;
         pendingFall=null;
         faultAge=0;
+        // Resetting only the charge clock would turn a held fist into an unrequested jab.
+        if (windingFist || powerFist) labStrikeSide=0;
         ResetFistString();
         ResetLabIntegrity();
         labClosing = false;
@@ -102,7 +104,7 @@ public partial class ARegionLoopDirector
     private void IdleLabSentry() => labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
         "/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"),true);
 
-    private void HitLabSentry(FVector forward,FVector across,bool melee)
+    private void HitLabSentry(FVector forward,FVector across,bool melee,bool brokeGuard=false)
     {
         if (labSentryDown) return;
         bool counter=melee && labCounterStrike;
@@ -137,11 +139,19 @@ public partial class ARegionLoopDirector
             return;
         }
         labFlinch = labFlinchDuration = .31;
-        GuardWasHit(melee && !counter);
+        bool power=melee && powerFist;
+        GuardWasHit(melee && !counter && !power);
         var reaction=!melee ? LabReaction.Body : LabAirStrike ? LabReaction.Slam
-            : counter || fistBeat==3 ? LabReaction.Heavy : BodyHook ? LabReaction.Body
+            : brokeGuard ? LabReaction.Open
+            : counter || power || fistBeat==3 ? LabReaction.Heavy : BodyHook ? LabReaction.Body
             : FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0
                 ? LabReaction.Left : LabReaction.Right;
+        if (power)
+        {
+            // A heavy opens a short opportunity for a fast follow-up, without chaining guard breaks.
+            labPunchTime=-.22;
+            if (brokeGuard) LabMessage("Guard broken",.42f);
+        }
         if (counter)
         {
             labPunchTime=-.55;
@@ -149,7 +159,7 @@ public partial class ARegionLoopDirector
         }
         double duration=reaction switch
         {
-            LabReaction.Slam=>.38, LabReaction.Heavy=>counter ? .46 : .34,
+            LabReaction.Open=>.56, LabReaction.Slam=>.38, LabReaction.Heavy=>counter ? .46 : power ? .39 : .34,
             _=>interrupt ? .28 : labFlinchDuration
         };
         ReactLab(reaction,duration);

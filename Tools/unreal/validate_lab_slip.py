@@ -496,16 +496,51 @@ def run():
         yield from tap('LeftMouseButton', .16)
         check('Follow-up lands '+kind, hp()==before-38, state())
 
+    check('Lab defaults to elite guard',not prop('LabStandardGuard'),state())
+    stage.d.set_editor_property('LabStandardGuard',True)
+    yield from seek_guard(112,'STANDARD')
+    before=hp()
+    for _ in range(3):
+        yield from tap('LeftMouseButton',.31)
+        check('Standard blocks repeated jabs without slipping',
+              hp()==before and prop('LabTactic')=='Catch' and prop('Health')==100,state())
+    yield from play_time(.37)
+    check('Standard drops guard after a pause',prop('LabTactic') in ('Reply','Attack'),state())
+
+    for basic in (True,False):
+        stage.d.set_editor_property('LabStandardGuard',basic)
+        label='standard' if basic else 'elite'
+        yield from seek_guard(112,'HEAVY '+label)
+        before=hp()
+        down('LeftMouseButton',True)
+        try:
+            yield from play_time(.47)
+            check('No early dodge or hit during charge '+label,
+                  mode()=='CHARGED' and prop('LabTactic')=='Guard' and hp()==before,state())
+        finally:
+            down('LeftMouseButton',False)
+        yield from play_time(.21)
+        check('Power strike opens guard '+label,mode()=='HEAVY' and hp()==before-32 and
+              prop('LabTactic') not in ('Guard','Catch','Slip') and prop('Health')==100,state())
+        yield from shot('heavy-break-'+label)
+        yield from play_time(.38)
+        yield from tap('LeftMouseButton',.16)
+        check('New straight lands after guard break '+label,hp()==max(0,before-50) and prop('Health')==100,state())
+
     yield from seek_guard(112,'SLIP')
     before=hp()
+    origin=sentry().get_actor_location()
     for i in range(4):
-        yield from tap('LeftMouseButton', .01)
+        yield from tap('LeftMouseButton', .08)
         if prop('LabTactic')=='Slip':
             break
-        yield from play_time(.285)
+        yield from play_time(.215)
         check('Guard absorbs contact',hp()==before,state())
-    check('Guard steps past repeated swings', prop('LabTactic')=='Slip',state())
-    yield from play_time(.24)
+    check('Guard steps past repeated swings', prop('LabTactic')=='Slip' and hp()==before,state())
+    yield from play_time(.21)
+    shift=sentry().get_actor_location()-origin
+    check('Elite sidesteps into a counter',abs(shift.y)>14 and prop('LabTactic')=='Attack'
+          and hp()==before and prop('Health')==100,[str(shift),state()])
     yield from tap('LeftMouseButton', .25)
     check('Next jab interrupts the reply', hp()==before-18 and prop('Health')==100, [before,state()])
 

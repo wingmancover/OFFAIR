@@ -111,6 +111,22 @@ def run():
     check('Right jab reaches the shadow',jab[2]>10 and prop('LabStance')=='R JAB',jab)
     yield from shot('shadow-jab')
     yield from play_time(.7)
+    down('LeftMouseButton',True)
+    try:
+        yield from play_time(.5)
+        loaded=snapshot()
+        check('Shadow follows loaded fist',prop('LabStance')=='CHARGED' and
+              (loaded[2]-arms.get_bone_location_by_name('hand_r',u.BoneSpaces.WORLD_SPACE)).length()<8,
+              [str(loaded[2]),prop('LabStance')])
+        yield from shot('shadow-wind')
+    finally:
+        down('LeftMouseButton',False)
+    yield from play_time(.16)
+    drive=displacement(loaded)
+    check('Heavy release drives torso and fist',prop('LabStance')=='HEAVY' and
+          drive[0]>3 and drive[2]>10,drive)
+    yield from shot('shadow-drive')
+    yield from play_time(.64)
     yield from position(2070,0)
     yield from face(prop('LabReceiver'))
     yield from tap('E')

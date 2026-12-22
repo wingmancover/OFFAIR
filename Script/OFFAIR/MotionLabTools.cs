@@ -381,10 +381,10 @@ public partial class ARegionHUD
                 "C    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "HOLD E   Recover cam     H   Attack prompts",
-                "1  Fists    3  HUSH    LMB  Strike / Counter",
+                "1  Fists    LMB  Strike / Counter    Hold  Heavy",
                 "WASD + CTRL   Dodge      CTRL   Step back",
                 "Perfect dodge + LMB   Finish    E   Break / Finish",
-                "HUSH   RMB  Aim     LMB  Fire",
+                "3  HUSH   RMB  Aim     LMB  Fire",
                 "HOLD E  Carry    E  Drop    MMB  Target lock",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-216+36*row,24,row==0 ? mint : white);

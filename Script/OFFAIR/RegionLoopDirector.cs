@@ -31,6 +31,8 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.BlueprintReadOnly)] public partial string LabTactic { get; set; }
     // Serialized by older Motion Lab maps. Combat now selects moves by distance and opportunity.
     [UProperty(PropertyFlags.EditAnywhere)] public partial FVector LabAttackWeights { get; set; }
+    // The lab sparring partner is elite by default. Standard guards block but never slip punches.
+    [UProperty(PropertyFlags.EditAnywhere)] public partial bool LabStandardGuard { get; set; }
     // 0 adapts to the exchange. 1..17 select a fixed training pattern.
     [UProperty(PropertyFlags.EditAnywhere)] public partial int LabAttackDrill { get; set; }
 

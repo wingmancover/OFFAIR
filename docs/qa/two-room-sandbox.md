@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-22 · 蓄力破防与两种守卫
+
+本次局限在隔离工程 `Lvl_3C_Test` 的运行时逻辑。地图、蓝图和骨架资产未改。测试场沿用一名守卫，默认精英，`LabStandardGuard` 启用普通行为。配置、按键和重置范围见[操作说明](../engineering/first-person-motion.md#近战攻防)。
+
+- [拳击](../../Tools/unreal/validate_lab_reactions.py) 30/30。四段点按后守卫剩 82、60、42、20。按住 0.20 秒时尚未命中，松开结算一次普通拳。蓄满松手打中红光重砸，守卫剩 68，玩家仍被砸到剩 72。首拳后第二击改蓄力，左腕松手后首个采样相对蓄满位置的最大单轴位移为 1.2 cm，守卫由 82 降至 50。闪避、重试、守卫复活均取消未释放的蓄力，旧输入没有命中新守卫。
+- [战斗](../../Tools/unreal/validate_lab_slip.py) 183/183。普通守卫连续挡住三次正面普通拳，停手后出招。精英在看见追拳后侧移约 24.3 cm 并还击，下一记刺拳可打断还击。两种守卫均可用蓄力重拳破防，能继续接右直拳。覆盖 E 抓取、普通闪避反击、完美闪避处决、跳砸、潜行、手枪和搬运。防守决策带随机性，实际检查项数随提前侧闪而变化。
+- [影子与监控](../../Tools/unreal/validate_lab_world.py) 37/37。检查收拳和释放时世界模型的手腕、头部与脚步，以及黑入和返回。截图见 `Saved/LabWorldPIE/shadow-wind.png`、`shadow-drive.png`，破防截图见 `Saved/LabSlipPIE/heavy-break-standard.png` 和 `heavy-break-elite.png`。
+- Windows x64，UE 5.8.3，锁定 SDK 10.0.403，托管编译通过。离屏 PIE 采用固定 60 帧、受控站位与引擎按键事件，报告在 `Saved/Lab{Reactions,Slip,World}PIE/puzzle-result.json`。编译仍有既有 CS8604，启动时每个进程仍记录两条既有 `LogAutomationTest: Error: Condition failed`。未做实体键鼠试玩、混音试听、完整双房间流程回归、打包及 macOS 验证。
+
 ## 2026-12-22 · 四段拳、受击停顿和机械失衡
 
 改动限于隔离工程中启用 MotionLab 的 `Lvl_3C_Test`。本节更新此前的拳伤、破防、跳砸和收尾数值。未重存地图，未改双房间或共享骨架。详见[操作说明](../engineering/first-person-motion.md)与[命中处理](../../Script/OFFAIR/MotionLabContact.cs)。

@@ -49,6 +49,7 @@ public partial class ARegionLoopDirector
 
     private void ResetFistString()
     {
+        ClearFistWind();
         nextBeat=fistBeat=0;
         stringLeft=0;
         connected=followUp=false;
@@ -90,9 +91,9 @@ public partial class ARegionLoopDirector
         labManny!.SetPosition((float)(faultAge<.5 ? faultAge : .5+(faultAge-.5)%1),false);
     }
 
-    private bool BodyHook => fistBeat==1 && !labCounterStrike && !LabAirStrike;
+    private bool BodyHook => fistBeat==1 && !labCounterStrike && !LabAirStrike && !powerFist;
     private int StrikePower => labCounterStrike ? LabCounterDamage : LabAirStrike ? AirDamage
-        : fistBeat%2==0 ? 18 : 22;
+        : powerFist ? PowerDamage : fistBeat%2==0 ? 18 : 22;
 
     private void FistContact(FVector forward,bool blocked)
     {
@@ -100,12 +101,12 @@ public partial class ARegionLoopDirector
         var spot=labManny!.GetSocketLocation(BodyHook ? "spine_02" : "head");
         if (blocked) spot=labManny.GetSocketLocation(labStrikeSide>0 ? "lowerarm_l" : "lowerarm_r");
         labTouch=ProjectFist(spot,blocked);
-        double stop=blocked ? .025 : LabAirStrike ? .083 : labCounterStrike ? .10 : fistBeat%2==0 ? .042 : .058;
+        double stop=blocked ? .025 : LabAirStrike ? .083 : labCounterStrike ? .10 : powerFist ? .09 : fistBeat%2==0 ? .042 : .058;
         // A red attack never borrows a pause from the player's punch.
         bool armour=HammerWinding;
         contactStop=Math.Max(0,stop-(labStrikeAge-LabStrikeContact));
         labStrikeAge=LabStrikeContact;
-        if (blocked || armour || LabAirStrike || labCounterStrike)
+        if (blocked || armour || LabAirStrike || labCounterStrike || powerFist)
         {
             nextBeat=0;
             stringLeft=0;
@@ -115,10 +116,10 @@ public partial class ARegionLoopDirector
             nextBeat=(fistBeat+1)%4;
             stringLeft=.56;
         }
-        bool hard=LabAirStrike || labCounterStrike || fistBeat==3;
+        bool hard=LabAirStrike || labCounterStrike || powerFist || fistBeat==3;
         var shell=blocked || armour ? LabShell.Block : hard ? LabShell.Heavy
             : BodyHook ? LabShell.Body : LabShell.Head;
-        PlayShell(shell,blocked ? .48f : hard ? .89f : .68f,1.04f-.034f*fistBeat);
+        PlayShell(shell,blocked ? .48f : hard ? .89f : .68f,powerFist ? .83f : 1.04f-.034f*fistBeat);
         if (!blocked && !armour) StartLabSparks(spot-forward*8,forward);
     }
 
@@ -158,20 +159,23 @@ public partial class ARegionLoopDirector
     private FVector FistPath(double t)
     {
         var rest=new FVector(20,14,-10);
-        var load=fistBeat switch {
+        var chamber=new FVector(16.5,17.7,-11.4);
+        var load=powerFist ? chamber : fistBeat switch {
             1=>new FVector(18,18,-15), 2=>new FVector(22,19,-4),
             3=>new FVector(18,15,-18), _=>new FVector(20,14,-9) };
         var target=PredictedTouch(new FVector(30,5,BodyHook ? -10 : -3));
-        double drive=RampLab(t,.035,JabContact);
+        double drive=RampLab(t,powerFist ? .05 : .035,JabContact);
         double arc=4*drive*(1-drive);
         var wrist=load+(target-load)*drive;
-        wrist.Y+=arc*(fistBeat is 1 or 2 ? 4 : 0);
-        wrist.Z+=arc*(fistBeat==3 ? -3 : fistBeat==2 ? 1.7 : 0);
+        wrist.Y+=arc*(powerFist ? 2 : fistBeat is 1 or 2 ? 4 : 0);
+        wrist.Z+=arc*(powerFist ? -1 : fistBeat==3 ? -3 : fistBeat==2 ? 1.7 : 0);
+        // All four combo entries settle at the same wrist position before release.
+        if (!powerFist) wrist+=(chamber-wrist)*FistCoil;
         double hit=t-JabContact;
         if (labRebounded) wrist+=new FVector(-6,5,1)*RampLab(hit,0,.06);
         else if (connected)
         {
-            wrist.X+=1.1*RampLab(hit,0,.021)-3.8*RampLab(hit,.021,.073);
+            wrist.X+=(powerFist ? 2.7 : 1.1)*RampLab(hit,0,.021)-3.8*RampLab(hit,.021,.073);
             wrist.Y-=(fistBeat==2 ? 3 : 1)*RampLab(hit,0,.073);
             if (fistBeat==3) wrist.Z+=3*RampLab(hit,0,.07);
         }

@@ -85,16 +85,87 @@ def run():
     check('Punch defeats weak guard without E',hp()==0 and mesh().is_simulating_physics('pelvis')
           and not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),state())
 
+    stage.pos(post.x+120,post.y)
+    down('LeftMouseButton',True)
+    try:
+        yield from play_time(.55)
+        check('Can wind while the sentry is down',hp()==0 and prop('LabStance')=='CHARGED',state())
+        yield from stage.until(lambda:hp()==100,5.5)
+        check('Respawn cancels winding without releasing a jab',
+              prop('LabStance') not in ('R JAB','CHARGED','HEAVY'),state())
+    finally:
+        down('LeftMouseButton',False)
+    yield from play_time(.2)
+    check('Old charge cannot hit a new sentry',hp()==100,state())
+
+    yield from reset()
+    yield from tap('LeftMouseButton',.26)
+    down('LeftMouseButton',True)
+    try:
+        yield from play_time(.46)
+        loaded=wrist('l')
+        check('Second beat chambers the left fist',hp()==82 and prop('LabStance')=='CHARGED',
+              [loaded,state()])
+    finally:
+        down('LeftMouseButton',False)
+    yield from play_time(.035)
+    start=wrist('l')
+    check('Release keeps the left wrist on its arc',max(abs(x-y) for x,y in zip(loaded,start))<4,
+          [loaded,start,state()])
+    yield from play_time(.16)
+    check('Charged follow-up hits once',hp()==50 and prop('Health')==100,[wrist('l'),state()])
+
+    yield from reset()
+    yield from tap('LeftMouseButton',.63)
+    yield from tap('LeftMouseButton',.20)
+    check('Pause restarts on the straight',hp()==64,state())
+
     yield from reset()
     down('LeftMouseButton',True)
     try:
-        yield from play_time(.50)
-        check('Held mouse never autofires',hp()==82,state())
+        yield from play_time(.20)
+        check('Partial hold waits for release',hp()==100 and prop('LabStance')=='CHARGING',state())
     finally:
         down('LeftMouseButton',False)
-    yield from play_time(.29)
-    yield from tap('LeftMouseButton',.20)
-    check('Pause restarts on the straight',hp()==64,state())
+    yield from play_time(.16)
+    check('Early release jabs once',hp()==82 and prop('Health')==100,state())
+
+    stage.d.set_editor_property('LabAttackDrill',6)
+    yield from reset()
+    down('LeftMouseButton',True)
+    try:
+        yield from play_time(.49)
+        loaded=wrist('r')
+        check('Full hold never autofires',hp()==100 and prop('LabStance')=='CHARGED',[loaded,state()])
+        yield from shot('charge-ready')
+    finally:
+        down('LeftMouseButton',False)
+    yield from play_time(.20)
+    hit=wrist('r')
+    check('Release drives heavy forward',hp()==68 and prop('LabStance')=='HEAVY' and
+          hit[0]>loaded[0]+4 and hit[1]<loaded[1]-3,[loaded,hit,state()])
+    yield from shot('charge-hit')
+    yield from play_time(.35)
+    check('Power strike cannot cancel a red hammer',hp()==68 and prop('Health')==72,state())
+    yield from reset()
+    down('LeftMouseButton',True)
+    try:
+        yield from play_time(.48)
+        yield from tap('LeftControl',.05)
+    finally:
+        down('LeftMouseButton',False)
+    yield from play_time(.3)
+    check('Dodge abandons held punch',hp()==100 and prop('LabStance') not in ('HEAVY','CHARGED'),state())
+    yield from reset()
+    down('LeftMouseButton',True)
+    try:
+        yield from play_time(.48)
+        yield from tap('BackSpace',.16)
+    finally:
+        down('LeftMouseButton',False)
+    yield from play_time(.3)
+    check('Retry discards a charged strike',prop('LabStance')=='STAND' and hp()==100,state())
+    stage.d.set_editor_property('LabAttackDrill',2)
     yield from reset()
     yield from tap('LeftMouseButton',.045)
     yield from tap('LeftMouseButton',.46)

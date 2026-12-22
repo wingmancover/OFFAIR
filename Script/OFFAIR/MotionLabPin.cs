@@ -54,6 +54,7 @@ public partial class ARegionLoopDirector
         else
         {
             // A bad grab leaves the player open. Never cancel a committed enemy blow.
+            ResetFistString();
             labStrikeSide=0;
             labReadyTime=0;
             ClearLabSlip();

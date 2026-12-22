@@ -49,13 +49,35 @@ public partial class ARegionLoopDirector
 
 public partial class ARegionHUD
 {
+    private readonly List<(float X,float Y)> arenaBars=new(5);
+
     private bool DrawLabHealth(ARegionLoopDirector stage)
     {
         if (!stage.LabHealthAnchor(out var anchor)) return false;
         var point=Project(anchor,true);
         float cx=(float)point.X/unit, y=(float)point.Y/unit-21;
         if (cx<0 || cx>viewW || y<3 || y>viewH-16) return false;
-        float w=Math.Min(192,viewW*.21f), left=cx-w*.5f;
+        float w=Math.Min(stage.LabArena ? 132 : 192,viewW*.21f);
+        if (stage.LabArena)
+        {
+            // Reserve room for the shield, HP number and weak-state caption.
+            cx=Math.Clamp(cx,w*.5f+32,Math.Max(w*.5f+32,viewW-w*.5f-47));
+            for (int i=0;i<arenaBars.Count;i++)
+            {
+                bool overlap=false;
+                foreach (var bar in arenaBars)
+                    if (Math.Abs(cx-bar.X)<w+78 && Math.Abs(y-bar.Y)<48)
+                    {
+                        y=bar.Y-48;
+                        overlap=true;
+                        break;
+                    }
+                if (!overlap) break;
+            }
+            if (y<3) return false;
+            arenaBars.Add((cx,y));
+        }
+        float left=cx-w*.5f;
         const float max=ARegionLoopDirector.LabMaxIntegrity;
         float notch=w*ARegionLoopDirector.LabFinishThreshold/max;
         int hp=stage.CurrentGuardHealth;

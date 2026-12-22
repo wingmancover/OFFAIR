@@ -66,7 +66,7 @@ public partial class ARegionLoopDirector
         opponent.PunchTime = respawning ? -.65 : 0;
         opponent.Sparks.Clear();
         var guard = SpawnActor<ASkeletalMeshActor>(new TSubclassOf<ASkeletalMeshActor>(),
-            new FTransform(new FRotator(0,-90,0),labSentryPost),
+            new FTransform(LabArena ? GuardSpawnPoints[opponent.Slot].ActorRotation : new FRotator(0,-90,0),labSentryPost),
             spawnMethod:ESpawnActorCollisionHandlingMethod.AlwaysSpawn,owner:this);
         opponent.Actor = guard;
         var mesh = guard.GetComponentsByClass<USkeletalMeshComponent>().First();

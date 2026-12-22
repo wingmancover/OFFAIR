@@ -1,5 +1,13 @@
 # Sandbox 第一人称移动试调
 
+## 五人近战擂台 Lvl_Melee_Arena
+
+在隔离工程打开 [Lvl_Melee_Arena](../../Content/OFFAIR/Levels/Lvl_Melee_Arena.umap)，从默认出生点 Play。按 W 向前约 1.6 m 越过琥珀色线就开打，不需要互动、装备或警戒累积。左键轻拳，按住蓄力，Ctrl 闪身，E 破防或处决。保留测试用无敌、受击反馈和近战锁定。没有射击区、工具轮盘和摄像头任务。
+
+- [入场逻辑](../../Script/OFFAIR/MotionLabArena.cs)只在启用 MotionLab 且带 `OFFAIR_MELEE_ARENA` 标签的导演上生效。以 StartA 朝向为正，越过 160 cm 的平面启动该局。调整出生点时同步调整入场线。五个不同的 GuardSpawnPoints 引用提供点位和朝向，运行时创建守卫。进场前原地等候，进场后全员追击，退回线外、蹲下、绕背均不会脱战。实际出拳仍需满足距离、方向和碰撞条件。
+- [编队](../../Script/OFFAIR/MotionLabFormation.cs)沿用一人主攻、一人侧翼、一人外围，另两人分居两侧轮换补位。倒地者本局不复活。全部击倒后显示 Ring clear。Backspace 销毁旧队伍，清空编队、候补、战斗计时和交互状态，回到线外重新生成五人。退出 PIE 不保留本局状态。
+- [擂台生成脚本](../../Tools/unreal/build_melee_arena.py)在独立编辑器进程中使用，仅重建新地图的标记对象，复用现有 3C 游戏模式、角色、布景材质和动作。测试使用[五人擂台专项](../../Tools/unreal/validate_melee_arena.py)和[三人测试场回归](../../Tools/unreal/validate_lab_squad.py)。不改默认启动地图或打包清单。
+
 ## 独立测试场 Lvl_3C_Test
 
 在 **OFFAIR_Sandbox** 的 Content Browser 打开 `/Game/OFFAIR/Levels/Lvl_3C_Test`，以 Player Start 开始 Play。地图自带 `BP_3C_Mode` 和 `BP_3C_Pawn`，不会更换双房间默认角色。没有修改编辑器、独立游戏或打包的默认地图。

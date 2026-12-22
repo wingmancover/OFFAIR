@@ -117,8 +117,14 @@ public partial class ARegionLoopDirector
         ResetFormation();
         attackTurn=lastAttacker=-1;
         nextAttackDelay=0;
-        squad.Add(new(0,homePost));
-        if (!LabSoloDrill)
+        arenaReserves.Clear();
+        if (LabArena)
+        {
+            for (int i=0;i<GuardSpawnPoints.Count;i++)
+                squad.Add(new(i,GuardSpawnPoints[i].ActorLocation));
+        }
+        else squad.Add(new(0,homePost));
+        if (!LabArena && !LabSoloDrill)
         {
             // These parallel patrols stay on the open deck between the kit and the range gate.
             squad.Add(new(1,homePost+new FVector(10,380,0)));
@@ -139,7 +145,7 @@ public partial class ARegionLoopDirector
         {
             using var visit=new GuardVisit(this,i);
             opponent.DamageAge=Math.Min(3,opponent.DamageAge+dt);
-            TickLabRespawn((float)dt);
+            if (!LabArena) TickLabRespawn((float)dt);
         }
     }
 
@@ -200,6 +206,7 @@ public partial class ARegionLoopDirector
 
     private void UpdateLabPatrols(double dt)
     {
+        if (LabArena) UpdateArenaEntry();
         PlanFormation(dt);
         for (int i=0;i<squad.Count;i++)
         {

@@ -43,7 +43,17 @@ public partial class ARegionLoopDirector
         controller = UGameplayStatics.GetPlayerController(0);
         player = UGameplayStatics.GetPlayerCharacter(0);
         if (!Alive(controller) || !Alive(player)) return;
-        if (!Alive(StartA) || !Alive(TutorialCamera) || !Alive(TutorialCameraTarget) || !Alive(TutorialGate)
+        LabArena=ActorHasTag("OFFAIR_MELEE_ARENA");
+        if (LabArena)
+        {
+            if (!Alive(StartA) || GuardSpawnPoints.Count!=5 || GuardSpawnPoints.Any(p=>!Alive(p)) ||
+                GuardSpawnPoints.Distinct().Count()!=5)
+            {
+                FailureText="Arena requires a start and five distinct guard posts";
+                return;
+            }
+        }
+        else if (!Alive(StartA) || !Alive(TutorialCamera) || !Alive(TutorialCameraTarget) || !Alive(TutorialGate)
             || !Alive(LabRelay) || !Alive(LabReceiver) || !Alive(LabUnlock)
             || LabDrones.Count == 0 || LabCells.Count == 0 || LabObstacles.Count == 0
             || BaselineActors.Count == 0 || BaselineActors.Any(item => !Alive(item)))
@@ -53,14 +63,17 @@ public partial class ARegionLoopDirector
         }
         foreach (var item in BaselineActors)
             baseline.Add(new(item,item.ActorTransform,item.ActorHiddenInGame,item.ActorEnableCollision));
-        closedGateLocation = TutorialGate.ActorLocation;
+        if (!LabArena) closedGateLocation = TutorialGate.ActorLocation;
         InitializeRecall();
         InitializePlayerPresentation();
         var lens = player!.GetComponentsByClass<UCameraComponent>().First();
         lens.FieldOfView = 95;
-        // Cache the post once. The training drone can be destroyed during an attempt.
-        homePost = LabDrones[0].ActorLocation + new FVector(710,0,0);
-        homePost.Z = StartA.ActorLocation.Z - 99;
+        if (!LabArena)
+        {
+            // Cache the post once. The training drone can be destroyed during an attempt.
+            homePost = LabDrones[0].ActorLocation + new FVector(710,0,0);
+            homePost.Z = StartA.ActorLocation.Z - 99;
+        }
         BuildLabWorldBody();
         BuildLabProps(lens);
         BuildLabInjury();
@@ -129,10 +142,12 @@ public partial class ARegionLoopDirector
             LabDisc.ActorHiddenInGame = true;
             LabDisc.ActorEnableCollision = false;
         }
-        LabReceiver.ActorHiddenInGame = LabLinked;
+        ArenaLive=false;
+        if (!LabArena) LabReceiver.ActorHiddenInGame = LabLinked;
         ResetLabSquad();
         ResetLabWorldBody();
-        LabMessage(died ? "REWIND   /   gear reset" : "STAGE  03   /   motion test");
+        if (LabArena) LabMessage("");
+        else LabMessage(died ? "REWIND   /   gear reset" : "STAGE  03   /   motion test");
     }
 
     private bool labPromptHeld;
@@ -219,7 +234,7 @@ public partial class ARegionLoopDirector
             labHideAttackText=!labHideAttackText;
             LabMessage(labHideAttackText ? "Attack prompts off" : "Attack prompts on",.8f);
         }
-        bool selecting = menu || LabDazed || (!labHammerCombo && TickLabWheel(delta,alternatePressed));
+        bool selecting = menu || LabDazed || (!LabArena && !labHammerCombo && TickLabWheel(delta,alternatePressed));
         TickContactClock(delta);
         TickLabInjury(delta);
         UpdateLabGroup(delta);
@@ -253,6 +268,10 @@ public partial class ARegionLoopDirector
         {
             UpdateLabTraversal(delta, duck);
             if (labClimbing || LabSliding) { labHoldTime = 0; CancelLabSignal(); }
+            else if (LabArena)
+            {
+                if (!TryLabLift(delta,interact) && !(interact && TryLabGrapple())) TryLabExecution();
+            }
             else
             {
                 if (throwOrReturn) BeginLabCast();
@@ -284,7 +303,8 @@ public partial class ARegionLoopDirector
         if (attempt!=AttemptId) return;
         FrameLabClash();
         TickLabReload(delta,reload,selecting || LabCarryBusy || labCasting);
-        PoseLabProps(delta);
+        if (LabArena) labTime+=delta;
+        else PoseLabProps(delta);
         PoseLabCells();
         if (RemoteActive) ResetJumpPose();
         TickBodyMotion(delta);

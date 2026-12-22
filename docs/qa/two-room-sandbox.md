@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-22 · 五人近战擂台
+
+隔离工程新增 [Lvl_Melee_Arena](../../Content/OFFAIR/Levels/Lvl_Melee_Arena.umap)。[使用与重置说明](../engineering/first-person-motion.md)记录入场、编队和重新开局方式。保留原三人场、双房间地图和配置。
+
+- Windows x64，UE 5.8.3。托管编译通过，仍有 RegionLoopDirector.cs 第 823 行的 CS8604 警告。独立重跑[生成脚本](../../Tools/unreal/build_melee_arena.py)写入 686 个场景对象，0 错误、0 警告。当前交互式编辑器也已打开新地图并启动 PIE，实看五名守卫在前方待命。
+- [擂台离屏 PIE](../../Tools/unreal/validate_melee_arena.py) 16/16。以 UE 按键事件从出生点按 W 入场，越线时已进入追击，侦察值为 0。0.28 秒后五人均移动。测试者停步后，五个槽位均曾主攻，采样中最小间距约 93 cm，连续受击仍为 100 HP。移至线外仍在交战。
+- 受控站位下按左键轻拳，目标剩 82 HP。蹲姿绕背 F 击倒主攻者后队友补位。倒地者保留超过 5.7 秒。对其余四人逐个设置测试站位，用 F 验证清场与编队释放。按 Backspace 销毁旧队伍，五人重新在起始点待命。查看 `Saved/MeleeArenaPIE/` 下的 `entry.png`、`first-exchange.png`、`formation.png` 和 `ring-clear.png`，核对开场、头顶血条错位及清场提示。
+- [原三人场回归](../../Tools/unreal/validate_lab_squad.py) 47/47。两组离屏进程在引擎初始化前各出现两条 `LogAutomationTest: Error: Condition failed`，本次改动前的编辑器启动日志也有相同记录。地图检查通过，未见本次玩法的托管异常。未做全程人工一对五通关、双房间全流程、打包或 macOS 验证。
+
 ## 2026-12-22 · 拳距、刺拳与红光重砸
 
 仅改隔离工程 `Lvl_3C_Test` 所用的近战代码和专用动画。保留原有伤害、闪避、三人分工、默认无敌和近身处决要求。地图、蓝图、共享骨架及旧动作均未改。见[攻击与生成说明](../engineering/first-person-motion.md)。

@@ -1,0 +1,122 @@
+"""Isolated 5-on-1 ring. Rendered PIE, input edges, controlled facing and finish marks."""
+from pathlib import Path
+import sys
+import unreal as u
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from validate_motion_lab import stage,prop,check,tap,down,play_time,shot
+from validate_lab_squad import guards
+
+stage.OUT=Path(__file__).resolve().parents[2]/'Saved/MeleeArenaPIE'
+stage.report['input']='UE input events. Natural entrance, then controlled punch, rear approach and reset.'
+
+
+def run():
+    assert stage.L.load_level('/Game/OFFAIR/Levels/Lvl_Melee_Arena')
+    stage.L.editor_request_begin_play()
+    yield 3
+    stage.setup()
+    p=stage.p
+    now=lambda:u.GameplayStatics.get_time_seconds(stage.w)
+    roles=lambda:tuple(int(v.split('=')[1]) for v in prop('LabFormation').split())
+    attempt=lambda:prop('AttemptId')
+    here=lambda:p.get_actor_location()
+    status=lambda:[prop(n) for n in ('LabAlert','LabTactic','LabDetection','LabFormation','Health','LabStance')]
+    check('Initialized isolated ring',prop('Initialized') and prop('MotionLab') and
+          'OFFAIR_MELEE_ARENA' in stage.d.tags,[prop('FailureText'),status()])
+    check('Only five guards, no course or weapons',len(guards())==len(prop('GuardSpawnPoints'))==5 and
+          not prop('LabDamageEnabled') and not prop('LabDrones') and not prop('HasGun') and prop('LabTool')==1,status())
+    marks=[a.get_actor_location() for a in prop('GuardSpawnPoints')]
+    def at_posts():
+        return [min(guards(),key=lambda g:(g.get_actor_location()-mark).length()) for mark in marks]
+    team=at_posts()
+    yield from play_time(.45)
+    check('Stay on marks until player crosses',here().x<0 and roles()==(-1,-1,-1) and
+          all((g.get_actor_location()-m).length()<1 for g,m in zip(team,marks)),status())
+    yield from shot('entry')
+    before=attempt()
+    down('W',True)
+    try:
+        yield from stage.until(lambda:here().x>=0,1.6)
+        t=now()
+        yield from stage.until(lambda:roles()[0]>=0,.12)
+        check('Immediate battle without detection buildup',prop('LabAlert')=='Chase' and
+              prop('LabDetection')==0 and now()-t<.08,[round(now()-t,3),status()])
+    finally:
+        down('W',False)
+    yield from play_time(.28)
+    moved=[round((g.get_actor_location()-m).length()) for g,m in zip(team,marks)]
+    check('All five move on entry',min(moved)>2,moved)
+    yield from shot('first-exchange')
+    leads=[]
+    hits=[]
+    min_gap=999
+    last_hit=False
+    while now()-t<23:
+        r=roles()
+        assert len(set(r))==3 and min(r)>=0,r
+        assert prop('LabAlert')=='Chase' and prop('LabDetection')==0,status()
+        if not leads or leads[-1][0]!=r[0]:
+            leads.append([r[0],round(now()-t,2)])
+        loc=[g.get_actor_location() for g in team]
+        min_gap=min(min_gap,*[(a-b).length() for i,a in enumerate(loc) for b in loc[i+1:]])
+        hit=p.get_velocity().length()>155
+        if hit and not last_hit: hits.append(round(now()-t,2))
+        last_hit=hit
+        if len(set(i for i,_ in leads))==5 and len(hits)>=5: break
+        yield 0
+    stage.report.update(leads=leads,contacts=hits)
+    yield from shot('formation')
+    check('Repeated hits with invulnerability',len(hits)>=3 and prop('Health')==100 and before==attempt(),[hits,status()])
+    check('All five can lead',{i for i,_ in leads}==set(range(5)),leads)
+    check('Guard spacing',min_gap>=75,round(min_gap))
+    stage.pos(-155,120)
+    yield from play_time(.42)
+    check('Retreat across stripe keeps bout live',prop('LabAlert')=='Chase' and roles()[0]>=0,status())
+    yield from tap('BackSpace',.24)
+    check('Retry removes the old squad',attempt()==before+1 and roles()==(-1,-1,-1)
+          and len(guards())==5 and all(not u.SystemLibrary.is_valid(a) for a in team),status())
+    stage.pos(130,0)
+    stage.pc.set_control_rotation(u.Rotator(yaw=0,pitch=-9))
+    yield from play_time(.045)
+    yield from tap('LeftMouseButton',.12)
+    check('Fists hit without equipment',prop('LabSentryHealth')==82 and prop('LabTool')==1 and
+          prop('LabDetection')==0,status())
+    yield from tap('BackSpace',.24)
+    team=at_posts()
+    yield from tap('C',.3)
+    victim=team[0]
+    mark=victim.get_actor_location()
+    stage.pos(mark.x+99,mark.y,here().z)
+    stage.look(mark+u.Vector(0,0,128))
+    yield from play_time(.05)
+    check('No delay for crouched player behind guard',prop('LabAlert')=='Chase' and
+          'Silent takedown' in prop('PromptText'),[status(),prop('PromptText')])
+    yield from tap('F',1.6)
+    check('One down and lead replaced',victim.skeletal_mesh_component.is_simulating_physics('pelvis')
+          and 0 not in roles() and min(roles())>=1,[status(),roles()])
+    yield from play_time(5.7)
+    check('No mid-round respawn',victim in guards() and len(guards())==5 and 0 not in roles(),status())
+    # Clear the other four at separate marks so fallen bodies stay out of
+    # subsequent reach checks. Keep actual input, target selection and finish timers.
+    for i,guard in enumerate(team[1:]):
+        point=u.Vector(820,(i-1.5)*235,1)
+        guard.set_actor_location_and_rotation(point,u.Rotator(yaw=90),False,True)
+        stage.pos(point.x+99,point.y,here().z)
+        stage.look(point+u.Vector(0,0,128))
+        yield from play_time(.05)
+        assert 'Silent takedown' in prop('PromptText'),[i,status(),prop('PromptText')]
+        yield from tap('F',1.6)
+        assert guard.skeletal_mesh_component.is_simulating_physics('pelvis'),i
+    yield from play_time(.55)
+    check('Full clear releases every role',roles()==(-1,-1,-1) and
+          all(g.skeletal_mesh_component.is_simulating_physics('pelvis') for g in team),status())
+    yield from shot('ring-clear')
+    yield from tap('BackSpace',.28)
+    check('Fresh five after takedown',len(guards())==5 and roles()==(-1,-1,-1) and here().x<0 and
+          all((g.get_actor_location()-m).length()<1 for g,m in zip(at_posts(),marks)),status())
+
+
+if __name__=='__main__':
+    stage.run=run
+    stage.start()

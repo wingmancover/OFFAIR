@@ -67,6 +67,7 @@ public partial class ARegionLoopDirector
 
     private void LabInteract(int slot, bool interact, bool usePressed)
     {
+        if (LabArena) return; // A short carry tap has no gear pickup fallback here.
         SelectLabTool(slot);
         if (interact && TryLabGrapple()) return;
         if (!LabLinked && LabPickup(LabReceiver,"Take earpiece + signal key",interact))
@@ -303,17 +304,30 @@ public partial class ARegionHUD
             }
         }
         bool showHealth=false;
+        if (stage.LabArena) arenaBars.Clear();
         for (int i=0;i<stage.LabGuardCount;i++)
         {
             using var visit=new ARegionLoopDirector.GuardVisit(stage,i);
             if (!remote) DrawHammerWarning(stage);
             if (DrawLabHealth(stage)) showHealth=true;
-            else DrawLabEye(stage);
+            else if (!stage.LabArena) DrawLabEye(stage);
         }
         if (stage.LabInvulnerable && !remote)
             Label("INVULNERABLE",46,145,18,mint);
         bool inFight=showHealth && stage.LabTool==1 && !stage.LabScanning && !stage.LabSwitching;
-        if (!inFight)
+        if (stage.LabArena)
+        {
+            int left=stage.ArenaRemaining;
+            bool cleared=left==0;
+            Label("MELEE   /   05",46,49,21,mint);
+            Label(cleared ? "Ring clear" : stage.ArenaLive ? $"{left}    /    5    remaining" :
+                "[W]   Step forward to fight",46,88,27,white);
+            string retry="[BACKSPACE]    Reset";
+            Label(retry,viewW-46-WidthOf(retry,21),50,21,white);
+            if (!stage.ArenaLive)
+                Center("LMB   Strike      Hold   Heavy      CTRL   Dodge      E   Break / Finish",viewH-62,22,white);
+        }
+        else if (!inFight)
         {
             Stroke(46,36,46,110,tint,3);
             Label(remote ? (stage.LabPuckRemote ? "POCKET CAM    /    LIVE" : "CAM  01    /    LIVE") : stage.LabScanning ? "SIGNAL KEY    /    SCAN" : "STAGE  03    /    MOVEMENT",66,50,22,tint);
@@ -330,7 +344,7 @@ public partial class ARegionHUD
         {
             if (stage.LabStance=="CARRY") Key("E","Put down sentry",46,viewH-56);
         }
-        else if (!inFight)
+        else if (!stage.LabArena && !inFight)
         {
             string rounds = stage.HasGun ? stage.LabAmmoReadout : "LOCKED";
             if (hush || stage.LabInfinite)

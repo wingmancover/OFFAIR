@@ -97,6 +97,7 @@ public partial class ARegionLoopDirector
                 (lead,wing,outer)=(wing,outer ?? lead,outer is null ? null : lead);
             }
         }
+        if (LabArena) RotateArenaReserves(lead,wing,ref outer);
         if (lead==leadGuard && wing==wingGuard && outer==outerGuard) return;
         if (lead!=leadGuard)
         {
@@ -144,8 +145,9 @@ public partial class ARegionLoopDirector
     private bool HoldFormation(double dt,FVector offset,double gap)
     {
         bool wing=opponent==wingGuard;
-        if ((!wing && opponent!=outerGuard) || leadGuard is null || !Alive(leadGuard.Actor)) return false;
-        double radius=wing ? WingRadius : OuterRadius;
+        int reserve=LabArena ? arenaReserves.IndexOf(opponent) : -1;
+        if ((!wing && opponent!=outerGuard && reserve<0) || leadGuard is null || !Alive(leadGuard.Actor)) return false;
+        double radius=reserve>=0 ? 480 : wing ? WingRadius : OuterRadius;
         if (gap>radius+155 || HoldingGuard || opponent.Tactic is Duel.Slip or Duel.Recover) return false;
         if (opponent.Tactic!=Duel.Support) Tactic(Duel.Support);
         opponent.Closing=false;
@@ -156,6 +158,13 @@ public partial class ARegionLoopDirector
         double side=wing ? wingSide : -wingSide;
         double spread=(wing ? 43 : 34)+7*Math.Sin(opponent.DuelAge*1.9);
         double target=Math.Clamp(center*.14+side*spread,-62,62);
+        if (reserve>=0)
+        {
+            // Keep each waiting guard on its own side and out of the striking lane.
+            bool left=arenaReserves.Count==1 ? GuardBearing(opponent)<0 :
+                GuardBearing(arenaReserves[0])<GuardBearing(arenaReserves[1]) == (reserve==0);
+            target=(left ? -1 : 1)*(72+5*Math.Sin(opponent.DuelAge*1.4));
+        }
         double angle=Math.IEEERemainder(GuardBearing(opponent)-target,360);
         double radial=gap-radius;
         double lateral=angle*Math.PI/180*gap;

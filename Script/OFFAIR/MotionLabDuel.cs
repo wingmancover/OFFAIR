@@ -15,7 +15,8 @@ public partial class ARegionLoopDirector
     private readonly Dictionary<Footwork,TStrongObjectPtr<UAnimSequence>> labSteps = new();
     private const double GuardQuietTime=.56;
     private const double HammerChance=.08;
-    private const double DuelRange = 285, StandOff = 208, PostRadius = 1150;
+    private const double DuelRange = 285, StandOff = 208;
+    private double PostRadius => LabArena ? double.PositiveInfinity : 1150;
 
     private void LoadLabSteps()
     {
@@ -203,7 +204,8 @@ public partial class ARegionLoopDirector
         opponent.Closing=false;
         if (opponent.Tactic is Duel.None or Duel.Support)
         {
-            Tactic(Duel.Watch,gap<135 ? .32 : .44+.18*Random.Shared.NextDouble());
+            if (LabArena && opponent==leadGuard) Tactic(Duel.Close);
+            else Tactic(Duel.Watch,gap<135 ? .32 : .44+.18*Random.Shared.NextDouble());
             if (labServoCue?.Value is { } servo) UGameplayStatics.SpawnSound2D(servo,.37f,.82f);
         }
         opponent.DuelAge+=dt;

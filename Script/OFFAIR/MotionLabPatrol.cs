@@ -72,7 +72,7 @@ public partial class ARegionLoopDirector
     // Investigate one sound position. A missed shot does not grant persistent sight.
     private void ListenForLabNoise(double radius)
     {
-        if (!Alive(labSentry) || labSentryDown || ExecutingSentry || opponent.HasSight ||
+        if (LabArena || !Alive(labSentry) || labSentryDown || ExecutingSentry || opponent.HasSight ||
             labSentry!.ActorHiddenInGame || opponent.Watch==WatchMode.Chase) return;
         var origin=player!.ActorLocation;
         var ear=labSentry.ActorLocation+new FVector(0,0,145);
@@ -84,7 +84,7 @@ public partial class ARegionLoopDirector
 
     private void AlertLabImpact(FVector incoming)
     {
-        if (labSentryDown || ExecutingSentry) return;
+        if (LabArena || labSentryDown || ExecutingSentry) return;
         opponent.Detection = Math.Max(opponent.Detection,.78f);
         if (opponent.HasSight) return;
         incoming.Z = 0;
@@ -103,12 +103,8 @@ public partial class ARegionLoopDirector
         opponent.GuardTrail.Add(start);
     }
 
-    private void TickLabPatrol(double delta)
+    private void UpdateLabDetection(FVector body,double delta)
     {
-        if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || ExecutingSentry
-            || LabSettingsOpen || labCounterStrike && labStrikeSide!=0) return;
-        var guard = labSentry!;
-        var body = player!.ActorLocation;
         double exposure = LabExposure(body,out double distance);
         // A sentry protects the deck. Beyond its post it searches the last
         // confirmed point instead of following the player across the level.
@@ -137,6 +133,16 @@ public partial class ARegionLoopDirector
                 opponent.Detection = (float)Math.Max(0,opponent.Detection-delta*decay);
             }
         }
+    }
+
+    private void TickLabPatrol(double delta)
+    {
+        if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || ExecutingSentry
+            || LabSettingsOpen || labCounterStrike && labStrikeSide!=0) return;
+        var guard = labSentry!;
+        var body = player!.ActorLocation;
+        if (LabArena && !ArenaLive) return;
+        if (!LabArena) UpdateLabDetection(body,delta);
         if (AdaptiveGuard && LabGuardAggressive) ObserveOpponent(delta);
         // Attack and hit clips own the mesh until they finish.
         if (opponent.Flinch>0 || opponent.PunchSide!=0 || LabWeak) return;
@@ -202,7 +208,7 @@ public partial class ARegionLoopDirector
             case WatchMode.Chase:
                 var offset=opponent.LastSeen-start;
                 double gap=offset.Length();
-                if (AdaptiveGuard && gap>1 && (opponent==wingGuard || opponent==outerGuard))
+                if (AdaptiveGuard && gap>1 && (opponent==wingGuard || opponent==outerGuard || LabArena && opponent!=leadGuard))
                 {
                     Turn(MathLibrary.MakeRotFromX(offset).Yaw-90,235);
                     if (HoldFormation(delta,offset,gap)) return;

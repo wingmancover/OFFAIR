@@ -313,6 +313,7 @@ public partial class ARegionLoopDirector
                     forward+right*.52+up,FQuat.Slerp(rightShoe,pose,kick));
             }
         }
+        if (LabArena) return;
         labWorldReader!.SetVisibility(RemoteActive || labReaderView!.IsVisible(),true);
         labWorldPuck!.SetVisibility(!RemoteActive && labPuckPalm!.IsVisible(),true);
         labWorldHush!.SetVisibility(RemoteActive ? labHandTool==3 && HasGun : labRangeView!.IsVisible(),true);

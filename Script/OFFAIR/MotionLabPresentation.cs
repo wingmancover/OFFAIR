@@ -38,6 +38,13 @@ public partial class ARegionLoopDirector
     {
         labEdge = new TStrongObjectPtr<UTexture2D>(MakeLabEdge());
         labRushRay = new(MakeRushRay());
+        LoadLabContacts();
+        LoadLabGuardClips();
+        if (LabArena)
+        {
+            labDiscIgnore.Add(player!);
+            return;
+        }
         labSignalBand = new TStrongObjectPtr<UTexture2D>(MakeSignalBand());
         labWheelSheet = new TStrongObjectPtr<UTexture2D>(MakeLabWheel(false));
         labAbilitySheet = new TStrongObjectPtr<UTexture2D>(MakeLabWheel(true));
@@ -179,8 +186,6 @@ public partial class ARegionLoopDirector
         Receiver(player!,labReaderView,.85);
         labRangeView = HandAnchor("hand_r");
         var hush = StaticLoadObject<UStaticMesh>("/Game/OFFAIR/MotionLab/SM_LabHush.SM_LabHush");
-        LoadLabContacts();
-        LoadLabGuardClips();
         labHushCue = new TStrongObjectPtr<USoundBase>(
             StaticLoadObject<USoundBase>("/Game/OFFAIR/MotionLab/S_LabHush.S_LabHush"));
         Detail(LabUnlock,new(-5,-17,28),FVector.One*170,hush.GetMaterial(0),shape:hush,yaw:90);
@@ -243,7 +248,7 @@ public partial class ARegionLoopDirector
     private void BindLabProp(FName hand, int side, FVector forward, FVector inward, FVector across)
     {
         bool left = side < 0;
-        if (left ? labLeftBound : labRightBound) return;
+        if (LabArena || (left ? labLeftBound : labRightBound)) return;
         if (movingArms is null) return;
         var inverse = FQuat.Inverse(new FQuat(movingArms.GetBoneRotationByName(hand,EBoneSpaces.WorldSpace)));
         FVector Local(FVector direction) => inverse.RotateVector(direction);

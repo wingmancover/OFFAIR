@@ -139,7 +139,7 @@ def run():
     yield from strafe_with_camera('SM_LabBayonet')
     # Test input ownership outside the sentry patrol while posing and switching.
     yield from position(540,0)
-    yield from tap('LeftAlt',.055)
+    yield from tap('LeftControl',.055)
     check('Dodge frees the left hand in both views',prop('LabStance')=='DODGE'
           and not pocket.is_visible() and not shadow.is_visible() and not reader.is_visible() and not key.is_visible())
     yield from play_time(.62)

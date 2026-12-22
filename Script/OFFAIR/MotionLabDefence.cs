@@ -1,3 +1,5 @@
+using UnrealSharp;
+using UnrealSharp.Core;
 using UnrealSharp.CoreUObject;
 using UnrealSharp.Engine;
 
@@ -16,12 +18,66 @@ public partial class ARegionLoopDirector
     private float normalSpeed, slipSpeed;
     private double SlipWeight => RampLab(slipAge,0,.085)-RampLab(slipAge,.20,SlipLength);
 
+    private const double FocusSeconds=.85, PerfectSlipLead=.16;
+    private UAudioComponent? labHeartbeat;
+    internal float LabFocusFraction => (float)(slowLeft/FocusSeconds);
+    internal float LabRush => labDodgeReturning ? 0 : (float)SlipWeight;
+    internal float LabRushPhase => (float)Math.Min(1,slipAge/SlipLength);
+    internal int LabRushSide => slipSide;
+
+
+    // Preserve the player's camera values, including any pre-existing blend and overrides.
+    private UCameraComponent? labFocusLens;
+    private FPostProcessSettings labOriginalGrade;
+    private float labOriginalBlend;
+
+    private void BeginDodgeFocus()
+    {
+        normalSpeed=UGameplayStatics.GlobalTimeDilation;
+        UGameplayStatics.SetGlobalTimeDilation(normalSpeed*.20f);
+        slipSpeed=UGameplayStatics.GlobalTimeDilation;
+        slowLeft=FocusSeconds;
+        var lens = bodyEye!;
+        labFocusLens = lens;
+        labOriginalBlend = lens.PostProcessBlendWeight;
+        var grade = labOriginalGrade = lens.PostProcessSettings;
+        grade.Override_ColorSaturation = grade.Override_ColorContrast = grade.Override_ColorGain = true;
+        grade.ColorSaturation = new(1,1,1,.21);
+        grade.ColorContrast = new(1,1,1,1.16);
+        grade.ColorGain = new(1.29,.91,.57,1);
+        grade.Override_VignetteIntensity = grade.Override_FilmGrainIntensity = true;
+        grade.VignetteIntensity = .78f;
+        grade.FilmGrainIntensity = .36f;
+        grade.Override_BloomIntensity = true;
+        grade.BloomIntensity = .86f;
+        lens.PostProcessSettings = grade;
+        lens.PostProcessBlendWeight = 1;
+        if (CameraEnterSound is not null) UGameplayStatics.PlaySound2D(CameraEnterSound,.39f,.64f);
+        if (labHeartCue?.Value is { } heartbeat)
+            labHeartbeat = UGameplayStatics.SpawnSound2D(heartbeat,.92f);
+    }
+
+    private void EndDodgeFocus()
+    {
+        if (labHeartbeat is not null && SystemLibrary.IsValid(labHeartbeat))
+            labHeartbeat.FadeOut(.055f,0);
+        labHeartbeat = null;
+        if (labFocusLens is not null && SystemLibrary.IsValid(labFocusLens))
+        {
+            labFocusLens.PostProcessSettings = labOriginalGrade;
+            labFocusLens.PostProcessBlendWeight = labOriginalBlend;
+        }
+        labFocusLens = null;
+        labOriginalGrade = default;
+    }
+
     private void RestoreSlipSpeed()
     {
         if (slowLeft<=0) return;
         if (Math.Abs(UGameplayStatics.GlobalTimeDilation-slipSpeed)<.0001f)
             UGameplayStatics.SetGlobalTimeDilation(normalSpeed);
         slowLeft=0;
+        EndDodgeFocus();
     }
 
     private void ClearLabSlip()
@@ -37,7 +93,7 @@ public partial class ARegionLoopDirector
     {
         if (slowLeft>0)
         {
-            double real=dt*normalSpeed/Math.Max(.001,slipSpeed);
+            double real=dt/Math.Max(.001,UGameplayStatics.GlobalTimeDilation);
             if (real>=slowLeft) RestoreSlipSpeed();
             else slowLeft-=real;
         }
@@ -184,9 +240,9 @@ public partial class ARegionLoopDirector
         // The capsule supplies the displacement. The head trails the push and dips.
         double dip=slipMotion==SlipMotion.Duck ? 10 : 5;
         var view=new FRotator(0,controller!.ControlRotation.Yaw,0);
-        var lag=labDodgeMoving ? -dodgePath*(.055*(1-dodgeTravelAge/dodgeDuration)) : default;
+        var lag=labDodgeMoving ? -dodgePath*(.082*(1-dodgeTravelAge/dodgeDuration)) : default;
         offset+=(lag+view.ToQuaternion.RotateVector(new FVector(-2,-3*slipSide,-dip)))*weight;
-        bodyEye!.FieldOfView+=(float)(3.6*weight);
+        bodyEye!.FieldOfView+=(float)(6.5*weight);
     }
 
     private void PlayLabRecoil(string clip,double duration)
@@ -196,5 +252,73 @@ public partial class ARegionLoopDirector
             $"/Game/Characters/Mannequins/Anims/Death/{clip}.{clip}"),false);
         labManny.Stop();
         labManny.SetPosition(0,false);
+    }
+
+    private TStrongObjectPtr<UTexture2D>? labRushRay;
+    internal UTexture2D? LabRushRay => labRushRay?.Value;
+
+    // One tapered, soft alpha mask for all streaks. HUD lines render opaque on this path.
+    private static UTexture2D MakeRushRay()
+    {
+        const int width=128, height=32;
+        var pixels=new byte[18+width*height*4];
+        pixels[2]=2; pixels[12]=width; pixels[14]=height; pixels[16]=32; pixels[17]=40;
+        for (int x=0;x<width;x++)
+        {
+            double u=(x+.5)/width;
+            double fade=RampLab(u,0,.76)*(1-RampLab(u,.76,1));
+            for (int y=0;y<height;y++)
+            {
+                double v=(2*(y+.5)/height-1)/(.45+.55*fade);
+                int p=18+4*(y*width+x);
+                pixels[p]=pixels[p+1]=pixels[p+2]=255;
+                pixels[p+3]=(byte)(255*fade*(.77*Math.Exp(-56*v*v)+.23*Math.Exp(-5*v*v)));
+            }
+        }
+        return RenderingLibrary.ImportBufferAsTexture2D(pixels);
+    }
+}
+
+
+public partial class ARegionHUD
+{
+    private void DrawDodgeRush(ARegionLoopDirector stage)
+    {
+        float focus=stage.LabFocusFraction;
+        float power=stage.LabRush;
+        if (focus>0)
+        {
+            float flash=MathF.Pow(focus,12);
+            Box(0,0,viewW,viewH,new FLinearColor(1,.49f,.15f,.05f*focus+.22f*flash));
+        }
+        if (power<=0 || stage.LabRushRay is not { } ray) return;
+        if (stage.LabEdge is { } edge)
+            DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,.38f*power));
+
+        // Stable lanes sweep opposite a sidestep. On retreat they converge at the edges
+        // of the sight picture, leaving the opponent and the aiming point clear.
+        int side=stage.LabRushSide;
+        float t=stage.LabRushPhase;
+        for (int i=0;i<56;i++)
+        {
+            float angle=i*2.39996f;
+            float dx=MathF.Cos(angle),dy=MathF.Sin(angle);
+            float edgeScale=1/Math.Max(Math.Abs(dx),Math.Abs(dy));
+            float lane=(i*19%31)/30f;
+            float phase=(t*1.32f+i*.618034f)%1;
+            float distance=.69f+.5f*(side==0 ? 1-phase : phase);
+            float x=CanvasWidth*(.5f+.5f*dx*edgeScale*distance);
+            float y=CanvasHeight*(.5f+.5f*dy*edgeScale*distance);
+            float tilt=side==0 ? MathF.Atan2(-dy*CanvasHeight,-dx*CanvasWidth)
+                : MathF.Atan2(dy*.23f,-side);
+            float length=(155+lane*345)*unit*(.55f+.45f*power);
+            float height=(9+lane*23)*unit;
+            float strength=power*MathF.Sin(phase*MathF.PI)*(.35f+.52f*lane);
+            if (side!=0) strength*=.73f-.26f*side*dx;
+            var ink=focus>0 ? new FLinearColor(1,.71f,.36f,strength)
+                : new FLinearColor(.63f,.92f,1,strength);
+            DrawTexture(ray,x-length*.5f,y-height*.5f,length,height,0,0,1,1,ink,
+                EBlendMode.BLEND_Translucent,1,false,tilt*180/MathF.PI,new FVector2D(.5,.5));
+        }
     }
 }

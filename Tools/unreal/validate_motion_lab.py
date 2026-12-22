@@ -573,14 +573,14 @@ def run():
         # Capture the fist near the top of a swing instead of an arbitrary frame below the viewport.
         yield from stage.until(lambda: max(joint('hand_l').z,joint('hand_r').z)>-10.5,2)
         yield from action_frame('sprint')
-        yield from tap('LeftControl',.12)
+        yield from tap('C',.12)
         check('Sliding',prop('LabSliding') and pawn.is_crouched,state())
     finally:
         down('LeftShift',False)
         down('W',False)
     yield .8
     check('Slide finishes crouched',prop('LabStance')=='SNEAK' and 93<height()<119,state())
-    yield from tap('LeftControl',.5)
+    yield from tap('C',.5)
     check('Stand up',not pawn.is_crouched and height()>148,state())
     yield from tap('BackSpace',.35)
     yield from position(255,820)
@@ -606,7 +606,7 @@ def run():
     yield .62
     down('W',False)
     check('Standing capsule blocked',pawn.get_actor_location().x<963,state())
-    yield from tap('LeftControl',.4)
+    yield from tap('C',.4)
     down('LeftShift',True)
     down('W',True)
     try:
@@ -622,7 +622,7 @@ def run():
     yield .2
     check('Sneak enters low pass',1000<pawn.get_actor_location().x<1550 and height()<121,state())
     yield from shot('sneak')
-    yield from tap('LeftControl',.32)
+    yield from tap('C',.32)
     check('Ceiling prevents standing',pawn.is_crouched,state())
     down('W',True)
     yield 1.66
@@ -668,7 +668,7 @@ def run():
     yield from face(bot)
     yield from tap('F')
     check('No standing takedown',not hidden(bot) and not pc.is_move_input_ignored(),state())
-    yield from tap('LeftControl',.4)
+    yield from tap('C',.4)
     for direction,x,y in [('front',1790,-820),('side',1930,-680)]:
         yield from position(x,y,63)
         yield from face(bot)
@@ -695,7 +695,7 @@ def run():
           and not pc.is_look_input_ignored() and abs(bot.get_actor_location().z-124)<.1
           and abs(bot.get_actor_rotation().pitch)<.1,state())
     yield from position(2065,-820)
-    yield from tap('LeftControl',.35)
+    yield from tap('C',.35)
     yield from face(bot)
     yield from tap('F',.3)
     check('Takedown active before death',prop('LabStance')=='TAKEDOWN',state())
@@ -706,14 +706,14 @@ def run():
           and prop('AttemptId')==attempt+1 and not pc.is_move_input_ignored() and not pc.is_look_input_ignored()
           and abs(bot.get_actor_location().z-124)<.1 and not pawn.is_crouched,state())
     yield from position(2065,-820)
-    yield from tap('LeftControl',.35)
+    yield from tap('C',.35)
     yield from face(bot)
     yield from tap('F')
     yield from tap('F')
     yield .55
     check('Rear takedown finishes once',hidden(bot) and not pc.is_move_input_ignored()
           and not pc.is_look_input_ignored() and prop('LabStance')=='SNEAK',state())
-    yield from tap('LeftControl',.4)
+    yield from tap('C',.4)
     yield from position(2070,0)
     receiver = prop('LabReceiver')
     camera = prop('TutorialCamera')
@@ -805,7 +805,7 @@ def run():
     check('Leaving range breaks the line but retains both props',anchors['l'].is_visible() and blade.is_visible()
           and 'Out of range' in prop('PromptText') and not prop('RemoteActive'),state())
     yield from position(2070,0)
-    yield from tap('LeftControl',.4)
+    yield from tap('C',.4)
     yield from face(target)
     yield from play_time(.32)
     check('Crouched reader view',pawn.is_crouched and prop('LabStance')=='SNEAK'
@@ -838,7 +838,7 @@ def run():
     check('Leaving camera returns to sneak',pawn.is_crouched and prop('LabStance')=='SNEAK',state())
     check('Q restores both props on return',anchors['l'].is_visible() and blade.is_visible(),state())
     yield from shot('camera-return-low')
-    yield from tap('LeftControl',.4)
+    yield from tap('C',.4)
     check('Stand after camera',not pawn.is_crouched,state())
     yield from position(2690,820)
     yield from tap('Two')
@@ -873,10 +873,10 @@ def run():
     released_x = check_blade_pose('Released grip returns to low ready')
     check('Release restores blade framing and world FOV',
           abs(released_x-idle_x)<.01 and abs(lens.field_of_view-95)<.2,state())
-    yield from tap('LeftControl',.32)
+    yield from tap('C',.32)
     held('r','Right grip stays aligned while crouching')
     check_blade_pose('Crouched grip remains low and right')
-    yield from tap('LeftControl',.32)
+    yield from tap('C',.32)
     bot = prop('LabDrones')[1]
     yield from face(bot)
     disc = prop('LabDisc')
@@ -974,7 +974,7 @@ def run():
         yield from position(255,820)
         yield from tap(slot,.35)
         if not sprint:
-            yield from tap('LeftControl',.4)
+            yield from tap('C',.4)
         down('LeftShift',sprint)
         down('W',True)
         try:
@@ -1000,7 +1000,7 @@ def run():
             down('LeftShift',False)
             down('W',False)
         if not sprint:
-            yield from tap('LeftControl',.4)
+            yield from tap('C',.4)
         return [round(f(column),2) for column in zip(*samples) for f in (min,max)]
 
     for stance in ('SNEAK','SPRINT'):
@@ -1254,7 +1254,7 @@ def run():
     check('Missing camera restores control',not prop('RemoteActive') and pc.get_view_target()==pawn
           and not pc.is_move_input_ignored(),state())
     yield from position(2065,-820)
-    yield from tap('LeftControl',.35)
+    yield from tap('C',.35)
     bot = prop('LabDrones')[0]
     yield from face(bot)
     yield from tap('F',.12)

@@ -68,7 +68,7 @@ def run():
     for name,dist,low in [('far',860,False),('near',290,False),('low',290,True)]:
         yield from reset()
         if low:
-            yield from tap('LeftControl',.28)
+            yield from tap('C',.28)
             check('Crouch input',pawn.is_crouched)
         place(dist,0)
         yield from play_time(.35)
@@ -130,7 +130,7 @@ def run():
     check('Death clears pursuit and charge',prop('AttemptId')==attempt+1 and state()=='Patrol'
           and meter()==0 and loc().length()<1,info())
 
-    yield from tap('LeftControl',.34)
+    yield from tap('C',.34)
     place(-120,0)
     pc.set_control_rotation(u.Rotator(yaw=0,pitch=5))
     yield from play_time(.16)
@@ -147,7 +147,7 @@ def run():
     yield from stage.until(lambda:loc().x>170,5)
     # A rear execution preserves the crouch on return.
     if not pawn.is_crouched:
-        yield from tap('LeftControl',.28)
+        yield from tap('C',.28)
     mark=sentry().get_actor_location()
     tail=mark-sentry().get_actor_right_vector()*103
     stage.pos(tail.x,tail.y,63)

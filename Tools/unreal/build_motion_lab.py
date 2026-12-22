@@ -173,7 +173,7 @@ def path():
     part('Course_Crawl',(1280,-820,179),(640,610,94),'metal',True)
     for x in (955,1604):
         part('Course_Rim',(x,-820,133),(5,558,6),'cyan')
-    label('Signs_Low','CTRL    /    LOW PASS',(954,-820,186),34)
+    label('Signs_Low','C    /    LOW PASS',(954,-820,186),34)
     for y in (-1060,-580):
         part('Course_Guide',(1280,y,1),(860,6,.6),'cyan')
     obstacles = []

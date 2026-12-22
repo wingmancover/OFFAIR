@@ -82,7 +82,7 @@ def run():
         pc.set_control_rotation(u.Rotator())
         yield from play_time(.12)
         if not pawn.is_crouched:
-            yield from tap('LeftControl',.35)
+            yield from tap('C',.35)
         stage.look(center)
         yield from play_time(.12)
         check('Rear prompt','Execute sentry' in prop('PromptText'),
@@ -102,7 +102,7 @@ def run():
     for name,x,y in [('Distant',-185,0),('Side',0,112),('Front',140,0)]:
         yield from reset()
         stage.pos(post.x+x,post.y+y)
-        yield from tap('LeftControl',.35)
+        yield from tap('C',.35)
         stage.look(center)
         yield from play_time(.1)
         yield from tap('F')
@@ -152,7 +152,7 @@ def run():
     sentry().set_actor_rotation(u.Rotator(yaw=0),False)
     stage.pos(post.x,post.y-122)
     yield from play_time(.1)
-    yield from tap('LeftControl',.36)
+    yield from tap('C',.36)
     stage.look(center)
     yield from play_time(.1)
     check('Rotated rear accepted','Execute sentry' in prop('PromptText'))

@@ -26,7 +26,7 @@ public partial class ARegionLoopDirector
     private ULabImpactCamera? labImpactCamera;
 
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue, labBlockCue;
-    private TStrongObjectPtr<USoundBase>? labStepCue, labServoCue;
+    private TStrongObjectPtr<USoundBase>? labStepCue, labServoCue, labLoadCue, labHeartCue;
     private enum LabImpact { None, Jab, Upper, Hurt, Break, Rebound }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
@@ -43,6 +43,8 @@ public partial class ARegionLoopDirector
         labBlockCue = Cue("S_LabBlock");
         labStepCue = Cue("S_LabGuardSlip");
         labServoCue = Cue("S_LabGuardServo");
+        labLoadCue = Cue("S_LabGuardLoad");
+        labHeartCue = Cue("S_LabHeartbeat");
     }
 
 

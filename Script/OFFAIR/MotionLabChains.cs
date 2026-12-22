@@ -59,9 +59,9 @@ public partial class ARegionLoopDirector
         ? labBeat switch { 0=>.54, 1=>.46, _=>.58 } : CurrentBeat.Contact;
     private double DriveLead => CurrentBeat.Heavy ? .22 : .16;
 
-    private void ChooseLabChain(bool step)
+    private void ChooseLabChain()
     {
-        int chain=AdaptiveGuard ? PickDuelChain(step) : LabAttackDrill;
+        int chain=AdaptiveGuard ? PickDuelChain() : LabAttackDrill;
         labLastChain=chain;
         quickReply=AdaptiveGuard && duel==Duel.Reply && openingTime>0;
         labChain=!AdaptiveGuard && chain==1 ? Random.Shared.Next(2) : chain;
@@ -74,7 +74,6 @@ public partial class ARegionLoopDirector
                 5 or 12 or 17 => chainLimit,
                 _ => 1
             };
-            longApproach=false;
             Tactic(Duel.Attack);
             guardPose=null;
         }
@@ -89,7 +88,7 @@ public partial class ARegionLoopDirector
 
     private bool CanStartLabStep(FVector offset)
     {
-        bool longStep=AdaptiveGuard ? longApproach : LabAttackDrill==HammerChain;
+        bool longStep=AdaptiveGuard ? hammerPlanned : LabAttackDrill==HammerChain;
         double gap=offset.Length();
         double height=player!.ActorLocation.Z-labSentry!.ActorLocation.Z;
         return LabGuardAggressive && gap>=StrikeReach && gap<=(longStep ? HeavyStepReach : StepReach)

@@ -11,8 +11,7 @@ public partial class ARegionLoopDirector
     private const double JabContact = .115, JabLength = .285, UpperContact = .29, UpperLength = .78;
     private int labNextJab = 1;
     private double labJabFlow, labMissRecovery;
-    private bool labCounterStrike, labRebounded, labLeftAlt, labRightAlt, labWaitForAimUp;
-    private bool LabAltHeld => labLeftAlt || labRightAlt;
+    private bool labCounterStrike, labRebounded, labWaitForAimUp;
     private double LabStrikeContact => LabUpper ? UpperContact : JabContact;
     private double LabStrikeLength => LabUpper ? UpperLength : JabLength;
 
@@ -33,7 +32,7 @@ public partial class ARegionLoopDirector
             return fresh;
         }
     }
-    private FightButton labBlockButton, labJabButton, labAimButton;
+    private FightButton labDodgeButton, labJabButton, labAimButton;
     private bool labGuardHeld;
     private double labGuard, labReadyTime;
     internal bool LabTargetLocked { get; private set; }
@@ -43,12 +42,13 @@ public partial class ARegionLoopDirector
     private string? LabFightStance => LabDazed ? "STAGGER" : labHammerCombo ? "THROW"
         : LabClashActive ? ClashStance : labStrikeSide!=0
         ? labCounterStrike ? "COUNTER" : labStrikeSide>0 ? "R JAB" : "L JAB"
-        : labDodgeReturning ? "STEP IN" : slipAge<SlipLength ? "DODGE" : labGuard>.5 ? "READY" : null;
+        : slowLeft>0 ? "PERFECT" : labDodgeReturning ? "STEP IN" : slipAge<SlipLength ? "DODGE" : labGuard>.5 ? "READY" : null;
 
     public override void EndPlay(EEndPlayReason endPlayReason)
     {
         if (MotionLab)
         {
+            StopHammerWarning();
             ClearLabInjury();
             SetLabGuardStun(0);
             ClearLabCarry();
@@ -177,7 +177,7 @@ public partial class ARegionLoopDirector
             && !player!.CharacterMovement.IsFalling() && !labCasting && CanDodgeDirection())
             BeginLabSlip();
         else if (labStrikeSide!=0)
-            AdvanceLabStrike(delta,reachable && (distance<125 || labCounterStrike),toBody);
+            AdvanceLabStrike(delta,reachable && (distance<125 || labCounterStrike || UnlitWindup && distance<StrikeReach),toBody);
         else if (melee && usePressed && counterLeft>0)
             StartDodgeReturn();
         else if (melee && usePressed && slipAge>=.26 && labMissRecovery<=0)
@@ -196,8 +196,9 @@ public partial class ARegionLoopDirector
         if (LabGuardFinishable && CanReachLabGuard()) PromptText="[E]  Finish";
         else if (facing && LabSentryGuarding && CanReachLabGuard()) PromptText="[E]  Break guard";
         else if (counterLeft>0) PromptText="[LMB]  Counter";
-        else if (boxing && labMissRecovery>0) PromptText="[ALT]  Dodge";
-        else if (boxing && !striking && PromptText.Length==0) PromptText="[LMB]  Strike      [ALT]  Dodge";
+        else if (boxing && HammerWinding) PromptText="[CTRL]  Dodge";
+        else if (boxing && labMissRecovery>0) PromptText="[CTRL]  Dodge";
+        else if (boxing && !striking && PromptText.Length==0) PromptText="[LMB]  Strike      [CTRL]  Dodge";
     }
 
     private void BeginLabStrike(bool counter)

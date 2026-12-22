@@ -28,9 +28,11 @@ public partial class ARegionLoopDirector
         UGameplayStatics.GetAllActorsWithTag("OA_3C_AUTHORED",out var authored);
         foreach (var actor in authored)
         {
-            // Match the legacy placard in existing copies of the lab without resaving the map.
+            // Match legacy placards in existing copies of the lab without resaving the map.
             if (actor is ATextRenderActor sign && sign.TextRender.Text.ToString()=="Q    /    CAMERA")
                 sign.TextRender.Text = new FText("E    /    CAMERA");
+            if (actor is ATextRenderActor low && low.TextRender.Text.ToString()=="CTRL    /    LOW PASS")
+                low.TextRender.Text = new FText("C    /    LOW PASS");
             CacheLabHousing(actor);
             if (actor is not AStaticMeshActor panel || panel.ActorEnableCollision
                 || panel.StaticMeshComponent.StaticMesh != FeedbackShape

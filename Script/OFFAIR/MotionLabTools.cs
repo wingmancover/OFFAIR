@@ -101,7 +101,7 @@ public partial class ARegionLoopDirector
             var back = MathLibrary.GetForwardVector(new FRotator(0,bot.ActorRotation.Yaw,0));
             bool behind = towardPlayer.Length() > 1 && FVector.Dot(back,towardPlayer) >= .65 * towardPlayer.Length();
             bool ready = labLow && player.IsCrouched && !player.CharacterMovement.IsFalling();
-            PromptText = !behind ? "Move behind the drone" : !ready ? "[CTRL]  Sneak" : "[F]  Silent takedown";
+            PromptText = !behind ? "Move behind the drone" : !ready ? "[C]  Sneak" : "[F]  Silent takedown";
             if (behind && ready && LabPress("F"))
             {
                 BeginLabTakedown(bot);
@@ -284,7 +284,9 @@ public partial class ARegionHUD
         }
         if (!remote)
         {
+            DrawDodgeRush(stage);
             DrawLabInjury(stage);
+            DrawHammerWarning(stage);
             if (stage.Health<100)
             {
                 float width = Math.Clamp(stage.Health,0,100)*2;
@@ -376,11 +378,11 @@ public partial class ARegionHUD
         {
             Box(cx-365,cy-246,730,492,shadow);
             string[] lines = {"HOLD TAB   /   GEAR      RMB   /   ABILITIES","W + HOLD SHIFT   Sprint forward",
-                "CTRL    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
+                "C    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "HOLD E   Recover cam     H   Attack prompts",
                 "1  Fists    3  HUSH    LMB  Strike / Counter",
-                "ALT   Dodge back    A / D + ALT   Sidestep",
+                "CTRL   Dodge back    A / D + CTRL   Sidestep",
                 "E  Break guard or finish a weak sentry",
                 "HUSH   RMB  Aim     LMB  Fire",
                 "HOLD E  Carry    E  Drop    MMB  Target lock",

@@ -7,7 +7,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate_motion_lab import (stage,check,prop,down,tap,play_time,position)
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabSprintPIE'
-stage.report['input']='Engine WASD and both Shift keys, controlled positions, held bayonet'
+stage.report['input']='Engine WASD and both Shift keys, controlled positions, fists and C slide'
 
 
 def run():
@@ -67,6 +67,21 @@ def run():
         check('Release returns to walk',mode()=='WALK' and abs(speed()-420)<6,stats())
     finally:
         keys(['W','LeftShift'],False)
+    yield from mark(y=420)
+    keys(['W','LeftShift'],True)
+    try:
+        yield from play_time(.45)
+        yield from tap('LeftControl',.04)
+        check('Ctrl while sprinting neither crouches nor dodges',mode()=='SPRINT' and not pawn.is_crouched,stats())
+        yield from tap('C',.045)
+        check('C slides during sprint',mode()=='SLIDE' and pawn.is_crouched,stats())
+    finally:
+        keys(['W','LeftShift'],False)
+    yield from play_time(.7)
+    check('Slide ends crouched',mode()=='SNEAK' and pawn.is_crouched,stats())
+    yield from tap('C',.42)
+    check('C stands after slide',not pawn.is_crouched,stats())
+
     yield from mark()
     for key in ('LeftShift','RightShift'):
         yield from tap(key,.12)

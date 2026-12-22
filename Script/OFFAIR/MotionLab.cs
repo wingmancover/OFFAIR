@@ -13,7 +13,7 @@ public partial class ARegionLoopDirector
         RunRamp: .17, RunKick: 1.12, RunFootfall: .54, StrideLength: 356, ExtraFov: 8.5);
     private const float LabSneakSpeed = 260;
     private const double LabDuckSeconds = .15;
-    private bool labLow, labClimbing, labVault, labTerminal, labControl, labOtherControl, labUseHeld, labRestartHeld;
+    private bool labLow, labClimbing, labVault, labTerminal, labCrouchHeld, labControl, labOtherControl, labUseHeld, labRestartHeld;
     private double labBlend, labSlideTime, labClimbTime, labClimbLength, labClimbHeight;
     private FVector labSlideAxis, labFrom, labTo;
     private float labToastTime, labAction, labRecharge;
@@ -77,11 +77,12 @@ public partial class ARegionLoopDirector
         ClearLabFight();
         dodgeCooldown=0;
         labGuardHeld = controller!.IsInputKeyDown(new FKey("RightMouseButton"));
-        labLeftAlt = controller.IsInputKeyDown(new FKey("LeftAlt"));
-        labRightAlt = controller.IsInputKeyDown(new FKey("RightAlt"));
+        labCrouchHeld = controller.IsInputKeyDown(new FKey("C"));
+        labControl = controller.IsInputKeyDown(new FKey("LeftControl"));
+        labOtherControl = controller.IsInputKeyDown(new FKey("RightControl"));
         labPromptHeld = controller.IsInputKeyDown(new FKey("H"));
         labWaitForAimUp = labGuardHeld;
-        labAimButton = labBlockButton = labJabButton = default;
+        labAimButton = labDodgeButton = labJabButton = default;
         labAimButton.Sample(labGuardHeld,false);
         if (RemoteActive) ExitRemote(false);
         ResetLabPuck();
@@ -159,6 +160,7 @@ public partial class ARegionLoopDirector
         if (!Initialized) StartLab();
         if (!Initialized || !Alive(controller) || !Alive(player))
         {
+            StopHammerWarning();
             ClearLabInjury();
             SetLabGuardStun(0);
             CloseLabSettings(false);
@@ -175,14 +177,13 @@ public partial class ARegionLoopDirector
             ReleaseLabWorldBody();
             return;
         }
-        bool ctrl = FreshPress("LeftControl", ref labControl);
-        bool otherCtrl = FreshPress("RightControl", ref labOtherControl);
+        bool duck = FreshPress("C",ref labCrouchHeld);
+        bool slipPressed = FreshPress("LeftControl",ref labControl) | FreshPress("RightControl",ref labOtherControl);
         bool interact = FreshPress("E", ref interactHeld);
         bool throwOrReturn = FreshPress("Q", ref labTerminal);
         // Consume the edge even while the tool is unavailable or the camera owns input.
         bool usePressed = FreshPress("LeftMouseButton", ref labUseHeld);
         bool mouseGuardPressed = FreshPress("RightMouseButton", ref labGuardHeld);
-        bool slipPressed = FreshPress("LeftAlt",ref labLeftAlt) | FreshPress("RightAlt",ref labRightAlt);
         bool alternatePressed = labAimButton.Sample(labGuardHeld,mouseGuardPressed);
         if (!labAimButton.Held) labWaitForAimUp = false;
         bool toggle = FreshPress("I", ref labInfiniteHeld);
@@ -231,14 +232,14 @@ public partial class ARegionLoopDirector
         if (labHammerCombo || selecting || RemoteActive || labTakeTarget is not null) labHoldTime = 0;
         if (CarryingLabSentry)
         {
-            if (!selecting && labCarry==CarryPhase.Shoulder) UpdateLabTraversal(delta,ctrl || otherCtrl);
+            if (!selecting && labCarry==CarryPhase.Shoulder) UpdateLabTraversal(delta,duck);
             AdvanceLabCarry(delta,interact && !selecting);
         }
         else if (RemoteActive) LabRemote(interact, LabReturnPressed(delta,throwOrReturn));
         else if (labTakeTarget is not null) AdvanceLabTakedown(delta);
         else if (!selecting && !labHammerCombo)
         {
-            UpdateLabTraversal(delta, ctrl || otherCtrl);
+            UpdateLabTraversal(delta, duck);
             if (labClimbing || LabSliding) { labHoldTime = 0; CancelLabSignal(); }
             else
             {
@@ -264,9 +265,10 @@ public partial class ARegionLoopDirector
         }
         TickLabDamage(delta);
         TickLabPatrol(delta);
-        slipPressed = labBlockButton.Sample(LabAltHeld,slipPressed);
+        slipPressed = labDodgeButton.Sample(labControl || labOtherControl,slipPressed);
         int attempt = AttemptId;
         TickLabFight(delta,slipPressed,usePressed,selecting || LabCarryBusy);
+        UpdateHammerWarning();
         FrameLabClash();
         if (AttemptId!=attempt) return;
         TickLabReload(delta,reload,selecting || LabCarryBusy || labCasting);

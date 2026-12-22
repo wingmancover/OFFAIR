@@ -37,6 +37,7 @@ public partial class ARegionLoopDirector
     private void BuildLabProps(UCameraComponent lens)
     {
         labEdge = new TStrongObjectPtr<UTexture2D>(MakeLabEdge());
+        labRushRay = new(MakeRushRay());
         labSignalBand = new TStrongObjectPtr<UTexture2D>(MakeSignalBand());
         labWheelSheet = new TStrongObjectPtr<UTexture2D>(MakeLabWheel(false));
         labAbilitySheet = new TStrongObjectPtr<UTexture2D>(MakeLabWheel(true));

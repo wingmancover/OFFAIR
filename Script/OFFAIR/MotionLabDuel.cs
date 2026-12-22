@@ -18,9 +18,10 @@ public partial class ARegionLoopDirector
     private double duelAge, duelDuration, guardTravel, gunTime, openingTime;
     private int circleSide, exchange, chainLimit;
     private const double GuardQuietTime=.80;
+    private const double HammerChance=.08;
     private double recentHit;
     private int contactRun;
-    private bool evadeNext, longApproach;
+    private bool evadeNext, hammerPlanned;
     private FVector slipStep;
     private const double DuelRange = 285, StandOff = 208, PostRadius = 1150;
 
@@ -35,6 +36,8 @@ public partial class ARegionLoopDirector
 
     private void Tactic(Duel next,double duration=0)
     {
+        // Roll once when choosing to close. Distance and frame rate must not force a hammer.
+        hammerPlanned=next==Duel.Close && labLastChain!=HammerChain && Random.Shared.NextDouble()<HammerChance;
         duel = next;
         duelAge = guardTravel = 0;
         duelDuration = duration;
@@ -51,7 +54,6 @@ public partial class ARegionLoopDirector
         recentHit=0;
         gunTime=openingTime=labMissRecovery=0;
         quickReply=false;
-        longApproach=false;
         labStepDistance=labStepTaken=0;
     }
 
@@ -108,7 +110,7 @@ public partial class ARegionLoopDirector
     private void NoteMissedSwing()
     {
         if (!AdaptiveGuard || !LabGuardAggressive || labPunchSide!=0 || labFlinch>0) return;
-        // Missing a moving guard leaves the arm extended. Alt can still evade the reply.
+        // Missing a moving guard leaves the arm extended. Ctrl can still evade the reply.
         if (duel==Duel.Slip) labMissRecovery=.50;
         openingTime=.58;
     }
@@ -161,7 +163,6 @@ public partial class ARegionLoopDirector
         }
         else Tactic(Duel.Recover,.33);
         recentHit=frontal ? GuardQuietTime : 0;
-        longApproach=false;
     }
 
     // React to the wind-up of a visible follow-up only after the preceding recoil.
@@ -281,9 +282,8 @@ public partial class ARegionLoopDirector
             case Duel.Reply:
                 // A step punch is only selected for a real opportunity. The
                 // actual lunge owns its travel once committed, with no steering.
-                if (gap<=StepReach || gap<=HeavyStepReach && duel==Duel.Close && labLastChain!=HammerChain)
+                if (gap<=StepReach || gap<=HeavyStepReach && hammerPlanned)
                 {
-                    longApproach=gap>StepReach;
                     ShowStep(Footwork.Ready,0);
                     if (duelAge>1.65) Tactic(Duel.Watch,.35);
                     break;
@@ -297,9 +297,9 @@ public partial class ARegionLoopDirector
     }
 
     private const int PlainJab=2, PlainCombination=3, HammerChain=6;
-    private int PickDuelChain(bool step)
+    private int PickDuelChain()
     {
-        if (step) return HammerChain;
+        if (hammerPlanned) return HammerChain;
         if (duel==Duel.Reply) return Random.Shared.Next(2)==0 ? 14 : 1;
         // Close range favours short punches. At the edge favour step-ins and kicks.
         var pool=(player!.ActorLocation-labSentry!.ActorLocation).Length()>165
@@ -308,6 +308,6 @@ public partial class ARegionLoopDirector
         return pool[index]==labLastChain ? pool[(index+1)%pool.Length] : pool[index];
     }
 
-    private static readonly int[] BoxingChains={PlainJab,14,PlainCombination,0,10,1,PlainJab,HammerChain};
-    private static readonly int[] ClosingChains={17,PlainCombination,5,PlainJab,HammerChain,12};
+    private static readonly int[] BoxingChains={PlainJab,14,PlainCombination,0,10,1,PlainJab};
+    private static readonly int[] ClosingChains={17,PlainCombination,5,PlainJab,12};
 }

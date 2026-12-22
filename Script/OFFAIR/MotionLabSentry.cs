@@ -47,6 +47,7 @@ public partial class ARegionLoopDirector
         ClearLabCarry();
         SetLabLock(false);
         ClearLabSlip();
+        StopHammerWarning();
         if (Alive(labSentry)) labSentry!.DestroyActor();
         labPunchSide = 0;
         labSentryDown = false;
@@ -85,6 +86,7 @@ public partial class ARegionLoopDirector
         labSentryBody.SetRelativeLocation(new FVector(0,0,88),false,out _,true);
         IdleLabSentry();
         BuildLabSparks(guard);
+        BuildHammerWarning(guard);
         ResetLabPatrol();
     }
 
@@ -104,7 +106,14 @@ public partial class ARegionLoopDirector
             LabMessage("Sentry offline");
             return;
         }
-        // A landed blow always cancels the current attack and any remaining links.
+        // Only the telegraphed hammer resists a normal jab. HUSH and finishers keep their rules.
+        if (melee && !counter && HammerWinding)
+        {
+            StartLabSparks(LabLockPoint-forward*10,forward);
+            return;
+        }
+        bool interrupt=melee && UnlitWindup;
+        chainLimit=labBeat+1;
         AlertLabImpact(forward);
         labStepTaken=labStepDistance=0;
         labPunchSide = 0;
@@ -112,6 +121,12 @@ public partial class ARegionLoopDirector
         labClosing = false;
         labFlinch = labFlinchDuration = .31;
         GuardWasHit(melee && !counter);
+        if (interrupt)
+        {
+            // Cancel the whole combination before this frame can advance the opponent's contact.
+            labFlinch=labFlinchDuration=.28;
+            StartLabSparks(LabGuardHead-forward*9,forward);
+        }
         if (counter)
         {
             labPunchTime=-.55;
@@ -160,8 +175,9 @@ public partial class ARegionLoopDirector
         // A link stays on the same sequence. Its first key is the outgoing
         // strike's withdrawal, never the neutral stance.
         labManny!.SetPosition(labBeat,false);
-        if (beat.Heavy && labServoCue?.Value is { } servo)
-            UGameplayStatics.SpawnSound2D(servo,.46f,HammerAttack ? .74f : beat.Move==GuardMove.PlantedHeel ? 1.18f : .91f);
+        if (HammerAttack) StartHammerWarning();
+        else if (beat.Heavy && labServoCue?.Value is { } servo)
+            UGameplayStatics.SpawnSound2D(servo,.46f,beat.Move==GuardMove.PlantedHeel ? 1.18f : .91f);
         else if (LabPlainAttack && labServoCue?.Value is { } prepare)
             UGameplayStatics.SpawnSound2D(prepare,.32f,labBeat==2 ? .84f : 1.1f);
     }
@@ -184,7 +200,7 @@ public partial class ARegionLoopDirector
         {
             labPunchTime = Math.Min(0,labPunchTime+delta);
             if (!CanCommit || labPunchTime<0 || (!exposed && !CanStartLabStep(toBody))) return;
-            ChooseLabChain(toBody.Length()>StepReach);
+            ChooseLabChain();
             if (!facing && labStrikeSide==0 && !LookingAtLabAttack(toBody))
                 LabMessage("Sentry   /   Face the attack",.54f);
         }
@@ -268,7 +284,7 @@ public partial class ARegionLoopDirector
         bool behind = FVector.Dot(local,dir) <= -.68*distance;
         if (!behind && LabGuardAggressive) return false;
         bool ready = labLow && player.IsCrouched && !player.CharacterMovement.IsFalling();
-        PromptText = !behind ? "Sentry   /   Get behind" : !ready ? "[CTRL]  Sneak behind sentry" : "[F]  Silent takedown";
+        PromptText = !behind ? "Sentry   /   Get behind" : !ready ? "[C]  Sneak behind sentry" : "[F]  Silent takedown";
         if (!behind || !ready || !LabPress("F")) return false;
 
         BeginLabFinish(true);

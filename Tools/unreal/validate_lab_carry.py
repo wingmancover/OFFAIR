@@ -226,12 +226,12 @@ def run():
         down('W',False)
         down('LeftShift',False)
     yield from play_time(.35)
-    yield from tap('LeftControl',.34)
+    yield from tap('C',.34)
     check('Can sneak with body',pawn.is_crouched and stance()=='CARRY' and 88<hip().z<124,str(hip()))
     across_shoulders('Crouching')
     contact('Crouching',[support()])
     yield from shot('sneak')
-    yield from tap('LeftControl',.34)
+    yield from tap('C',.34)
     for key in ('LeftMouseButton','Q','F','Three'):
         yield from tap(key)
         check(key+' does not interrupt carry',stance()=='CARRY' and not prop('RemoteActive') and
@@ -267,7 +267,7 @@ def run():
 
     stage.pos(post.x-120,post.y)
     yield from play_time(.12)
-    yield from tap('LeftControl',.35)
+    yield from tap('C',.35)
     stage.look(post+u.Vector(0,0,120))
     yield from play_time(.1)
     yield from tap('F',.42)

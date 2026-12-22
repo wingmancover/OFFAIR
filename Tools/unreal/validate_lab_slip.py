@@ -87,7 +87,7 @@ def run():
         label=direction or 'neutral'
         if direction:
             down(direction, True)
-        down('LeftAlt', True)
+        down('LeftControl', True)
         try:
             yield from play_time(.09)
             if direction:
@@ -109,24 +109,35 @@ def run():
             elif direction!='W':
                 check('Real backward travel '+label, -137<move.x<-118 and abs(move.y)<10 and free(), str(move))
             yield from play_time(.55)
-            check('Held Alt does not repeat '+label,
+            check('Held Ctrl does not repeat '+label,
                   (stage.p.get_actor_location()-start-move).length()<4 and free(),state())
         finally:
-            down('LeftAlt',False)
+            down('LeftControl',False)
             if direction:
                 down(direction,False)
+
+    yield from tap('BackSpace', .24)
+    still=stage.p.get_actor_location()
+    yield from tap('LeftAlt', .06)
+    check('Alt retired', mode()!='DODGE' and (stage.p.get_actor_location()-still).length()<2,state())
+    yield from tap('C', .24)
+    check('C enters sneak without a dodge', mode()=='SNEAK' and stage.p.is_crouched,state())
+    yield from tap('C', .24)
+    check('C stands back up', not stage.p.is_crouched and mode()=='STAND',state())
+    yield from tap('RightControl', .065)
+    check('Right Ctrl also dodges',mode()=='DODGE' and not stage.p.is_crouched,state())
 
     for direction in ('A','D','S','','W'):
         yield from travel(direction)
     yield from travel('',88)
 
     yield from tap('BackSpace', .24)
-    yield from tap('LeftAlt', .33)
+    yield from tap('LeftControl', .33)
     mark = stage.p.get_actor_location()
-    yield from tap('LeftAlt', .08)
+    yield from tap('LeftControl', .08)
     check('Cooldown rejects a second press', (stage.p.get_actor_location()-mark).length()<3 and free(),state())
     yield from tap('BackSpace', .24)
-    yield from tap('LeftAlt', .01)
+    yield from tap('LeftControl', .01)
     yield from tap('BackSpace', .20)
     check('Reset during dodge restores movement',free() and prop('LabTool')==1, state())
 
@@ -135,11 +146,64 @@ def run():
     check('An undodged punch still hits', prop('Health')==82 and rate()==1, state())
 
     def slip():
-        down('LeftAlt', True)
+        down('LeftControl', True)
         try:
             yield from stage.until(lambda: rate()<.8, .28)
         finally:
-            down('LeftAlt', False)
+            down('LeftControl', False)
+
+    def warning():
+        lights=sentry().get_components_by_class(u.PointLightComponent)
+        return max((light.get_editor_property('intensity') for light in lights
+                    if light.get_editor_property('light_color').r>light.get_editor_property('light_color').b),
+                   default=0)
+
+    # At 128 cm only a real wind-up in striking range may extend the jab.
+    yield from reset(3,128)
+    yield from play_time(.11)
+    check('No red cue on plain combo', warning()==0 and '[CTRL]' in prop('PromptText'),state())
+    yield from tap('LeftMouseButton',.12)
+    yield from play_time(.34)
+    check('Jab interrupts combo before first contact',hp()==86 and prop('Health')==100 and rate()==1,state())
+
+    yield from reset(6)
+    yield from play_time(.19)
+    early=warning()
+    yield from shot('red-early')
+    yield from tap('LeftMouseButton',.08)
+    check('Hammer takes damage and continues',hp()==86 and warning()>early>0,state())
+    yield from stage.until(lambda: warning()>33,.62)
+    yield from shot('red-release')
+    yield from play_time(.32)
+    check('Hammer connects and light goes out',warning()==0 and prop('Health')==72,state())
+
+    yield from reset(2)
+    yield from play_time(.194)
+    down('LeftControl', True)
+    try:
+        yield from stage.until(lambda: mode()=='DODGE',.10)
+        start=clock()
+        yield from stage.until(lambda: 'Counter' in prop('PromptText'),.26)
+        elapsed=clock()-start
+        check('Earlier dodge avoids damage without slow time',rate()==1 and prop('Health')==100
+              and .16<elapsed<.245,[elapsed,state()])
+    finally:
+        down('LeftControl', False)
+
+    yield from reset(2)
+    yield from play_time(.325)
+    original_grade=lens.get_editor_property('post_process_settings').get_editor_property('vignette_intensity')
+    yield from slip()
+    check('Perfect dodge slows to one fifth',mode()=='PERFECT' and .19<rate()<.21,state())
+    start=clock()
+    yield from play_time(.071)
+    check('Focus persists without an attack',rate()<.21 and prop('Health')==100,state())
+    yield from shot('perfect-dodge')
+    yield from stage.until(lambda: rate()==1,.5)
+    interval=clock()-start
+    grade=lens.get_editor_property('post_process_settings').get_editor_property('vignette_intensity')
+    check('No input restores speed and grade', .15<interval<.22 and free() and abs(grade-original_grade)<.001,
+          [interval,grade,original_grade,state()])
 
     def punches(label,duration):
         half=math.tan(math.radians(lens.get_editor_property('first_person_field_of_view')/2))
@@ -278,7 +342,7 @@ def run():
     check('Reset mid-chain cancels pending hits', hp()==100 and rate()==1 and free(), state())
     stage.pos(post.x-110, post.y)
     pc.set_control_rotation(u.Rotator())
-    yield from tap('LeftControl', .25)
+    yield from tap('C', .25)
     stage.look(post+u.Vector(0,0,128))
     yield from play_time(.13)
     check('Rear sneak prompt', 'Silent takedown' in prop('PromptText'), state())

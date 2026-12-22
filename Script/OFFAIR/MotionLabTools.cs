@@ -381,9 +381,9 @@ public partial class ARegionHUD
                 "C    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
                 "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
                 "HOLD E   Recover cam     H   Attack prompts",
-                "1  Fists    3  HUSH    LMB  Strike / Dodge finish",
+                "1  Fists    3  HUSH    LMB  Strike / Counter",
                 "WASD + CTRL   Dodge      CTRL   Step back",
-                "E  Break guard or finish a weak sentry",
+                "Perfect dodge + LMB   Finish    E   Break / Finish",
                 "HUSH   RMB  Aim     LMB  Fire",
                 "HOLD E  Carry    E  Drop    MMB  Target lock",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};

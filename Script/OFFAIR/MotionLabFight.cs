@@ -174,10 +174,11 @@ public partial class ARegionLoopDirector
             if (!counterTarget) ClearLabSlip();
             else if (!labDodgeReturning || !labDodgeMoving)
             {
-                // Finish in place after a forward dodge, recheck reach after a swept step back in.
+                // Recheck reach for both follow-ups after stepping back in.
                 if (reachable && CanReachLabGuard(chest))
                 {
-                    BeginDodgeFinish();
+                    if (perfectSlip) BeginDodgeFinish();
+                    else BeginLabStrike(true);
                     return;
                 }
                 if (labDodgeReturning || forwardSlip && distance<=142) ClearLabSlip();
@@ -202,7 +203,7 @@ public partial class ARegionLoopDirector
         int attempt=AttemptId;
         TickLabSentry(delta,exposed,facing && !striking,toBody);
         if (attempt!=AttemptId || labDodgeReturning || LabScanning || LabDazed || labCasting || labHideAttackText) return;
-        if (counterLeft>0) PromptText="[LMB]  Finish";
+        if (counterLeft>0) PromptText=perfectSlip ? "[LMB]  Finish" : "[LMB]  Counter";
         else if (LabGuardFinishable && CanReachLabGuard()) PromptText="[E]  Finish";
         else if (facing && LabSentryGuarding && CanReachLabGuard()) PromptText="[E]  Break guard";
         else if (boxing && HammerWinding) PromptText="[CTRL]  Dodge";

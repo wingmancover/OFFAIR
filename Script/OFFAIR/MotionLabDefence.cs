@@ -15,6 +15,8 @@ public partial class ARegionLoopDirector
     private SlipMotion slipMotion;
     private int slipSide;
     private double slipAge=1, counterLeft, slowLeft;
+    // The contact verdict survives the slow-motion effect and the step back into range.
+    private bool perfectSlip;
     private float normalSpeed, slipSpeed;
     private double SlipWeight => RampLab(slipAge,0,.085)-RampLab(slipAge,.20,SlipLength);
 
@@ -84,7 +86,7 @@ public partial class ARegionLoopDirector
     private void ClearLabSlip()
     {
         StopDodgeTravel();
-        labDodgeReturning=dodgeThreat=forwardSlip=false;
+        labDodgeReturning=dodgeThreat=forwardSlip=perfectSlip=false;
         RestoreSlipSpeed();
         counterLeft=0;
         slipAge=1;
@@ -100,6 +102,7 @@ public partial class ARegionLoopDirector
         }
         slipAge=Math.Min(1,slipAge+dt);
         counterLeft=Math.Max(0,counterLeft-dt);
+        if (counterLeft<=0 && !labDodgeReturning) perfectSlip=false;
         if (labDodgeMoving) AdvanceDodgeTravel(dt);
     }
 

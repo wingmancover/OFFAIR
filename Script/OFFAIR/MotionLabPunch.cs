@@ -130,7 +130,8 @@ public partial class ARegionLoopDirector
             // Contact is consumed once. Follow-ups require a new attack edge.
             counterLeft=.44;
             dodgeThreat=false;
-            if (slipAge<=PerfectSlipLead) BeginDodgeFocus();
+            perfectSlip=slipAge<=PerfectSlipLead;
+            if (perfectSlip) BeginDodgeFocus();
             if (labStepCue?.Value is { } cue) UGameplayStatics.SpawnSound2D(cue,.55f,1.17f);
             return;
         }

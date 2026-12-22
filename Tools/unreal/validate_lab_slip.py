@@ -176,22 +176,30 @@ def run():
     yield from play_time(.32)
     check('Hammer connects and light goes out',warning()==0 and prop('Health')==72,state())
 
-    yield from reset(2)
-    yield from play_time(.194)
-    down('LeftControl', True)
-    try:
-        yield from stage.until(lambda: mode()=='DODGE',.10)
-        start=clock()
-        yield from stage.until(lambda: '[LMB]  Finish' in prop('PromptText'),.26)
-        elapsed=clock()-start
-        check('Earlier dodge avoids damage without slow time',rate()==1 and prop('Health')==100
-              and .16<elapsed<.245,[elapsed,state()])
-    finally:
-        down('LeftControl', False)
-    yield from tap('LeftMouseButton', .25)
-    check('Normal timed dodge opens execution too',mode()=='TAKEDOWN' and hp()==100,state())
-    yield from play_time(1.85)
-    check('Normal timed dodge can finish a full sentry',hp()==0 and free(),state())
+    # Check both direct contact and the swept return, including the red hammer.
+    for drill, wait, forward in [(2,.194,False), (2,.194,True), (6,.664,False)]:
+        label=('forward ' if forward else 'back ')+str(drill)
+        yield from reset(drill)
+        yield from play_time(wait)
+        if forward:
+            down('W',True)
+        down('LeftControl', True)
+        try:
+            yield from stage.until(lambda: mode()=='DODGE',.10)
+            start=clock()
+            yield from stage.until(lambda: '[LMB]  Counter' in prop('PromptText'),.26)
+            elapsed=clock()-start
+            check('Ordinary dodge gives only counter '+label,rate()==1 and prop('Health')==100
+                  and .16<elapsed<.245 and 'Finish' not in prop('PromptText'),[elapsed,state()])
+        finally:
+            down('LeftControl', False)
+            if forward:
+                down('W',False)
+        yield from tap('LeftMouseButton', .12)
+        check('One click starts a punch '+label,mode()=='COUNTER' and free() and rate()==1,state())
+        yield from play_time(.83)
+        check('Counter deals 36 without a finisher '+label,hp()==64 and free() and prop('Health')==100
+              and mode() not in ('TAKEDOWN','THROW') and rate()==1,state())
 
     yield from reset(2)
     yield from play_time(.325)
@@ -208,6 +216,7 @@ def run():
     check('No input restores speed and grade', .15<interval<.22 and free() and abs(grade-original_grade)<.001,
           [interval,grade,original_grade,state()])
 
+    check('Perfect verdict outlasts the visual effect', '[LMB]  Finish' in prop('PromptText'), state())
     yield from play_time(.36)
     yield from tap('LeftMouseButton',.16)
     check('Expired dodge never pulls the player back in',hp()==100 and free()

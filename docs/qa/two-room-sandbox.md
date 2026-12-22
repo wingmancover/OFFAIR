@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-22 · 跳砸、抢断与守卫架防
+
+改动限于隔离工程的 `Lvl_3C_Test`，未重存地图或改动共享资产。操作见[第一人称移动试调](../engineering/first-person-motion.md)。
+
+- [守卫决策](../../Script/OFFAIR/MotionLabDuel.cs)把连续正面命中后的架防概率改为 0%、20%、50%、100%，停手 0.56 秒后放下防守。实测两种距离首击都能继续追打，两次分别在第四击和第三击后架防，均可用 E 接肘击或膝击。未做长期概率分布抽样。
+- [近战测试](../../Tools/unreal/validate_lab_slip.py)覆盖 16 组无光起手、第二击前踢、踏步逼近和侧闪后的快速还击。守卫红光重砸受刺拳和跳砸后仍能命中玩家，生命值从 100 降到 72。
+- 空中点左键，守卫生命值由 100 降到 74。镜头坐标下右腕从右侧 15.7 cm 抬起，命中时前伸至 31.9 cm，向左下带过至左侧 6.2 cm。检查了收拳后落地前重复点击、下一跳重新出拳、下落出拳、闸门遮挡和空中重试。三张抓帧在 `Saved/LabSlipPIE/air-{windup,hit,through}.png`。
+- Windows x64、UE 5.8.3，托管编译通过。离屏 PIE 固定 60 帧，使用受控站位和引擎按键事件。近战 168/168，[移动](../../Tools/unreal/validate_lab_sprint.py) 48/48，[影子与监控](../../Tools/unreal/validate_lab_world.py) 35/35。报告在 `Saved/Lab{Slip,Sprint,World}PIE/puzzle-result.json`。未验证实体键鼠、实际音效听感、打包版和 macOS。保留已有编译警告 CS8604，每个离屏进程启动时仍有两条既有的 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-22 · 肩后向前摔、方向闪避和跳跃手臂
 
 仅用于隔离工程 `Lvl_3C_Test`。下文较早的处决选择和闪避表现以本节及[操作说明](../engineering/first-person-motion.md)为准。使用 UE [生成脚本](../../Tools/unreal/build_lab_shoulder_throw.py)单独生成[向前摔动画](../../Content/OFFAIR/MotionLab/AS_LabForwardCast.uasset)。未改地图、共享骨架、旧动画或双房间流程。

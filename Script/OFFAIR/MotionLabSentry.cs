@@ -105,7 +105,7 @@ public partial class ARegionLoopDirector
         if (labSentryDown) return;
         bool counter=melee && labCounterStrike;
         labHammerRising=false;
-        int damage=!melee ? 34 : counter ? LabCounterDamage : 14;
+        int damage=!melee ? 34 : counter ? LabCounterDamage : LabAirStrike ? AirDamage : 14;
         DamageLabSentry(damage,melee);
         if (LabSentryHealth<=0)
         {
@@ -113,14 +113,16 @@ public partial class ARegionLoopDirector
             LabMessage("Sentry offline");
             return;
         }
-        // Only the telegraphed hammer resists a normal jab. HUSH and finishers keep their rules.
-        if (melee && !counter && HammerWinding)
+        // Only a live red tell grants armour. Lethal shots have already resolved.
+        if (HammerWinding)
         {
             StartLabSparks(LabLockPoint-forward*10,forward);
             return;
         }
-        bool interrupt=melee && UnlitWindup;
-        chainLimit=labBeat+1;
+        // Include the join between two punches and the sentry's quick reply.
+        bool interrupt=labPunchSide!=0;
+        labContact=GuardContact.Miss;
+        chainLimit=0;
         AlertLabImpact(forward);
         labStepTaken=labStepDistance=0;
         labPunchSide = 0;
@@ -128,10 +130,10 @@ public partial class ARegionLoopDirector
         labClosing = false;
         labFlinch = labFlinchDuration = .31;
         GuardWasHit(melee && !counter);
-        if (interrupt)
+        if (interrupt || (melee && LabAirStrike))
         {
             // Cancel the whole combination before this frame can advance the opponent's contact.
-            labFlinch=labFlinchDuration=.28;
+            labFlinch=labFlinchDuration=melee && LabAirStrike ? .38 : .28;
             StartLabSparks(LabGuardHead-forward*9,forward);
         }
         if (counter)

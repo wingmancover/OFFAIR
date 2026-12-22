@@ -162,6 +162,90 @@ def run():
                     if light.get_editor_property('light_color').r>light.get_editor_property('light_color').b),
                    default=0)
 
+    # Drill 6 is the only red chain. Check the other starts and a non-red heavy follow-up.
+    for drill in range(1,18):
+        if drill==6:
+            continue
+        yield from reset(drill)
+        yield from play_time(.10)
+        yield from tap('LeftMouseButton',.52)
+        check('Cancel unlit opener '+str(drill), hp()==86 and prop('Health')==100 and warning()==0, state())
+
+    yield from reset(17)
+    yield from play_time(.77)
+    stage.pos(post.x+112,post.y)
+    yield from tap('LeftMouseButton',.65)
+    check('Cancel second-beat front kick', hp()==86 and prop('Health')==82 and warning()==0, state())
+
+    yield from reset(14)
+    pc.set_control_rotation(u.Rotator(yaw=180, pitch=-29))
+    movement=stage.p.get_component_by_class(u.CharacterMovementComponent)
+    down('SpaceBar',True)
+    try:
+        yield from stage.until(lambda: movement.is_falling(),.2)
+    finally:
+        down('SpaceBar',False)
+    yield from tap('LeftMouseButton',.10)
+    raised=joint('hand_r')
+    check('Jump loads right hand', mode()=='JUMP STRIKE' and raised[2]>0 and raised[1]>10, [raised,state()])
+    yield from shot('air-windup')
+    deadline=clock()+.28
+    while hp()==100 and clock()<deadline:
+        yield 0
+    contact=joint('hand_r')
+    check('Overhand interrupts once', hp()==74 and prop('Health')==100 and contact[0]>raised[0],
+          [raised,contact,str(stage.p.get_actor_location()-post),state()])
+    yield from shot('air-hit')
+    yield from play_time(.08)
+    follow=joint('hand_r')
+    check('Fist drives across and down', follow[1]<0 and follow[2]<contact[2], [contact,follow])
+    yield from shot('air-through')
+    # Press again after recovery but before touching down.
+    yield from stage.until(lambda: mode()!='JUMP STRIKE',.4)
+    check('Recovered before landing', movement.is_falling() and mode()!='JUMP STRIKE',state())
+    yield from tap('LeftMouseButton',.38)
+    check('Jump recovers without a second hit', hp()==74 and prop('Health')==100 and
+          mode()!='JUMP STRIKE' and free(),state())
+    yield from tap('SpaceBar',0)
+    yield from tap('LeftMouseButton',.08)
+    check('Next jump rearms overhand', mode()=='JUMP STRIKE' and hp()==74,state())
+
+    yield from reset(6)
+    yield from tap('SpaceBar',0)
+    yield from tap('LeftMouseButton',.38)
+    check('Red survives overhand', hp()==74 and warning()>0, state())
+    yield from play_time(.48)
+    check('Red still lands after overhand',prop('Health')==72 and warning()==0,state())
+
+    # A later press has less time to charge. The same reach check still applies.
+    yield from reset(14)
+    yield from tap('SpaceBar',.414)
+    yield from tap('LeftMouseButton',.17)
+    check('Late downward attack connects', mode()=='JUMP STRIKE' and hp()==74 and prop('Health')==100,state())
+
+    yield from reset(14)
+    yield from tap('SpaceBar',.34)
+    shutter=prop('TutorialGate')
+    saved=shutter.get_actor_transform()
+    try:
+        shutter.set_actor_location(post+u.Vector(56,0,195),False,True)
+        yield from tap('LeftMouseButton',.40)
+        check('Shutter stops downward strike',hp()==100,state())
+    finally:
+        shutter.set_actor_transform(saved,False,True)
+
+    yield from reset(14)
+    yield from tap('SpaceBar',0)
+    yield from tap('LeftMouseButton',.04)
+    yield from tap('BackSpace',.56)
+    check('Reset clears jump attack',hp()==100 and mode()=='STAND' and free() and rate()==1,state())
+
+    # Test the step-in before the opponent reaches the normal contact distance.
+    yield from reset(3,141)
+    yield from play_time(.09)
+    yield from tap('LeftMouseButton',.40)
+    check('Interrupt approaching combo',hp()==86 and prop('Health')==100, state())
+
     # At 128 cm only a real wind-up in striking range may extend the jab.
     yield from reset(3,128)
     yield from play_time(.11)
@@ -390,9 +474,11 @@ def run():
         check('Optional hard lock '+kind, pc.is_look_input_ignored() and not pc.is_move_input_ignored())
         for i in range(5):
             yield from tap('LeftMouseButton', .24)
+            if i==0:
+                check('First clean hit stays open '+kind, hp()==86 and prop('LabTactic')!='Guard',state())
             if 'Break guard' in prop('PromptText'):
                 break
-        check('Adaptive guard '+kind, 'Break guard' in prop('PromptText'), state())
+        check('Guard after two to four contacts '+kind, 'Break guard' in prop('PromptText') and hp() in (72,58,44), state())
         before = hp()
         yield from tap('E', .24)
         check('Grapple starts '+kind, mode()==kind, state())
@@ -417,7 +503,7 @@ def run():
     check('Guard steps past repeated swings', prop('LabTactic')=='Slip', presses)
     yield from play_time(.24)
     yield from tap('LeftMouseButton', .25)
-    check('Whiff leaves time for a reply', hp()==before and prop('Health')<100, state())
+    check('Next jab interrupts the reply', hp()==before-14 and prop('Health')==100, [before,state()])
 
     yield from reset(2)
     for i in range(6):

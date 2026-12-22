@@ -76,6 +76,7 @@ public partial class ARegionLoopDirector
         ApplyLabLook(0);
         ClearLabFight();
         dodgeCooldown=0;
+        labAirSpent=false;
         ResetJumpPose();
         labGuardHeld = controller!.IsInputKeyDown(new FKey("RightMouseButton"));
         labCrouchHeld = controller.IsInputKeyDown(new FKey("C"));

@@ -225,6 +225,13 @@ public partial class ARegionLoopDirector
             var leanSide=FQuat.CreateFromAxisAngle(forward,-slipSide*.16*dodge);
             Rotate("spine_01",leanSide*twist*Rotation("spine_01"));
         }
+        if (LabAirStrike)
+        {
+            double coil=AirLoad-AirDrive, press=AirDrive-AirReset;
+            Tilt("spine_01",15*press-6*coil);
+            var twist=FQuat.CreateFromAxisAngle(up,.28*coil-.32*press);
+            Rotate("spine_01",twist*Rotation("spine_01"));
+        }
         Tilt("neck_01",-.54*pitch-.22*(pitch-spinePitch)-lean*.88);
 
         if (labClimbing)

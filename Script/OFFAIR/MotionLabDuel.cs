@@ -17,7 +17,7 @@ public partial class ARegionLoopDirector
     private Footwork? guardPose;
     private double duelAge, duelDuration, guardTravel, gunTime, openingTime;
     private int circleSide, exchange, chainLimit;
-    private const double GuardQuietTime=.80;
+    private const double GuardQuietTime=.56;
     private const double HammerChance=.08;
     private double recentHit;
     private int contactRun;
@@ -52,7 +52,7 @@ public partial class ARegionLoopDirector
         evadeNext=false;
         labLastChain=0;
         recentHit=0;
-        gunTime=openingTime=labMissRecovery=0;
+        gunTime=openingTime=0;
         quickReply=false;
         labStepDistance=labStepTaken=0;
     }
@@ -110,8 +110,7 @@ public partial class ARegionLoopDirector
     private void NoteMissedSwing()
     {
         if (!AdaptiveGuard || !LabGuardAggressive || labPunchSide!=0 || labFlinch>0) return;
-        // Missing a moving guard leaves the arm extended. Ctrl can still evade the reply.
-        if (duel==Duel.Slip) labMissRecovery=.50;
+        // A miss still prompts a reply. The player's own recovery is the only lockout.
         openingTime=.58;
     }
 
@@ -154,7 +153,7 @@ public partial class ARegionLoopDirector
             // Choose only a future response. Finish recoil before defending.
             contactRun=recentHit>0 ? contactRun+1 : 1;
             labFlinch=labFlinchDuration=.153;
-            double defend=contactRun switch { 1=>.22, 2=>.71, _=>1 };
+            double defend=contactRun switch { 1=>0, 2=>.20, 3=>.50, _=>1 };
             bool brace=Random.Shared.NextDouble()<defend;
             evadeNext=brace && Random.Shared.NextDouble()<.32;
             if (brace) Tactic(Duel.Guard);
@@ -196,7 +195,7 @@ public partial class ARegionLoopDirector
     {
         if (gap>146 || LabTool==3 && HasGun)
             PickFlank(flank);
-        else if (exchange%3==1)
+        else if (exchange%5==2)
             Tactic(Duel.Brace,.46);
         else
             Tactic(Duel.Close);

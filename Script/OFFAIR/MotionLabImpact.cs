@@ -27,7 +27,7 @@ public partial class ARegionLoopDirector
 
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue, labBlockCue;
     private TStrongObjectPtr<USoundBase>? labStepCue, labServoCue, labLoadCue, labHeartCue;
-    private enum LabImpact { None, Jab, Upper, Hurt, Break, Rebound }
+    private enum LabImpact { None, Jab, Upper, Slam, Hurt, Break, Rebound }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
     private int labImpactSide;
@@ -58,6 +58,7 @@ public partial class ARegionLoopDirector
         {
             LabImpact.Jab   => (.165,labJabCue,.91f,.92f),
             LabImpact.Upper => (.26,labUpperCue,1f,.91f),
+            LabImpact.Slam  => (.235,labUpperCue,1f,.79f),
             LabImpact.Break => (GuardStunTime,labUpperCue,1.12f,.65f),
             LabImpact.Rebound => (.16,labBlockCue,.9f,.80f),
             _               => (.34,labJabCue,.94f,.72f)
@@ -65,7 +66,7 @@ public partial class ARegionLoopDirector
         labImpactLength = duration;
         if (cue?.Value is { } sound)
             UGameplayStatics.SpawnSound2D(sound,volume,pitch+side*.025f);
-        if (hit==LabImpact.Break && labJabCrack?.Value is { } snap)
+        if ((hit is LabImpact.Break or LabImpact.Slam) && labJabCrack?.Value is { } snap)
             UGameplayStatics.SpawnSound2D(snap,.92f,.79f);
         if (hit==LabImpact.Jab && labJabCrack?.Value is { } crack)
             UGameplayStatics.SpawnSound2D(crack,.65f,1.04f-side*.035f);
@@ -112,6 +113,7 @@ public partial class ARegionLoopDirector
         {
             LabImpact.Jab   => (0.0, .42, 1.35, 3.35, .55, 3.35),
             LabImpact.Upper => (3.20, .62, 2.05, 3.4, .85, 4.6),
+            LabImpact.Slam  => (-3.1, -1.15, -2.8, 3.65, -.85, 4.3),
             LabImpact.Break => (7.8, 4.4, 8.6, 8.4, 5.5, -6.0),
             LabImpact.Rebound => (1.35, -1.1, -1.85, 2.8, -1.25, -.8),
             _               => (4.15, 3.1, 6.25, 5.2, 4.4, -4.2)

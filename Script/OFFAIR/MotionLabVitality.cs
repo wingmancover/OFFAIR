@@ -6,14 +6,11 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    // One life per lab sentry. Body shots share HP, but can kill; melee
-    // stops at the last point so the player can choose a manual execution.
-    private const int LabMeleeFloor = 1;
     internal const int LabMaxIntegrity = 100, LabFinishThreshold = 25;
     private double labDamageAge;
     private int labHealthBeforeHit;
     private bool LabWeak => LabSentryHealth is >0 and <=LabFinishThreshold;
-    private const int LabCounterDamage = 36;
+    private const int LabCounterDamage = 40;
 
     private void ResetLabIntegrity()
     {
@@ -21,11 +18,11 @@ public partial class ARegionLoopDirector
         labDamageAge=3;
     }
 
-    private void DamageLabSentry(int damage,bool melee)
+    private void DamageLabSentry(int damage)
     {
         int previous=LabSentryHealth;
         int trail=(int)Math.Ceiling(LabTrailHealth);
-        LabSentryHealth=Math.Max(melee ? LabMeleeFloor : 0,previous-damage);
+        LabSentryHealth=Math.Max(0,previous-damage);
         if (LabSentryHealth==previous) return;
         labHealthBeforeHit=Math.Max(previous,trail);
         labDamageAge=0;
@@ -33,7 +30,7 @@ public partial class ARegionLoopDirector
 
     internal double LabTrailHealth => LabSentryHealth+
         (labHealthBeforeHit-LabSentryHealth)*(1-RampLab(labDamageAge,.13,.54));
-    internal bool LabGuardFinishable => LabWeak && !labHammerRising && !labHammerCombo && !LabClashActive;
+    internal bool LabGuardFinishable => LabWeak && !HammerWinding && !labHammerRising && !labHammerCombo && !LabClashActive;
     internal bool LabHealthAnchor(out FVector anchor)
     {
         anchor=default;

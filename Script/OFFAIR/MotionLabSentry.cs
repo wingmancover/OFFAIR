@@ -40,7 +40,7 @@ public partial class ARegionLoopDirector
             ResetLabSentry(respawning:true);
             return;
         }
-        if (LabCarryBusy) return;
+        if (LabCarryBusy || pendingFall is not null) return;
         labReturnTime = Math.Max(0,labReturnTime-delta);
         if (labReturnTime>0 || ExecutingSentry) return;
         var offset = player!.ActorLocation-labSentryPost;
@@ -62,7 +62,9 @@ public partial class ARegionLoopDirector
         labContact = GuardContact.Miss;
         labHammerRising = false;
         labReturnTime = 0;
-        if (!respawning) labNextJab = 1;
+        pendingFall=null;
+        faultAge=0;
+        ResetFistString();
         ResetLabIntegrity();
         labClosing = false;
         labSparkAge = -1;
@@ -105,11 +107,10 @@ public partial class ARegionLoopDirector
         if (labSentryDown) return;
         bool counter=melee && labCounterStrike;
         labHammerRising=false;
-        int damage=!melee ? 34 : counter ? LabCounterDamage : LabAirStrike ? AirDamage : 14;
-        DamageLabSentry(damage,melee);
+        DamageLabSentry(melee ? StrikePower : 34);
         if (LabSentryHealth<=0)
         {
-            DropLabSentry(forward+across*.38);
+            DropLabSentry(forward+across*.38,hold:melee);
             LabMessage("Sentry offline");
             return;
         }
@@ -128,22 +129,30 @@ public partial class ARegionLoopDirector
         labPunchSide = 0;
         labPunchTime = -.15;
         labClosing = false;
+        // Once the guard has folded, recoil within that pose. A standing
+        // hit clip here would pop the guard and the locked view back up.
+        if (faultAge>0)
+        {
+            labFlinch=labFlinchDuration=.21;
+            return;
+        }
         labFlinch = labFlinchDuration = .31;
         GuardWasHit(melee && !counter);
-        if (interrupt || (melee && LabAirStrike))
-        {
-            // Cancel the whole combination before this frame can advance the opponent's contact.
-            labFlinch=labFlinchDuration=melee && LabAirStrike ? .38 : .28;
-            StartLabSparks(LabGuardHead-forward*9,forward);
-        }
+        var reaction=!melee ? LabReaction.Body : LabAirStrike ? LabReaction.Slam
+            : counter || fistBeat==3 ? LabReaction.Heavy : BodyHook ? LabReaction.Body
+            : FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0
+                ? LabReaction.Left : LabReaction.Right;
         if (counter)
         {
             labPunchTime=-.55;
             if (AdaptiveGuard) Tactic(Duel.Recover,.45);
         }
-        bool right = FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0;
-        var clip = right ? "MM_Death_Left_01" : "MM_Death_Right_01";
-        PlayLabRecoil(clip,labFlinchDuration);
+        double duration=reaction switch
+        {
+            LabReaction.Slam=>.38, LabReaction.Heavy=>counter ? .46 : .34,
+            _=>interrupt ? .28 : labFlinchDuration
+        };
+        ReactLab(reaction,duration);
     }
 
     private readonly Dictionary<int,TStrongObjectPtr<UAnimSequence>> labGuardClips = new();
@@ -197,14 +206,15 @@ public partial class ARegionLoopDirector
         if (labFlinch>0)
         {
             labFlinch = Math.Max(0,labFlinch-delta);
-            // Short reactions before a brace still start on the hit frame.
             double phase=1-labFlinch/labFlinchDuration;
-            double amount=.148;
-            double pose=RampLab(phase,0,.23)-RampLab(phase,.42,1);
-            labManny!.SetPosition((float)(amount*pose),false);
-            if (labFlinch<=0) IdleLabSentry();
+            double cursor=faultAge>0
+                ? Math.Min(faultAge,.5)*(1-.48*Math.Sin(phase*Math.PI))
+                : .11+.89*phase;
+            labManny!.SetPosition((float)cursor,false);
+            if (labFlinch<=0 && !LabWeak) IdleLabSentry();
             return;
         }
+        if (LabWeak && labPunchSide==0) { TickLabFault(delta); return; }
         if (labPunchSide==0)
         {
             labPunchTime = Math.Min(0,labPunchTime+delta);
@@ -300,7 +310,7 @@ public partial class ARegionLoopDirector
         return true;
     }
 
-    private void DropLabSentry(FVector forward)
+    private void DropLabSentry(FVector forward,bool hold=false)
     {
         if (labSentryDown || !Alive(labSentry)) return;
         ClearDuel();
@@ -316,6 +326,12 @@ public partial class ARegionLoopDirector
         LabAlert = "Offline";
         labReturnTime = SentryDelay;
         labSentryBody!.CollisionEnabled = ECollisionEnabled.NoCollision;
+        if (hold && contactStop>0) pendingFall=forward;
+        else ReleaseLabBody(forward);
+    }
+
+    private void ReleaseLabBody(FVector forward)
+    {
         var mesh = labManny!;
         mesh.SetCollisionProfileName("Ragdoll",true);
         mesh.SimulatePhysics = true;

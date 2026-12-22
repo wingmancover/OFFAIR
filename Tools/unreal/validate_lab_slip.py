@@ -169,13 +169,13 @@ def run():
         yield from reset(drill)
         yield from play_time(.10)
         yield from tap('LeftMouseButton',.52)
-        check('Cancel unlit opener '+str(drill), hp()==86 and prop('Health')==100 and warning()==0, state())
+        check('Cancel unlit opener '+str(drill), hp()==82 and prop('Health')==100 and warning()==0, state())
 
     yield from reset(17)
     yield from play_time(.77)
     stage.pos(post.x+112,post.y)
     yield from tap('LeftMouseButton',.65)
-    check('Cancel second-beat front kick', hp()==86 and prop('Health')==82 and warning()==0, state())
+    check('Cancel second-beat front kick', hp()==82 and prop('Health')==82 and warning()==0, state())
 
     yield from reset(14)
     pc.set_control_rotation(u.Rotator(yaw=180, pitch=-29))
@@ -193,10 +193,10 @@ def run():
     while hp()==100 and clock()<deadline:
         yield 0
     contact=joint('hand_r')
-    check('Overhand interrupts once', hp()==74 and prop('Health')==100 and contact[0]>raised[0],
+    check('Overhand interrupts once', hp()==64 and prop('Health')==100 and contact[0]>raised[0],
           [raised,contact,str(stage.p.get_actor_location()-post),state()])
     yield from shot('air-hit')
-    yield from play_time(.08)
+    yield from play_time(.15)
     follow=joint('hand_r')
     check('Fist drives across and down', follow[1]<0 and follow[2]<contact[2], [contact,follow])
     yield from shot('air-through')
@@ -204,16 +204,16 @@ def run():
     yield from stage.until(lambda: mode()!='JUMP STRIKE',.4)
     check('Recovered before landing', movement.is_falling() and mode()!='JUMP STRIKE',state())
     yield from tap('LeftMouseButton',.38)
-    check('Jump recovers without a second hit', hp()==74 and prop('Health')==100 and
+    check('Jump recovers without a second hit', hp()==64 and prop('Health')==100 and
           mode()!='JUMP STRIKE' and free(),state())
     yield from tap('SpaceBar',0)
     yield from tap('LeftMouseButton',.08)
-    check('Next jump rearms overhand', mode()=='JUMP STRIKE' and hp()==74,state())
+    check('Next jump rearms overhand', mode()=='JUMP STRIKE' and hp()==64,state())
 
     yield from reset(6)
     yield from tap('SpaceBar',0)
     yield from tap('LeftMouseButton',.38)
-    check('Red survives overhand', hp()==74 and warning()>0, state())
+    check('Red survives overhand', hp()==64 and warning()>0, state())
     yield from play_time(.48)
     check('Red still lands after overhand',prop('Health')==72 and warning()==0,state())
 
@@ -221,7 +221,7 @@ def run():
     yield from reset(14)
     yield from tap('SpaceBar',.414)
     yield from tap('LeftMouseButton',.17)
-    check('Late downward attack connects', mode()=='JUMP STRIKE' and hp()==74 and prop('Health')==100,state())
+    check('Late downward attack connects', mode()=='JUMP STRIKE' and hp()==64 and prop('Health')==100,state())
 
     yield from reset(14)
     yield from tap('SpaceBar',.34)
@@ -244,7 +244,7 @@ def run():
     yield from reset(3,141)
     yield from play_time(.09)
     yield from tap('LeftMouseButton',.40)
-    check('Interrupt approaching combo',hp()==86 and prop('Health')==100, state())
+    check('Interrupt approaching combo',hp()==82 and prop('Health')==100, state())
 
     # At 128 cm only a real wind-up in striking range may extend the jab.
     yield from reset(3,128)
@@ -252,14 +252,14 @@ def run():
     check('No red cue on plain combo', warning()==0 and '[CTRL]' in prop('PromptText'),state())
     yield from tap('LeftMouseButton',.12)
     yield from play_time(.34)
-    check('Jab interrupts combo before first contact',hp()==86 and prop('Health')==100 and rate()==1,state())
+    check('Jab interrupts combo before first contact',hp()==82 and prop('Health')==100 and rate()==1,state())
 
     yield from reset(6)
     yield from play_time(.19)
     early=warning()
     yield from shot('red-early')
     yield from tap('LeftMouseButton',.08)
-    check('Hammer takes damage and continues',hp()==86 and warning()>early>0,state())
+    check('Hammer takes damage and continues',hp()==82 and warning()>early>0,state())
     yield from stage.until(lambda: warning()>33,.62)
     yield from shot('red-release')
     yield from play_time(.32)
@@ -287,7 +287,7 @@ def run():
         yield from tap('LeftMouseButton', .12)
         check('One click starts a punch '+label,mode()=='COUNTER' and free() and rate()==1,state())
         yield from play_time(.83)
-        check('Counter deals 36 without a finisher '+label,hp()==64 and free() and prop('Health')==100
+        check('Counter deals 40 without a finisher '+label,hp()==60 and free() and prop('Health')==100
               and mode() not in ('TAKEDOWN','THROW') and rate()==1,state())
 
     yield from reset(2)
@@ -319,7 +319,7 @@ def run():
         down('W',False)
     yield from play_time(.19)
     yield from tap('LeftMouseButton',.14)
-    check('Early forward dodge only allows a jab',hp()==86 and free() and rate()==1,state())
+    check('Early forward dodge only allows a jab',hp()==82 and free() and rate()==1,state())
 
     yield from reset(2)
     yield from play_time(.325)
@@ -357,7 +357,7 @@ def run():
           max(depths[2])<-24 and min(depths[-1])>90 and
           all(a[0]<b[0] for a,b in zip(depths[2:6],depths[3:7])),depths)
     check('Camera keeps original heading through the throw',max(map(abs,yaws))<35,yaws)
-    yield from play_time(1.86)
+    yield from play_time(2.02)
     check('Forward finisher releases control',hp()==0 and free(),state())
 
     # A shutter in the forward landing lane should keep the reward without a wall clip.
@@ -370,7 +370,7 @@ def run():
         shutter.set_actor_location(post+u.Vector(-105,0,195),False,True)
         yield from tap('LeftMouseButton',.29)
         check('Blocked landing chooses standing finish',mode()=='TAKEDOWN' and hp()==100 and not free(),state())
-        yield from play_time(1.68)
+        yield from play_time(1.86)
         check('Standing fallback completes once and releases input',hp()==0 and rate()==1 and free(),state())
     finally:
         shutter.set_actor_transform(saved,False,True)
@@ -415,7 +415,7 @@ def run():
         check('Both hands in frame '+label, len(xs)>30 and max(xs)<.68 and max(ys)<.34 and min(gaps)>.04,
               [len(xs),max(xs,default=0),max(ys,default=0),min(gaps,default=0)])
         check('Stable focus '+label, max(pitch)-min(pitch)<5, [min(pitch),max(pitch)])
-        check('Damage per contact '+label, hits==([100] if label=='mat' else [16]), hits)
+        check('Damage per contact '+label, hits==([100] if label=='mat' else [20]), hits)
 
     for drill, wait in [(2,.325), (14,.44), (6,.77)]:
         yield from reset(drill)
@@ -428,9 +428,9 @@ def run():
               mode()=='THROW' and rate()==1 and not free(), state())
         if drill==6:
             yield from play_time(1.14)
-            yield from punches('mat',1.60)
+            yield from punches('mat',1.78)
         else:
-            yield from play_time(2.72)
+            yield from play_time(2.88)
         check('Finish and return '+str(drill), hp()==0 and free() and prop('Health')==100, state())
 
     yield from reset(6)
@@ -458,7 +458,7 @@ def run():
     yield from tap('LeftMouseButton', .42)
     check('Locked sidestep returns to finisher range', hp()==100 and rate()==1 and
           mode()=='THROW' and pc.is_look_input_ignored() and pc.is_move_input_ignored(), state())
-    yield from play_time(2.38)
+    yield from play_time(2.56)
     check('Locked dodge finish releases both inputs', hp()==0 and free(),state())
 
     yield from reset(2)
@@ -468,59 +468,63 @@ def run():
     yield from tap('BackSpace', .28)
     check('Reset restores time and control', hp()==100 and free() and rate()==1, state())
 
+    # Guard selection is deliberately probabilistic. A clean fourth blow
+    # can put the guard straight into a finish, so try another exchange then.
+    def seek_guard(gap,label):
+        for attempt in range(16):
+            yield from reset(0,gap=gap)
+            yield from tap('MiddleMouseButton',.03)
+            for i in range(3):
+                yield from tap('LeftMouseButton',.31)
+                if i==0:
+                    assert hp()==82 and prop('LabTactic')!='Guard',state()
+                if 'Break guard' in prop('PromptText'):
+                    check('First hit stays open then guard '+label,hp() in (60,42),state())
+                    return
+        raise AssertionError(('No guard in 16 exchanges',label,state()))
+
     for gap, kind in [(112, 'KNEE'), (94, 'ELBOW')]:
-        yield from reset(0, gap=gap)
-        yield from tap('MiddleMouseButton', .03)
+        yield from seek_guard(gap,kind)
         check('Optional hard lock '+kind, pc.is_look_input_ignored() and not pc.is_move_input_ignored())
-        for i in range(5):
-            yield from tap('LeftMouseButton', .24)
-            if i==0:
-                check('First clean hit stays open '+kind, hp()==86 and prop('LabTactic')!='Guard',state())
-            if 'Break guard' in prop('PromptText'):
-                break
-        check('Guard after two to four contacts '+kind, 'Break guard' in prop('PromptText') and hp() in (72,58,44), state())
         before = hp()
         yield from tap('E', .24)
         check('Grapple starts '+kind, mode()==kind, state())
         yield from play_time(.13)
         yield from shot('guard-break-'+kind)
-        yield from play_time(.36)
-        check('Break exposes guard '+kind, hp()==before-12 and 'Break guard' not in prop('PromptText'), state())
+        yield from play_time(.47)
+        check('Break opens guard '+kind, hp()==before-20 and 'Break guard' not in prop('PromptText'), state())
         yield from tap('LeftMouseButton', .16)
-        check('Follow-up lands '+kind, hp()==before-26, state())
+        check('Follow-up lands '+kind, hp()==before-38, state())
 
-    yield from reset(0)
-    yield from tap('MiddleMouseButton', .03)
-    presses = []
-    for i in range(9):
-        before = hp()
+    yield from seek_guard(112,'SLIP')
+    before=hp()
+    for i in range(4):
         yield from tap('LeftMouseButton', .01)
-        presses.append(state())
         if prop('LabTactic')=='Slip':
             break
-        yield from play_time(.235)
-        presses.append(state())
-    check('Guard steps past repeated swings', prop('LabTactic')=='Slip', presses)
+        yield from play_time(.285)
+        check('Guard absorbs contact',hp()==before,state())
+    check('Guard steps past repeated swings', prop('LabTactic')=='Slip',state())
     yield from play_time(.24)
     yield from tap('LeftMouseButton', .25)
-    check('Next jab interrupts the reply', hp()==before-14 and prop('Health')==100, [before,state()])
+    check('Next jab interrupts the reply', hp()==before-18 and prop('Health')==100, [before,state()])
 
     yield from reset(2)
-    for i in range(6):
-        yield from tap('LeftMouseButton', .24)
-    check('Weak at 16 without counter', hp()==16 and 'Finish' in prop('PromptText'), state())
+    for i in range(4):
+        yield from tap('LeftMouseButton', .31)
+    check('Weak at 20 without counter', hp()==20 and 'Finish' in prop('PromptText'), state())
     yield from tap('E', .18)
-    check('Front finisher begins', not free() and hp()==16, state())
-    yield from punches('standing',1.62)
+    check('Front finisher begins', not free() and hp()==20, state())
+    yield from punches('standing',1.82)
     check('Front finisher releases input', hp()==0 and free(), state())
 
     yield from reset(2)
-    for i in range(6):
-        yield from tap('LeftMouseButton', .24)
+    for i in range(4):
+        yield from tap('LeftMouseButton', .31)
     stage.pos(post.x+94,post.y)
     yield from play_time(.05)
     yield from tap('E', .32)
-    check('Close weak E loads shoulder',mode()=='THROW' and hp()==16 and not free(),state())
+    check('Close weak E loads shoulder',mode()=='THROW' and hp()==20 and not free(),state())
     yield from shot('front-finish')
     yield from play_time(.09)
     yield from shot('front-return')

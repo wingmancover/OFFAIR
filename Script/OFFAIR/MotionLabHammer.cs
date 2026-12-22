@@ -208,7 +208,9 @@ public partial class ARegionLoopDirector
                 LabPulse=.18f;
                 if (!standing) StartLabImpact(LabImpact.Upper,sign);
                 if (labUpperCue?.Value is { } hit) UGameplayStatics.SpawnSound2D(hit,.92f,.86f);
-                DropLabSentry(axis);
+                contactStop=.117;
+                PlayShell(LabShell.Heavy,1,.81f);
+                DropLabSentry(axis,hold:true);
             }
             else
             {

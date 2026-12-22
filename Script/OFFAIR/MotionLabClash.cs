@@ -76,6 +76,7 @@ public partial class ARegionLoopDirector
     {
         ClearLabSlip();
         ClearDuel();
+        ResetFistString();
         elbowBreak=gap<104;
         labStrikeAge=0;
         labStrikeSide=1;
@@ -104,7 +105,9 @@ public partial class ARegionLoopDirector
         double at=elbowBreak ? FinishHit : KneeHit;
         if (from<at && t>=at)
         {
-            DamageLabSentry(12,true);
+            DamageLabSentry(20);
+            contactStop=.075;
+            PlayShell(elbowBreak ? LabShell.Head : LabShell.Body,.96f,.86f);
             StartLabSparks(labManny.GetSocketLocation(elbowBreak ? "head" : "spine_02")+ClashAxis*7,-ClashAxis);
             StartLabImpact(LabImpact.Upper,1);
             bodyMotion?.Impulse(.95);
@@ -112,7 +115,7 @@ public partial class ARegionLoopDirector
         }
         if (t<at+.23) return;
         CancelLabClash();
-        PlayLabRecoil("MM_Death_Front_01",.24);
+        ReactLab(LabReaction.Open,.32);
         labPunchTime=-.38;
     }
 

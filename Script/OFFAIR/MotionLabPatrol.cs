@@ -145,7 +145,7 @@ public partial class ARegionLoopDirector
         }
         if (AdaptiveGuard && LabGuardAggressive) ObserveOpponent(delta);
         // Attack and hit clips own the mesh until they finish.
-        if (labFlinch>0 || labPunchSide!=0) return;
+        if (labFlinch>0 || labPunchSide!=0 || LabWeak) return;
         if (duel!=Duel.None && (!AdaptiveGuard || !LabGuardAggressive))
         {
             ClearDuel();

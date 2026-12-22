@@ -119,7 +119,7 @@ public partial class ARegionLoopDirector
 
     // A defensive hold and its impact animation share one uninterrupted guard.
     private bool HoldingGuard => duel is Duel.Guard or Duel.Catch;
-    internal bool LabSentryGuarding => AdaptiveGuard && labFlinch<=0 && labPunchSide==0 &&
+    internal bool LabSentryGuarding => !LabWeak && AdaptiveGuard && labFlinch<=0 && labPunchSide==0 &&
         LabGuardAggressive && (HoldingGuard || duel==Duel.Brace && duelAge>=.085);
 
     private bool GuardCatches(FVector forward,FVector toBody)
@@ -135,7 +135,6 @@ public partial class ARegionLoopDirector
         var elbow=labManny.GetSocketLocation(left ? "lowerarm_l" : "lowerarm_r");
         var point=wrist+(elbow-wrist)*.14-forward*4;
         StartLabSparks(point,forward);
-        if (labBlockCue?.Value is { } block) UGameplayStatics.SpawnSound2D(block,.43f,.94f);
         bodyMotion?.Impulse(.47);
         LabMessage("Guarded",.34f);
         return true;

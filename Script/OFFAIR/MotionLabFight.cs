@@ -9,12 +9,11 @@ public partial class ARegionLoopDirector
 {
     private bool LabUpper => labCounterStrike && labStrikeSide>0;
     private const double JabContact = .115, JabLength = .285, UpperContact = .29, UpperLength = .78;
-    private const int AirDamage=26;
-    private const double AirRecovery=.35;
+    private const int AirDamage=36;
+    private const double AirRecovery=.29;
     private bool labAirSpent;
     private double labAirContact;
     private bool LabAirStrike => labAirContact>0 && labStrikeSide>0 && !labCounterStrike;
-    private int labNextJab = 1;
     private double labJabFlow;
     private bool labCounterStrike, labRebounded, labWaitForAimUp;
     private double LabStrikeContact => LabAirStrike ? labAirContact : LabUpper ? UpperContact : JabContact;
@@ -46,7 +45,8 @@ public partial class ARegionLoopDirector
     private double labStrikeAge, labUpperLane;
     private string? LabFightStance => LabDazed ? "STAGGER" : labHammerCombo ? "THROW"
         : LabClashActive ? ClashStance : labStrikeSide!=0
-        ? LabAirStrike ? "JUMP STRIKE" : labCounterStrike ? "COUNTER" : labStrikeSide>0 ? "R JAB" : "L JAB"
+        ? LabAirStrike ? "JUMP STRIKE" : labCounterStrike ? "COUNTER" : fistBeat switch
+            { 1=>"L HOOK", 2=>"R SWING", 3=>"L DRIVE", _=>"R JAB" }
         : slowLeft>0 ? "PERFECT" : labDodgeReturning ? "STEP IN" : slipAge<SlipLength ? "DODGE" : labGuard>.5 ? "READY" : null;
 
     public override void EndPlay(EEndPlayReason endPlayReason)
@@ -77,6 +77,7 @@ public partial class ARegionLoopDirector
         labGuard=labReadyTime=labJabFlow=labStrikeAge=labAirContact=0;
         labStrikeSide=0;
         labCounterStrike=labRebounded=false;
+        ResetFistString();
     }
 
     // A stepping heavy can start outside the range of melee aim assist.
@@ -142,7 +143,7 @@ public partial class ARegionLoopDirector
         // The throw still owns the camera during the follow-through after its lethal hit.
         if (labHammerCombo && Alive(labSentry) && !labSentry!.ActorHiddenInGame)
         {
-            AdvanceHammerCounter(delta);
+            AdvanceHammerCounter(strikeDelta);
             return;
         }
         if (!present && (labHammerCombo || LabClashActive || counterLeft>0 || labDodgeReturning)) ClearLabFight();
@@ -153,7 +154,8 @@ public partial class ARegionLoopDirector
         {
             AdvanceLabStep(delta);
             var guard=labSentry!;
-            chest=guard.ActorLocation+new FVector(0,0,146);
+            // Follow the sustained drop into a fault without chasing the initial recoil.
+            chest=guard.ActorLocation+new FVector(0,0,146-39*RampLab(faultAge,0,.5));
             toBody=player!.ActorLocation-guard.ActorLocation;
             double height=toBody.Z;
             toBody.Z=0;
@@ -177,7 +179,7 @@ public partial class ARegionLoopDirector
         if (counterLeft>0 && !counterTarget) ClearLabSlip();
         if (LabClashActive)
         {
-            AdvanceLabClash(delta,facing);
+            AdvanceLabClash(strikeDelta,facing);
             return;
         }
         if (labDodgeReturning || melee && usePressed && counterLeft>0)
@@ -200,7 +202,17 @@ public partial class ARegionLoopDirector
             && !player!.CharacterMovement.IsFalling() && !labCasting)
             BeginLabSlip();
         else if (labStrikeSide!=0)
-            AdvanceLabStrike(delta,inPunchRange,toBody);
+        {
+            // Cache one new click during contact/recovery. A held button is never sampled twice.
+            if (usePressed && melee && !labCounterStrike && !LabAirStrike && labStrikeAge>=LabStrikeContact)
+                followUp=true;
+            AdvanceLabStrike(strikeDelta,inPunchRange,toBody);
+            if (labStrikeSide==0 && followUp)
+            {
+                followUp=false;
+                if (melee && !airborne && !labSentryDown) BeginLabStrike(false);
+            }
+        }
         else if (melee && usePressed && slipAge>=.26 && (!airborne || !labAirSpent))
             BeginLabStrike(false,airborne);
 
@@ -212,7 +224,8 @@ public partial class ARegionLoopDirector
         if (striking && !LabScanning) PromptText="";
         if (!present || labSentryDown || labHammerCombo) return;
         int attempt=AttemptId;
-        TickLabSentry(delta,exposed,facing && !striking,toBody);
+        double opponentStep=HammerWinding ? delta : contactStop>0 ? 0 : strikeDelta;
+        TickLabSentry(opponentStep,exposed,facing && !striking,toBody);
         if (attempt!=AttemptId || labDodgeReturning || LabScanning || LabDazed || labCasting || labHideAttackText) return;
         if (counterLeft>0) PromptText=perfectSlip ? "[LMB]  Finish" : "[LMB]  Counter";
         else if (LabGuardFinishable && CanReachLabGuard()) PromptText="[E]  Finish";
@@ -225,6 +238,7 @@ public partial class ARegionLoopDirector
 
     private void BeginFrontFinish(bool throwFirst)
     {
+        ResetFistString();
         if (throwFirst && LabMeleeEquipped && StartHammerCounter())
         {
             ClearLabSlip();
@@ -241,7 +255,11 @@ public partial class ARegionLoopDirector
     private void BeginLabStrike(bool counter,bool airborne=false)
     {
         labAirContact=0;
-        labRebounded=false;
+        if (counter || airborne || LabLeftOccupied) ResetFistString();
+        fistBeat=stringLeft>0 ? nextBeat : 0;
+        nextBeat=0;
+        stringLeft=0;
+        connected=labRebounded=false;
         labCounterStrike=counter;
         if (!labCounterStrike) HearLabNoise(200);
         labJabFlow=labCounterStrike ? 0 : SmoothLab(Math.Clamp(labReadyTime/.22,0,1));
@@ -266,7 +284,7 @@ public partial class ARegionLoopDirector
             labStrikeSide=1;
             labAirContact=.14+.22*RampLab(player!.CharacterMovement.Velocity.Z,-290,310);
         }
-        else { labStrikeSide=LabLeftOccupied ? 1 : labNextJab; labNextJab=-labNextJab; }
+        else labStrikeSide=fistBeat%2==0 ? 1 : -1;
         if (!airborne && labJabAir?.Value is { } air)
             UGameplayStatics.SpawnSound2D(air,labCounterStrike ? .67f : .39f,
                 labCounterStrike ? .79f : 1f+labStrikeSide*.03f);
@@ -289,13 +307,16 @@ public partial class ARegionLoopDirector
             else if (!labCounterStrike && GuardCatches(forward,toBody))
             {
                 labRebounded=true;
+                FistContact(forward,blocked:true);
                 StartLabImpact(LabImpact.Rebound,labStrikeSide);
             }
             else
             {
+                FistContact(forward,blocked:false);
                 HitLabSentry(forward,across,melee:true);
-                StartLabImpact(LabAirStrike ? LabImpact.Slam : labCounterStrike ? LabImpact.Upper : LabImpact.Jab,labStrikeSide);
-                bodyMotion?.Impulse(LabAirStrike ? .95 : labCounterStrike ? 1.15 : .48);
+                StartLabImpact(LabAirStrike ? LabImpact.Slam : labCounterStrike ? LabImpact.Upper :
+                    fistBeat==3 ? LabImpact.Drive : BodyHook ? LabImpact.Hook : LabImpact.Jab,labStrikeSide);
+                bodyMotion?.Impulse(LabAirStrike ? .95 : labCounterStrike ? 1.15 : fistBeat%2==0 ? .48 : .77);
                 LabPulse=labCounterStrike || LabAirStrike ? .18f : .095f;
             }
         }
@@ -338,7 +359,9 @@ public partial class ARegionLoopDirector
         if (!LabUpper)
         {
             double shoulder = JabReach(t);
-            offset += (forward*(3.1+1.1*labJabFlow)-right*(labStrikeSide*(1.6+.5*labJabFlow)))*shoulder;
+            double turn=fistBeat switch { 1=>2.9, 2=>3.2, 3=>2.4, _=>1.5 };
+            offset += (forward*(3.1+1.1*labJabFlow)-right*(labStrikeSide*(turn+.5*labJabFlow)))*shoulder;
+            offset.Z+=shoulder*(BodyHook ? -2.6 : fistBeat==3 ? 1.8 : 0);
             return;
         }
 
@@ -365,9 +388,10 @@ public partial class ARegionLoopDirector
         }
 
         var raised=new FVector(25,16,3.5);
-        var contact=new FVector(36,2,-4);
+        var contact=PredictedTouch(new FVector(30,3,-5));
+        if (!labRebounded) contact.X+=3;
         var finish=labRebounded ? new FVector(24,12,-6) : new FVector(26,-10,-15);
-        double follow=RampLab(labStrikeAge,labAirContact+(labImpact==LabImpact.Slam ? .035 : 0),labAirContact+.15);
+        double follow=RampLab(labStrikeAge,labAirContact,labAirContact+.15);
         var arc=raised+(contact-raised)*drive+(finish-contact)*follow;
         arc.Z+=10*drive*(1-drive);
         wrist+=(arc-wrist)*(load-recover);
@@ -421,7 +445,9 @@ public partial class ARegionLoopDirector
             if (squeeze>0) Turn(thumb,palm,side*.155*squeeze);
             // The owner-only mesh gets a fresh pose each frame. Preserve its wrist pivot.
             var scale = arms.GetBoneScaleByName(hand,space);
-            arms.SetBoneScaleByName(hand,scale*(1-(ChainFists ? .17 : .10)*close),space);
+            double extension=labStrikeSide==side && !labCounterStrike
+                ? (LabAirStrike ? AirDrive-AirReset : JabLine(labStrikeAge)) : 0;
+            arms.SetBoneScaleByName(hand,scale*(1-(ChainFists ? .17 : .10+.08*extension)*close),space);
         }
         if (HammerHands)
         {
@@ -441,7 +467,7 @@ public partial class ARegionLoopDirector
 
         // Translate the solved chain along the jab. The wrist stays neutral.
         var look = controller!.ControlRotation;
-        double t = LabPunchPoseTime;
+        double t = labStrikeAge;
         var forward = MathLibrary.GetForwardVector(look);
         var right = MathLibrary.GetRightVector(look);
         var up = FVector.Cross(forward,right);
@@ -459,22 +485,9 @@ public partial class ARegionLoopDirector
         }
         else
         {
-            double reach = JabReach(t);
-            double push = 19.5+(6.45+.65*labJabFlow)*reach;
-            if (labRebounded)
-                push -= 5.6*RampLab(t,JabContact,JabContact+.068);
-            if (labImpact==LabImpact.Jab)
-            {
-                double hit = t-JabContact;
-                push -= 2.65*(RampLab(hit,.019,.058)-RampLab(hit,.058,.15));
-            }
-            // Vary the return path and shoulder follow-through without moving the aim point.
-            double pull = RampLab(t,.15,JabLength);
-            double arc = 4*pull*(1-pull);
-            double width = 13.5-7*reach+arc*(.8+.75*labJabFlow);
-            double drop = 7.8-(5.65+.28*labStrikeSide)*reach+.45*arc;
-            var wrist = bodyEye!.GetSocketLocation(default)+forward*push
-                +right*(labStrikeSide*width)-up*drop;
+            var path=FistPath(t);
+            var wrist=bodyEye!.GetSocketLocation(default)+forward*path.X
+                +right*(labStrikeSide*path.Y)+up*path.Z;
             shift = (wrist-Joint(hand))*JabLine(t);
         }
         FName shoulder = labStrikeSide>0 ? "upperarm_r" : "upperarm_l";
@@ -492,7 +505,7 @@ public partial class ARegionLoopDirector
             PoseAirStrike(side,ref wrist,ref brace);
         else if (labStrikeSide==side)
         {
-            double t = LabPunchPoseTime;
+            double t = labStrikeAge;
             if (LabUpper)
             {
                 // Drop below the frame. The palm faces the player as the elbow follows the fist.
@@ -510,8 +523,9 @@ public partial class ARegionLoopDirector
             {
                 // Set the palm down as the arm leaves guard. Hold that angle through the strike.
                 double ready = RampLab(t,0,.044)-RampLab(t,.205,JabLength);
-                brace += (1.02-brace)*ready;
-                var reach=new FVector(33,-.5,-8.7);
+                double palm=fistBeat switch { 1=>-.82, 2=>.68, 3=>-1.18, _=>1.02 };
+                brace += (palm-brace)*ready;
+                var reach=FistPath(t);
                 wrist += (reach-wrist)*JabLine(t);
             }
         }

@@ -138,6 +138,7 @@ public partial class ARegionLoopDirector
             _=>SlipMotion.Side
         };
         slipAge=0;
+        ResetFistString();
         labStrikeSide=0;
         labReadyTime=0;
         bodyMotion?.Impulse(.54);
@@ -271,14 +272,6 @@ public partial class ARegionLoopDirector
                 -1.3*slipSide*catchUp,4.3*slipSide*catchUp);
     }
 
-    private void PlayLabRecoil(string clip,double duration)
-    {
-        labFlinch=labFlinchDuration=duration;
-        labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
-            $"/Game/Characters/Mannequins/Anims/Death/{clip}.{clip}"),false);
-        labManny.Stop();
-        labManny.SetPosition(0,false);
-    }
 
     private TStrongObjectPtr<UTexture2D>? labRushRay;
     internal UTexture2D? LabRushRay => labRushRay?.Value;

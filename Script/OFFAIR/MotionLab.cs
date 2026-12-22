@@ -211,6 +211,7 @@ public partial class ARegionLoopDirector
             LabMessage(labHideAttackText ? "Attack prompts off" : "Attack prompts on",.8f);
         }
         bool selecting = menu || LabDazed || (!labHammerCombo && TickLabWheel(delta,alternatePressed));
+        TickContactClock(delta);
         TickLabInjury(delta);
         labDamageAge=Math.Min(3,labDamageAge+delta);
         TickLabRespawn(delta);
@@ -238,7 +239,7 @@ public partial class ARegionLoopDirector
             AdvanceLabCarry(delta,interact && !selecting);
         }
         else if (RemoteActive) LabRemote(interact, LabReturnPressed(delta,throwOrReturn));
-        else if (labTakeTarget is not null) AdvanceLabTakedown(delta);
+        else if (labTakeTarget is not null) AdvanceLabTakedown(ExecutingSentry ? (float)strikeDelta : delta);
         else if (!selecting && !labHammerCombo)
         {
             UpdateLabTraversal(delta, duck);
@@ -266,7 +267,7 @@ public partial class ARegionLoopDirector
             }
         }
         TickLabDamage(delta);
-        TickLabPatrol(delta);
+        if (contactStop<=0 || HammerWinding) TickLabPatrol(delta);
         slipPressed = labDodgeButton.Sample(labControl || labOtherControl,slipPressed);
         int attempt = AttemptId;
         TickLabFight(delta,slipPressed,usePressed,selecting || LabCarryBusy);

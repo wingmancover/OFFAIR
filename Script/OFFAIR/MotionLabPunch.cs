@@ -142,6 +142,7 @@ public partial class ARegionLoopDirector
         bool heavy=CurrentBeat.Heavy;
         if (heavy)
         {
+            ResetFistString();
             labStrikeSide=0;
             labCounterStrike=false;
             labReadyTime=0;

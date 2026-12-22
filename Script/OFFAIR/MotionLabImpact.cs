@@ -27,7 +27,7 @@ public partial class ARegionLoopDirector
 
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue, labBlockCue;
     private TStrongObjectPtr<USoundBase>? labStepCue, labServoCue, labLoadCue, labHeartCue;
-    private enum LabImpact { None, Jab, Upper, Slam, Hurt, Break, Rebound }
+    private enum LabImpact { None, Jab, Hook, Drive, Upper, Slam, Hurt, Break, Rebound }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
     private int labImpactSide;
@@ -36,6 +36,7 @@ public partial class ARegionLoopDirector
     {
         TStrongObjectPtr<USoundBase> Cue(string name) => new(
             StaticLoadObject<USoundBase>($"/Game/OFFAIR/MotionLab/{name}.{name}"));
+        LoadLabReactions();
         labJabCue = Cue("S_LabJab");
         labJabAir = Cue("S_LabJabAir");
         labJabCrack = Cue("S_LabJabCrack");
@@ -56,7 +57,9 @@ public partial class ARegionLoopDirector
         labImpactAge = 0;
         var (duration,cue,volume,pitch) = hit switch
         {
-            LabImpact.Jab   => (.165,labJabCue,.91f,.92f),
+            LabImpact.Jab   => (.15,labJabCue,.62f,.94f),
+            LabImpact.Hook  => (.17,labJabCue,.65f,.80f),
+            LabImpact.Drive => (.21,labUpperCue,.75f,.94f),
             LabImpact.Upper => (.26,labUpperCue,1f,.91f),
             LabImpact.Slam  => (.235,labUpperCue,1f,.79f),
             LabImpact.Break => (GuardStunTime,labUpperCue,1.12f,.65f),
@@ -111,7 +114,9 @@ public partial class ARegionLoopDirector
         double recoil = pulse-.18*(RampLab(t,.51,.72)-RampLab(t,.72,1));
         var (pitch,yaw,roll,back,side,zoom) = labImpact switch
         {
-            LabImpact.Jab   => (0.0, .42, 1.35, 3.35, .55, 3.35),
+            LabImpact.Jab   => (.40, .56, 1.15, 2.15, .58, 1.65),
+            LabImpact.Hook  => (-1.2, 1.2, 1.8, 2.8, .94, 2.25),
+            LabImpact.Drive => (2.3, .88, 2.2, 3.7, .87, 2.95),
             LabImpact.Upper => (3.20, .62, 2.05, 3.4, .85, 4.6),
             LabImpact.Slam  => (-3.1, -1.15, -2.8, 3.65, -.85, 4.3),
             LabImpact.Break => (7.8, 4.4, 8.6, 8.4, 5.5, -6.0),
@@ -133,15 +138,4 @@ public partial class ARegionLoopDirector
             labImpactCamera.Kick = new FRotator(pitch*recoil,yaw*lean,roll*lean);
     }
 
-    // Hold just the rising fist at contact, then catch up before follow-through.
-    // Damage, world time, launch and recovery still use the original clock.
-    private double LabPunchPoseTime
-    {
-        get
-        {
-            if (labImpact!=LabImpact.Upper || !labCounterStrike) return labStrikeAge;
-            double elapsed = labStrikeAge-UpperContact;
-            return labStrikeAge-Math.Min(.042,elapsed)*(1-RampLab(elapsed,.042,.153));
-        }
-    }
 }

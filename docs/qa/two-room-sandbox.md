@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-22 · 四段拳、受击停顿和机械失衡
+
+改动限于隔离工程中启用 MotionLab 的 `Lvl_3C_Test`。本节更新此前的拳伤、破防、跳砸和收尾数值。未重存地图，未改双房间或共享骨架。详见[操作说明](../engineering/first-person-motion.md)与[命中处理](../../Script/OFFAIR/MotionLabContact.cs)。
+
+- 通过 UE [生成脚本](../../Tools/unreal/build_lab_reactions.py)烘焙七段受击和失衡动画、五个机械反馈声音。检查根骨、支撑脚和头部位移。左右受击在动画 0.45 秒时头部相对待势横移约 −13.5 和 14.2 cm，重击后仰约 39 cm，跳砸时下沉约 36 cm。五个 WAV 均为 48 kHz 单声道，时长 230–910 毫秒，单文件采样峰值 27400/32767。未试听最终游戏混音。
+- [四段拳测试](../../Tools/unreal/validate_lab_reactions.py) 18/18。正面四击后守卫血量依次为 82、60、42、20。按 60 帧采样，动画游标在轻拳和重拳命中后分别约 50 和 67 毫秒发生变化，期间世界速度保持 1。第二拳的左腕比首拳的右腕低 8.7 cm。检查单次缓存、长按不连打、停手重起、失衡锁定和重试。低姿态补拳后头部高度在 103–122 cm 间回弹，血量从 20 降至 2，下一拳归零并恢复自由视角。抓帧见 `Saved/LabReactionsPIE/beat-1.png` 至 `beat-4.png` 及 `fault.png`。
+- [战斗回归](../../Tools/unreal/validate_lab_slip.py) 167/167，覆盖抢断无光、红光继续出手、跳砸、架防与破防、普通闪避反击、完美闪避与低血处决、潜行、HUSH 和搬运。守卫是否提前侧闪会改变脚本实际检查数。[影子与监控](../../Tools/unreal/validate_lab_world.py) 35/35。[手臂测试](../../Tools/unreal/validate_lab_arms.py)与四段拳测试同时运行时，首次快速转头采样报告 87.057 cm、180° 的异常。保持测试条件和判定阈值不变，改成单独运行后 78/78，站立转头最大偏差 0.339 cm、0.52°，蹲下 0.126 cm、0.19°。未确定第一次异常原因。
+- Windows x64、UE 5.8.3，托管编译通过。离屏 PIE 使用固定 60 帧、受控站位和引擎按键事件，报告分别在 `Saved/Lab{Reactions,Slip,World,Arms}PIE/puzzle-result.json`。未用实体键鼠完整试玩，未测试打包版和 macOS。编译仍有既有 CS8604，离屏进程启动时仍有两条既有的 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-22 · 跳砸、抢断与守卫架防
 
 改动限于隔离工程的 `Lvl_3C_Test`，未重存地图或改动共享资产。操作见[第一人称移动试调](../engineering/first-person-motion.md)。

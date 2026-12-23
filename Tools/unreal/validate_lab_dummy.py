@@ -67,7 +67,9 @@ def run():
         yield from stage.until(lambda:flash.intensity>0,.44)
         check('Immobile with contact '+str(i+1),fixed() and prop('LabSentryHealth')==100,
               [flash.intensity,prop('LabStance')])
-        if i==3: yield from shot('contact')
+        check('Warm-up form '+str(i+1),prop('LabStance')==
+              ('R JAB','L CUT','R PALM','L SHORT')[i%4],prop('LabStance'))
+        if i<4: yield from shot('contact-'+str(i+1))
         yield from play_time(.58 if i%4==3 else .24)
     down('LeftMouseButton',True)
     try:

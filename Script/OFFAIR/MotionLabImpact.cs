@@ -27,7 +27,7 @@ public partial class ARegionLoopDirector
 
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue, labBlockCue;
     private TStrongObjectPtr<USoundBase>? labStepCue, labServoCue, labLoadCue, labHeartCue;
-    private enum LabImpact { None, Jab, Straight, Short, Drive, Upper, Slam, Hurt, Break, Rebound, Clash }
+    private enum LabImpact { None, Jab, Straight, Cut, Lift, Short, Drive, Upper, Slam, Hurt, Break, Rebound, Clash }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
     private int labImpactSide;
@@ -60,6 +60,8 @@ public partial class ARegionLoopDirector
         {
             LabImpact.Jab   => (.17,labJabCue,.73f,.87f),
             LabImpact.Straight => (.132,labJabCue,.75f,.94f),
+            LabImpact.Cut => (.16,labJabCue,.70f,.81f),
+            LabImpact.Lift => (.185,labUpperCue,.79f,1.04f),
             LabImpact.Short => (.265,labUpperCue,.96f,.76f),
             LabImpact.Drive => (.21,labUpperCue,.75f,.94f),
             LabImpact.Upper => (.26,labUpperCue,1f,.91f),
@@ -74,7 +76,7 @@ public partial class ARegionLoopDirector
             UGameplayStatics.SpawnSound2D(sound,volume,pitch+side*.025f);
         if ((hit is LabImpact.Break or LabImpact.Slam or LabImpact.Clash or LabImpact.Short) && labJabCrack?.Value is { } snap)
             UGameplayStatics.SpawnSound2D(snap,.92f,.79f);
-        if ((hit is LabImpact.Jab or LabImpact.Straight) && labJabCrack?.Value is { } crack)
+        if ((hit is LabImpact.Jab or LabImpact.Straight or LabImpact.Cut or LabImpact.Lift) && labJabCrack?.Value is { } crack)
             UGameplayStatics.SpawnSound2D(crack,.65f,1.04f-side*.035f);
         EnsureLabImpactCamera();
     }
@@ -119,6 +121,8 @@ public partial class ARegionLoopDirector
         {
             LabImpact.Jab   => (.62, .52, 1.05, 2.1, .57, 1.5),
             LabImpact.Straight => (.36, .10, .24, 1.85, .19, .65),
+            LabImpact.Cut => (-.62, .84, 1.15, 2.1, .58, 1.1),
+            LabImpact.Lift => (1.62, .17, .42, 2.6, .27, 1.75),
             LabImpact.Short => (1.28, .24, .61, 4.3, .54, 2.5),
             LabImpact.Drive => (2.3, .88, 2.2, 3.7, .87, 2.95),
             LabImpact.Upper => (3.20, .62, 2.05, 3.4, .85, 4.6),

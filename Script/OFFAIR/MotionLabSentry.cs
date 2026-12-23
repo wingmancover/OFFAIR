@@ -143,7 +143,7 @@ public partial class ARegionLoopDirector
         var reaction=!melee ? LabReaction.Body : LabAirStrike ? LabReaction.Slam
             : brokeGuard ? LabReaction.Open
             : counter || power ? LabReaction.Heavy : ShortDrive ? LabReaction.Stumble
-            : FormStrike && fistBeat==2 ? LabReaction.Lift
+            : HandCut ? LabReaction.Body : PalmLift ? LabReaction.Lift
             : FormStrike ? (labStrikeSide>0 ? LabReaction.Left : LabReaction.Right)
             : FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0
                 ? LabReaction.Left : LabReaction.Right;
@@ -160,7 +160,7 @@ public partial class ARegionLoopDirector
         }
         double duration=reaction switch
         {
-            // Let the third straight open the shoulders before the final drive.
+            // Let the rising palm open the shoulders before the final drive.
             LabReaction.Lift=>HoldingGuard ? .153 : .48,
             LabReaction.Stumble=>.43,
             LabReaction.Open=>.56, LabReaction.Slam=>.38, LabReaction.Heavy=>counter ? .46 : power ? .39 : .34,

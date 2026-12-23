@@ -260,7 +260,7 @@ public partial class ARegionLoopDirector
         {
             double drive=FormStrike ? FormDrive : JabReach(FistPoseTime);
             double gather=FormGather;
-            Tilt("spine_01",(powerFist ? 10 : ShortDrive ? 11 : FormStrike ? 3.5 : 7)*drive
+            Tilt("spine_01",(powerFist ? 10 : ShortDrive ? 11 : HandCut ? 8 : PalmLift ? -3 : FormStrike ? 3.5 : 7)*drive
                 +3*gather-4*FistCoil-(FormStrike ? .55 : 2)*JabLoad);
             var twist=FQuat.CreateFromAxisAngle(up,labStrikeSide*(.29*FistCoil+.13*JabLoad+.18*gather-FormTwist*drive));
             Rotate("spine_01",twist*Rotation("spine_01"));
@@ -327,7 +327,7 @@ public partial class ARegionLoopDirector
                     wrist += (UGameplayStatics.TransformWorldToFirstPerson(camera,wrist,false)-wrist)*seated;
                 }
             }
-            double tuck=FormStrike && labStrikeSide==side ? .50*JabLine(FistPoseTime) : 0;
+            double tuck=FormStrike && labStrikeSide==side ? (HandCut ? -.24 : .50)*JabLine(FistPoseTime) : 0;
             Limb(top,mid,hand,wrist,right*(side*(.7-tuck))-up,orientation);
         }
         Arm(-1,"upperarm_l","lowerarm_l","hand_l");

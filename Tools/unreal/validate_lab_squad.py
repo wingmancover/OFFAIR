@@ -321,10 +321,16 @@ def verify():
     yield from stage.until(lambda:prop('LabAlert')=='Chase',1.1)
     yield from tap('MiddleMouseButton',.01)
     impacts=[]
-    for i in range(9):
-        yield from tap('LeftMouseButton',.29)
-        impacts.append([hp(),ranges(),pc.is_look_input_ignored(),prop('LabStance')])
-        if downed(trio[0]): break
+    # The short punch pushes the target back 60 cm. A hit from a wing
+    # can put it beyond reach. Follow on foot with the lock still held.
+    try:
+        for i in range(9):
+            down('W',0<hp()<=20 and ranges()[0]>115)
+            yield from tap('LeftMouseButton',.29)
+            impacts.append([hp(),ranges(),pc.is_look_input_ignored(),prop('LabStance')])
+            if downed(trio[0]): break
+    finally:
+        down('W',False)
     stage.report['knockout']=impacts
     check('Maintain focus until impact',all(row[2] for row in impacts),impacts)
     check('Punch KO transfers to a living opponent',downed(trio[0]) and hp()==100 and

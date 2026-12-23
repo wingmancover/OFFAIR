@@ -45,12 +45,18 @@ def run():
         prior=hp()
         start=clock()
         yield from tap('LeftMouseButton',0)
+        load=wrist('r')
         while hp()==prior and clock()-start<.26:
             yield 0
         check('Beat '+str(number),hp()==expected and prop('Health')==100,state())
         hit=clock()
         side='r' if number%2 else 'l'
         first=wrist(side)
+        guard=wrist('l' if side=='r' else 'r')
+        if number==3:
+            check('Backfist loads inside the centre line',load[1]<7,[load,first])
+        if number==4:
+            check('Rear forearm covers the rising punch',guard[2]>-4,[first,guard])
         cursor=pose()
         while abs(pose()-cursor)<.001 and clock()-hit<.15:
             yield 0
@@ -59,6 +65,10 @@ def run():
               not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),[elapsed,cursor,first,state()])
         if save:
             yield from shot('beat-'+str(number))
+        if number==3:
+            yield from play_time(.047)
+            sweep=wrist('r')
+            check('Backfist snaps out to the right',sweep[1]>first[1]+5,[first,sweep])
         while clock()-start<.38:
             yield 0
         return first
@@ -77,7 +87,7 @@ def run():
                     down('LeftMouseButton',i%5==0)
                 yield 0
                 move=prop('LabStance')
-                if move not in ('R JAB','L HOOK','R SWING','L DRIVE'): continue
+                if move not in ('R JAB','L HOOK','R BACKFIST','L CANNON'): continue
                 if not samples or samples[-1][0]!=move:
                     samples.append([move,0,0,hp()])
                 entry=samples[-1]
@@ -88,7 +98,7 @@ def run():
         finally:
             down('LeftMouseButton',False)
         check('Rapid clicks alternate both hands '+('on misses' if miss else 'on hits'),
-              [row[0] for row in samples[:4]]==['R JAB','L HOOK','R SWING','L DRIVE'] and
+              [row[0] for row in samples[:4]]==['R JAB','L HOOK','R BACKFIST','L CANNON'] and
               all(row[1+i%2]>30 and row[1+i%2]>row[2-i%2]+5 for i,row in enumerate(samples[:4]))
               and hp()==(100 if miss else 20),samples)
     yield from mash(True)

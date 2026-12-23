@@ -42,7 +42,7 @@ def run():
         m=mesh(actor)
         yield from stage.until(lambda:m.get_position()*60>=frame-.5,1.25)
         at=m.get_position()
-        clip='InchStrike' if name=='ShortPunch' else name
+        clip={'ShortPunch':'InchStrike','Elbow':'InchStrike','DoublePalm':'FrontKick'}.get(name,name)
         expected=u.load_asset('/Game/OFFAIR/MotionLab/AS_LabFinish'+clip)
         pose=expected.get_anim_pose_at_time(at,u.AnimPoseEvaluationOptions())
         errors=[]
@@ -84,6 +84,11 @@ def run():
                     root,mid,end=[joint(digit+'_'+n) for n in ('01','02','03')]
                     line.extend((angle(forearm,mid-root),angle(forearm,end-mid)))
                 check('Straight wrist and fingers '+str(frame),max(line)<1.0,line)
+                shoulders=m.get_socket_location('upperarm_r')-m.get_socket_location('upperarm_l')
+                spine=m.get_socket_location('spine_05')-m.get_socket_location('spine_01')
+                normal=spine.cross(shoulders)
+                delta=angle(forearm,normal)
+                check('Blade hand normal to chest '+str(frame),delta<3,delta)
                 along=span.dot(lens.get_forward_vector())
                 edge=(joint('index_01')-joint('pinky_01')).dot(lens.get_up_vector())
                 check('Edge-on hand '+str(frame),along>9 and edge>3 and span.length()>12
@@ -191,7 +196,7 @@ def run():
         arms=first_person_arms(stage.p)
         peaks=[]
         deadline=u.GameplayStatics.get_time_seconds(stage.w)+1.8
-        while mode()=='THROW' and not fallen(victim) and u.GameplayStatics.get_time_seconds(stage.w)<deadline:
+        while mode()=='THROW' and m.get_position()<2.54 and not fallen(victim) and u.GameplayStatics.get_time_seconds(stage.w)<deadline:
             depths=[(arms.get_bone_location_by_name('middle_01_'+s,u.BoneSpaces.WORLD_SPACE)-
                      lens.get_world_location()).dot(lens.get_forward_vector()) for s in 'lr']
             leading='lr'[depths.index(max(depths))]
@@ -199,6 +204,41 @@ def run():
                 peaks.append(leading)
             yield 0
         check(label+' eleven alternating ground punches',''.join(peaks)=='lr'*5+'l',peaks)
+        check(label+' guard alive after punch eleven',prop('LabSentryHealth')>0 and not fallen(victim),state())
+        low=lens.get_world_location().z
+        side=victim.get_actor_forward_vector()
+        yield from stage.until(lambda:m.get_position()>=2.68,.38)
+        if label=='white':
+            yield from shot('kick-load')
+        yield from stage.until(lambda:prop('LabSentryHealth')==0,.49)
+        eye=lens.get_world_location()
+        head=m.get_socket_location('head')
+        def foot_delta():
+            eye=lens.get_world_location()
+            foot=arms.get_bone_location_by_name('ball_r',u.BoneSpaces.WORLD_SPACE)
+            def xy(p,fov):
+                ray=p-eye
+                half=ray.dot(lens.get_forward_vector())*math.tan(math.radians(fov/2))
+                return [ray.dot(a)/half for a in (lens.get_right_vector(),lens.get_up_vector())]
+            return [round(x-y,3) for x,y in zip(xy(foot,lens.get_editor_property('first_person_field_of_view')),
+                                                 xy(head,lens.field_of_view))]
+        delta=foot_delta()
+        check(label+' instep at head before launch',not fallen(victim) and math.hypot(*delta)<.14
+              and eye.z>low+24,[delta,round(eye.z-low,2),state()])
+        if label=='white':
+            yield from shot('kick-hit')
+        yield from stage.until(lambda:fallen(victim),.24)
+        yield from play_time(.08)
+        across=foot_delta()[0]
+        if label=='white':
+            yield from shot('kick-follow')
+        yield from play_time(.16)
+        displacement=m.get_socket_location('head')-head
+        travel=-displacement.dot(side)
+        check(label+' sweeps across and launches guard',across<delta[0]-.10 and travel>24 and displacement.z>6,
+              [across,round(travel,2),round(displacement.z,2)])
+        if label=='white':
+            yield from shot('kick-flight')
 
     team=fresh()
     for i,(drill,name) in enumerate(((2,'Chain'),(2,'Throw'),(2,'ShortPunch'),(2,'FrontKick'),(6,'Clash'))):
@@ -318,6 +358,23 @@ def run():
     yield from sample(team[1],'ShortPunch',41,'middle_01_r','spine_04','-wall')
     yield from flight(team[1],mesh(team[1]).get_socket_location('pelvis'),wall=True)
     yield from finish(1,'Blocked throw')
+    yield from counter(2,2,'Front kick setup')
+    yield from finish(2,'Front kick setup')
+    yield from counter(3,2,'Elbow')
+    yield from sample(team[3],'Elbow',13,'middle_01_l','hand_r')
+    yield from sample(team[3],'Elbow',30,'lowerarm_r')
+    yield from sample(team[3],'Elbow',41,'lowerarm_r','spine_04')
+    check('Elbow knockout',prop('LabSentryHealth')==0,state())
+    yield from finish(3,'Elbow')
+    yield from counter(4,2,'Double palm')
+    yield from sample(team[4],'DoublePalm',15,'middle_01_r','hand_l')
+    yield from sample(team[4],'DoublePalm',30,'hand_l')
+    yield from sample(team[4],'DoublePalm',43,'hand_r','spine_03')
+    wrists=[arms.get_bone_location_by_name('hand_'+s,u.BoneSpaces.WORLD_SPACE) for s in 'lr']
+    check('Two palm heels arrive together',prop('LabSentryHealth')==0
+          and min((v-lens.get_world_location()).dot(lens.get_forward_vector()) for v in wrists)>46
+          and (wrists[1]-wrists[0]).dot(lens.get_right_vector())>6,state())
+    yield from finish(4,'Double palm')
 
     # Cancel the delayed physics hand-off before a new team spawns.
     yield from tap('BackSpace',.25)
@@ -357,6 +414,17 @@ def run():
     team=fresh()
     yield from play_time(.65)
     check('Restart during hand set clears pending punch',len(team)==5 and not any(fallen(g) for g in team)
+          and not pc.is_move_input_ignored() and not pc.is_look_input_ignored() and rate()==1,state())
+    # A cancelled kick must not hit the next set of sentries.
+    yield from counter(0,2,'Kick setup')
+    yield from finish(0,'Kick setup')
+    yield from counter(1,2,'Kick cancel')
+    yield from stage.until(lambda:mesh(team[1]).get_position()>=2.67,3.2)
+    check('Kick armed before restart',mode()=='THROW' and prop('LabSentryHealth')==100,state())
+    yield from tap('BackSpace',.25)
+    team=fresh()
+    yield from play_time(.65)
+    check('Cancel kick restores input and no pending launch',len(team)==5 and not any(fallen(g) for g in team)
           and not pc.is_move_input_ignored() and not pc.is_look_input_ignored() and rate()==1,state())
     stage.d.set_editor_property('LabAttackDrill',0)
 

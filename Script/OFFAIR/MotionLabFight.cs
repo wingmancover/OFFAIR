@@ -66,7 +66,7 @@ public partial class ARegionLoopDirector
         : LabClashActive ? ClashStance : labStrikeSide!=0
         ? windingFist && fistHold>.1 ? FistLoaded ? "CHARGED" : "CHARGING" : powerFist ? "HEAVY"
         : LabAirStrike ? "JUMP STRIKE" : labCounterStrike ? "COUNTER" : fistBeat switch
-            { 1=>"L HOOK", 2=>"R SWING", 3=>"L DRIVE", _=>"R JAB" }
+            { 1=>"L HOOK", 2=>"R BACKFIST", 3=>"L CANNON", _=>"R JAB" }
         : slowLeft>0 ? "PERFECT" : labDodgeReturning ? "STEP IN" : slipAge<SlipLength ? "DODGE" : labGuard>.5 ? "READY" : null;
 
     public override void EndPlay(EEndPlayReason endPlayReason)
@@ -524,11 +524,16 @@ public partial class ARegionLoopDirector
             offset+=(-forward*2.6+right*(labStrikeSide*1.8)-new FVector(0,0,1.4))*FistCoil;
             if (powerFist) offset+=forward*(3.4*shoulder);
             bodyEye.FieldOfView-=(float)(3.2*FistCoil);
-            double turn=fistBeat switch { 1=>3.5, 2=>3.9, 3=>3.0, _=>2.0 };
+            double turn=FormStrike ? 10*FormTwist : 2;
             double load=JabLoad;
             offset+=(-forward*1.6+right*(1.3*labStrikeSide))*load;
             offset += (forward*(5.6+1.2*labJabFlow)-right*(labStrikeSide*(turn+.6*labJabFlow)))*shoulder;
-            offset.Z+=shoulder*(BodyHook ? -2.6 : fistBeat==3 ? 1.8 : 0);
+            if (FormStrike)
+            {
+                offset+=right*(2.6*WhipFollow);
+                offset.Z+=FormLift*shoulder-(fistBeat==3 ? 2.4 : 0)*load;
+            }
+            else offset.Z+=shoulder*(BodyHook ? -2.6 : fistBeat==3 ? 1.8 : 0);
             return;
         }
 
@@ -690,9 +695,14 @@ public partial class ARegionLoopDirector
             }
             else
             {
-                // Set the palm down as the arm leaves guard. Hold that angle through the strike.
+                // Change the elbow plane before extension, keeping the wrist stacked.
                 double ready = RampLab(t,0,.044)-RampLab(t,.205,JabLength);
                 double palm=fistBeat switch { 1=>-.82, 2=>.68, 3=>-1.18, _=>1.02 };
+                if (FormStrike)
+                {
+                    double form=fistBeat switch { 1=>-1.12, 2=>.88, 3=>-.74, _=>-.48 };
+                    palm+=(form-palm)*(1-FistCoil);
+                }
                 brace += (palm-brace)*ready;
                 var reach=FistPath(t);
                 wrist += (reach-wrist)*JabLine(t);
@@ -704,7 +714,20 @@ public partial class ARegionLoopDirector
             double tuck = LabUpper ? RampLab(labStrikeAge,.018,.15)-RampLab(labStrikeAge,.46,UpperLength)
                 : JabReach(FistPoseTime)+.65*FistCoil;
             wrist += (chin+new FVector(-1.8,1.7-.75*labJabFlow,1.5+.55*labJabFlow)-wrist)*tuck;
-            brace += (-1.38-brace)*tuck;
+            if (FormStrike)
+            {
+                // The free arm covers the high line on the body shot, clears
+                // the whipping hand, then raises a roof over the last drive.
+                var cover=fistBeat switch
+                {
+                    1=>new FVector(7,-4,6),
+                    2=>new FVector(-2,4,-3),
+                    3=>new FVector(5.8,-4,12),
+                    _=>new FVector(3,-3,3)
+                };
+                wrist+=cover*(tuck*(1-FistCoil));
+                brace+=(fistBeat==3 ? 2.25 : 1.1)*tuck*(1-FistCoil);
+            }
         }
         wrist+=LabBrokenWrist(side);
         return pose with {

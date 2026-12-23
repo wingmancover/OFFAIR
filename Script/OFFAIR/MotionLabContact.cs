@@ -164,15 +164,29 @@ public partial class ARegionLoopDirector
         return fallback+(ProjectFist(spot,false)-fallback)*blend;
     }
 
-    // One view-space curve per beat. The hook loads low, the short right sweeps
-    // across the jaw, and the last left rises through the centre line.
+    // Short lead, low shovel, outward backfist, rising cannon. Keep the
+    // damage clock and the projected target independent of the wind-up.
+    private bool FormStrike => labStrikeSide!=0 && !labCounterStrike && !LabAirStrike
+        && !powerFist && !LabLeftOccupied;
+
+    private double FormTwist => !FormStrike ? .30 : fistBeat switch
+        { 1=>.40, 2=>-.24, 3=>.44, _=>.26 };
+
+    private double FormLift => !FormStrike ? 0 : fistBeat switch
+        { 1=>-4.4, 2=>.6, 3=>3.8, _=>0 };
+
+    // In the backfist the elbow leads outwards. Fold across the centre
+    // first and let the knuckles continue past the point of contact.
+    private double WhipFollow => FormStrike && fistBeat==2 && !labRebounded
+        ? RampLab(FistPoseTime,JabContact,.175)-RampLab(FistPoseTime,.175,.255) : 0;
+
     private FVector FistPath(double t)
     {
         var rest=new FVector(20,14,-10);
         var chamber=new FVector(15.5,18,-11.7);
-        var load=powerFist ? chamber : fistBeat switch {
-            1=>new FVector(16.5,19,-15), 2=>new FVector(19,21,-6),
-            3=>new FVector(16,16,-17), _=>new FVector(16.5,16.5,-9.5) };
+        var load=powerFist ? chamber : !FormStrike ? new FVector(16.5,16.5,-9.5) : fistBeat switch {
+            1=>new FVector(16,21,-17), 2=>new FVector(21,1,-4),
+            3=>new FVector(15,14,-19), _=>new FVector(19,13,-9) };
         var target=PredictedTouch(new FVector(39,5,BodyHook ? -10 : -3));
         // Let the shoulder lead, accelerating the fist through the last half
         // of the stroke rather than easing to a stop before contact.
@@ -180,8 +194,10 @@ public partial class ARegionLoopDirector
         double drive=phase*phase*(1.65-.65*phase);
         double arc=4*drive*(1-drive);
         var wrist=load+(target-load)*drive;
-        wrist.Y+=arc*(powerFist ? 2 : fistBeat is 1 or 2 ? 5.5 : .45);
-        wrist.Z+=arc*(powerFist ? -1 : fistBeat==3 ? -3 : fistBeat==2 ? 1.7 : 0);
+        wrist.Y+=arc*(powerFist ? 2 : !FormStrike ? .45 : fistBeat switch
+            { 1=>6.5, 2=>-7, 3=>-2, _=>-.85 });
+        wrist.Z+=arc*(powerFist ? -1 : !FormStrike ? 0 : fistBeat switch
+            { 1=>-2, 2=>2.5, 3=>-4.5, _=>0 });
         // All four combo entries settle at the same wrist position before release.
         if (!powerFist) wrist+=(chamber-wrist)*FistCoil;
         double hit=t-JabContact;
@@ -189,10 +205,11 @@ public partial class ARegionLoopDirector
         else if (connected)
         {
             wrist.X+=(powerFist ? 3.2 : 1.8)*RampLab(hit,0,.019)-6.1*RampLab(hit,.019,.065);
-            wrist.Y-=(fistBeat==2 ? 3 : 1)*RampLab(hit,0,.073);
+            wrist.Y-=(fistBeat==2 && !FormStrike ? 3 : 1)*RampLab(hit,0,.073);
             if (fistBeat==3) wrist.Z+=3*RampLab(hit,0,.07);
         }
         else wrist.X+=4*RampLab(hit,0,.055);
+        wrist+=new FVector(-3,14,-.8)*WhipFollow;
         var reset=RampLab(hit,.030,.148);
         wrist+=(rest-wrist)*reset;
         wrist.Y+=1.5*4*reset*(1-reset);

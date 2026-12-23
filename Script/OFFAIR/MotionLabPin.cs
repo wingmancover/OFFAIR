@@ -83,7 +83,13 @@ public partial class ARegionLoopDirector
         to.Z=0;
         finishAxis=FVector.Normalize(to);
         currentFinish=rear ? (rearKnee ? FinishMove.Knee : FinishMove.Chop) : nextFront;
-        var clip=currentFinish==FinishMove.Classic ? null : finishClips[currentFinish].Value;
+        var reaction=currentFinish switch
+        {
+            FinishMove.Elbow=>FinishMove.ShortPunch,
+            FinishMove.DoublePalm=>FinishMove.FrontKick,
+            _=>currentFinish
+        };
+        var clip=reaction==FinishMove.Classic ? null : finishClips[reaction].Value;
         if (clip is null) currentFinish=FinishMove.Classic;
         if (clip is not null)
         {

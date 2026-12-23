@@ -9,7 +9,7 @@ public partial class ARegionLoopDirector
 {
     // Selection belongs to the player, not the currently visited guard. Only a
     // completed finish advances its sequence. A new attempt starts with chain and chop.
-    private enum FinishMove { Classic, ShortPunch, FrontKick, Chop, Knee }
+    private enum FinishMove { Classic, ShortPunch, FrontKick, Elbow, DoublePalm, Chop, Knee }
     private readonly Dictionary<FinishMove,TStrongObjectPtr<UAnimSequence>> finishClips=new();
     private FinishMove currentFinish, nextFront;
     private bool rearKnee, throwDue;
@@ -18,7 +18,9 @@ public partial class ARegionLoopDirector
     {
         foreach (var move in Enum.GetValues<FinishMove>())
         {
-            if (move==FinishMove.Classic) continue;
+            // Reuse the existing opening and recoil tracks. The elbow
+            // checks one wrist. Both palm heels need an open centre line.
+            if (move is FinishMove.Classic or FinishMove.Elbow or FinishMove.DoublePalm) continue;
             string name=move==FinishMove.ShortPunch ? "AS_LabFinishInchStrike" : "AS_LabFinish"+move;
             finishClips[move]=new(StaticLoadObject<UAnimSequence>($"/Game/OFFAIR/MotionLab/{name}.{name}"));
         }
@@ -42,6 +44,8 @@ public partial class ARegionLoopDirector
         {
             FinishMove.Classic=>FinishMove.ShortPunch,
             FinishMove.ShortPunch=>FinishMove.FrontKick,
+            FinishMove.FrontKick=>FinishMove.Elbow,
+            FinishMove.Elbow=>FinishMove.DoublePalm,
             _=>FinishMove.Classic
         };
     }
@@ -60,7 +64,8 @@ public partial class ARegionLoopDirector
     private double MoveFrame => FinishFrame(labTakeTime);
     private int LastContact => currentFinish switch
     {
-        FinishMove.ShortPunch=>41, FinishMove.FrontKick=>43,
+        FinishMove.ShortPunch or FinishMove.Elbow=>41,
+        FinishMove.FrontKick or FinishMove.DoublePalm=>43,
         FinishMove.Chop=>40, FinishMove.Knee=>39, _=>0
     };
     private bool InchFinish => PairedFinish && currentFinish==FinishMove.ShortPunch;
@@ -125,7 +130,8 @@ public partial class ARegionLoopDirector
             // lighter and shorter than the finishing blow, with no early KO.
             int touch=currentFinish switch
             {
-                FinishMove.ShortPunch=>13, FinishMove.FrontKick=>15,
+                FinishMove.ShortPunch or FinishMove.Elbow=>13,
+                FinishMove.FrontKick or FinishMove.DoublePalm=>15,
                 FinishMove.Chop=>12, _=>14
             };
             if (Crossed(touch))
@@ -147,6 +153,8 @@ public partial class ARegionLoopDirector
                 {
                     FinishMove.ShortPunch=>("spine_04",finishAxis,.085,.70f),
                     FinishMove.FrontKick=>("spine_03",finishAxis*1.76+up*.51,.103,.68f),
+                    FinishMove.Elbow=>("spine_04",finishAxis*1.24-side*.98+up*.36,.094,.82f),
+                    FinishMove.DoublePalm=>("spine_03",finishAxis*2.20+up*.79,.109,.62f),
                     FinishMove.Chop=>("neck_01",finishAxis*.47-side*.88-up*.36,.074,1.08f),
                     _=>("spine_03",finishAxis*1.05+side*.21-up*.22,.092,.78f)
                 };
@@ -191,6 +199,20 @@ public partial class ARegionLoopDirector
                 advance=6*weight-9*load-5*drive;
                 focus=139-24*FinishLeg;
                 break;
+            case FinishMove.Elbow:
+                side=-8*load+9*drive;
+                roll=7*load-9*drive;
+                height=-7*load-4*drive;
+                advance=9*weight-4*load+24*drive;
+                focus=126-8*load-17*drive;
+                break;
+            case FinishMove.DoublePalm:
+                side=0;
+                roll=2*load-2*drive;
+                height=-13*load+3*drive;
+                advance=4*weight-8*load+20*drive;
+                focus=126-11*load-17*drive;
+                break;
             case FinishMove.Chop:
                 double pull=Beat(12,29,40,55);
                 side=9*pull-6*drive;
@@ -225,6 +247,8 @@ public partial class ARegionLoopDirector
         FinishMove.ShortPunch when side<0=>.87*Beat(0,9,15,25)+.32*Beat(15,25,40,52),
         FinishMove.ShortPunch=>Beat(0,10,InchDriveStart,39.5),
         FinishMove.FrontKick=>.79*Beat(0,9,21,32),
+        FinishMove.Elbow when side<0=>.86*Beat(0,9,20,29)+.52*Beat(25,36,45,56),
+        FinishMove.DoublePalm=>.91*Beat(0,10,49,61),
         FinishMove.Chop when side>0=>.96*Beat(4,18,43,56),
         FinishMove.Chop or FinishMove.Knee=>.84*Beat(0,7,11,19)+.38*Beat(11,19,40,51),
         _=>0
@@ -293,21 +317,23 @@ public partial class ARegionLoopDirector
                         double seatEdge=Beat(3,InchTouch,51,65);
                         double hit=RampLab(MoveFrame,InchDriveStart,41);
                         double extend=Beat(41,45,50,60);
-                        var chest=mesh.GetSocketLocation("spine_04")+up*5-finishAxis*6;
-                        if (hit<1)
-                        {
-                            var shoulders=mesh.GetSocketLocation("upperarm_r")-mesh.GetSocketLocation("upperarm_l");
-                            var front=FVector.Normalize(FVector.Cross(shoulders,up));
-                            chest+=(front*13+finishAxis*6)*(1-hit);
-                        }
+                        // Measure the animated chest plane, including its lean. Align
+                        // the entire knife-hand with its inward normal, not the lens.
+                        var shoulders=mesh.GetSocketLocation("upperarm_r")-mesh.GetSocketLocation("upperarm_l");
+                        var spine=mesh.GetSocketLocation("spine_05")-mesh.GetSocketLocation("spine_01");
+                        var cross=FVector.Cross(spine,shoulders);
+                        var inward=cross.Length()>1 ? FVector.Normalize(cross) : finishAxis;
+                        if (FVector.Dot(inward,finishAxis)<0) inward=-inward;
+                        var chest=mesh.GetSocketLocation("spine_04")+up*5-inward*(13-7*hit);
                         var mark=labTakePose.Location+up*128;
                         chest+=(mark-chest)*RampLab(MoveFrame,41,45);
                         tipContact=seatEdge*open;
-                        Reach(chest,55+10*hit+4*extend,seatEdge,
-                            new FVector(1,-.68+.35*hit-.18*extend,.19+.18*hit+.20*extend));
+                        var line=FQuat.Inverse(view).RotateVector(inward);
+                        var drive=new FVector(1,-.33-.18*extend,.37+.20*extend);
+                        Reach(chest,55+10*hit+4*extend,seatEdge,line+(drive-line)*hit);
                         // One line through elbow, wrist and the middle finger.
                         fingers=axis;
-                        across.Z+=2.7*Beat(1,12,51,65);
+                        across=new FVector(0,-.10,1);
                     }
                     break;
                 case FinishMove.FrontKick:
@@ -317,6 +343,38 @@ public partial class ARegionLoopDirector
                     point+=new FVector(2,side*6,3)*FinishLeg;
                     point+=new FVector(-3,side*4,-6)*KickExtension;
                     fingers=axis+new FVector(-.38,0,.74)*parry;
+                    break;
+                case FinishMove.Elbow:
+                    // Check the lead hand, fold across the ribs, then turn the
+                    // point of the right elbow into the chest. The fist trails.
+                    double fold=Beat(11,27,45,58), ram=Beat(32,41,44,56);
+                    if (side<0)
+                    {
+                        Reach(mesh.GetSocketLocation("hand_r")+up*3-finishAxis*4,46,
+                            Beat(2,13,15,26),new FVector(1,.35,.28));
+                        point+=new FVector(1,-10,-6)*fold+new FVector(-6,-4,-4)*ram;
+                        fingers=axis+new FVector(-.27,.16,.61)*open;
+                    }
+                    else
+                    {
+                        point+=new FVector(7,5,-2)*fold;
+                        Reach(mesh.GetSocketLocation("spine_04")+up*3-finishAxis*8,47,ram,axis);
+                        axis+=(new FVector(-.21,-1,.15)-axis)*fold;
+                        fingers=axis;
+                        across=new FVector(.31,0,1);
+                    }
+                    break;
+                case FinishMove.DoublePalm:
+                    // Brush out both forearms, scoop in low and send the palms
+                    // forward together. Anchor the heel of each hand, fingers up.
+                    double fan=Beat(4,15,19,29), sink=Beat(16,30,34,43);
+                    double press=Beat(34,43,47,60);
+                    Reach(mesh.GetSocketLocation(side<0 ? "hand_r" : "hand_l")-finishAxis*5,46,fan,straight);
+                    point+=new FVector(1,-side*5,-2.5)*sink+new FVector(0,side*8,1)*Beat(15,21,21,28);
+                    Reach(mesh.GetSocketLocation("spine_03")+up*3+right*(side*9)-finishAxis*6,54,
+                        press,new FVector(1,-side*.19,.18));
+                    fingers=new FVector(.43,side*.13,1);
+                    across=new FVector(.14,-side,.06);
                     break;
                 case FinishMove.Chop when side>0:
                     // A flat hand arrives edge first from the right. Follow
@@ -360,6 +418,12 @@ public partial class ARegionLoopDirector
                 var normal=FVector.Normalize(FVector.Cross(along,across))*side;
                 double wrap=labRearFinish ? Beat(7,18,40,52) : 0;
                 double poseWeight=seat*SmoothLab(InchFinish && side>0 ? open : Math.Min(1,open*3));
+                if (tipContact>0)
+                {
+                    var edgeUp=FVector.Normalize(FVector.Cross(along,normal));
+                    Aim("thumb_01_r","thumb_02_r",along+edgeUp*.28+normal*.20,tipContact);
+                    Aim("thumb_02_r","thumb_03_r",along-edgeUp*.30,tipContact);
+                }
                 // Parallel fingers while measuring. Restore the usual taper
                 // as the hand closes, without moving the point of contact.
                 double taper=1-tipContact;
@@ -373,6 +437,10 @@ public partial class ARegionLoopDirector
                 }
             }
             var contact=Joint(knuckle);
+            if (currentFinish==FinishMove.Elbow && side>0)
+                contact+=(Joint(elbow)-contact)*Beat(11,27,45,58);
+            if (currentFinish==FinishMove.DoublePalm)
+                contact+=(Joint(wrist)-contact)*.77;
             if (tipContact>0)
             {
                 var tip=Joint("middle_03_r");

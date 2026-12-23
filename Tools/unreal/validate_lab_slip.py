@@ -676,7 +676,7 @@ def run():
           all(a[0]<b[0] for a,b in zip(depths[2:6],depths[3:7])),depths)
     check('Camera keeps original heading through the throw',max(map(abs,yaws))<35,yaws)
     yield from play_time(.22)
-    yield from punches('mat',1.78)
+    yield from punches('mat',2.54)
     check('Shoulder releases control',hp()==0 and free(),state())
 
     yield from reset(2)

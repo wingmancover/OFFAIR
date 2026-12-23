@@ -235,8 +235,8 @@ public partial class ARegionLoopDirector
         if (labStrikeSide!=0 && !LabAirStrike && !labCounterStrike)
         {
             double drive=JabReach(FistPoseTime);
-            Tilt("spine_01",(powerFist ? 10 : 7)*drive-4*FistCoil-2*JabLoad);
-            var twist=FQuat.CreateFromAxisAngle(up,labStrikeSide*(.29*FistCoil+.13*JabLoad-.30*drive));
+            Tilt("spine_01",(powerFist ? 10 : 7-FormLift)*drive-4*FistCoil-2*JabLoad);
+            var twist=FQuat.CreateFromAxisAngle(up,labStrikeSide*(.29*FistCoil+.13*JabLoad-FormTwist*drive+.16*WhipFollow));
             Rotate("spine_01",twist*Rotation("spine_01"));
         }
         if (LabAirStrike)
@@ -307,9 +307,9 @@ public partial class ARegionLoopDirector
         Arm(1,"upperarm_r","lowerarm_r","hand_r");
         foreach (var finger in labGripBones)
             mesh.SetBoneRotationByName(finger,arms.GetBoneRotationByName(finger,space),space);
-        if ((LabClashCombo || PairedFinish) && bodyEye is not null)
+        if ((LabClashCombo || PairedFinish || MatLeg>0) && bodyEye is not null)
         {
-            double kick = PairedFinish ? FinishLeg : ClashKnee;
+            double kick = PairedFinish ? FinishLeg : labHammerCombo ? MatLeg : ClashKnee;
             if (kick>0)
             {
                 bodyEye.GetCameraView(0,out var camera);

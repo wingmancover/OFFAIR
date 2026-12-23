@@ -10,13 +10,15 @@ public partial class ARegionLoopDirector
     // the inspector are zero-based spawn indices. -1 means a job is vacant.
     private LabOpponent? leadGuard, wingGuard, outerGuard;
     private double leadAge, blindTell;
+    private bool changingLead;
     private int wingSide;
-    private const double BlindLead=.55, WingRadius=240, OuterRadius=405;
+    private const double BlindLead=.55, WingRadius=300, OuterRadius=450;
 
     private void ResetFormation()
     {
         leadGuard=wingGuard=outerGuard=null;
         leadAge=blindTell=0;
+        changingLead=false;
         wingSide=1;
         LabFormation="Lead=-1 Wing=-1 Outer=-1";
     }
@@ -64,7 +66,7 @@ public partial class ARegionLoopDirector
             if (leadGuard is not null) ResetFormation();
             return;
         }
-        if (LabSettingsOpen || LabFinishing || LabClashActive || contactStop>0 || counterLeft>0) return;
+        if (LabSettingsOpen || LabFinishing || LabClashActive || contactStop>0 || counterLeft>0 || ClosingForFinish) return;
         leadAge+=dt;
         var lead=ReadyForFormation(leadGuard,true) ? leadGuard : null;
         var wing=ReadyForFormation(wingGuard,true) ? wingGuard : null;
@@ -90,7 +92,7 @@ public partial class ARegionLoopDirector
                 Math.Abs(GuardBearing(outer))<=80) (wing,outer)=(outer,wing);
             double range=GuardOffset(wing).Length();
             bool betterAngle=exposedBack && Math.Abs(GuardBearing(wing))<=80 && range<490;
-            bool stalled=canSwitch && (GuardOffset(lead).Length()>range+145 || leadAge>3.2 && range<315);
+            bool stalled=canSwitch && (GuardOffset(lead).Length()>range+145 || leadAge>3.2 && range<345);
             if (wing.Flinch<=0 && wing.PunchSide==0 && (betterAngle || stalled ||
                 spent && range<365 && (Withdrawing || leadAge>.32)))
             {
@@ -101,6 +103,7 @@ public partial class ARegionLoopDirector
         if (lead==leadGuard && wing==wingGuard && outer==outerGuard) return;
         if (lead!=leadGuard)
         {
+            changingLead=leadGuard is not null;
             leadAge=blindTell=0;
             if (lead is not null && (lead==wingGuard || lead==outerGuard) &&
                 lead.Flinch<=0 && lead.PunchSide==0 && lead.Tactic==Duel.Support)
@@ -122,6 +125,17 @@ public partial class ARegionLoopDirector
         LabFormation=$"Lead={lead?.Slot ?? -1} Wing={wing?.Slot ?? -1} Outer={outer?.Slot ?? -1}";
     }
 
+    // Give the outgoing fighter time to clear the pocket. A trapped teammate
+    // or a player walking into the group cannot stall the fight indefinitely.
+    private bool YieldApproach()
+    {
+        if (!changingLead || leadAge>=.85 || opponent!=leadGuard) return false;
+        if (leadAge<.20) return true;
+        foreach (var other in squad)
+            if (other!=opponent && ReadyForFormation(other) && GuardOffset(other).Length()<198) return true;
+        return false;
+    }
+
     private bool WaitForBlindAttack(double dt)
     {
         if (!AdaptiveGuard || Math.Abs(GuardBearing(opponent))<=80) return false;
@@ -138,25 +152,35 @@ public partial class ARegionLoopDirector
         bool wing=opponent==wingGuard;
         int reserve=LabArena ? arenaReserves.IndexOf(opponent) : -1;
         if ((!wing && opponent!=outerGuard && reserve<0) || leadGuard is null || !Alive(leadGuard.Actor)) return false;
-        double radius=reserve>=0 ? 480 : wing ? WingRadius : OuterRadius;
-        if (gap>radius+155 || HoldingGuard || opponent.Tactic is Duel.Slip or Duel.Recover) return false;
+        double radius=reserve>=0 ? 550 : wing ? WingRadius : OuterRadius;
+        if (HoldingGuard || opponent.Tactic==Duel.Slip) return false;
+        // The ring opens with a single advance. Others take their marks in beats.
+        if (LabArena && gap>=radius-25 && arenaAge<(wing ? .32 : reserve<0 ? .58 : .88+reserve*.16))
+        {
+            ShowStep(Footwork.Ready,0);
+            return true;
+        }
         if (opponent.Tactic!=Duel.Support) Tactic(Duel.Support);
         opponent.Closing=false;
         opponent.DuelAge+=dt;
         var forward=offset/gap;
         var right=FVector.Cross(new FVector(0,0,1),forward);
-        double center=Math.Clamp(GuardBearing(leadGuard),-55,55);
+        // Do not move a locked support guard's destination every time the
+        // camera tracks them, which would send them running in circles.
+        double Bearing(LabOpponent g) => !LabTargetLocked ? GuardBearing(g) :
+            Math.IEEERemainder(MathLibrary.MakeRotFromX(GuardOffset(g)).Yaw-lockHeading,360);
+        double center=Math.Clamp(Bearing(leadGuard),-55,55);
         double side=wing ? wingSide : -wingSide;
         double spread=(wing ? 43 : 34)+7*Math.Sin(opponent.DuelAge*1.9);
         double target=Math.Clamp(center*.14+side*spread,-62,62);
         if (reserve>=0)
         {
             // Keep each waiting guard on its own side and out of the striking lane.
-            bool left=arenaReserves.Count==1 ? GuardBearing(opponent)<0 :
-                GuardBearing(arenaReserves[0])<GuardBearing(arenaReserves[1]) == (reserve==0);
+            bool left=arenaReserves.Count==1 ? Bearing(opponent)<0 :
+                Bearing(arenaReserves[0])<Bearing(arenaReserves[1]) == (reserve==0);
             target=(left ? -1 : 1)*(72+5*Math.Sin(opponent.DuelAge*1.4));
         }
-        double angle=Math.IEEERemainder(GuardBearing(opponent)-target,360);
+        double angle=Math.IEEERemainder(Bearing(opponent)-target,360);
         double radial=gap-radius;
         double lateral=angle*Math.PI/180*gap;
         if (Math.Abs(radial)<13 && Math.Abs(lateral)<15)
@@ -165,9 +189,9 @@ public partial class ARegionLoopDirector
             return true;
         }
         // Move clear of the inner lane before crossing the lead's line.
-        double across=Math.Clamp(lateral,-130,130)*(gap<178 ? .38 : 1);
+        double across=Math.Clamp(lateral,-130,130)*(gap<218 ? .30 : 1);
         var path=forward*radial+right*across;
-        double stride=Math.Min(dt*(wing ? 176 : 158),path.Length());
+        double stride=Math.Min(dt*(gap<218 ? 250 : wing ? 154 : reserve<0 ? 129 : 112),path.Length());
         var lateralPose=across>0 ? Footwork.Right : Footwork.Left;
         var radialPose=radial>0 ? Footwork.In : Footwork.Out;
         bool sidestep=Math.Abs(across)>Math.Abs(radial);

@@ -46,11 +46,13 @@ def run():
         down('W',False)
     yield from play_time(.28)
     moved=[round((g.get_actor_location()-m).length()) for g,m in zip(team,marks)]
-    check('All five move on entry',min(moved)>2,moved)
+    check('Only the lead closes immediately',moved[roles()[0]]>2 and
+          sum(d>2 for d in moved)==1,moved)
     yield from shot('first-exchange')
     leads=[]
     hits=[]
     min_gap=999
+    pressure=[]
     last_hit=False
     while now()-t<23:
         r=roles()
@@ -59,6 +61,8 @@ def run():
         if not leads or leads[-1][0]!=r[0]:
             leads.append([r[0],round(now()-t,2)])
         loc=[g.get_actor_location() for g in team]
+        ranges=sorted(round(u.Vector(pt.x-here().x,pt.y-here().y,0).length()) for pt in loc)
+        pressure.append(ranges)
         min_gap=min(min_gap,*[(a-b).length() for i,a in enumerate(loc) for b in loc[i+1:]])
         hit=p.get_velocity().length()>155
         if hit and not last_hit: hits.append(round(now()-t,2))
@@ -70,6 +74,9 @@ def run():
     check('Repeated hits with invulnerability',len(hits)>=3 and prop('Health')==100 and before==attempt(),[hits,status()])
     check('All five can lead',{i for i,_ in leads}==set(range(5)),leads)
     check('Guard spacing',min_gap>=75,round(min_gap))
+    crowded=sum(row[1]<190 for row in pressure)/len(pressure)
+    check('No sustained swarm inside punching range',crowded<.06 and min(r[2] for r in pressure)>200,
+          [round(crowded,3),[min(r[i] for r in pressure) for i in range(5)]])
     stage.pos(-155,120)
     yield from play_time(.42)
     check('Retreat across stripe keeps bout live',prop('LabAlert')=='Chase' and roles()[0]>=0,status())
@@ -146,19 +153,24 @@ def run():
         down('E',True)
         frames=[]
         try:
-            # Console key injection may queue until the next game tick. No
-            # intermediate frame may play a return step or restore normal speed.
-            for _ in range(6):
+            for _ in range(16):
                 yield 0
-                frames.append([prop('LabStance'),round((here()-lead.get_actor_location()).length()),rate()])
-                if frames[-1][0]!='PERFECT':
+                to=here()-lead.get_actor_location()
+                to.z=0
+                frames.append([prop('LabStance'),round(to.length()),rate(),round(stage.pc.get_control_rotation().yaw,2)])
+                if frames[-1][0]==expected:
                     break
         finally:
             down('E',False)
         gap=here()-lead.get_actor_location()
         gap.z=0
         mark=114 if drill==6 else 102
-        check('E snaps to attacker on first frame '+str(drill),prop('LabStance')==expected
+        approach=[row for row in frames if row[0]=='STEP IN']
+        check('Short swept entry '+str(drill),4<=len(approach)<=10 and
+              all(row[2]==1 for row in approach) and len({row[1] for row in approach})>=4 and
+              max(abs(b[1]-a[1]) for a,b in zip(frames,frames[1:]))<38 and
+              max(abs((b[3]-a[3]+180)%360-180) for a,b in zip(frames,frames[1:]))<29,frames)
+        check('E reaches original attacker '+str(drill),prop('LabStance')==expected
               and abs(gap.length()-mark)<2 and gap.dot(lead.get_actor_right_vector())>mark-2,
               [str(gap),status(),frames])
         check('Ring counter type '+str(drill),stage.pc.is_look_input_ignored() and

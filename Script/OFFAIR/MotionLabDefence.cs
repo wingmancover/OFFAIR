@@ -19,6 +19,8 @@ public partial class ARegionLoopDirector
     private enum SlipFinish { None, Chain, Clash }
     private SlipFinish slipFinish;
     private bool perfectSlip => slipFinish!=SlipFinish.None;
+    private bool ClosingForFinish => perfectSlip && labDodgeReturning;
+    private FRotator entryLook;
     private float normalSpeed, slipSpeed;
     private double SlipWeight => RampLab(slipAge,0,.085)-RampLab(slipAge,.20,SlipLength);
 
@@ -92,6 +94,7 @@ public partial class ARegionLoopDirector
         ClearRushCamera();
         labDodgeReturning=dodgeThreat=forwardSlip=false;
         slipFinish=SlipFinish.None;
+        entryLook=default;
         RestoreSlipSpeed();
         counterLeft=0;
         slipAge=1;
@@ -114,7 +117,7 @@ public partial class ARegionLoopDirector
         }
         if (before<SlipLength && slipAge>=SlipLength) ClearRushCamera();
         counterLeft=Math.Max(0,counterLeft-dt);
-        if (counterLeft<=0) slipFinish=SlipFinish.None;
+        if (counterLeft<=0 && !labDodgeReturning) slipFinish=SlipFinish.None;
         if (labDodgeMoving) AdvanceDodgeTravel(dt);
     }
 
@@ -181,8 +184,9 @@ public partial class ARegionLoopDirector
         double before=dodgeTravelAge/dodgeDuration;
         dodgeTravelAge=Math.Min(dodgeDuration,dodgeTravelAge+dt);
         double after=dodgeTravelAge/dodgeDuration;
-        // Front-load the push and ease to a stop. Substeps also check the deck on long frames.
-        var delta=dodgePath*((after-before)*(2-before-after));
+        // A finish accelerates from the dodge, then brakes on the heel.
+        var delta=dodgePath*(ClosingForFinish ? SmoothLab(after)-SmoothLab(before) :
+            (after-before)*(2-before-after));
         int count=Math.Max(1,(int)Math.Ceiling(delta.Length()/12));
         var rise=new FVector(0,0,1);
         for (int i=0;i<count;i++)
@@ -192,11 +196,15 @@ public partial class ARegionLoopDirector
             if (!SystemLibrary.LineTraceByChannel(floor+rise*12,floor-rise*13,ETraceTypeQuery.TraceTypeQuery1,
                 false,opponent.SightIgnore,EDrawDebugTrace.None,out var deck,true) || deck.ImpactNormal.Z<.7)
             {
-                StopDodgeTravel();
+                if (ClosingForFinish) ClearLabSlip(); else StopDodgeTravel();
                 return;
             }
             pawn.SetActorLocation(next,true,out var hit,false);
-            if (hit.BlockingHit) { StopDodgeTravel(); return; }
+            if (hit.BlockingHit)
+            {
+                if (ClosingForFinish) ClearLabSlip(); else StopDodgeTravel();
+                return;
+            }
         }
         if (after>=1) StopDodgeTravel();
     }
@@ -214,36 +222,33 @@ public partial class ARegionLoopDirector
             && ClearLabSight(labSentry.ActorLocation+new FVector(0,0,146),dodgeOrigin);
     }
 
-    private bool SnapToSlipAttacker()
+    private void StartFinishEntry()
     {
-        var pawn=player!;
         var guard=labSentry!;
-        var start=pawn.ActorLocation;
         var face=MathLibrary.GetRightVector(guard.ActorRotation);
-        var offset=start-guard.ActorLocation;
+        var offset=player!.ActorLocation-guard.ActorLocation;
         offset.Z=0;
-        bool clash=slipFinish==SlipFinish.Clash;
-        // A forward dodge can already end at the correct punching mark.
-        if (clash || offset.Length()>106 || FVector.Dot(face,offset)<offset.Length()*.985)
-        {
-            var next=guard.ActorLocation+face*(clash ? 114 : 102);
-            next.Z=start.Z;
-            var up=new FVector(0,0,1);
-            var feet=next-up*pawn.CapsuleComponent.ScaledCapsuleHalfHeight;
-            if (!SystemLibrary.LineTraceByChannel(feet+up*12,feet-up*13,ETraceTypeQuery.TraceTypeQuery1,
-                false,opponent.SightIgnore,EDrawDebugTrace.None,out var deck,true) || deck.ImpactNormal.Z<.7)
-                return false;
-            // One swept teleport. Reject a blocked lane without leaving a partial step.
-            pawn.SetActorLocation(next,true,out var hit,true);
-            if (hit.BlockingHit || (pawn.ActorLocation-next).Length()>1)
-            {
-                pawn.SetActorLocation(start,false,out _,true);
-                return false;
-            }
-        }
-        controller!.ControlRotation=MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),
-            guard.ActorLocation+new FVector(0,0,clash ? 146 : 155));
-        return true;
+        var path=face*(slipFinish==SlipFinish.Clash ? 114 : 102)-offset;
+        // A forward dodge may have already put the player at arm's length.
+        if (slipFinish==SlipFinish.Chain && offset.Length()<=106 &&
+            FVector.Dot(face,offset)>=offset.Length()*.985) path=default;
+        RestoreSlipSpeed();
+        ClearRushCamera();
+        SetLabLock(false);
+        counterLeft=0;
+        entryLook=controller!.ControlRotation;
+        labDodgeReturning=true;
+        StartDodgeTravel(path,Math.Clamp(.073+path.Length()*.00042,.075,.145));
+    }
+
+    private void FaceFinishTarget()
+    {
+        var aim=MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),
+            labSentry!.ActorLocation+new FVector(0,0,slipFinish==SlipFinish.Clash ? 146 : 155));
+        double weight=SmoothLab(dodgeTravelAge/dodgeDuration);
+        controller!.ControlRotation=new FRotator(
+            entryLook.Pitch+Math.IEEERemainder(aim.Pitch-entryLook.Pitch,360)*weight,
+            entryLook.Yaw+Math.IEEERemainder(aim.Yaw-entryLook.Yaw,360)*weight,0);
     }
 
     private void StartDodgeReturn()
@@ -298,6 +303,13 @@ public partial class ARegionLoopDirector
 
     private void ApplySlipView(ref FVector offset)
     {
+        if (ClosingForFinish)
+        {
+            double step=Math.Sin(Math.PI*dodgeTravelAge/dodgeDuration);
+            offset.Z-=2.6*step;
+            bodyEye!.FieldOfView+=(float)(2.8*step);
+            return;
+        }
         if (labDodgeReturning || slipAge<=0 || slipAge>=SlipLength) return;
         double drive=RushDrive;
         double brake=RampLab(slipAge,.14,.235)-RampLab(slipAge,.235,SlipLength);

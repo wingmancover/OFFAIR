@@ -67,6 +67,7 @@ def run():
     hands=[]
     for n,health in enumerate([82,60,42,20],1):
         hands.append((yield from punch(n,health,True)))
+    check('Ground punches carry well past the ready hand',min(w[0] for w in hands)>30,hands)
     check('Left body shot below right straight',hands[1][2]<hands[0][2]-3,hands)
     yield from play_time(.95)
     head=mesh().get_socket_location('head').z-post.z

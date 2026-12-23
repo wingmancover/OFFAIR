@@ -208,6 +208,13 @@ public partial class ARegionLoopDirector
             case WatchMode.Chase:
                 var offset=opponent.LastSeen-start;
                 double gap=offset.Length();
+                if (AdaptiveGuard && YieldApproach())
+                {
+                    Turn(MathLibrary.MakeRotFromX(offset).Yaw-90,235);
+                    opponent.Closing=false;
+                    ShowStep(Footwork.Ready,leadAge);
+                    return;
+                }
                 if (AdaptiveGuard && gap>1 && (opponent==wingGuard || opponent==outerGuard || LabArena && opponent!=leadGuard))
                 {
                     Turn(MathLibrary.MakeRotFromX(offset).Yaw-90,235);

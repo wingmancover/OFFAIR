@@ -11,7 +11,7 @@ public partial class ARegionLoopDirector
     private const double JabContact = .115, JabLength = .285, UpperContact = .29, UpperLength = .78;
     private const int AirDamage=36, PowerDamage=32;
     // Horizontal punch ranges in cm. Grabs and executions still require close contact.
-    private const double FistReach=172, InterceptReach=190, JumpReach=185;
+    private const double FistReach=186, InterceptReach=202, JumpReach=185;
     private const double FistChargeTime=.42, PowerContact=.145, PowerLength=.455;
     private bool windingFist, powerFist;
     private double fistHold;
@@ -111,6 +111,9 @@ public partial class ARegionLoopDirector
         if (locked==LabTargetLocked) return;
         if (Alive(controller)) controller!.IgnoreLookInput=locked;
         LabTargetLocked=locked;
+        lockMotion=quietTime=0;
+        lockSwiped=false;
+        if (locked) lockHeading=controller!.ControlRotation.Yaw;
     }
 
     private void TickLabLock(bool melee,bool present,double distance,FVector chest)
@@ -196,7 +199,7 @@ public partial class ARegionLoopDirector
                 : clear && (distance<FistReach || UnlitWindup);
         }
         bool exposed=LabGuardAggressive && front && distance<StrikeReach;
-        TickLabLock(melee,present,distance,chest);
+        if (!ClosingForFinish) TickLabLock(melee,present,distance,chest);
         bool boxing=melee && present && LabGuardAggressive && distance>1 && distance<=235
             && LookingAtLabAttack(toBody) && !LabSprintHeld;
         bool facing=melee && front && LookingAtLabAttack(toBody);
@@ -206,7 +209,7 @@ public partial class ARegionLoopDirector
             distance<StrikeReach+DodgeRange+10 &&
             FVector.Dot(MathLibrary.GetForwardVector(controller!.ControlRotation),-toBody)>distance*.43) &&
             ClearLabSight(bodyEye!.GetSocketLocation(default),chest);
-        if (counterLeft>0 && !counterTarget) ClearLabSlip();
+        if ((counterLeft>0 || ClosingForFinish) && !counterTarget) ClearLabSlip();
         if (LabClashActive)
         {
             AdvanceLabClash(strikeDelta,facing);
@@ -214,9 +217,13 @@ public partial class ARegionLoopDirector
         }
         if (perfectSlip)
         {
-            if (finishPressed && !airborne && !labCasting && SnapToSlipAttacker())
+            if (!ClosingForFinish && finishPressed && !airborne && !labCasting) StartFinishEntry();
+            if (ClosingForFinish)
             {
-                if (slipFinish==SlipFinish.Clash) BeginClashFinish();
+                FaceFinishTarget();
+                if (labDodgeMoving) return;
+                if (!reachable || airborne) ClearLabSlip();
+                else if (slipFinish==SlipFinish.Clash) BeginClashFinish();
                 else BeginFrontFinish(throwFirst:false);
                 return;
             }
@@ -333,8 +340,8 @@ public partial class ARegionLoopDirector
     private void PlayLabSwing()
     {
         if (labJabAir?.Value is { } air)
-            UGameplayStatics.SpawnSound2D(air,powerFist || labCounterStrike ? .67f : .39f,
-                powerFist || labCounterStrike ? .79f : 1f+labStrikeSide*.03f);
+            UGameplayStatics.SpawnSound2D(air,powerFist || labCounterStrike ? .73f : .52f,
+                powerFist || labCounterStrike ? .79f : .93f+labStrikeSide*.035f);
     }
 
     private bool WindLabFist(double dt,bool airborne,FVector toBody)
@@ -400,7 +407,7 @@ public partial class ARegionLoopDirector
                 HitLabSentry(forward,across,melee:true,brokeGuard:powerFist && LabSentryGuarding && InGuardArc(toBody));
                 StartLabImpact(LabAirStrike ? LabImpact.Slam : labCounterStrike ? LabImpact.Upper :
                     powerFist || fistBeat==3 ? LabImpact.Drive : BodyHook ? LabImpact.Hook : LabImpact.Jab,labStrikeSide);
-                bodyMotion?.Impulse(LabAirStrike ? .95 : labCounterStrike || powerFist ? 1.15 : fistBeat%2==0 ? .48 : .77);
+                bodyMotion?.Impulse(LabAirStrike ? .95 : labCounterStrike || powerFist ? 1.15 : fistBeat%2==0 ? .66 : .90);
                 LabPulse=labCounterStrike || LabAirStrike || powerFist ? .18f : .095f;
             }
         }
@@ -447,8 +454,10 @@ public partial class ARegionLoopDirector
             offset+=(-forward*2.6+right*(labStrikeSide*1.8)-new FVector(0,0,1.4))*FistCoil;
             if (powerFist) offset+=forward*(3.4*shoulder);
             bodyEye.FieldOfView-=(float)(3.2*FistCoil);
-            double turn=fistBeat switch { 1=>2.9, 2=>3.2, 3=>2.4, _=>1.5 };
-            offset += (forward*(3.1+1.1*labJabFlow)-right*(labStrikeSide*(turn+.5*labJabFlow)))*shoulder;
+            double turn=fistBeat switch { 1=>3.5, 2=>3.9, 3=>3.0, _=>2.0 };
+            double load=JabLoad;
+            offset+=(-forward*1.6+right*(1.3*labStrikeSide))*load;
+            offset += (forward*(5.6+1.2*labJabFlow)-right*(labStrikeSide*(turn+.6*labJabFlow)))*shoulder;
             offset.Z+=shoulder*(BodyHook ? -2.6 : fistBeat==3 ? 1.8 : 0);
             return;
         }
@@ -494,8 +503,9 @@ public partial class ARegionLoopDirector
         bodyEye!.FieldOfView+=(float)(2*press-1.4*coil);
     }
 
-    private double JabReach(double t) => RampLab(t,.014,JabContact)
-        -RampLab(t,labImpact==LabImpact.Jab ? .15 : JabContact,JabLength);
+    private double JabLoad => (RampLab(FistPoseTime,0,.045)-RampLab(FistPoseTime,.045,.095))*(1-FistCoil);
+    private double JabReach(double t) => RampLab(t,.042,JabContact)
+        -RampLab(t,labRebounded ? JabContact : .144,.267);
     private static double JabLine(double t) => RampLab(t,0,.066)-RampLab(t,.185,JabLength);
 
     // The view mesh is solved afresh each tick. Close the boxing grip in the plane of
@@ -622,7 +632,7 @@ public partial class ARegionLoopDirector
             // The non-striking hand stays beside the chin, with just enough room for the shoulder.
             double tuck = LabUpper ? RampLab(labStrikeAge,.018,.15)-RampLab(labStrikeAge,.46,UpperLength)
                 : JabReach(FistPoseTime)+.65*FistCoil;
-            wrist += (chin+new FVector(0,.85-.75*labJabFlow,.6+.55*labJabFlow)-wrist)*tuck;
+            wrist += (chin+new FVector(-1.8,1.7-.75*labJabFlow,1.5+.55*labJabFlow)-wrist)*tuck;
             brace += (-1.38-brace)*tuck;
         }
         wrist+=LabBrokenWrist(side);

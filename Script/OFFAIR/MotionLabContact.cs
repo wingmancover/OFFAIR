@@ -116,7 +116,7 @@ public partial class ARegionLoopDirector
         var spot=labManny!.GetSocketLocation(BodyHook ? "spine_02" : "head");
         if (blocked) spot=labManny.GetSocketLocation(labStrikeSide>0 ? "lowerarm_l" : "lowerarm_r");
         labTouch=ProjectFist(spot,blocked);
-        double stop=blocked ? .025 : LabAirStrike ? .083 : labCounterStrike ? .10 : powerFist ? .09 : fistBeat%2==0 ? .042 : .058;
+        double stop=blocked ? .025 : LabAirStrike ? .083 : labCounterStrike ? .10 : powerFist ? .09 : fistBeat%2==0 ? .055 : .070;
         // A red attack never borrows a pause from the player's punch.
         bool armour=HammerWinding;
         contactStop=Math.Max(0,stop-(labStrikeAge-LabStrikeContact));
@@ -134,7 +134,7 @@ public partial class ARegionLoopDirector
         bool hard=LabAirStrike || labCounterStrike || powerFist || fistBeat==3;
         var shell=blocked || armour ? LabShell.Block : hard ? LabShell.Heavy
             : BodyHook ? LabShell.Body : LabShell.Head;
-        PlayShell(shell,blocked ? .48f : hard ? .89f : .68f,powerFist ? .83f : 1.04f-.034f*fistBeat);
+        PlayShell(shell,blocked ? .48f : hard ? .94f : .77f,powerFist ? .83f : .98f-.034f*fistBeat);
         if (!blocked && !armour) StartLabSparks(spot-forward*8,forward);
     }
 
@@ -146,7 +146,11 @@ public partial class ARegionLoopDirector
         var ahead=MathLibrary.GetForwardVector(view);
         var right=MathLibrary.GetRightVector(view);
         double distance=Math.Max(36,FVector.Dot(ray,ahead));
-        double x=Math.Clamp(20+distance*.065,23,31)-(blocked ? 3 : 0);
+        // Depth changes the foreshortening. Preserve the knuckle's projected
+        // contact while the shoulder reaches further on a distant straight.
+        double x=LabAirStrike ? Math.Clamp(20+distance*.065,23,31) :
+            Math.Clamp(26+distance*.10,32,43)-(BodyHook ? 3 : 0);
+        if (blocked) x-=4;
         // The wrist trails the knuckles. Keep the opposite cheek visible through impact.
         double edge=BodyHook ? 1.6 : LabAirStrike ? 5 : fistBeat switch
             { 2=>7.5, 3=>7.1, _=>5.8 };
@@ -174,15 +178,18 @@ public partial class ARegionLoopDirector
     private FVector FistPath(double t)
     {
         var rest=new FVector(20,14,-10);
-        var chamber=new FVector(16.5,17.7,-11.4);
+        var chamber=new FVector(15.5,18,-11.7);
         var load=powerFist ? chamber : fistBeat switch {
-            1=>new FVector(18,18,-15), 2=>new FVector(22,19,-4),
-            3=>new FVector(18,15,-18), _=>new FVector(20,14,-9) };
-        var target=PredictedTouch(new FVector(30,5,BodyHook ? -10 : -3));
-        double drive=RampLab(t,powerFist ? .05 : .035,JabContact);
+            1=>new FVector(16.5,19,-15), 2=>new FVector(19,21,-6),
+            3=>new FVector(16,16,-17), _=>new FVector(16.5,16.5,-9.5) };
+        var target=PredictedTouch(new FVector(39,5,BodyHook ? -10 : -3));
+        // Let the shoulder lead, accelerating the fist through the last half
+        // of the stroke rather than easing to a stop before contact.
+        double phase=Math.Clamp((t-.05)/(JabContact-.05),0,1);
+        double drive=phase*phase*(1.65-.65*phase);
         double arc=4*drive*(1-drive);
         var wrist=load+(target-load)*drive;
-        wrist.Y+=arc*(powerFist ? 2 : fistBeat is 1 or 2 ? 4 : 0);
+        wrist.Y+=arc*(powerFist ? 2 : fistBeat is 1 or 2 ? 5.5 : .45);
         wrist.Z+=arc*(powerFist ? -1 : fistBeat==3 ? -3 : fistBeat==2 ? 1.7 : 0);
         // All four combo entries settle at the same wrist position before release.
         if (!powerFist) wrist+=(chamber-wrist)*FistCoil;
@@ -190,11 +197,14 @@ public partial class ARegionLoopDirector
         if (labRebounded) wrist+=new FVector(-6,5,1)*RampLab(hit,0,.06);
         else if (connected)
         {
-            wrist.X+=(powerFist ? 2.7 : 1.1)*RampLab(hit,0,.021)-3.8*RampLab(hit,.021,.073);
+            wrist.X+=(powerFist ? 3.2 : 1.8)*RampLab(hit,0,.019)-6.1*RampLab(hit,.019,.065);
             wrist.Y-=(fistBeat==2 ? 3 : 1)*RampLab(hit,0,.073);
             if (fistBeat==3) wrist.Z+=3*RampLab(hit,0,.07);
         }
         else wrist.X+=4*RampLab(hit,0,.055);
-        return wrist+(rest-wrist)*RampLab(t,JabContact+.055,JabLength);
+        var reset=RampLab(hit,.030,.148);
+        wrist+=(rest-wrist)*reset;
+        wrist.Y+=1.5*4*reset*(1-reset);
+        return wrist;
     }
 }

@@ -1,6 +1,7 @@
 using UnrealSharp;
 using UnrealSharp.CoreUObject;
 using UnrealSharp.Engine;
+using UnrealSharp.InputCore;
 
 namespace Offair.Managed;
 
@@ -154,12 +155,58 @@ public partial class ARegionLoopDirector
         }
     }
 
-    private void SelectLabTarget(bool dodging)
+    private double lockMotion, quietTime, lockHeading;
+    private bool lockSwiped;
+
+    // Read raw horizontal motion while the normal look axis stays disabled.
+    // One gesture advances by one visible opponent, never around the back.
+    private void SwitchLabLock(double dt)
     {
-        if (squad.Count<=1 || LabTargetLocked || LabCarryBusy || LabFinishing || LabClashActive ||
+        if (LabSettingsOpen || LabControls || LabDazed || LabSwitching || !LabMeleeEquipped ||
+            !Alive(labSentry) || labSentryDown || labSentry!.ActorHiddenInGame) return;
+        double dx=controller!.GetInputVectorKeyState(new FKey("MouseX")).X;
+        double dy=controller.GetInputVectorKeyState(new FKey("MouseY")).X;
+        if (Math.Abs(dx)<.5 || Math.Abs(dx)<Math.Abs(dy))
+        {
+            quietTime+=dt;
+            if (quietTime>=.10) { lockMotion=0; lockSwiped=false; }
+            return;
+        }
+        quietTime=0;
+        if (lockSwiped) return;
+        if (dx*lockMotion<0) lockMotion=0;
+        lockMotion+=dx;
+        if (Math.Abs(lockMotion)<22) return;
+        lockSwiped=true;
+        var eye=bodyEye!.GetSocketLocation(default);
+        double origin=GuardBearing(opponent), closest=110;
+        LabOpponent? next=null;
+        for (int i=0;i<squad.Count;i++)
+        {
+            using var visit=new GuardVisit(this,i);
+            if (Focused || !LabGuardAggressive || labSentryDown || !Alive(labSentry) ||
+                labSentry!.ActorHiddenInGame || GuardOffset(opponent).Length()>DuelRange+65) continue;
+            double angle=Math.IEEERemainder(GuardBearing(opponent)-origin,360)*Math.Sign(lockMotion);
+            if (angle<2 || angle>=closest) continue;
+            var point=labSentry.ActorLocation+new FVector(0,0,146-39*RampLab(opponent.FaultPose,0,FaultDrop));
+            if (!ClearLabSight(eye,point)) continue;
+            closest=angle;
+            next=opponent;
+        }
+        if (next is not null) opponent=focus=next;
+    }
+
+    private void SelectLabTarget(bool dodging,double dt)
+    {
+        if (squad.Count<=1 || LabCarryBusy || LabFinishing || LabClashActive ||
             labTakeTarget is not null || RemoteActive || labStrikeSide!=0 || labDodgeReturning ||
             counterLeft>0 || slipAge<SlipLength || pendingFall is not null) return;
 
+        if (LabTargetLocked)
+        {
+            if (!dodging) SwitchLabLock(dt);
+            return;
+        }
         controller!.GetPlayerViewPoint(out var eye,out var look);
         var aim=MathLibrary.GetForwardVector(look);
         LabOpponent? best=null;
@@ -211,7 +258,7 @@ public partial class ARegionLoopDirector
 
     private void UpdateLabPatrols(double dt)
     {
-        if (LabArena) UpdateArenaEntry();
+        if (LabArena) UpdateArenaEntry(dt);
         PlanFormation(dt);
         for (int i=0;i<squad.Count;i++)
         {
@@ -229,7 +276,7 @@ public partial class ARegionLoopDirector
                 Tactic(Duel.Recover,.35);
                 IdleLabSentry();
             }
-            if (contactStop<=0 || HammerWinding) TickLabPatrol(dt);
+            if (!(Focused && ClosingForFinish) && (contactStop<=0 || HammerWinding)) TickLabPatrol(dt);
         }
         if (squad.Count<=1) return;
         // Admit one committed chain at a time, rotating only among opponents actually in range.
@@ -244,7 +291,7 @@ public partial class ARegionLoopDirector
             lastAttacker=attackTurn;
             attackTurn=-1;
             blindTell=0;
-            nextAttackDelay=active.PunchSide!=0 ? .10 : .22;
+            nextAttackDelay=AdaptiveGuard ? .38 : active.PunchSide!=0 ? .10 : .22;
         }
         nextAttackDelay=Math.Max(0,nextAttackDelay-dt);
         if (nextAttackDelay>0 || LabFinishing || LabClashActive || LabSettingsOpen ||
@@ -253,7 +300,7 @@ public partial class ARegionLoopDirector
         {
             int slot=(lastAttacker+n)%squad.Count;
             using var visit=new GuardVisit(this,slot);
-            if (AdaptiveGuard && opponent!=leadGuard) continue;
+            if (AdaptiveGuard && (opponent!=leadGuard || YieldApproach())) continue;
             if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || !LabGuardAggressive || !CanCommit ||
                 LabWeak || opponent.Flinch>0 || opponent.PunchTime>0 || opponent.PunchTime < -dt) continue;
             var offset=player!.ActorLocation-labSentry!.ActorLocation;

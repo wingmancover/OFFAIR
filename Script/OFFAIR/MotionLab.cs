@@ -238,7 +238,7 @@ public partial class ARegionLoopDirector
         TickContactClock(delta);
         TickLabInjury(delta);
         UpdateLabGroup(delta);
-        SelectLabTarget(slipPressed);
+        SelectLabTarget(slipPressed,delta);
         TickShotFeedback(delta);
         TickLabEquipment(delta);
         AdvanceLabPuck(delta,labHammerCombo || clashFinish || selecting || RemoteActive || labClimbing || LabSliding || labTakeTarget is not null || CarryingLabSentry);
@@ -270,7 +270,7 @@ public partial class ARegionLoopDirector
         {
             UpdateLabTraversal(delta, duck);
             if (labClimbing || LabSliding) { labHoldTime = 0; CancelLabSignal(); }
-            else if (finishPressed) CancelLabSignal();
+            else if (finishPressed || ClosingForFinish) CancelLabSignal();
             else if (LabArena)
             {
                 if (!TryLabLift(delta,interact) && !(interact && TryLabGrapple())) TryLabExecution();

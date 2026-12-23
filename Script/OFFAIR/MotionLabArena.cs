@@ -13,7 +13,8 @@ public partial class ARegionLoopDirector
     internal int ArenaRemaining => squad.Count(g=>!g.Down && Alive(g.Actor));
     private const double EntryDistance=160;
 
-    private void UpdateArenaEntry()
+    private double arenaAge;
+    private void UpdateArenaEntry(double dt)
     {
         if (!ArenaLive)
         {
@@ -21,9 +22,11 @@ public partial class ARegionLoopDirector
             if (LabSettingsOpen || FVector.Dot(fromStart,MathLibrary.GetForwardVector(StartA.ActorRotation))<EntryDistance)
                 return;
             ArenaLive=true;
+            arenaAge=0;
             if (labServoCue?.Value is { } sound) UGameplayStatics.PlaySound2D(sound,.52f,.88f);
         }
 
+        if (!LabSettingsOpen) arenaAge+=dt;
         // Acquire all five before assigning the first lead. Physical hit traces
         // and facing checks still run at contact, without a stealth buildup.
         foreach (var guard in squad)

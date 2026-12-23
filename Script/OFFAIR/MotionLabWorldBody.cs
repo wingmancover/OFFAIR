@@ -225,11 +225,11 @@ public partial class ARegionLoopDirector
             var leanSide=FQuat.CreateFromAxisAngle(forward,-slipSide*.16*dodge);
             Rotate("spine_01",leanSide*twist*Rotation("spine_01"));
         }
-        if (FistCoil>0 || powerFist)
+        if (labStrikeSide!=0 && !LabAirStrike && !labCounterStrike)
         {
-            double drive=powerFist ? JabReach(FistPoseTime) : 0;
-            Tilt("spine_01",10*drive-4*FistCoil);
-            var twist=FQuat.CreateFromAxisAngle(up,labStrikeSide*(.29*FistCoil-.30*drive));
+            double drive=JabReach(FistPoseTime);
+            Tilt("spine_01",(powerFist ? 10 : 7)*drive-4*FistCoil-2*JabLoad);
+            var twist=FQuat.CreateFromAxisAngle(up,labStrikeSide*(.29*FistCoil+.13*JabLoad-.30*drive));
             Rotate("spine_01",twist*Rotation("spine_01"));
         }
         if (LabAirStrike)

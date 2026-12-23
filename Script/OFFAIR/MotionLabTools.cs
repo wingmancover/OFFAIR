@@ -413,7 +413,7 @@ public partial class ARegionHUD
                 "WASD + CTRL   Dodge      CTRL   Step back",
                 "Perfect dodge + E   Finish    E   Break guard",
                 "3  HUSH   RMB  Aim     LMB  Fire",
-                "HOLD E  Carry    E  Drop    MMB  Target lock",
+                "Hold E  Carry    E  Drop    MMB  Lock    Mouse L/R  Switch",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-216+36*row,24,row==0 ? mint : white);
         }

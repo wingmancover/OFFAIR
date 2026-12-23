@@ -83,18 +83,18 @@ def run():
         check('Strike boundary '+str(dist),abs(before-dist)<1 and prop('Health')==health,
               [before,gap(),prop('Health')])
     # Strike the stationary guard from behind to isolate the reach from his step-in.
-    for dist,hp_after in [(142,82),(153,82),(169,82),(176,100)]:
+    for dist,hp_after in [(142,82),(153,82),(169,82),(176,82),(184,82),(189,100)]:
         yield from reset(2,-dist)
         yield from tap('LeftMouseButton',.11)
         check('Player jab at '+str(dist),hp()==hp_after,[gap(),hp()])
-    yield from reset(2,-169)
+    yield from reset(2,-184)
     down('LeftMouseButton',True)
     try:
         yield from play_time(.47)
     finally:
         down('LeftMouseButton',False)
     yield from play_time(.18)
-    check('Charged fist at 169',hp()==68,[gap(),hp()])
+    check('Charged fist at 184',hp()==68,[gap(),hp()])
     yield from reset(2,-169)
     shutter=prop('TutorialGate')
     saved=shutter.get_actor_transform()
@@ -104,9 +104,9 @@ def run():
         check('Longer fist still stops at cover',hp()==100,hp())
     finally:
         shutter.set_actor_transform(saved,False,True)
-    # Commit from a stationary start, then reposition. A lunge from 184
+    # Commit from a stationary start, then reposition. A lunge from 196
     # would already have closed to normal jab range before the fist lands.
-    for dist,expected in ((184,82),(194,100)):
+    for dist,expected in ((196,82),(207,100)):
         yield from reset(3,118)
         yield from play_time(.07)
         mark=sentry().get_actor_location()
@@ -119,7 +119,7 @@ def run():
             yield from play_time(.13)
         # Measure on contact, relative to the actual fighter rather than its spawn mark.
         check('Interrupt boundary '+str(dist),abs(before-dist)<1 and
-              (172<gap()<190 if expected<100 else gap()>=190) and hp()==expected and prop('Health')==100,
+              (186<gap()<202 if expected<100 else gap()>=202) and hp()==expected and prop('Health')==100,
               [before,gap(),hp()])
 
     for d,dist in [(2,112),(6,112),(6,82),(2,185),(6,225),(2,215),(6,258)]:

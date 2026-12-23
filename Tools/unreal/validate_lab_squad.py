@@ -165,6 +165,42 @@ def run():
           [round(wall),round(spacing),roles()])
     yield from shot('wall-turn')
 
+    # Use actual UE Mouse2D events under IgnoreLookInput. Marks to screen
+    # right have negative Y with the camera pointing toward negative X.
+    from validate_remote_look import mouse
+    stage.d.set_editor_property('LabAttackDrill',6)
+    trio=yield from reset()
+    arrange([(-205,0),(-195,166),(-195,-166)])
+    yield from stage.until(lambda:prop('LabAlert')=='Chase',1.1)
+    yield from tap('MiddleMouseButton',.015)
+    def verify_lock(name,i):
+        target=trio[i].get_actor_location()+u.Vector(0,0,146)
+        eye=pawn.get_component_by_class(u.CameraComponent).get_world_location()
+        ray=u.MathLibrary.find_look_at_rotation(eye,target)
+        error=abs((ray.yaw-pc.get_control_rotation().yaw+180)%360-180)
+        check(name,pc.is_look_input_ignored() and error<4,[i,error,state(),ranges()])
+    def flick(x,y=0,n=3,pause=.12):
+        mouse(x,y)
+        try:
+            for _ in range(n):
+                yield 0
+        finally:
+            down('Mouse2D',False)
+        yield from play_time(pause)
+    verify_lock('Middle button keeps hard lock',0)
+    yield from flick(2,1,pause=.015)
+    verify_lock('Small drift ignored',0)
+    yield from flick(8,39,pause=.03)
+    verify_lock('Vertical motion ignored',0)
+    yield from flick(36)
+    verify_lock('Right flick selects right guard',2)
+    yield from flick(-36,0,7)
+    verify_lock('Sustained left flick only advances one',0)
+    yield from flick(-36,pause=.02)
+    verify_lock('Left flick selects left guard',1)
+    yield from tap('MiddleMouseButton',.04)
+    check('Middle button still unlocks',not pc.is_look_input_ignored(),state())
+
     # Pin the test marks only in this drill. Isolate the three attack clocks from pushback.
     stage.d.set_editor_property('LabAttackDrill',6)
     trio=yield from reset()

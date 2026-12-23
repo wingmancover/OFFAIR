@@ -374,10 +374,10 @@ def run():
     finally:
         down('LeftControl', False)
     yield from play_time(.02)
-    yield from tap('E',.06)
+    yield from tap('E',.13)
     check('Fresh E after release finishes',mode()=='TAKEDOWN' and rate()==1,state())
 
-    # Cover appearing after contact cannot be crossed by the snap.
+    # Cover appearing after contact cannot be crossed by the step.
     yield from reset(2)
     yield from play_time(.325)
     yield from slip()
@@ -492,7 +492,7 @@ def run():
           [str(move),state()])
     dodge_pose('locked')
     yield from tap('E', .42)
-    check('Locked sidestep snaps to finisher range', hp()==100 and rate()==1 and
+    check('Locked sidestep closes to finisher range', hp()==100 and rate()==1 and
           mode()=='TAKEDOWN' and pc.is_look_input_ignored() and pc.is_move_input_ignored(), state())
     yield from play_time(2.56)
     check('Locked dodge finish releases both inputs', hp()==0 and free(),state())
@@ -505,24 +505,34 @@ def run():
     yield from slip()
     mark=stage.p.get_actor_location()
     down('E',True)
+    progress=[]
     try:
-        for _ in range(6):
+        for _ in range(16):
             yield 0
-            if mode()!='PERFECT':
+            progress.append([mode(),round((stage.p.get_actor_location()-mark).length(),1)])
+            if mode()=='CLASH':
                 break
     finally:
         down('E',False)
     gap=stage.p.get_actor_location()-sentry().get_actor_location()
     moved=(stage.p.get_actor_location()-mark).length()
-    check('Long red E skips return step',mode()=='CLASH' and hp()==100 and not free()
-          and moved>90 and abs(math.hypot(gap.x,gap.y)-114)<2,[moved,str(gap),state()])
+    check('Long red E closes smoothly',mode()=='CLASH' and hp()==100 and not free()
+          and moved>90 and abs(math.hypot(gap.x,gap.y)-114)<2
+          and 4<=sum(m=='STEP IN' for m,x in progress)<=10
+          and max(abs(a[1]-b[1]) for a,b in zip(progress,progress[1:]))<38,[progress,str(gap),state()])
     yield from play_time(2.36)
-    check('Long red snap releases controls',hp()==0 and free(),state())
+    check('Long red entry releases controls',hp()==0 and free(),state())
 
     yield from reset(2)
     yield from play_time(.325)
     yield from slip()
     check('Dodge finish window', rate()<1, state())
+    down('E',True)
+    try:
+        yield from stage.until(lambda:mode()=='STEP IN',.07)
+    finally:
+        down('E',False)
+    check('Entry restores speed before contact',rate()==1 and hp()==100 and pc.is_move_input_ignored(),state())
     yield from tap('BackSpace', .28)
     check('Reset restores time and control', hp()==100 and free() and rate()==1, state())
 

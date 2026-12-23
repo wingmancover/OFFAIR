@@ -57,8 +57,8 @@ public partial class ARegionLoopDirector
         labImpactAge = 0;
         var (duration,cue,volume,pitch) = hit switch
         {
-            LabImpact.Jab   => (.15,labJabCue,.62f,.94f),
-            LabImpact.Hook  => (.17,labJabCue,.65f,.80f),
+            LabImpact.Jab   => (.17,labJabCue,.73f,.87f),
+            LabImpact.Hook  => (.18,labJabCue,.75f,.77f),
             LabImpact.Drive => (.21,labUpperCue,.75f,.94f),
             LabImpact.Upper => (.26,labUpperCue,1f,.91f),
             LabImpact.Slam  => (.235,labUpperCue,1f,.79f),
@@ -115,8 +115,8 @@ public partial class ARegionLoopDirector
         double recoil = pulse-.18*(RampLab(t,.51,.72)-RampLab(t,.72,1));
         var (pitch,yaw,roll,back,side,zoom) = labImpact switch
         {
-            LabImpact.Jab   => (.40, .56, 1.15, 2.15, .58, 1.65),
-            LabImpact.Hook  => (-1.2, 1.2, 1.8, 2.8, .94, 2.25),
+            LabImpact.Jab   => (.78, .65, 1.38, 3.1, .73, 1.95),
+            LabImpact.Hook  => (-1.4, 1.4, 2.1, 3.5, 1.18, 2.45),
             LabImpact.Drive => (2.3, .88, 2.2, 3.7, .87, 2.95),
             LabImpact.Upper => (3.20, .62, 2.05, 3.4, .85, 4.6),
             LabImpact.Slam  => (-3.1, -1.15, -2.8, 3.65, -.85, 4.3),

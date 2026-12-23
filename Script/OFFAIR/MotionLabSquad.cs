@@ -157,7 +157,7 @@ public partial class ARegionLoopDirector
 
     private double lockMotion, quietTime, lockHeading, lockLost;
     private const double FlickThreshold=120, FlickDecay=.12, FlickRelease=.105;
-    private int swipeDirection, queuedDirection;
+    private int swipeDirection, queuedFlick, queuedWheelSteps;
     // Include both waiting positions. Initial acquisition still uses DuelRange.
     private double LockReach => LabArena ? 660 : 520;
     private FVector LockChest => labSentry!.ActorLocation+
@@ -166,7 +166,7 @@ public partial class ARegionLoopDirector
     private void ResetLockGesture()
     {
         lockMotion=quietTime=0;
-        swipeDirection=queuedDirection=0;
+        swipeDirection=queuedFlick=queuedWheelSteps=0;
     }
 
     // Recent horizontal movement matters. A slow drift must never build up
@@ -187,7 +187,7 @@ public partial class ARegionLoopDirector
         if (dx*swipeDirection>0) return;
         lockMotion+=dx;
         if (Math.Abs(lockMotion)<FlickThreshold) return;
-        swipeDirection=queuedDirection=Math.Sign(lockMotion);
+        swipeDirection=queuedFlick=Math.Sign(lockMotion);
         lockMotion=0;
     }
 
@@ -196,27 +196,29 @@ public partial class ARegionLoopDirector
         bool up=LabPress("MouseScrollUp"), down=LabPress("MouseScrollDown");
         if (!up && !down)
         {
-            if (LabFlickEnabled) ReadLockGesture(dt);
+            if (LabFlickEnabled && queuedWheelSteps==0) ReadLockGesture(dt);
             return;
         }
         // Axis preserves multiple detents in one frame. Never count the key and axis twice.
         float axis=controller!.GetInputAnalogKeyState(new FKey("MouseWheelAxis"));
         int steps=Math.Abs(axis)>=1 ? -(int)Math.Round(axis) : (down ? 1 : 0)-(up ? 1 : 0);
         lockMotion=quietTime=0;
-        swipeDirection=0;
-        queuedDirection=Math.Clamp(queuedDirection+steps,-(squad.Count-1),squad.Count-1);
+        swipeDirection=queuedFlick=0;
+        queuedWheelSteps+=steps;
     }
 
-    // Manual switches follow screen order. The view can still be inside
-    // a finish animation on KO, so automatic transfers use the threat score.
-    private bool TransferLock(int direction)
+    // Flicks stay on screen. The wheel can cross the edge of the view.
+    // On KO the view can still be inside a finisher, so use the threat score.
+    private bool TransferLock(int flick=0,int wheelSteps=0)
     {
         var eye=bodyEye!.GetSocketLocation(default);
         controller!.GetViewportSize(out int width,out int height);
         bool InView(FVector chest) =>
             UGameplayStatics.ProjectWorldToScreen(controller,chest,out var screen,false) &&
             screen.X>=0 && screen.X<width && screen.Y>=0 && screen.Y<height;
-        double origin=direction==0 ? 0 : GuardBearing(opponent);
+        List<(double Angle,int Slot)>? ring=wheelSteps==0 ? null : new(squad.Count);
+        int originSlot=opponent.Slot;
+        double origin=flick==0 && ring is null ? 0 : GuardBearing(opponent);
         double best=double.PositiveInfinity;
         LabOpponent? next=null;
         for (int i=0;i<squad.Count;i++)
@@ -228,13 +230,29 @@ public partial class ARegionLoopDirector
             double range=GuardOffset(opponent).Length();
             if (range<1 || range>LockReach) continue;
             double angle=Math.IEEERemainder(GuardBearing(opponent)-origin,360);
-            if (direction!=0 && angle*direction<2) continue;
-            if (direction!=0 && !InView(LockChest)) continue;
-            double cost=direction!=0 ? Math.Abs(angle) :
+            if (ring is not null)
+            {
+                if (!ClearLabSight(eye,LockChest)) continue;
+                // Clockwise from the locked guard, even during a camera turn.
+                // Equal bearings use slot order in both directions.
+                if (angle<0 || (angle==0 && i<originSlot)) angle+=360;
+                ring.Add((angle,i));
+                continue;
+            }
+            if (flick!=0 && (angle*flick<2 || !InView(LockChest))) continue;
+            double cost=flick!=0 ? Math.Abs(angle) :
                 range+1.65*Math.Abs(angle)-(opponent==leadGuard || WindingUp ? 85 : 0);
             if (cost>=best || !ClearLabSight(eye,LockChest)) continue;
             best=cost;
             next=opponent;
+        }
+        if (ring is not null)
+        {
+            int count=ring.Count+1; // The current guard occupies step zero.
+            int step=(wheelSteps%count+count)%count;
+            if (step==0) return true;
+            ring.Sort();
+            next=squad[ring[step-1].Slot];
         }
         if (next is null) return false;
         previousLock=opponent.Health>0 && !opponent.Down ? opponent : null;
@@ -258,7 +276,7 @@ public partial class ARegionLoopDirector
             {
                 // Wait until the old body has received its deferred impulse.
                 ResetLockGesture();
-                if (!TransferLock(0)) SetLabLock(false);
+                if (!TransferLock()) SetLabLock(false);
                 return;
             }
             if (dodging || LabSettingsOpen || LabControls || LabDazed || LabSwitching ||
@@ -268,13 +286,12 @@ public partial class ARegionLoopDirector
                 return;
             }
             ReadLockSwitch(dt);
-            // Defer wheel steps until the punch has landed. Never carry steps past an edge.
-            if (queuedDirection!=0 && (labStrikeSide==0 ||
+            // Resolve all deferred detents once, against the live ring at contact.
+            if ((queuedWheelSteps!=0 || queuedFlick!=0) && (labStrikeSide==0 ||
                 !labCounterStrike && !LabAirStrike && labStrikeAge>=LabStrikeContact && contactStop<=0))
             {
-                int step=Math.Sign(queuedDirection);
-                while (queuedDirection!=0 && TransferLock(step)) queuedDirection-=step;
-                queuedDirection=0;
+                TransferLock(queuedFlick,queuedWheelSteps);
+                queuedFlick=queuedWheelSteps=0;
             }
             return;
         }

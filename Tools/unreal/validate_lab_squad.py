@@ -217,9 +217,17 @@ def verify():
     verify_lock('Middle button keeps hard lock',0)
     yield from flick(172,n=3,pause=.12)
     verify_lock('Fast swipe disabled by default',0)
-    yield from tap('MouseScrollDown',.18)
+    # Input.+key repeats wheel presses every frame. Send one detent, not a held key.
+    def notch(key):
+        down(key,True)
+        try:
+            yield 0
+        finally:
+            down(key,False)
+        yield from play_time(.24)
+    yield from notch('MouseScrollDown')
     verify_lock('Wheel down switches right with flick disabled',2)
-    yield from tap('MouseScrollUp',.18)
+    yield from notch('MouseScrollUp')
     verify_lock('Wheel up returns to center',0)
     yield from tap('MiddleMouseButton',.04)
     yield from tap('O')

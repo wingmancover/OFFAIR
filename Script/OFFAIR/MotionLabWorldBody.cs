@@ -225,6 +225,13 @@ public partial class ARegionLoopDirector
         if (surge>0)
             Rotate("spine_01",FQuat.CreateFromAxisAngle(up,-.32*surge)*Rotation("spine_01"));
         Tilt("spine_04",-.19*spinePitch);
+        if (HandPair)
+        {
+            bool elbow=currentFinish==FinishMove.Elbow;
+            double turn=elbow ? .56*ElbowTurn-.67*ElbowDrive : -.23*CoilPalms+.16*PalmDrive;
+            Tilt("spine_01",elbow ? 7*ElbowTurn+12*ElbowDrive : 8*CoilPalms+16*PalmDrive);
+            Rotate("spine_01",FQuat.CreateFromAxisAngle(up,turn)*Rotation("spine_01"));
+        }
         if (dodge>0)
         {
             if (forwardSlip) Tilt("spine_01",12*dodge);
@@ -313,6 +320,9 @@ public partial class ARegionLoopDirector
             if (kick>0)
             {
                 bodyEye.GetCameraView(0,out var camera);
+                if (labHammerCombo)
+                    Limb("thigh_l","calf_l","foot_l",leftFoot+(MatPlant-leftFoot)*kick,
+                        GroundForward-MatRight*.25,leftShoe);
                 var foot = arms.GetBoneLocationByName("foot_r",space);
                 var planted = UGameplayStatics.TransformWorldToFirstPerson(camera,foot,false);
                 var pose = new FQuat(arms.GetBoneRotationByName("foot_r",space));

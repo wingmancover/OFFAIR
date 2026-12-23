@@ -53,10 +53,18 @@ def run():
         side='r' if number%2 else 'l'
         first=wrist(side)
         guard=wrist('l' if side=='r' else 'r')
+        def joint(name):
+            return arms.get_bone_location_by_name(name,u.BoneSpaces.WORLD_SPACE)
+        if number==1:
+            check('Left check accompanies straight', (joint('middle_03_l')-joint('hand_l')).length()>11 and guard[2]>-9,guard)
         if number==3:
             check('Backfist loads inside the centre line',load[1]<7,[load,first])
         if number==4:
-            check('Rear forearm covers the rising punch',guard[2]>-4,[first,guard])
+            reach=joint('middle_03_l')-joint('hand_l')
+            check('Palm opens upwards and right arm covers',guard[2]>-5 and reach.length()>11
+                  and reach.dot(lens.get_up_vector())>7,[first,guard,round(reach.length(),2)])
+        if save:
+            yield from shot('contact-'+str(number))
         cursor=pose()
         while abs(pose()-cursor)<.001 and clock()-hit<.15:
             yield 0
@@ -87,18 +95,19 @@ def run():
                     down('LeftMouseButton',i%5==0)
                 yield 0
                 move=prop('LabStance')
-                if move not in ('R JAB','L HOOK','R BACKFIST','L CANNON'): continue
+                if move not in ('R JAB','L HOOK','R BACKFIST','L PALM'): continue
                 if not samples or samples[-1][0]!=move:
                     samples.append([move,0,0,hp()])
                 entry=samples[-1]
                 entry[1]=max(entry[1],wrist('r')[0])
                 entry[2]=max(entry[2],wrist('l')[0])
                 entry[3]=hp()
-                if len(samples)==4 and entry[1+(len(samples)+1)%2]>30 and (miss or hp()==20): break
+                # Sample the full palm extension, not the first tick past 30 cm.
+                if len(samples)==4 and entry[2]>36 and (miss or hp()==20): break
         finally:
             down('LeftMouseButton',False)
         check('Rapid clicks alternate both hands '+('on misses' if miss else 'on hits'),
-              [row[0] for row in samples[:4]]==['R JAB','L HOOK','R BACKFIST','L CANNON'] and
+              [row[0] for row in samples[:4]]==['R JAB','L HOOK','R BACKFIST','L PALM'] and
               all(row[1+i%2]>30 and row[1+i%2]>row[2-i%2]+5 for i,row in enumerate(samples[:4]))
               and hp()==(100 if miss else 20),samples)
     yield from mash(True)

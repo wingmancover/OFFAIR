@@ -42,7 +42,7 @@ def run():
         m=mesh(actor)
         yield from stage.until(lambda:m.get_position()*60>=frame-.5,1.25)
         at=m.get_position()
-        clip={'ShortPunch':'InchStrike','Elbow':'InchStrike','DoublePalm':'FrontKick'}.get(name,name)
+        clip='InchStrike' if name=='ShortPunch' else name
         expected=u.load_asset('/Game/OFFAIR/MotionLab/AS_LabFinish'+clip)
         pose=expected.get_anim_pose_at_time(at,u.AnimPoseEvaluationOptions())
         errors=[]
@@ -223,6 +223,9 @@ def run():
             return [round(x-y,3) for x,y in zip(xy(foot,lens.get_editor_property('first_person_field_of_view')),
                                                  xy(head,lens.field_of_view))]
         delta=foot_delta()
+        knee=arms.get_bone_location_by_name('calf_r',u.BoneSpaces.WORLD_SPACE)-eye
+        lateral=knee.dot(lens.get_right_vector())/max(1,knee.dot(lens.get_forward_vector()))
+        check(label+' knee stays outside the contact',lateral>.18,round(lateral,3))
         check(label+' instep at head before launch',not fallen(victim) and math.hypot(*delta)<.14
               and eye.z>low+24,[delta,round(eye.z-low,2),state()])
         if label=='white':
@@ -369,11 +372,13 @@ def run():
     yield from counter(4,2,'Double palm')
     yield from sample(team[4],'DoublePalm',15,'middle_01_r','hand_l')
     yield from sample(team[4],'DoublePalm',30,'hand_l')
-    yield from sample(team[4],'DoublePalm',43,'hand_r','spine_03')
+    yield from sample(team[4],'DoublePalm',43,'hand_r','spine_04')
     wrists=[arms.get_bone_location_by_name('hand_'+s,u.BoneSpaces.WORLD_SPACE) for s in 'lr']
-    check('Two palm heels arrive together',prop('LabSentryHealth')==0
+    check('High and low palm heels arrive together',prop('LabSentryHealth')==0
           and min((v-lens.get_world_location()).dot(lens.get_forward_vector()) for v in wrists)>46
-          and (wrists[1]-wrists[0]).dot(lens.get_right_vector())>6,state())
+          and (wrists[1]-wrists[0]).dot(lens.get_right_vector())>6
+          and (wrists[1]-wrists[0]).dot(lens.get_up_vector())>6,
+          [state(),[round((wrists[1]-wrists[0]).dot(a),2) for a in (lens.get_right_vector(),lens.get_up_vector())]])
     yield from finish(4,'Double palm')
 
     # Cancel the delayed physics hand-off before a new team spawns.

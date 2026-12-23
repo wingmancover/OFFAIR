@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-23 · 普攻节奏、扫踢与两套双人动作
+
+在隔离分支用 Windows UE 5.8.3 和 .NET SDK 10.0.403 构建托管代码。离屏 PIE 以每秒 60 帧运行，使用受控站位和引擎按键事件。动作节奏参考 [《师父》的双人动捕和实机示范](https://www.youtube.com/watch?v=6gskZdJ8rF8&t=110s)及[武术指导的编排说明](https://www.benjamincolussi.com/sifu-the-game)。本次只在引擎内生成两段隔离场守卫动画，未保存地图或修改共享骨架。
+
+- [连击与受击](../../Tools/unreal/validate_lab_reactions.py)通过 37 项。检查第一拍开掌下压和右直拳、左勾腹、右反背拳越中线、左掌上推时右手回护。快速连点打实四击后对方剩 20 点生命，打空时保持满血。
+- [处决](../../Tools/unreal/validate_lab_finishes.py)通过 168 项。验证白光闪避与两次低血摔投、地面十一拳后脚背命中才结算、右膝位于接触点外侧、重开不残留击飞。核对顶肘和双掌各自的动画、扣腕位置、肘尖顶胸及双掌同时到达时掌根的水平和垂直间距。复看四段第一人称实机采样。
+- [闪避和近战](../../Tools/unreal/validate_lab_slip.py)通过 205 项，[全身模型与监控](../../Tools/unreal/validate_lab_world.py)通过 37 项。重开会清除连击和处决进度，没有新增需要跨重开保留的状态。
+- 构建仍有 RegionLoopDirector.cs 第 823 行的 CS8604 警告，离屏启动仍有两条既有的 LogAutomationTest Condition failed。未实测实体键鼠手感、音效、其他帧率、打包、macOS 或正式双房间全流程。
+
 ## 2026-12-23 · 寸拳对胸、扫踢收尾与武术连招
 
 在 Windows UE 5.8.3 的隔离场构建托管代码，使用每秒 60 帧的离屏 PIE、指定站位与引擎按键事件。未改关卡文件。场地和对手动作受控。

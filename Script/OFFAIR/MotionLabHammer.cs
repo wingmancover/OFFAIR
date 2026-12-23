@@ -41,9 +41,9 @@ public partial class ARegionLoopDirector
             Blocked(ThrowLoad,ThrowLift,15) ||
             Blocked(ThrowLift,ThrowCast,18) ||
             Blocked(ThrowCast,ThrowSeat,18) ||
-            Blocked(ThrowSeat,CastPoint(-12,56,140),18) ||
-            Blocked(CastPoint(56,40,23),CastPoint(7,0,19),13) ||
-            Blocked(CastPoint(7,0,19),CastPoint(-47,-28,46),13)) return false;
+            Blocked(ThrowSeat,CastPoint(-18,64,149),18) ||
+            Blocked(CastPoint(53,58,25),CastPoint(8,0,17),12) ||
+            Blocked(CastPoint(8,0,17),CastPoint(-38,-24,23),12)) return false;
         foreach (int y in new[]{-10,-77,-159})
         {
             if (!SystemLibrary.LineTraceByChannel(CastPoint(0,y,38),CastPoint(0,y,-12),
@@ -64,13 +64,13 @@ public partial class ARegionLoopDirector
     internal bool LabFinishing => ExecutingSentry || labHammerCombo || clashFinish;
     private FRotator labHammerView;
     private FVector labHammerEye;
-    private const double HammerLand=1.05, HammerFirst=1.40, HammerKick=2.88, HammerEnd=3.40;
+    private const double HammerLand=1.05, HammerFirst=1.40, HammerKick=3.00, HammerEnd=3.57;
     // The baked guard settles at 2.70 s. Hold that pose until the boot connects.
     private FVector kickHead;
-    private double MatRise => RampLab(HammerTime,2.46,2.79);
-    private double MatSwing => RampLab(HammerTime,2.70,2.98);
+    private double MatRise => RampLab(HammerTime,2.46,2.87);
+    private double MatSwing => RampLab(HammerTime,2.83,3.09);
     private double MatLeg => labHammerCombo
-        ? RampLab(HammerTime,2.55,2.74)-RampLab(HammerTime,3.03,3.23) : 0;
+        ? RampLab(HammerTime,2.65,2.83)-RampLab(HammerTime,3.19,3.39) : 0;
     // Offsets at 60 fps relative to first contact. Shared with the standing finish.
     private static readonly int[] ChainHits={0,5,11,16,22,27,32,38,43,49,62};
     private const double HammerRelease=1.08;
@@ -201,12 +201,14 @@ public partial class ARegionLoopDirector
             StartLabSparks(CastPoint(0,-36,10),GroundForward);
         }
         if (!labSentryDown) AdvanceChain(from-HammerFirst,t-HammerFirst,false);
-        if (from<2.67 && t>=2.67 && labJabAir?.Value is { } sweep)
+        if (from<2.76 && t>=2.76) PlayShell(LabShell.Body,.35f,.82f);
+        if (from<2.86 && t>=2.86 && labJabAir?.Value is { } sweep)
             UGameplayStatics.SpawnSound2D(sweep,.88f,.66f);
         if (!labSentryDown && from<HammerKick && t>=HammerKick)
         {
+            labStrikeAge=HammerKick; // Present the actual contact even on a long tick.
             kickHead=labManny!.GetSocketLocation("head");
-            var axis=FVector.Normalize(GroundForward*.68-MatRight);
+            var axis=FVector.Normalize(GroundForward*.88-MatRight);
             StartLabSparks(kickHead-axis*8,axis);
             contactStop=.094;
             GroundImpact(1.62,.61f);
@@ -226,7 +228,7 @@ public partial class ARegionLoopDirector
         double t=HammerTime;
         double enter=RampLab(t,0,.30), load=RampLab(t,.28,.56);
         double lift=RampLab(t,.58,.84), cast=RampLab(t,.83,1.065);
-        double settle=RampLab(t,1.06,1.34), rise=RampLab(t,3.06,HammerEnd);
+        double settle=RampLab(t,1.06,1.34), rise=RampLab(t,3.25,HammerEnd);
         double impact=RampLab(t,1.00,HammerLand)-RampLab(t,HammerLand,1.18);
         static FVector Mix(FVector a,FVector b,double f) => a+(b-a)*f;
         // Move under the near shoulder, not around the opponent. Leave a
@@ -239,7 +241,7 @@ public partial class ARegionLoopDirector
         // Push off the mat, transfer weight to the left foot, then turn
         // through the kick. The eye follows the lane, never the ragdoll.
         double sweep=MatSwing, stand=MatRise;
-        eye+=CastPoint(-12*stand+5*sweep,12*stand-19*sweep,49*stand-7*sweep)-throwOrigin.Location;
+        eye+=CastPoint(-18*stand+8*sweep,20*stand-7*sweep,58*stand-4*sweep)-throwOrigin.Location;
         eye.Z-=8*impact+4*ChainPulse;
         var anchor=bodyEye!.AttachParent;
         var baseEye=MathLibrary.TransformLocation(anchor.GetSocketTransform(bodyEye.AttachSocketName),originalEye);
@@ -250,14 +252,14 @@ public partial class ARegionLoopDirector
         double gather=RampLab(t,.18,.45);
         double glance=.33*enter+.20*gather-.39*lift-.14*cast;
         double pitch=-.22*(1-enter)+.23*load-.35*lift-.64*cast;
-        double track=RampLab(t,HammerKick,3.15);
+        double track=RampLab(t,HammerKick,3.36);
         var focus=Mix(eye+(GroundForward+right*glance+up*pitch)*100,
-            CastPoint(2-8*sweep-54*track,-11+12*stand-36*track,27-6*stand+29*track),settle);
+            CastPoint(2-4*sweep-67*track,-11-9*stand-62*track,27-8*stand+13*track),settle);
         var aim=MathLibrary.FindLookAtRotation(eye,focus);
-        aim.Roll=3*enter-10*load+11*lift-4*cast+3*impact+6*stand-11*sweep;
+        aim.Roll=3*enter-10*load+11*lift-4*cast+3*impact+3*stand-5*sweep;
         controller!.ControlRotation=new FRotator(FQuat.Slerp(labHammerView.ToQuaternion,aim.ToQuaternion,
             RampLab(t,0,.18)*(1-rise)));
-        bodyEye.FieldOfView+=(float)(-3*(enter-load)+9*(load-cast)+3*(cast-settle)-3*ChainPulse+5*stand-7*sweep);
+        bodyEye.FieldOfView+=(float)(-3*(enter-load)+9*(load-cast)+3*(cast-settle)-3*ChainPulse+4*stand-2*sweep);
     }
 
     // The standing chain ends on punch eleven. The mat chain sets up a separate kick.
@@ -374,32 +376,36 @@ public partial class ARegionLoopDirector
         Seat(1,"upperarm_r","lowerarm_r","hand_r","middle_01_r");
     }
 
-    // Pin the instep, not the ankle. Swing past the stationary contact
-    // point so the leg cannot get pulled along with the launched opponent.
+    // The left foot stays on its mark while the right knee leads the boot.
+    // Solve in the frozen throw frame, then project just once into the arm lens.
+    private FVector MatPlant => CastPoint(-23,53,10);
     private void SeatMatKick()
     {
         var arms=movingArms!;
         const EBoneSpaces space=EBoneSpaces.WorldSpace;
         double t=HammerTime, weight=MatLeg;
-        double wind=RampLab(t,2.56,2.72);
-        double strike=Math.Clamp((t-2.72)/(HammerKick-2.72),0,1);
+        double wind=RampLab(t,2.69,2.85);
+        double kneeLead=RampLab(t,2.78,2.99);
+        double strike=Math.Clamp((t-2.84)/(HammerKick-2.84),0,1);
         double cut=strike*strike;
-        double follow=1-Math.Pow(1-Math.Clamp((t-HammerKick)/.16,0,1),2);
-        double back=RampLab(t,3.04,3.23);
+        double follow=1-Math.Pow(1-Math.Clamp((t-HammerKick)/.15,0,1),2);
+        double back=RampLab(t,3.15,3.36);
         var up=new FVector(0,0,1);
         var side=MatRight;
         var ahead=GroundForward;
         var view=controller!.ControlRotation.ToQuaternion;
         var eye=bodyEye!.GetSocketLocation(default);
         var head=labSentryDown ? kickHead : labManny!.GetSocketLocation("head");
-        var ball=head+side*(32+24*wind-47*cut-56*follow+60*back)
-            +ahead*(-39-3*wind+37*cut+34*follow-35*back)
-            +up*(9-10*wind+2*cut+29*follow*follow-28*back);
+        // Draw back behind the planted foot. Curve in close to the deck and
+        // carry through, without following the head once physics takes over.
+        var ball=head+side*(34+15*wind-41*cut-45*follow+56*back+7*cut*(1-cut))
+            +ahead*(-49-13*wind+57*cut+25*follow-56*back)
+            +up*(-3+wind+cut+9*follow*follow-12*back);
         double depth=FVector.Dot(ball-eye,MathLibrary.GetForwardVector(controller.ControlRotation));
-        var local=LabRipostePoint(ball,Math.Clamp(depth*.80,64,116));
-        // Blend in screen space. Interpolating from the idle thigh in world
-        // space would drag the knee through the near plane on the way in.
-        local+=new FVector(0,93,-68)*(1-weight);
+        // Keep the bent knee below the sight line during the backswing.
+        double tuck=1-kneeLead;
+        var local=LabRipostePoint(ball,Math.Clamp(depth*(.96+.24*tuck),87,178));
+        local+=new FVector(0,65,-55)*(1-weight);
         FVector Joint(FName name) => arms.GetBoneLocationByName(name,space);
         void Aim(FName a,FName b,FVector direction)
         {
@@ -410,10 +416,22 @@ public partial class ARegionLoopDirector
             var r=new FQuat(arms.GetBoneRotationByName(a,space));
             arms.SetBoneRotationByName(a,new FRotator(FQuat.Normalize(q)*r),space);
         }
-        double swing=cut+.58*follow-.73*back;
-        Aim("thigh_r","calf_r",ahead*.88+side*(.16-.27*swing)-up);
-        Aim("calf_r","foot_r",ahead*(.18+.56*swing)-side*(.08+.51*swing)-up);
-        Aim("foot_r","ball_r",ahead+side*(.20-.61*swing)-up*(.66-.30*follow));
+        var toe=FVector.Normalize(ahead+side*(.42-.68*cut-.46*follow+.69*back)-up*(.38+.20*wind+.03*cut));
+        var ankle=ball-toe*(Joint("ball_r")-Joint("foot_r")).Length();
+        var hip=MatPlant+side*(40-4*kneeLead-10*follow)+ahead*(6*kneeLead-5)+up*(76-5*MatSwing);
+        double thigh=(Joint("calf_r")-Joint("thigh_r")).Length();
+        double shin=(Joint("foot_r")-Joint("calf_r")).Length();
+        var line=FVector.Normalize(ankle-hip);
+        double reach=Math.Clamp((ankle-hip).Length(),Math.Abs(thigh-shin)+.5,thigh+shin-.5);
+        double along=(thigh*thigh-shin*shin+reach*reach)/(2*reach);
+        // Open the hip to the outside of the strike. An inward pole puts
+        // the knee directly between the player's eye and the contact.
+        var pole=ahead*(.17-.47*tuck+.47*back)+side*(1-.41*follow);
+        var bend=FVector.Normalize(pole-line*FVector.Dot(pole,line));
+        var upper=line*along+bend*Math.Sqrt(Math.Max(0,thigh*thigh-along*along));
+        Aim("thigh_r","calf_r",upper);
+        Aim("calf_r","foot_r",line*reach-upper);
+        Aim("foot_r","ball_r",toe);
         var shift=eye+view.RotateVector(local)-Joint("ball_r");
         arms.SetBoneLocationByName("thigh_r",Joint("thigh_r")+shift,space);
     }
@@ -427,11 +445,13 @@ public partial class ARegionLoopDirector
             ETraceTypeQuery.TraceTypeQuery1,false,new List<AActor>{player!,labSentry!},
             EDrawDebugTrace.None,out var hit,true))
             power=Math.Clamp((hit.Location-start).Length()/420,.10,1);
-        mesh.SetAllPhysicsLinearVelocity(axis*(610*power)+up*(269*Math.Sqrt(power)),false);
-        mesh.AddImpulse((axis*325+up*178)*power,"spine_05",true);
-        mesh.AddImpulse((axis*170+up*65)*power,"head",true);
-        mesh.AddImpulse(-axis*(205*power),"calf_l",true);
-        mesh.AddImpulse(-axis*(205*power),"calf_r",true);
+        // Start the turn at the shoulders. The far leg trails the hips.
+        mesh.SetAllPhysicsLinearVelocity(axis*(380*power)+up*(155*Math.Sqrt(power)),false);
+        mesh.SetAllPhysicsAngularVelocityInDegrees(up*(-117*power),false);
+        mesh.AddImpulse((axis*405+up*191)*power,"spine_05",true);
+        mesh.AddImpulse((axis*254+up*88)*power,"head",true);
+        mesh.AddImpulse(-axis*(263*power),"calf_l",true);
+        mesh.AddImpulse(-axis*(175*power),"calf_r",true);
     }
 
     private double HammerGrab(int side) => side<0
@@ -444,7 +464,7 @@ public partial class ARegionLoopDirector
         if (t>=HammerRelease)
         {
             var pose=PoseChainFist(side);
-            double clear=MatRise-RampLab(t,3.06,HammerEnd);
+            double clear=MatRise-RampLab(t,3.25,HammerEnd);
             return pose with { Wrist=pose.Wrist+new FVector(-4,8,side<0 ? -7 : -15)*clear };
         }
         double grip=HammerGrab(side);

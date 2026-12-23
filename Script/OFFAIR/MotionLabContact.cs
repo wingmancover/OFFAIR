@@ -234,39 +234,45 @@ public partial class ARegionLoopDirector
             double open=FormOpen(side);
             if (open<=.1) return;
             // Keep the four fingers together in the check and on palm impact.
-            var fingers=side<0 ? leftDigits : rightDigits;
-            var along=FVector.Normalize(view.RotateVector(palm));
-            var normal=FVector.Normalize(FVector.Cross(along,view.RotateVector(edge)))*side;
-            var across=FVector.Normalize(view.RotateVector(edge));
-            void Bend(FName fromBone,FName toBone,double curl,double lateral)
-            {
-                var a=FVector.Normalize(Joint(toBone)-Joint(fromBone));
-                var b=FVector.Normalize(along+normal*curl+across*lateral);
-                var delta=new FQuat(FVector.Cross(a,b),1+FVector.Dot(a,b));
-                if (delta.Length()<.0001) return;
-                var rot=new FQuat(arms.GetBoneRotationByName(fromBone,space));
-                var align=FQuat.Slerp(FQuat.Identity,FQuat.Normalize(delta),open*weight);
-                arms.SetBoneRotationByName(fromBone,new FRotator(align*rot),space);
-            }
-            for (int i=0;i<fingers.Count;i++)
-            {
-                var (root,mid,end)=fingers[i];
-                Bend(root,mid,.10,(i-1.5)*.068);
-                Bend(mid,end,.25,(i-1.5)*.035);
-            }
-            if (side<0)
-            {
-                Bend("thumb_01_l","thumb_02_l",.33,.54);
-                Bend("thumb_02_l","thumb_03_l",.36,-.07);
-            }
-            else
-            {
-                Bend("thumb_01_r","thumb_02_r",.33,.54);
-                Bend("thumb_02_r","thumb_03_r",.36,-.07);
-            }
+            ShapeOpenHand(arms,side,FVector.Normalize(view.RotateVector(palm)),
+                FVector.Normalize(view.RotateVector(edge)),open*weight,false);
         }
         Align(-1,"lowerarm_l","hand_l","middle_01_l","index_01_l","pinky_01_l");
         Align(1,"lowerarm_r","hand_r","middle_01_r","index_01_r","pinky_01_r");
+    }
+
+    private void ShapeOpenHand(UPoseableMeshComponent arms,int side,FVector along,FVector across,double weight,bool ready)
+    {
+        const EBoneSpaces space=EBoneSpaces.WorldSpace;
+        FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
+        var fingers=side<0 ? leftDigits : rightDigits;
+        var normal=FVector.Normalize(FVector.Cross(along,across))*side;
+        void Bend(FName fromBone,FName toBone,double curl,double lateral)
+        {
+            var a=FVector.Normalize(Joint(toBone)-Joint(fromBone));
+            var b=FVector.Normalize(along+normal*curl+across*lateral);
+            var delta=new FQuat(FVector.Cross(a,b),1+FVector.Dot(a,b));
+            if (delta.Length()<.0001) return;
+            var rot=new FQuat(arms.GetBoneRotationByName(fromBone,space));
+            var align=FQuat.Slerp(FQuat.Identity,FQuat.Normalize(delta),weight);
+            arms.SetBoneRotationByName(fromBone,new FRotator(align*rot),space);
+        }
+        for (int i=0;i<fingers.Count;i++)
+        {
+            var (root,mid,end)=fingers[i];
+            Bend(root,mid,ready ? .045 : .10,(i-1.5)*(ready ? .015 : .068));
+            Bend(mid,end,ready ? .14 : .25,(i-1.5)*(ready ? .01 : .035));
+        }
+        if (side<0)
+        {
+            Bend("thumb_01_l","thumb_02_l",.33,.54);
+            Bend("thumb_02_l","thumb_03_l",.36,-.07);
+        }
+        else
+        {
+            Bend("thumb_01_r","thumb_02_r",.33,.54);
+            Bend("thumb_02_r","thumb_03_r",.36,-.07);
+        }
     }
 
     private double FormTwist => !FormStrike ? .30 : fistBeat switch

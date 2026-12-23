@@ -210,7 +210,22 @@ def run():
         yield from stage.until(lambda:m.get_position()>=2.68,.38)
         if label=='white':
             yield from shot('kick-load')
-        yield from stage.until(lambda:prop('LabSentryHealth')==0,.49)
+        # The toe can land on the correct pixel even with the knee facing
+        # sideways. Measure the anatomical plane before and after impact.
+        samples=[]
+        def sample_leg():
+            space=u.BoneSpaces.WORLD_SPACE
+            names=('thigh_r','calf_r','foot_r','ball_r')
+            a,b,c,d=[arms.get_bone_location_by_name(n,space) for n in names]
+            upper,lower,toe=[ray/ray.length() for ray in (b-a,c-b,d-c)]
+            hinge=upper.cross(lower)
+            hinge/=max(.001,hinge.length())
+            roll=min(hinge.dot(arms.get_bone_rotation_by_name(n,space).get_up_vector()) for n in names[:3])
+            samples.append((roll,upper.dot(lower),lower.dot(toe),abs(hinge.dot(toe))))
+        def impact():
+            sample_leg()
+            return prop('LabSentryHealth')==0
+        yield from stage.until(impact,.49)
         eye=lens.get_world_location()
         head=m.get_socket_location('head')
         def foot_delta():
@@ -231,11 +246,23 @@ def run():
         if label=='white':
             yield from shot('kick-hit')
         yield from stage.until(lambda:fallen(victim),.24)
-        yield from play_time(.08)
+        def sample_for(seconds):
+            clock=lambda:u.GameplayStatics.get_time_seconds(stage.w)
+            end=clock()+seconds
+            while clock()<end:
+                sample_leg()
+                yield 0
+        yield from sample_for(.08)
         across=foot_delta()[0]
         if label=='white':
             yield from shot('kick-follow')
-        yield from play_time(.16)
+        yield from sample_for(.16)
+        roll,flex,ankle,twist=zip(*samples)
+        check(label+' hip knee and boot share hinge through recovery',min(roll)>.97 and max(twist)<.08,
+              [len(samples),round(min(roll),3),round(max(twist),3)])
+        check(label+' knee extends without locking and boot stays flexed',
+              min(flex)<.75 and .92<max(flex)<.995 and .38<min(ankle)<=max(ankle)<.77,
+              [round(x,3) for x in (min(flex),max(flex),min(ankle),max(ankle))])
         displacement=m.get_socket_location('head')-head
         travel=-displacement.dot(side)
         check(label+' sweeps across and launches guard',across<delta[0]-.10 and travel>24 and displacement.z>6,

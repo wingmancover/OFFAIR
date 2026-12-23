@@ -326,8 +326,25 @@ public partial class ARegionLoopDirector
                 var foot = arms.GetBoneLocationByName("foot_r",space);
                 var planted = UGameplayStatics.TransformWorldToFirstPerson(camera,foot,false);
                 var pose = new FQuat(arms.GetBoneRotationByName("foot_r",space));
-                Limb("thigh_r","calf_r","foot_r",rightFoot+(planted-rightFoot)*kick,
-                    forward+right*.52+up,FQuat.Slerp(rightShoe,pose,kick));
+                var target=rightFoot+(planted-rightFoot)*kick;
+                if (labHammerCombo)
+                {
+                    // Keep the shadow's knee in the same plane as the view
+                    // model while solving for the actual world hip position.
+                    var hinge=new FQuat(arms.GetBoneRotationByName("calf_r",space)).RotateVector(up);
+                    var pole=FVector.Normalize(FVector.Cross(target-Joint("thigh_r"),hinge));
+                    Limb("thigh_r","calf_r","foot_r",target,forward*(1-kick)+pole*kick,rightShoe);
+                    var upper=Joint("calf_r")-Joint("thigh_r");
+                    var lower=Joint("foot_r")-Joint("calf_r");
+                    var axis=FVector.Normalize(FVector.Cross(upper,lower));
+                    if (axis.Length()>.5)
+                    {
+                        MatSegment(mesh,"thigh_r","calf_r",upper,axis);
+                        MatSegment(mesh,"calf_r","foot_r",lower,axis);
+                    }
+                    Rotate("foot_r",FQuat.Slerp(rightShoe,pose,kick));
+                }
+                else Limb("thigh_r","calf_r","foot_r",target,forward+right*.52+up,FQuat.Slerp(rightShoe,pose,kick));
             }
         }
         if (LabArena) return;

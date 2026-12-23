@@ -110,6 +110,23 @@ def run():
               [row[0] for row in samples[:4]]==['R JAB','L HOOK','R BACKFIST','L PALM'] and
               all(row[1+i%2]>30 and row[1+i%2]>row[2-i%2]+5 for i,row in enumerate(samples[:4]))
               and hp()==(100 if miss else 20),samples)
+    # Let the alert transition settle before the first blow. The extended
+    # left and short right hand should be readable on either side of aim.
+    yield from reset()
+    yield from stage.until(lambda:prop('LabStance')=='READY',.45)
+    yield from play_time(.08)
+    left,right=wrist('l'),wrist('r')
+    check('Lead hand forward and higher than rear guard',left[0]>right[0]+6 and left[2]>right[2]+5
+          and left[1]<-6 and right[1]>6,[left,right])
+    for side,sign in (('l',-1),('r',1)):
+        def joint(name):
+            return arms.get_bone_location_by_name(name+'_'+side,u.BoneSpaces.WORLD_SPACE)
+        tip=joint('middle_03')
+        span=tip-joint('hand')
+        gap=(tip-lens.get_world_location()).dot(lens.get_right_vector())*sign
+        check('Open fingers clear centre '+side,span.length()>12 and span.dot(lens.get_up_vector())>7 and gap>3,
+              [round(span.length(),2),round(gap,2)])
+    yield from shot('ready-centre')
     yield from mash(True)
     yield from mash(False)
     yield from reset()

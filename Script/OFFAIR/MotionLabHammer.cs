@@ -376,19 +376,30 @@ public partial class ARegionLoopDirector
         Seat(1,"upperarm_r","lowerarm_r","hand_r","middle_01_r");
     }
 
-    // The left foot stays on its mark while the right knee leads the boot.
-    // Solve in the frozen throw frame, then project just once into the arm lens.
+    // The rig's local Z is the lateral axis of the right thigh, shin and shoe.
+    // Control both the lengthwise axis and roll. A single-vector aim leaves
+    // animation-dependent twist at the kneecap and ankle on the return swing.
+    private static void MatSegment(UPoseableMeshComponent mesh,FName joint,FName child,FVector aim,FVector hinge)
+    {
+        const EBoneSpaces space=EBoneSpaces.WorldSpace;
+        var original=new FQuat(mesh.GetBoneRotationByName(joint,space));
+        var from=mesh.GetBoneLocationByName(child,space)-mesh.GetBoneLocationByName(joint,space);
+        var basis=MathLibrary.MakeRotFromXZ(from,original.RotateVector(new FVector(0,0,1))).ToQuaternion;
+        var goal=MathLibrary.MakeRotFromXZ(aim,hinge).ToQuaternion;
+        mesh.SetBoneRotationByName(joint,new FRotator(goal*FQuat.Inverse(basis)*original),space);
+    }
+
     private FVector MatPlant => CastPoint(-23,53,10);
     private void SeatMatKick()
     {
         var arms=movingArms!;
         const EBoneSpaces space=EBoneSpaces.WorldSpace;
-        double t=HammerTime, weight=MatLeg;
-        double wind=RampLab(t,2.69,2.85);
-        double kneeLead=RampLab(t,2.78,2.99);
-        double strike=Math.Clamp((t-2.84)/(HammerKick-2.84),0,1);
-        double cut=strike*strike;
-        double follow=1-Math.Pow(1-Math.Clamp((t-HammerKick)/.15,0,1),2);
+        double t=HammerTime;
+        double wind=RampLab(t,2.67,2.82);
+        double lead=RampLab(t,2.76,2.98);
+        double snap=RampLab(t,2.86,3.025);
+        double cut=RampLab(t,2.835,3.065);
+        double follow=RampLab(t,HammerKick,3.15);
         double back=RampLab(t,3.15,3.36);
         var up=new FVector(0,0,1);
         var side=MatRight;
@@ -396,44 +407,38 @@ public partial class ARegionLoopDirector
         var view=controller!.ControlRotation.ToQuaternion;
         var eye=bodyEye!.GetSocketLocation(default);
         var head=labSentryDown ? kickHead : labManny!.GetSocketLocation("head");
-        // Draw back behind the planted foot. Curve in close to the deck and
-        // carry through, without following the head once physics takes over.
-        var ball=head+side*(34+15*wind-41*cut-45*follow+56*back+7*cut*(1-cut))
-            +ahead*(-49-13*wind+57*cut+25*follow-56*back)
-            +up*(-3+wind+cut+9*follow*follow-12*back);
+
+        // One rotating plane for the whole leg. Lead from the hip, let the
+        // shin catch up late and keep a soft bend past contact. The instep
+        // follows the shin, instead of pointing independently at the victim.
+        const double rad=Math.PI/180;
+        double yaw=rad*(11-33*cut-6*follow+36*back);
+        double bank=rad*(-4+25*cut+3*follow-24*back);
+        var front=ahead*Math.Cos(yaw)+side*Math.Sin(yaw);
+        var across=side*Math.Cos(yaw)-ahead*Math.Sin(yaw);
+        var down=-up*Math.Cos(bank)-across*Math.Sin(bank);
+        var hinge=across*Math.Cos(bank)-up*Math.Sin(bank);
+        FVector Segment(double pitch) => down*Math.Cos(rad*pitch)+front*Math.Sin(rad*pitch);
+        double thigh=12+7*wind+35*lead+6*follow-41*back;
+        double knee=26+32*wind-43*snap-5*follow+25*back;
+        double ankle=58-9*snap+4*back;
+        MatSegment(arms,"thigh_r","calf_r",Segment(thigh),hinge);
+        MatSegment(arms,"calf_r","foot_r",Segment(thigh-knee),hinge);
+        MatSegment(arms,"foot_r","ball_r",Segment(thigh-knee+ankle),hinge);
+
+        // Match the boot to the head in the owner lens by translating the
+        // whole chain once. No change of segment lengths or camera-driven roll.
+        var ball=head+side*(31+12*wind-44*cut-32*follow+56*back)
+            +ahead*(-64-9*wind+85*cut+13*follow-68*back)
+            +up*(-4+4*wind-2*cut+12*follow-13*back);
         double depth=FVector.Dot(ball-eye,MathLibrary.GetForwardVector(controller.ControlRotation));
-        // Keep the bent knee below the sight line during the backswing.
-        double tuck=1-kneeLead;
-        var local=LabRipostePoint(ball,Math.Clamp(depth*(.96+.24*tuck),87,178));
-        local+=new FVector(0,65,-55)*(1-weight);
-        FVector Joint(FName name) => arms.GetBoneLocationByName(name,space);
-        void Aim(FName a,FName b,FVector direction)
-        {
-            var old=FVector.Normalize(Joint(b)-Joint(a));
-            var next=FVector.Normalize(direction);
-            var q=new FQuat(FVector.Cross(old,next),1+FVector.Dot(old,next));
-            if (q.Length()<.0001) return;
-            var r=new FQuat(arms.GetBoneRotationByName(a,space));
-            arms.SetBoneRotationByName(a,new FRotator(FQuat.Normalize(q)*r),space);
-        }
-        var toe=FVector.Normalize(ahead+side*(.42-.68*cut-.46*follow+.69*back)-up*(.38+.20*wind+.03*cut));
-        var ankle=ball-toe*(Joint("ball_r")-Joint("foot_r")).Length();
-        var hip=MatPlant+side*(40-4*kneeLead-10*follow)+ahead*(6*kneeLead-5)+up*(76-5*MatSwing);
-        double thigh=(Joint("calf_r")-Joint("thigh_r")).Length();
-        double shin=(Joint("foot_r")-Joint("calf_r")).Length();
-        var line=FVector.Normalize(ankle-hip);
-        double reach=Math.Clamp((ankle-hip).Length(),Math.Abs(thigh-shin)+.5,thigh+shin-.5);
-        double along=(thigh*thigh-shin*shin+reach*reach)/(2*reach);
-        // Open the hip to the outside of the strike. An inward pole puts
-        // the knee directly between the player's eye and the contact.
-        var pole=ahead*(.17-.47*tuck+.47*back)+side*(1-.41*follow);
-        var bend=FVector.Normalize(pole-line*FVector.Dot(pole,line));
-        var upper=line*along+bend*Math.Sqrt(Math.Max(0,thigh*thigh-along*along));
-        Aim("thigh_r","calf_r",upper);
-        Aim("calf_r","foot_r",line*reach-upper);
-        Aim("foot_r","ball_r",toe);
-        var shift=eye+view.RotateVector(local)-Joint("ball_r");
-        arms.SetBoneLocationByName("thigh_r",Joint("thigh_r")+shift,space);
+        var local=LabRipostePoint(ball,Math.Clamp(depth*.96,98,178));
+        // The chamber is below the lens. Ease the thigh into the lower
+        // corner as the knee opens, keeping the head in view throughout.
+        local+=new FVector(24,9,-43)*(1-RampLab(t,2.81,2.995));
+        local+=new FVector(0,50,-72)*(1-MatLeg);
+        var shift=eye+view.RotateVector(local)-arms.GetBoneLocationByName("ball_r",space);
+        arms.SetBoneLocationByName("thigh_r",arms.GetBoneLocationByName("thigh_r",space)+shift,space);
     }
 
     private void LaunchMatKick(USkeletalMeshComponent mesh,FVector axis)

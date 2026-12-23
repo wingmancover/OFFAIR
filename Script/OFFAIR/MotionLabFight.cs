@@ -616,7 +616,15 @@ public partial class ARegionLoopDirector
         void Fist(int side,FName hand,FName thumb)
         {
             if (PairedFinish && OpenFinishHand(side)>.1) return;
-            if (FormOpen(side)>.1)
+            double ready=ReadyPalm(side);
+            if (ready>.1)
+            {
+                var direction=FVector.Normalize(Joint(side<0 ? "middle_01_l" : "middle_01_r")-Joint(hand));
+                var radial=FVector.Normalize(Joint(side<0 ? "index_01_l" : "index_01_r")
+                    -Joint(side<0 ? "pinky_01_l" : "pinky_01_r"));
+                ShapeOpenHand(arms,side,direction,radial,ready*close,true);
+            }
+            if (FormOpen(side)>.1 || ready>.1)
             {
                 var size=arms.GetBoneScaleByName(hand,space);
                 arms.SetBoneScaleByName(hand,size*(1-.14*close),space);
@@ -691,6 +699,23 @@ public partial class ARegionLoopDirector
         arms.SetBoneLocationByName(shoulder,Joint(shoulder)+shift,space);
     }
 
+    // Lead with a light left asking hand. The shorter right guard protects
+    // the centre. Release both into the existing strike, dodge or prop grip.
+    private double ReadyPalm(int side)
+    {
+        if (labGuard<=0 || !LabMeleeEquipped || LabLeftOccupied || LabDazed || LabFinishing
+            || LabCarryBusy || labClimbing || labDodgeReturning || RemoteActive || LabSliding
+            || LabAirStrike || labCounterStrike || LabSwitching) return 0;
+        double pose=1;
+        if (labStrikeSide!=0)
+        {
+            if (!FormStrike || powerFist) return 0;
+            pose=1-RampLab(FistPoseTime,0,.056)+RampLab(FistPoseTime,.19,JabLength);
+            pose*=1-FistCoil;
+        }
+        return pose*(1-DodgeSwing)*RampLab(labGuard,side<0 ? .20 : 0,side<0 ? 1 : .74);
+    }
+
     private LabHand PoseLabFight(LabHand pose,int side)
     {
         double amount = SmoothLab(labGuard);
@@ -754,9 +779,19 @@ public partial class ARegionLoopDirector
             }
         }
         wrist+=LabBrokenWrist(side);
+        double guardWeight=ReadyPalm(side);
         double open=FormOpen(side);
+        double pitch=pose.Pitch;
+        if (guardWeight>0)
+        {
+            var guard=side<0 ? new FVector(36,11.5,-8.1+breath) : new FVector(26,10.6,-17.8+breath);
+            wrist+=(guard-wrist)*guardWeight;
+            brace+=(-1.12-brace)*guardWeight;
+            open+=(1-open)*guardWeight;
+            pitch+=((side<0 ? 1.04 : 1.60)-pitch)*guardWeight;
+        }
         return pose with {
-            Wrist=pose.Wrist+(wrist-pose.Wrist)*amount, Open=pose.Open+(open-pose.Open)*amount,
+            Pitch=pitch, Wrist=pose.Wrist+(wrist-pose.Wrist)*amount, Open=pose.Open+(open-pose.Open)*amount,
             Brace=pose.Brace+(brace-pose.Brace)*amount, Fist=pose.Fist+(1-open-pose.Fist)*amount,
             Gesture=LabAirStrike ? pose.Gesture*(1-amount) : pose.Gesture
         };

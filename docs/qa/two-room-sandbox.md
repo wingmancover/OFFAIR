@@ -1,5 +1,13 @@
 # 双房间改图副本
 
+## 2026-12-23 · 咏春起手与处决扫踢关节
+
+隔离工程使用 Windows UE 5.8.3 和项目固定的 .NET SDK 10.0.403。托管构建成功。离屏 PIE 以每秒 60 帧运行，站位和敌人招式受控，通过引擎按键事件触发。前后手布局参考[咏春护手说明](https://wingchunbrisbane.com.au/wing-chun-notes/master-tses-wing-chun-notes-15/)，间距按本项目第一人称镜头调整。
+
+- [普攻与受击](../../Tools/unreal/validate_lab_reactions.py)通过 40 项。警戒姿势下左腕比右腕靠前约 9 cm、抬高约 9 cm。核对手指展开、两手不遮挡准心、连击、蓄力和重开。
+- [处决](../../Tools/unreal/validate_lab_finishes.py)通过 174 项。白光闪避接摔投和两次低血摔投分别采样 34、35、35 次。对比膝关节弯曲面的法线和右腿三段的侧轴，核对鞋尖方向、屈膝与踝角，复查十一拳、头侧命中、击飞和重开。复看擂台起手接普攻及扫踢的第一人称逐帧回放。
+- [全身模型与监控](../../Tools/unreal/validate_lab_world.py)通过 37 项。未单独逐帧验收第三人称扫踢，未实测实体键鼠、其他帧率、打包或 macOS。构建保留既有 CS8604 警告，离屏启动仍有两条既有的 LogAutomationTest Condition failed。
+
 ## 2026-12-23 · 普攻节奏、扫踢与两套双人动作
 
 在隔离分支用 Windows UE 5.8.3 和 .NET SDK 10.0.403 构建托管代码。离屏 PIE 以每秒 60 帧运行，使用受控站位和引擎按键事件。动作节奏参考 [《师父》的双人动捕和实机示范](https://www.youtube.com/watch?v=6gskZdJ8rF8&t=110s)及[武术指导的编排说明](https://www.benjamincolussi.com/sifu-the-game)。本次只在引擎内生成两段隔离场守卫动画，未保存地图或修改共享骨架。

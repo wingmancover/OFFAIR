@@ -66,10 +66,11 @@ public partial class ARegionLoopDirector
 
     // Read the active beat, not the selected target or moving fist. When
     // interrupted the windup ceases immediately, including between chain links.
-    internal bool LabThreat(out float angle,out float progress,out float flash,out bool red,out bool pending)
+    internal bool LabThreat(out float angle,out int frame,out bool red)
     {
-        angle=progress=flash=0;
-        red=pending=false;
+        angle=0;
+        frame=0;
+        red=false;
         if (LabFinishing || LabClashActive || LabSettingsOpen || !Alive(controller) ||
             !Alive(labSentry) || labSentryDown || labSentry!.ActorHiddenInGame) return false;
         if (!WindingUp)
@@ -78,20 +79,21 @@ public partial class ARegionLoopDirector
             // before committing. Don't predict an attack that hasn't been chosen.
             if (opponent!=leadGuard || opponent.PunchSide!=0 || blindTell<=0 ||
                 attackTurn>=0 || Math.Abs(GuardBearing(opponent))<=80) return false;
-            pending=true;
-            progress=(float)Math.Clamp(blindTell/BlindLead,0,1);
         }
         else
         {
             red=HammerWinding;
-            progress=(float)LabCharge;
-            // Don't invite a dodge early. The outer crescent finishes closing
-            // just as a new Ctrl press qualifies for the perfect outcome.
-            flash=PunchContact-opponent.PunchTime<=PerfectSlipLead ? 1 : 0;
+            // Uniform travel until the real timing boundary, then count down
+            // the remaining perfect window. Each beat owns its own clock.
+            double left=PunchContact-opponent.PunchTime;
+            frame=left<=PerfectSlipLead
+                ? 24+Math.Clamp((int)(8*(1-left/PerfectSlipLead)),0,7)
+                : 1+Math.Clamp((int)(23*opponent.PunchTime/(PunchContact-PerfectSlipLead)),0,22);
         }
         var from=labSentry.ActorLocation-player!.ActorLocation;
         from.Z=0;
-        if (from.Length()>380 || !ClearLabSight(labSentry.ActorLocation+new FVector(0,0,136),
+        // A committed punch cannot turn around after the player gets behind it.
+        if (!InGuardArc(-from) || from.Length()>380 || !ClearLabSight(labSentry.ActorLocation+new FVector(0,0,136),
             player.ActorLocation)) return false;
         angle=(float)GuardBearing(opponent);
         return true;
@@ -125,7 +127,9 @@ public partial class ARegionLoopDirector
             // Contact is consumed once. Follow-ups require a new attack edge.
             counterLeft=.44;
             dodgeThreat=false;
-            perfectSlip=slipAge<=PerfectSlipLead;
+            // Remember the actual attack through the slow motion and return step.
+            slipFinish=slipAge>PerfectSlipLead ? SlipFinish.None :
+                HammerAttack ? SlipFinish.Clash : SlipFinish.Chain;
             if (perfectSlip) BeginDodgeFocus();
             if (labStepCue?.Value is { } cue) UGameplayStatics.SpawnSound2D(cue,.55f,1.17f);
             return;
@@ -168,27 +172,18 @@ public partial class ARegionHUD
 
     private void DrawLabThreat(ARegionLoopDirector stage)
     {
-        if (stage.LabThreatArc is not { } arc ||
-            !stage.LabThreat(out float angle,out float progress,out float flash,out bool red,out bool pending)) return;
-        float yaw=Math.Abs(angle);
-        // A pair in front, one on the threatening side, bending down behind
-        // the player. Both sides meet at the back without a +/-180 degree pop.
-        float rear=Math.Clamp((yaw-95)/85,0,1);
-        float opposite=1-Math.Clamp((yaw-12)/24,0,1)+Math.Clamp((yaw-154)/25,0,1);
-        float radius=pending ? 139-14*progress : 125-47*progress;
-        float length=pending ? 57+18*progress : (red ? 107 : 86)+35*progress;
-        for (int sign=-1;sign<=1;sign+=2)
-        {
-            float side=angle*sign>=0 ? 1 : opposite;
-            if (side<=0) continue;
-            float a=90-sign*(90-54*rear);
-            float alpha=side*(pending ? .28f+.31f*progress : .65f+.35f*progress);
-            var tint=red ? new FLinearColor(.82f+.18f*progress,.014f,.006f,alpha)
-                         : new FLinearColor(1,1,1,alpha);
-            ThreatArc(arc,a,radius,length,tint);
-            // The short inner stroke lights at the actual perfect-dodge boundary.
-            if (flash>0)
-                ThreatArc(arc,a,radius-15,59+12*flash,new FLinearColor(1,red ? .35f : 1,red ? .2f : 1,side*flash));
-        }
+        if (stage.LabThreatDial is not { } dial ||
+            !stage.LabThreat(out float angle,out int frame,out bool red)) return;
+        // Top is ahead, bottom is behind. Use the same world bearing as the
+        // hit indicator, without snapping to a quadrant when the player turns.
+        float a=angle*MathF.PI/180;
+        float scale=(frame==0 ? .73f : .85f)*unit;
+        float x=viewW*.5f*unit+134*scale*MathF.Sin(a);
+        float y=viewH*.5f*unit-134*scale*MathF.Cos(a);
+        float opacity=frame==0 ? .62f : Math.Min(1,.82f+.01f*frame);
+        var tint=red ? new FLinearColor(1,.018f,.008f,opacity) : new FLinearColor(1,1,1,opacity);
+        DrawTexture(dial,x-128*scale,y-64*scale,256*scale,128*scale,
+            frame%8/8f,frame/8*.25f,.125f,.25f,tint,EBlendMode.BLEND_Translucent,
+            1,false,angle,new FVector2D(.5,.5));
     }
 }

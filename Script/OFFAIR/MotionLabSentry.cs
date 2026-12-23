@@ -16,7 +16,7 @@ public partial class ARegionLoopDirector
     {
         get
         {
-            double phase=clashFinish ? (labStrikeAge+ClashLead)/(ClashLead+FinishHit) :
+            double phase=clashFinish ? (labStrikeAge+ClashLead)/(ClashLead+ClashPress+FinishHit) :
                 labHammerCombo ? HammerTime/HammerEnd : LabTakePhase;
             return (float)(RampLab(phase,0,.17)-RampLab(phase,.83,1));
         }

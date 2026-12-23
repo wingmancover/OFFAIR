@@ -11,7 +11,7 @@ public partial class ARegionLoopDirector
     private const double JabContact = .115, JabLength = .285, UpperContact = .29, UpperLength = .78;
     private const int AirDamage=36, PowerDamage=32;
     // Horizontal punch ranges in cm. Grabs and executions still require close contact.
-    private const double FistReach=145, InterceptReach=165, JumpReach=160;
+    private const double FistReach=172, InterceptReach=190, JumpReach=185;
     private const double FistChargeTime=.42, PowerContact=.145, PowerLength=.455;
     private bool windingFist, powerFist;
     private double fistHold;
@@ -187,7 +187,7 @@ public partial class ARegionLoopDirector
             distance=toBody.Length();
             bool clear=distance is >1 and <InterceptReach && height is >35 and <145 &&
                 ClearLabSight(chest,player.ActorLocation);
-            reachable=clear && distance<145;
+            reachable=clear && distance<=FinishReach;
             front=clear && InGuardArc(toBody);
             // A descending fist reaches below the normal height band. This must
             // not extend the sentry's reach or the player's execution range.
@@ -200,7 +200,7 @@ public partial class ARegionLoopDirector
         bool boxing=melee && present && LabGuardAggressive && distance>1 && distance<=235
             && LookingAtLabAttack(toBody) && !LabSprintHeld;
         bool facing=melee && front && LookingAtLabAttack(toBody);
-        bool counterTarget=melee && present && distance is >1 and <270 &&
+        bool counterTarget=melee && present && distance>1 && distance<StrikeReach+DodgeRange+10 &&
             FVector.Dot(MathLibrary.GetForwardVector(controller!.ControlRotation),-toBody)>distance*.43 &&
             ClearLabSight(bodyEye!.GetSocketLocation(default),chest);
         if (counterLeft>0 && !counterTarget) ClearLabSlip();
@@ -217,11 +217,12 @@ public partial class ARegionLoopDirector
                 // Recheck reach for both follow-ups after stepping back in.
                 if (reachable && CanReachLabGuard(chest))
                 {
-                    if (perfectSlip) BeginClashFinish();
+                    if (slipFinish==SlipFinish.Clash) BeginClashFinish();
+                    else if (slipFinish==SlipFinish.Chain) BeginFrontFinish(throwFirst:false);
                     else BeginLabStrike(true);
                     return;
                 }
-                if (labDodgeReturning || forwardSlip && distance<=142) ClearLabSlip();
+                if (labDodgeReturning || forwardSlip && distance<=FinishReach) ClearLabSlip();
                 else StartDodgeReturn();
             }
         }
@@ -258,7 +259,7 @@ public partial class ARegionLoopDirector
         if (counterLeft>0) PromptText=perfectSlip ? "[LMB]  Finish" : "[LMB]  Counter";
         else if (LabGuardFinishable && CanReachLabGuard()) PromptText="[E]  Finish";
         else if (facing && LabSentryGuarding && CanReachLabGuard()) PromptText="[E]  Break guard     [Hold LMB]  Heavy";
-        else if (boxing && HammerWinding) PromptText="[CTRL]  Dodge";
+        else if (boxing && HammerWinding && InGuardArc(toBody) && PromptText.Length==0) PromptText="[CTRL]  Dodge";
         else if (windingFist && FistLoaded) PromptText="[Release LMB]  Heavy strike";
         else if (melee && airborne && !labAirSpent && !striking && PromptText.Length==0)
             PromptText="[LMB]  Jump strike";
@@ -534,7 +535,7 @@ public partial class ARegionLoopDirector
         }
         if (LabClashActive)
         {
-            if (labStrikeAge<=0 || labStrikeAge>.84) Fist(-1,"hand_l","thumb_01_l");
+            if (ClashTime<=0 || ClashTime>.84) Fist(-1,"hand_l","thumb_01_l");
             Fist(1,"hand_r","thumb_01_r");
             return;
         }

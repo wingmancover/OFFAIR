@@ -19,7 +19,8 @@ public partial class ARegionLoopDirector
     internal float LabCriticalPulse => Health is >0 and <=30
         ? (float)((.21+.20*(1-Health/30))*(1+.29*Math.Cos(labTime*5.8))) : 0;
 
-    private TStrongObjectPtr<UTexture2D>? injuryEdge,injuryDrops,threatArc;
+    private TStrongObjectPtr<UTexture2D>? injuryEdge,injuryDrops,threatArc,threatDial;
+    internal UTexture2D? LabThreatDial => threatDial?.Value;
     internal UTexture2D? LabInjuryEdge => injuryEdge?.Value;
     internal UTexture2D? LabInjuryDrops => injuryDrops?.Value;
     internal UTexture2D? LabThreatArc => threatArc?.Value;
@@ -104,6 +105,43 @@ public partial class ARegionLoopDirector
             Ink(blade,y*aw+x,ink,ink,ink,Math.Max(core,.86*rim+.52*halo*(1-rim)));
         }
         threatArc=new(RenderingLibrary.ImportBufferAsTexture2D(blade));
+
+        // One small atlas, one HUD draw per threat. Frame zero is the bearing
+        // alone. The two strips close on the pointer, then a second point fires.
+        const int tw=256, th=128, stride=8*tw;
+        var dial=Sheet(stride,4*th);
+        for (int y=0;y<th;y++)
+        for (int x=0;x<tw;x++)
+        {
+            double u=Math.Abs(x+.5-tw*.5), v=y+.5;
+            double r=Math.Sqrt(u*u+(198-v)*(198-v));
+            double angle=Math.Atan2(u,198-v);
+            double radial=Math.Abs(r-124);
+            double tip=v-.68*u;
+            for (int frame=0;frame<32;frame++)
+            {
+                bool live=frame>=24;
+                double progress=live ? 1 : frame/23.0;
+                double left=live ? (32-frame)/8.0 : 1;
+                double arrow=Math.Max(u-33,Math.Abs(tip-37)-(live ? 9 : 6));
+                // The central arrow always points away from the reticle.
+                double accent=live ? Math.Max(u-22,Math.Abs(tip-14)-3.5) : 256;
+                double span=(angle-.79)*124;
+                double thickness=6-2.5*RampLab(angle,.49,.8);
+                double track=Math.Max(radial-thickness,span);
+                double fill=Math.Max(radial-thickness+(live ? 0 : 1.2),
+                    Math.Max((angle-.79*left)*124,((1-progress)*.74-angle)*124));
+                double outline=Math.Min(arrow,Math.Min(accent,frame==0 ? 256 : track));
+                if (outline>5) continue;
+                double bright=Math.Min(arrow,Math.Min(accent,frame==0 ? 256 : fill));
+                double alpha=1-RampLab(outline,1.5,4.8);
+                double ink=1-RampLab(bright,-1.25,1.25);
+                if (frame>0 && track<0) ink=Math.Max(ink,.21);
+                int c=(int)(255*ink);
+                Ink(dial,(frame/8*th+y)*stride+frame%8*tw+x,c,c,c,alpha*(.80+.20*ink));
+            }
+        }
+        threatDial=new(RenderingLibrary.ImportBufferAsTexture2D(dial));
 
         // Clusters of elongated droplets with uneven edges and a dark rim.
         const int width=960,height=256;

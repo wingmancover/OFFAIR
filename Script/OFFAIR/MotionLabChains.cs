@@ -80,7 +80,7 @@ public partial class ARegionLoopDirector
 
     // Metres on the engagement line are spent as real footwork. The short
     // contact test is separate, so leaving the lane can still make a fist miss.
-    private const double StepReach=190, HeavyStepReach=230, StrikeReach=148, ImpactGap=118;
+    private const double StepReach=220, HeavyStepReach=265, StrikeReach=170, ImpactGap=118;
 
     private bool CanStartLabStep(FVector offset)
     {

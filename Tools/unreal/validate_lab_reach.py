@@ -67,20 +67,35 @@ def run():
             yield from play_time(.17)
             yield from shot(f'hurt-{d}')
 
+    for t,label in [(.12,'early'),(.44,'mid'),(.69,'closing'),(.76,'perfect'),(.84,'release')]:
+        yield from reset(6,112)
+        yield from play_time(t)
+        yield from shot('timing-'+label)
+        check('Red timing '+label,prop('Health')==100 and prop('LabAlert')=='Chase',prop('Health'))
+    # A retreat after commitment tests contact range independently of step-in.
+    for dist,health in ((164,72),(177,100)):
+        yield from reset(6,118)
+        yield from play_time(.53)
+        mark=sentry().get_actor_location()
+        stage.pos(mark.x+dist,mark.y)
+        before=gap()
+        yield from play_time(.47)
+        check('Strike boundary '+str(dist),abs(before-dist)<1 and prop('Health')==health,
+              [before,gap(),prop('Health')])
     # Strike the stationary guard from behind to isolate the reach from his step-in.
-    for dist,hp_after in [(142,82),(153,100)]:
+    for dist,hp_after in [(142,82),(153,82),(169,82),(176,100)]:
         yield from reset(2,-dist)
         yield from tap('LeftMouseButton',.11)
         check('Player jab at '+str(dist),hp()==hp_after,[gap(),hp()])
-    yield from reset(2,-142)
+    yield from reset(2,-169)
     down('LeftMouseButton',True)
     try:
         yield from play_time(.47)
     finally:
         down('LeftMouseButton',False)
     yield from play_time(.18)
-    check('Charged fist at 142',hp()==68,[gap(),hp()])
-    yield from reset(2,-142)
+    check('Charged fist at 169',hp()==68,[gap(),hp()])
+    yield from reset(2,-169)
     shutter=prop('TutorialGate')
     saved=shutter.get_actor_transform()
     try:
@@ -89,11 +104,25 @@ def run():
         check('Longer fist still stops at cover',hp()==100,hp())
     finally:
         shutter.set_actor_transform(saved,False,True)
-    yield from reset(3,158)
-    yield from tap('LeftMouseButton',.16)
-    check('Extended interrupt at 158',hp()==82 and prop('Health')==100,[gap(),hp()])
+    # Commit from a stationary start, then reposition. A lunge from 184
+    # would already have closed to normal jab range before the fist lands.
+    for dist,expected in ((184,82),(194,100)):
+        yield from reset(3,118)
+        yield from play_time(.07)
+        mark=sentry().get_actor_location()
+        stage.pos(mark.x+dist,mark.y)
+        yield from tap('LeftMouseButton',0)
+        before=gap()
+        if expected<100:
+            yield from stage.until(lambda:hp()<100,.15)
+        else:
+            yield from play_time(.13)
+        # Measure on contact, relative to the actual fighter rather than its spawn mark.
+        check('Interrupt boundary '+str(dist),abs(before-dist)<1 and
+              (172<gap()<190 if expected<100 else gap()>=190) and hp()==expected and prop('Health')==100,
+              [before,gap(),hp()])
 
-    for d,dist in [(2,112),(6,112),(6,82),(2,185),(6,225)]:
+    for d,dist in [(2,112),(6,112),(6,82),(2,185),(6,225),(2,215),(6,258)]:
         yield from reset(d,dist)
         m=sentry().skeletal_mesh_component
         first=gap()

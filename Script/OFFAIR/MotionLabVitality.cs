@@ -58,6 +58,11 @@ public partial class ARegionHUD
         float cx=(float)point.X/unit, y=(float)point.Y/unit-21;
         if (cx<0 || cx>viewW || y<3 || y>viewH-16) return false;
         float w=Math.Min(stage.LabArena ? 132 : 192,viewW*.21f);
+        // Keep the bearing dial clear even before the guard starts winding up.
+        // Ease the strip back onto the head as it moves away from the reticle.
+        float side=Math.Max(0,Math.Abs(cx-viewW*.5f)-w*.5f-48);
+        float lift=Math.Clamp((255-side)/90,0,1)*Math.Clamp((viewH*.5f+200-y)/180,0,1);
+        y-=Math.Max(0,y-(viewH*.5f-190))*lift;
         if (stage.LabArena)
         {
             // Reserve room for the shield, HP number and weak-state caption.

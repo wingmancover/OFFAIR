@@ -202,7 +202,7 @@ def run():
         down('LeftControl',False)
     check('Side guard earns perfect dodge',prop('LabStance')=='PERFECT' and .19<rate()<.21,state())
     yield from tap('LeftMouseButton',.42)
-    check('Finisher locks to the attacker',prop('LabStance')=='CLASH' and rate()==1 and
+    check('White chain locks to the attacker',prop('LabStance')=='TAKEDOWN' and rate()==1 and
           pc.is_move_input_ignored() and pc.is_look_input_ignored(),state())
     yield from play_time(2.57)
     check('Only the dodged guard is finished',downed(victim) and sum(downed(a) for a in trio)==1

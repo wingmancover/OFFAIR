@@ -11,20 +11,25 @@ public partial class ARegionLoopDirector
     private TStrongObjectPtr<UAnimSequence>? labClashClip;
     private const double PullHit=.25, KneeHit=.55, FinishHit=.96;
     private bool LabClashCombo, elbowBreak, clashFinish;
-    private const double ClashLead=.185;
+    private const double ClashLead=.37, ClashPress=.24;
+    // Keep both fists planted while the shoulders compress, then resume
+    // the wrist-pull clip. E guard breaks play without this contact phase.
+    private double ClashTime => clashFinish ? labStrikeAge-Math.Clamp(labStrikeAge,0,ClashPress) : labStrikeAge;
+    private double ClashDraw => clashFinish ? RampLab(labStrikeAge,-ClashLead,-.15)-RampLab(labStrikeAge,-.15,0) : 0;
+    private double ClashPush => clashFinish ? RampLab(labStrikeAge,.025,.19)-RampLab(labStrikeAge,.19,.39) : 0;
     private FRotator clashLook, clashFacing;
     private double clashStartFrame, clashSpacing;
     private double ClashFist => clashFinish
-        ? RampLab(labStrikeAge,-ClashLead,0)-RampLab(labStrikeAge,.025,.17) : 0;
+        ? RampLab(ClashTime,-.15,0)-RampLab(ClashTime,.025,.17) : 0;
     private FVector ClashPoint => labManny!.GetSocketLocation("middle_01_r");
     private bool LabClashActive => LabClashCombo;
     private string ClashStance => clashFinish ? "CLASH"
         : labStrikeAge<.31 ? "WRIST PULL" : elbowBreak ? "ELBOW" : "KNEE";
     private FVector ClashAxis => MathLibrary.GetRightVector(labSentry!.ActorRotation);
     private double ClashKnee => LabClashCombo && (!elbowBreak || clashFinish)
-        ? RampLab(labStrikeAge,.27,KneeHit)-RampLab(labStrikeAge,.60,.80) : 0;
+        ? RampLab(ClashTime,.27,KneeHit)-RampLab(ClashTime,.60,.80) : 0;
     private double ClashGrip => LabClashCombo
-        ? RampLab(labStrikeAge,0,.135)-RampLab(labStrikeAge,.57,.76) : 0;
+        ? RampLab(ClashTime,0,.135)-RampLab(ClashTime,.57,.76) : 0;
 
     // Move along the committed attack lane. Never drag either capsule through
     // cover, the opponent, a ledge, or the patrol boundary.
@@ -51,10 +56,10 @@ public partial class ARegionLoopDirector
             return;
         }
         EnsureLabImpactCamera();
-        double t=labStrikeAge;
+        double t=ClashTime;
         double down=RampLab(t,.06,.26)-RampLab(t,.56,.78);
         double knee=ClashKnee;
-        double turn=elbowBreak ? RampLab(t,.59,.81)-RampLab(t,.81,1.01) : 0;
+        double turn=(elbowBreak ? RampLab(t,.59,.81)-RampLab(t,.81,1.01) : 0)+.85*ClashDraw-.42*ClashPush;
         double follow=elbowBreak ? RampLab(t,.88,1.02)-RampLab(t,1.02,1.19) : 0;
         if (labImpactCamera is not null)
             labImpactCamera.Framing=new FRotator(-15*down-9*knee, -3*down+3*turn-4*follow, -3*down+3*turn-4*follow);
@@ -122,29 +127,34 @@ public partial class ARegionLoopDirector
 
     private void AdvanceClashFinish(double delta)
     {
-        double from=labStrikeAge;
-        double t=labStrikeAge=from+delta;
+        double from=ClashTime;
+        labStrikeAge+=delta;
+        double t=ClashTime;
         var guard=labSentry!;
-        double enter=RampLab(t,-ClashLead,0);
+        double enter=RampLab(t,-ClashLead,-.035);
         double yaw=MathLibrary.MakeRotFromX(-GuardOffset(opponent)).Yaw-90;
         guard.SetActorRotation(new FRotator(0,clashFacing.Yaw+
             Math.IEEERemainder(yaw-clashFacing.Yaw,360)*enter,0),false);
         double Travel(double age) => -clashSpacing*RampLab(age,-ClashLead,-.02)+16*RampLab(age,.08,.27);
         ShiftClashGuard(Travel(t)-Travel(from));
+        if (from<-.15 && t>=-.15 && labJabAir?.Value is { } rush)
+            UGameplayStatics.SpawnSound2D(rush,.88f,1.09f);
         var aim=MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),
             guard.ActorLocation+new FVector(0,0,146));
         controller!.ControlRotation=new FRotator(
             clashLook.Pitch+Math.IEEERemainder(aim.Pitch-clashLook.Pitch,360)*enter,
             clashLook.Yaw+Math.IEEERemainder(aim.Yaw-clashLook.Yaw,360)*enter,0);
         // Frame 36 and frame 60 have the same knuckle and wrist positions.
-        labManny!.SetPosition((float)(t<0 ? (clashStartFrame+(36-clashStartFrame)*enter)/60 : 1+t),false);
+        double load=clashStartFrame+(26-clashStartFrame)*RampLab(t,-ClashLead,-.15);
+        double drive=load+(36-load)*RampLab(t,-.15,0);
+        labManny!.SetPosition((float)(t<0 ? drive/60 : 1+t),false);
         if (from<0 && t>=0)
         {
-            contactStop=.095;
-            StartLabImpact(LabImpact.Rebound,1);
-            PlayShell(LabShell.Heavy,1,.83f);
+            contactStop=.155;
+            StartLabImpact(LabImpact.Clash,1);
+            PlayShell(LabShell.Heavy,1,.75f);
             StartLabSparks(ClashPoint,-ClashAxis);
-            bodyMotion?.Impulse(.77);
+            bodyMotion?.Impulse(1.24);
         }
         if (from<PullHit && t>=PullHit)
         {
@@ -153,7 +163,7 @@ public partial class ARegionLoopDirector
         }
         if (from<KneeHit && t>=KneeHit)
         {
-            contactStop=.048;
+            contactStop=.068;
             PlayShell(LabShell.Body,.86f);
             StartLabImpact(LabImpact.Upper,1);
             bodyMotion?.Impulse(.92);
@@ -162,13 +172,13 @@ public partial class ARegionLoopDirector
             UGameplayStatics.SpawnSound2D(air,.82f,.74f);
         if (from<FinishHit && t>=FinishHit)
         {
-            contactStop=.083;
+            contactStop=.128;
             StartLabSparks(labManny.GetSocketLocation("head")+ClashAxis*5,-ClashAxis);
             PlayShell(LabShell.Head,1,.8f);
             StartLabImpact(LabImpact.Slam,1);
             bodyMotion?.Impulse(1.28);
         }
-        if (t<FinishHit+.09) return;
+        if (t<FinishHit+.14) return;
         DropLabSentry(-ClashAxis);
         CancelLabClash();
     }
@@ -222,19 +232,20 @@ public partial class ARegionLoopDirector
 
     private void ApplyLabClashView(ref FVector offset,FVector forward,FVector right)
     {
-        double t=labStrikeAge;
+        double t=ClashTime;
         double tug=RampLab(t,.05,PullHit)-RampLab(t,.29,.56);
         double load=elbowBreak ? RampLab(t,.60,.81)-RampLab(t,.81,FinishHit) : 0;
         double strike=elbowBreak ? RampLab(t,.82,1.01)-RampLab(t,1.01,1.19) : 0;
-        offset+=forward*(-4*tug+6*ClashKnee-4*load+9*strike)
+        offset+=forward*(-5*ClashDraw+4*ClashPush-4*tug+6*ClashKnee-4*load+9*strike)
             +right*(-4*tug+5*load-6*strike);
         offset.Z+=-10*tug-11*ClashKnee+2*load;
-        bodyEye!.FieldOfView-=(float)(12*(1-RampLab(t,0,.32))+4*ClashKnee+5*strike);
+        bodyEye!.FieldOfView-=(float)(12*(1-RampLab(t,0,.32))+4*ClashKnee+5*strike
+            - (clashFinish ? 12*(1-RampLab(t,-ClashLead,-.035)) : 0)+3*ClashPush);
     }
 
     private LabHand PoseLabClash(int side)
     {
-        double t=LabClashCombo ? labStrikeAge : 0;
+        double t=ClashTime;
         static FVector Blend(FVector a,FVector b,double alpha) => a+(b-a)*alpha;
         if (side<0)
         {
@@ -253,7 +264,7 @@ public partial class ARegionLoopDirector
         double across=RampLab(t,.82,1.074);
         double unwind=RampLab(t,1.01,1.19);
         var ready=new FVector(20,14,-10);
-        var cocked=Blend(ready,new FVector(24,35,1),wind)+new FVector(0,5,-3)*pull;
+        var cocked=Blend(ready,new FVector(24,35,1),wind)+new FVector(0,5,-3)*pull+new FVector(-3,5,-3)*ClashDraw;
         if (ClashFist>0)
         {
             var p=LabRipostePoint(ClashPoint,43);
@@ -296,10 +307,10 @@ public partial class ARegionLoopDirector
             var current=new FQuat(arms.GetBoneRotationByName(b,space));
             arms.SetBoneRotationByName(b,new FRotator(FQuat.Slerp(current,FQuat.Normalize(q)*current,weight)),space);
         }
-        double t=LabClashCombo ? labStrikeAge : 0;
+        double t=ClashTime;
         if (ClashFist>0)
         {
-            Aim("lowerarm_r","hand_r",ahead-right*.82+up*.32,ClashFist);
+            Aim("lowerarm_r","hand_r",ahead-right*(.82-.16*ClashPush)+up*(.32+.07*ClashPush),ClashFist);
             Aim("hand_r","middle_01_r",Joint("hand_r")-Joint("lowerarm_r"),ClashFist);
             Place("upperarm_r","middle_01_r",ClashPoint,43,ClashFist);
         }

@@ -267,7 +267,7 @@ def run():
     yield from play_time(.32)
     check('Hammer connects and light goes out',warning()==0 and prop('Health')==72,state())
 
-    # Check both direct contact and the swept return, including the red hammer.
+    # Check both direct contact and the swept return, including the charged straight.
     for drill, wait, forward in [(2,.194,False), (2,.194,True), (6,.664,False)]:
         label=('forward ' if forward else 'back ')+str(drill)
         yield from reset(drill)
@@ -336,16 +336,16 @@ def run():
     mark=stage.p.get_actor_location()
     yield from tap('LeftMouseButton',.06)
     delta=stage.p.get_actor_location()-mark
-    check('Forward clash stays in place',mode()=='CLASH' and not free() and rate()==1
+    check('Forward chain stays in place',mode()=='TAKEDOWN' and not free() and rate()==1
           and delta.length()<4, [str(delta),free(),state()])
-    yield from play_time(.11)
-    yield from shot('forward-clash')
+    yield from play_time(.39)
+    yield from shot('forward-chain')
     yield from play_time(1.63)
     check('Forward finisher releases control',hp()==0 and free(),state())
 
-    # The fist clash does not require a free shoulder-throw landing lane.
-    yield from reset(2)
-    yield from play_time(.325)
+    # The red fist clash does not require a free shoulder-throw landing lane.
+    yield from reset(6)
+    yield from play_time(.77)
     yield from slip()
     shutter=prop('TutorialGate')
     saved=shutter.get_actor_transform()
@@ -353,7 +353,7 @@ def run():
         shutter.set_actor_location(post+u.Vector(-105,0,195),False,True)
         yield from tap('LeftMouseButton',.29)
         check('Blocked landing still allows fist clash',mode()=='CLASH' and hp()==100 and not free(),state())
-        yield from play_time(1.86)
+        yield from play_time(2.31)
         check('Wall clash completes once and releases input',hp()==0 and rate()==1 and free(),state())
     finally:
         shutter.set_actor_transform(saved,False,True)
@@ -398,7 +398,7 @@ def run():
         check('Both hands in frame '+label, len(xs)>30 and max(xs)<.68 and max(ys)<.34 and min(gaps)>.04,
               [len(xs),max(xs,default=0),max(ys,default=0),min(gaps,default=0)])
         check('Stable focus '+label, max(pitch)-min(pitch)<5, [min(pitch),max(pitch)])
-        check('Damage per contact '+label, hits==[20], hits)
+        check('One lethal hit '+label, hits==[100 if label.startswith('white') else 20], hits)
 
     for drill, wait in [(2,.325), (14,.44), (6,.77)]:
         yield from reset(drill)
@@ -407,9 +407,15 @@ def run():
         check('Timed slip '+str(drill), prop('Health')==100 and rate()<.8, state())
         yield from tap('LeftMouseButton', .07)
         yield from play_time(.066)
+        expected='CLASH' if drill==6 else 'TAKEDOWN'
         check('One click starts the finisher '+str(drill),
-              mode()=='CLASH' and rate()==1 and not free(), state())
-        yield from stage.until(lambda:mesh().get_position()>=1, .28)
+              mode()==expected and rate()==1 and not free(), state())
+        if drill!=6:
+            yield from punches('white-'+str(drill),2.02)
+            check('Standing chain releases control '+str(drill),hp()==0 and free() and rate()==1,state())
+            continue
+        yield from stage.until(lambda:mesh().get_position()>=1,.48)
+        contact=clock()
         yield from play_time(.032)
         eye=lens.get_world_location()
         ray=bone('middle_01_r')-eye
@@ -421,17 +427,20 @@ def run():
         check('Right fists align '+str(drill),error<3 and target.dot(view)>12 and hp()==100,
               [round(error,2),round(target.dot(view),1),state()])
         yield from shot('fist-contact-'+str(drill))
+        yield from play_time(.245)
+        check('Clash sustains contact before the pull',abs(mesh().get_position()-1)<.002
+              and hp()==100 and mode()=='CLASH',[clock()-contact,state()])
         for name,at in [('pull',1.25),('knee',1.55),('elbow',1.96)]:
             yield from stage.until(lambda:mesh().get_position()>=at,.60)
-            if drill==6:
-                yield from shot('clash-'+name)
+            yield from shot('clash-'+name)
+        check('Clash drives into measured final elbow',1.32<clock()-contact<1.55,clock()-contact)
         yield from play_time(.45)
         check('Finish and return '+str(drill), hp()==0 and free() and prop('Health')==100, state())
 
     yield from reset(6)
     yield from play_time(.77)
     yield from slip()
-    yield from tap('LeftMouseButton', .60)
+    yield from tap('LeftMouseButton', 1.40)
     check('Knee follows the wrist pull', hp()==100 and mode()=='CLASH' and not free(), state())
     yield from tap('BackSpace', .21)
     yield from play_time(1.28)
@@ -451,9 +460,20 @@ def run():
     dodge_pose('locked')
     yield from tap('LeftMouseButton', .42)
     check('Locked sidestep returns to finisher range', hp()==100 and rate()==1 and
-          mode()=='CLASH' and pc.is_look_input_ignored() and pc.is_move_input_ignored(), state())
+          mode()=='TAKEDOWN' and pc.is_look_input_ignored() and pc.is_move_input_ignored(), state())
     yield from play_time(2.56)
     check('Locked dodge finish releases both inputs', hp()==0 and free(),state())
+
+    # A late retreat can put the player inside enemy reach but outside grab range.
+    yield from reset(6,118)
+    yield from play_time(.57)
+    stage.pos(post.x+165,post.y)
+    yield from play_time(.20)
+    yield from slip()
+    yield from tap('LeftMouseButton',.36)
+    check('Long red return closes the extra gap',mode()=='CLASH' and hp()==100 and not free(),state())
+    yield from play_time(2.36)
+    check('Long red return releases controls',hp()==0 and free(),state())
 
     yield from reset(2)
     yield from play_time(.325)

@@ -137,13 +137,40 @@ def run():
             down('LeftControl',False)
         check('Ring perfect dodge '+str(drill),prop('LabStance')=='PERFECT' and .19<rate()<.21,status())
         yield from tap('LeftMouseButton',.03)
-        yield from stage.until(lambda:prop('LabStance')=='CLASH' and
-                               lead.skeletal_mesh_component.get_position()>=1,.5)
-        yield from shot('clash-'+str(drill))
-        yield from play_time(1.45)
+        expected='CLASH' if drill==6 else 'TAKEDOWN'
+        yield from stage.until(lambda:prop('LabStance')==expected,.42)
+        check('Ring counter type '+str(drill),stage.pc.is_look_input_ignored() and
+              stage.pc.is_move_input_ignored() and rate()==1,status())
+        if drill==6:
+            yield from play_time(.185)
+            yield from shot('clash-load')
+            yield from stage.until(lambda:lead.skeletal_mesh_component.get_position()>=1,.35)
+            yield from shot('clash-6')
+            yield from play_time(.21)
+            yield from shot('clash-press')
+        else:
+            yield from play_time(.62)
+            yield from shot('white-chain')
+        yield from play_time(1.86)
         fallen=[g for g in team if g.skeletal_mesh_component.is_simulating_physics('pelvis')]
-        check('Ring clash singles out attacker '+str(drill),fallen==[lead] and rate()==1 and
+        check('Ring counter singles out attacker '+str(drill),fallen==[lead] and rate()==1 and
               not stage.pc.is_look_input_ignored() and not stage.pc.is_move_input_ignored(),status())
+    # Reproduce moving behind the lead during a committed red attack. The
+    # incoming prompt used to paint over the valid F interaction in this case.
+    yield from tap('BackSpace',.24)
+    lead=at_posts()[0]
+    yield from tap('C',.30)
+    stage.pos(112,0,here().z)
+    stage.pc.set_control_rotation(u.Rotator(yaw=0,pitch=-9))
+    yield from play_time(.36)
+    check('Red incoming from the front','Dodge' in prop('PromptText'),[status(),prop('PromptText')])
+    mark=lead.get_actor_location()
+    stage.pos(mark.x+99,mark.y,here().z)
+    stage.look(mark+u.Vector(0,0,128))
+    yield from play_time(.06)
+    check('Moving behind the punch restores rear prompt','Silent takedown' in prop('PromptText'),
+          [status(),prop('PromptText')])
+    yield from shot('behind-red')
     stage.d.set_editor_property('LabAttackDrill',0)
     yield from tap('BackSpace',.22)
 

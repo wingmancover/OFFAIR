@@ -1,5 +1,16 @@
 # 双房间改图副本
 
+## 2026-12-22 · 闪避反击分流、方向预警和近战距离
+
+[隔离场操作与调校说明](../engineering/first-person-motion.md)更新了白光与红光处决、来向和时机读法、各类攻击距离。未改地图、二进制资产或正式双房间工程。
+
+- [闪避回归](../../Tools/unreal/validate_lab_slip.py) 197/197。两种白色演练分别核对左右交替的 11 拳、双手入镜和末拳一次结算。红光对拳检查第一人称双拳投影，接触 0.30 秒时仍相抵，从接触至肘击约 1.43 秒。覆盖前闪、侧闪、近墙、远距离回步、普通闪避反击 40 点、失效、动作中重开、低血 E 处决及输入恢复。
+- [距离与预警](../../Tools/unreal/validate_lab_reach.py) 49/49。固定站位轻拳 169 cm 命中、176 cm 挥空，蓄力拳 169 cm 命中，阻挡有效。普通来招前摇中额外核对 184 cm 抢断与 194 cm 挥空。敌人从 215 cm 与 258 cm 起手的普通拳和红光拳都能踏步命中。起手后再改变玩家位置，164 cm 命中，177 cm 未命中。查看 `Saved/LabReachPIE/` 的 `tell-*`、`timing-*` 和 `hurt-*`，核对前、侧、后方预警、单箭头至双箭头和受击后的方向弧。
+- [五人擂台](../../Tools/unreal/validate_melee_arena.py) 24/24。默认队伍测试入场、轮换、无敌与清场。指定两类来招，按 Ctrl 后重新点左键，只有原出招者倒地。复测从正面绕到正在蓄力的守卫身后，暗杀提示恢复。查看 `Saved/MeleeArenaPIE/` 的 `white-tell.png`、`red-tell.png`、`white-chain.png`、`clash-6.png`、`clash-press.png` 及 `behind-red.png`。
+- [原三人场](../../Tools/unreal/validate_lab_squad.py) 47/47。验证侧方目标接白光连拳、队伍补位、背后来招、复活和重置。
+
+Windows x64、UE 5.8.3、.NET SDK 10.0.403。托管构建成功，编辑器已重新载入程序集。使用 60 FPS 固定步长、离屏渲染和引擎按键事件。原有 CS8604 警告与引擎启动前两条 `LogAutomationTest: Error: Condition failed` 仍在。本轮未做实体键鼠与音效听感验收、性能评估、完整双房间、打包或 macOS 验证。
+
 ## 2026-12-22 · 白色与红色来招预警、蓄力直拳和拳锋对撞
 
 仅改隔离测试场的近战代码。[操作和动作说明](../engineering/first-person-motion.md)包含方向、时机和取消条件。复用已有动画，地图和二进制资产未改动。

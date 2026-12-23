@@ -16,7 +16,9 @@ public partial class ARegionLoopDirector
     private int slipSide;
     private double slipAge=1, counterLeft, slowLeft;
     // The contact verdict survives the slow-motion effect and the step back into range.
-    private bool perfectSlip;
+    private enum SlipFinish { None, Chain, Clash }
+    private SlipFinish slipFinish;
+    private bool perfectSlip => slipFinish!=SlipFinish.None;
     private float normalSpeed, slipSpeed;
     private double SlipWeight => RampLab(slipAge,0,.085)-RampLab(slipAge,.20,SlipLength);
 
@@ -88,7 +90,8 @@ public partial class ARegionLoopDirector
     {
         StopDodgeTravel();
         ClearRushCamera();
-        labDodgeReturning=dodgeThreat=forwardSlip=perfectSlip=false;
+        labDodgeReturning=dodgeThreat=forwardSlip=false;
+        slipFinish=SlipFinish.None;
         RestoreSlipSpeed();
         counterLeft=0;
         slipAge=1;
@@ -111,7 +114,7 @@ public partial class ARegionLoopDirector
         }
         if (before<SlipLength && slipAge>=SlipLength) ClearRushCamera();
         counterLeft=Math.Max(0,counterLeft-dt);
-        if (counterLeft<=0 && !labDodgeReturning) perfectSlip=false;
+        if (counterLeft<=0 && !labDodgeReturning) slipFinish=SlipFinish.None;
         if (labDodgeMoving) AdvanceDodgeTravel(dt);
     }
 
@@ -220,7 +223,13 @@ public partial class ARegionLoopDirector
         var path=dodgeOrigin-player!.ActorLocation;
         path.Z=0;
         if (path.Length()>DodgeRange+32) { ClearLabSlip(); return; }
-        StartDodgeTravel(path,Math.Clamp(path.Length()/780,.065,.18));
+        // A long strike can land beyond grab range. Finish the return with a
+        // short swept step, still subject to floor, cover and the final reach check.
+        var gap=labSentry!.ActorLocation-dodgeOrigin;
+        gap.Z=0;
+        if (gap.Length()>FinishReach)
+            path+=FVector.Normalize(gap)*Math.Min(gap.Length()-132,StrikeReach-132);
+        StartDodgeTravel(path,Math.Clamp(path.Length()/780,.065,.21));
     }
 
     // Swing low across the push, then trail outwards as the feet catch up.

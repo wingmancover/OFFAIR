@@ -308,9 +308,17 @@ public partial class ARegionHUD
         for (int i=0;i<stage.LabGuardCount;i++)
         {
             using var visit=new ARegionLoopDirector.GuardVisit(stage,i);
-            if (!remote) DrawLabThreat(stage);
             if (DrawLabHealth(stage)) showHealth=true;
             else if (!stage.LabArena) DrawLabEye(stage);
+        }
+        // A teammate's health strip must never overpaint the incoming attack.
+        if (!remote)
+        {
+            for (int i=0;i<stage.LabGuardCount;i++)
+            {
+                using var visit=new ARegionLoopDirector.GuardVisit(stage,i);
+                DrawLabThreat(stage);
+            }
         }
         if (stage.LabInvulnerable && !remote)
             Label("INVULNERABLE",46,145,18,mint);

@@ -7,12 +7,14 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     internal const int LabMaxIntegrity = 100, LabFinishThreshold = 25;
-    private bool LabWeak => opponent.Health is >0 and <=LabFinishThreshold;
+    private const double FaultDrop=.5, FaultHold=3, FaultRise=FaultDrop+FaultHold, FaultEnd=FaultRise+FaultDrop;
+    private bool LabWeak => opponent.InFault;
     private const int LabCounterDamage = 40;
 
     private void ResetLabIntegrity()
     {
         opponent.Health=opponent.HealthBeforeHit=LabMaxIntegrity;
+        opponent.RecoveredFromFault=false;
         opponent.DamageAge=3;
     }
 
@@ -28,7 +30,7 @@ public partial class ARegionLoopDirector
 
     internal double LabTrailHealth => opponent.Health+
         (opponent.HealthBeforeHit-opponent.Health)*(1-RampLab(opponent.DamageAge,.13,.54));
-    internal bool LabGuardFinishable => LabWeak && !HammerWinding && !opponent.HammerRising && !labHammerCombo && !LabClashActive;
+    internal bool LabGuardFinishable => LabWeak && opponent.FaultAge<FaultRise && !HammerWinding && !opponent.HammerRising && !labHammerCombo && !LabClashActive;
     internal bool LabHealthAnchor(out FVector anchor)
     {
         anchor=default;

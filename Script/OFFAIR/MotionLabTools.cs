@@ -411,7 +411,7 @@ public partial class ARegionHUD
                 "HOLD E   Recover cam     H   Attack prompts",
                 "1  Fists    LMB  Strike / Counter    Hold  Heavy",
                 "WASD + CTRL   Dodge      CTRL   Step back",
-                "Perfect dodge + LMB   Finish    E   Break / Finish",
+                "Perfect dodge + E   Finish    E   Break guard",
                 "3  HUSH   RMB  Aim     LMB  Fire",
                 "HOLD E  Carry    E  Drop    MMB  Target lock",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};

@@ -22,7 +22,7 @@ public partial class ARegionLoopDirector
     }
 
     private static bool ReadyForFormation(LabOpponent? g,bool keepSlot=false) =>
-        g is { Down:false, HammerRising:false } && (g.Health>LabFinishThreshold || g.PunchSide!=0)
+        g is { Down:false, HammerRising:false } && g.Health>0 && (!g.InFault || g.PunchSide!=0)
         && Alive(g.Actor) && !g.Actor!.ActorHiddenInGame &&
         // A teammate briefly crossing the sight line should not shuffle the squad.
         // Attacking still requires actual sight, even during this grace period.

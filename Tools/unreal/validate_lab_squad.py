@@ -201,13 +201,37 @@ def run():
     finally:
         down('LeftControl',False)
     check('Side guard earns perfect dodge',prop('LabStance')=='PERFECT' and .19<rate()<.21,state())
-    yield from tap('LeftMouseButton',.42)
+    aim(trio[0])
+    yield from play_time(.025)
+    yield from tap('E',.42)
     check('White chain locks to the attacker',prop('LabStance')=='TAKEDOWN' and rate()==1 and
           pc.is_move_input_ignored() and pc.is_look_input_ignored(),state())
     yield from play_time(2.57)
     check('Only the dodged guard is finished',downed(victim) and sum(downed(a) for a in trio)==1
           and not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),state())
+    # The recovery clock belongs to the guard, even while the player
+    # watches somebody else. Restore real squad decisions before he rises.
+    trio=yield from reset()
+    victim=trio[1]
+    p=victim.get_actor_location()
+    stage.pos(p.x+112,p.y)
+    aim(victim)
+    yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
+    for _ in range(4):
+        yield from tap('LeftMouseButton',.31)
+    yield from play_time(.92)
+    check('Low guard offers a timed E',hp()==20 and '[E]  Finish' in prop('PromptText'),state())
     stage.d.set_editor_property('LabAttackDrill',0)
+    aim(trio[0])
+    yield from play_time(.20)
+    check('Kneeling teammate yields role off focus',hp()==100 and 1 not in roles()
+          and mesh(victim).get_socket_location('head').z-p.z<139,[state(),roles()])
+    yield from stage.until(lambda:1 in roles(),4.2)
+    check('Recovered teammate rejoins formation',not downed(victim)
+          and mesh(victim).get_socket_location('head').z-p.z>145,[state(),roles()])
+    aim(victim)
+    yield from play_time(.10)
+    check('Recovered target keeps HP and loses E',hp()==20 and 'Finish' not in prop('PromptText'),state())
 
     trio=yield from reset()
     first,second,third=trio

@@ -74,6 +74,7 @@ public partial class ARegionLoopDirector
 
     private void TickLabFault(double dt)
     {
+        if (dt<=0) return;
         if (opponent.FaultAge==0)
         {
             ClearDuel();
@@ -88,7 +89,21 @@ public partial class ARegionLoopDirector
                 MathLibrary.GetRightVector(labSentry!.ActorRotation));
         }
         opponent.FaultAge+=dt;
-        labManny!.SetPosition((float)(opponent.FaultAge<.5 ? opponent.FaultAge : .5+(opponent.FaultAge-.5)%1),false);
+        if (opponent.FaultAge>=FaultEnd)
+        {
+            // Low HP remains real. Only respawn or restart arms another kneel.
+            opponent.RecoveredFromFault=true;
+            opponent.FaultAge=0;
+            opponent.PunchTime=0;
+            // Frame zero is the shared combat-ready pose. Going through the
+            // taller patrol idle here creates a one-frame pop before a jab.
+            if (LabGuardAggressive) labManny!.SetPosition(0,false);
+            else IdleLabSentry();
+            return;
+        }
+        double cursor=opponent.FaultAge>=FaultDrop && opponent.FaultAge<FaultRise
+            ? FaultDrop+(opponent.FaultAge-FaultDrop)%1 : opponent.FaultPose;
+        labManny!.SetPosition((float)cursor,false);
     }
 
     private bool BodyHook => fistBeat==1 && !labCounterStrike && !LabAirStrike && !powerFist;

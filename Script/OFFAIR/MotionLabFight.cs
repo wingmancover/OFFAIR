@@ -142,7 +142,7 @@ public partial class ARegionLoopDirector
         controller!.ControlRotation=aim;
     }
 
-    private void TickLabFight(double delta,bool slipPressed,bool usePressed,bool selecting)
+    private void TickLabFight(double delta,bool slipPressed,bool usePressed,bool finishPressed,bool selecting)
     {
         usePressed=labJabButton.Sample(labUseHeld,usePressed);
         bool melee=!LabDazed && LabMeleeEquipped && !LabSwitching && !LabControls && !selecting
@@ -180,7 +180,7 @@ public partial class ARegionLoopDirector
             AdvanceLabStep(delta);
             var guard=labSentry!;
             // Follow the sustained drop into a fault without chasing the initial recoil.
-            chest=guard.ActorLocation+new FVector(0,0,146-39*RampLab(opponent.FaultAge,0,.5));
+            chest=guard.ActorLocation+new FVector(0,0,146-39*RampLab(opponent.FaultPose,0,FaultDrop));
             toBody=player!.ActorLocation-guard.ActorLocation;
             double height=toBody.Z;
             toBody.Z=0;
@@ -200,8 +200,11 @@ public partial class ARegionLoopDirector
         bool boxing=melee && present && LabGuardAggressive && distance>1 && distance<=235
             && LookingAtLabAttack(toBody) && !LabSprintHeld;
         bool facing=melee && front && LookingAtLabAttack(toBody);
-        bool counterTarget=melee && present && distance>1 && distance<StrikeReach+DodgeRange+10 &&
-            FVector.Dot(MathLibrary.GetForwardVector(controller!.ControlRotation),-toBody)>distance*.43 &&
+        // SelectLabTarget pins the actual attacker throughout counterLeft. Looking
+        // elsewhere after contact must neither cancel nor redirect a perfect E.
+        bool counterTarget=melee && present && distance>1 && (perfectSlip ||
+            distance<StrikeReach+DodgeRange+10 &&
+            FVector.Dot(MathLibrary.GetForwardVector(controller!.ControlRotation),-toBody)>distance*.43) &&
             ClearLabSight(bodyEye!.GetSocketLocation(default),chest);
         if (counterLeft>0 && !counterTarget) ClearLabSlip();
         if (LabClashActive)
@@ -209,17 +212,24 @@ public partial class ARegionLoopDirector
             AdvanceLabClash(strikeDelta,facing);
             return;
         }
-        if (labDodgeReturning || melee && usePressed && counterLeft>0)
+        if (perfectSlip)
+        {
+            if (finishPressed && !airborne && !labCasting && SnapToSlipAttacker())
+            {
+                if (slipFinish==SlipFinish.Clash) BeginClashFinish();
+                else BeginFrontFinish(throwFirst:false);
+                return;
+            }
+        }
+        else if (labDodgeReturning || melee && usePressed && counterLeft>0)
         {
             if (!counterTarget) ClearLabSlip();
             else if (!labDodgeReturning || !labDodgeMoving)
             {
-                // Recheck reach for both follow-ups after stepping back in.
+                // Only an ordinary dodge counter uses the swept return.
                 if (reachable && CanReachLabGuard(chest))
                 {
-                    if (slipFinish==SlipFinish.Clash) BeginClashFinish();
-                    else if (slipFinish==SlipFinish.Chain) BeginFrontFinish(throwFirst:false);
-                    else BeginLabStrike(true);
+                    BeginLabStrike(true);
                     return;
                 }
                 if (labDodgeReturning || forwardSlip && distance<=FinishReach) ClearLabSlip();
@@ -255,8 +265,8 @@ public partial class ARegionLoopDirector
         int attempt=AttemptId;
         double opponentStep=HammerWinding ? delta : contactStop>0 ? 0 : strikeDelta;
         TickLabSentry(opponentStep,exposed,facing && !striking,toBody);
-        if (attempt!=AttemptId || labDodgeReturning || LabScanning || LabDazed || labCasting || labHideAttackText) return;
-        if (counterLeft>0) PromptText=perfectSlip ? "[LMB]  Finish" : "[LMB]  Counter";
+        if (attempt!=AttemptId || labDodgeReturning || (LabScanning && !perfectSlip) || LabDazed || labCasting || labHideAttackText) return;
+        if (counterLeft>0) PromptText=perfectSlip ? "[E]  Finish" : "[LMB]  Counter";
         else if (LabGuardFinishable && CanReachLabGuard()) PromptText="[E]  Finish";
         else if (facing && LabSentryGuarding && CanReachLabGuard()) PromptText="[E]  Break guard     [Hold LMB]  Heavy";
         else if (boxing && HammerWinding && InGuardArc(toBody) && PromptText.Length==0) PromptText="[CTRL]  Dodge";

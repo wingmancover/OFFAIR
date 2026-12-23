@@ -94,8 +94,7 @@ public partial class ARegionLoopDirector
         Tactic(Duel.Recover,.28);
     }
 
-    // The dodge verdict and swept return have already identified the attacker
-    // and rechecked distance and line of sight. The approach is not a second hit.
+    // E has already placed the player on the original attacker's fist line.
     private void BeginClashFinish()
     {
         var guard=labSentry!;

@@ -29,6 +29,11 @@ public partial class ARegionLoopDirector
         internal bool Closing, HammerRising;
         internal double DriveContactFrame;
         internal double FaultAge, DamageAge;
+        internal bool RecoveredFromFault;
+        internal bool InFault => Health is >0 and <=LabFinishThreshold && !RecoveredFromFault;
+        // The first half-second of the fault clip lowers the body. Reverse
+        // that section on recovery, including the lock and targeting height.
+        internal double FaultPose => Math.Clamp(Math.Min(FaultAge,FaultEnd-FaultAge),0,FaultDrop);
         internal int HealthBeforeHit;
         internal UPointLightComponent? PunchLight;
         internal UAudioComponent? ChargeSound;
@@ -168,7 +173,7 @@ public partial class ARegionLoopDirector
                 if (LookingAtLabBody()) { best=opponent; break; }
                 continue;
             }
-            var point=labSentry.ActorLocation+new FVector(0,0,146-39*RampLab(opponent.FaultAge,0,.5));
+            var point=labSentry.ActorLocation+new FVector(0,0,146-39*RampLab(opponent.FaultPose,0,FaultDrop));
             var ray=point-eye;
             double gap=ray.Length();
             if (gap<1 || !ClearLabSight(eye,point)) continue;

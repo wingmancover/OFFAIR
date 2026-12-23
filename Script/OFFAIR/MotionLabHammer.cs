@@ -82,7 +82,7 @@ public partial class ARegionLoopDirector
             double hit=opponent.DriveContactFrame;
             if (time<PunchContact)
                 frame=26+(hit-26)*RampLab(time,release,PunchContact);
-            else if (Focused && perfectSlip && (counterLeft>0 || labDodgeReturning))
+            else if (Focused && perfectSlip)
                 frame=hit;
             else
                 frame=hit+(hit<36 ? -hit : 58-hit)*RampLab(time-PunchContact,.045,CurrentBeat.Recover);

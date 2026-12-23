@@ -256,7 +256,9 @@ public partial class ARegionLoopDirector
             slideTime = Math.Min(1,slideTime + delta / .85f);
             TutorialGate.SetActorLocation(closedGateLocation + new FVector(0,0,440 * SmoothLab(slideTime)),false,out _,true);
         }
-        if (labHammerCombo || clashFinish || selecting || RemoteActive || labTakeTarget is not null) labHoldTime = 0;
+        // Reserve this E edge before camera, carry, pickups or a close grapple can spend it.
+        bool finishPressed=interact && perfectSlip;
+        if (labHammerCombo || clashFinish || selecting || RemoteActive || labTakeTarget is not null || finishPressed) labHoldTime = 0;
         if (CarryingLabSentry)
         {
             if (!selecting && labCarry==CarryPhase.Shoulder) UpdateLabTraversal(delta,duck);
@@ -268,6 +270,7 @@ public partial class ARegionLoopDirector
         {
             UpdateLabTraversal(delta, duck);
             if (labClimbing || LabSliding) { labHoldTime = 0; CancelLabSignal(); }
+            else if (finishPressed) CancelLabSignal();
             else if (LabArena)
             {
                 if (!TryLabLift(delta,interact) && !(interact && TryLabGrapple())) TryLabExecution();
@@ -297,7 +300,7 @@ public partial class ARegionLoopDirector
         UpdateLabPatrols(delta);
         slipPressed = labDodgeButton.Sample(labControl || labOtherControl,slipPressed);
         int attempt = AttemptId;
-        TickLabFight(delta,slipPressed,usePressed,selecting || LabCarryBusy);
+        TickLabFight(delta,slipPressed,usePressed,finishPressed,selecting || LabCarryBusy);
         if (attempt!=AttemptId) return;
         TickLabPartners(delta);
         if (attempt!=AttemptId) return;

@@ -15,7 +15,7 @@ public partial class ARegionLoopDirector
     private SlipMotion slipMotion;
     private int slipSide;
     private double slipAge=1, counterLeft, slowLeft;
-    // The contact verdict survives the slow-motion effect and the step back into range.
+    // The perfect dodge verdict survives the slow-motion effect until E or timeout.
     private enum SlipFinish { None, Chain, Clash }
     private SlipFinish slipFinish;
     private bool perfectSlip => slipFinish!=SlipFinish.None;
@@ -114,7 +114,7 @@ public partial class ARegionLoopDirector
         }
         if (before<SlipLength && slipAge>=SlipLength) ClearRushCamera();
         counterLeft=Math.Max(0,counterLeft-dt);
-        if (counterLeft<=0 && !labDodgeReturning) slipFinish=SlipFinish.None;
+        if (counterLeft<=0) slipFinish=SlipFinish.None;
         if (labDodgeMoving) AdvanceDodgeTravel(dt);
     }
 
@@ -212,6 +212,38 @@ public partial class ARegionLoopDirector
         origin.Z=moved.Z=0;
         return moved.Length()>=12 && origin.Length()<StrikeReach && InGuardArc(origin)
             && ClearLabSight(labSentry.ActorLocation+new FVector(0,0,146),dodgeOrigin);
+    }
+
+    private bool SnapToSlipAttacker()
+    {
+        var pawn=player!;
+        var guard=labSentry!;
+        var start=pawn.ActorLocation;
+        var face=MathLibrary.GetRightVector(guard.ActorRotation);
+        var offset=start-guard.ActorLocation;
+        offset.Z=0;
+        bool clash=slipFinish==SlipFinish.Clash;
+        // A forward dodge can already end at the correct punching mark.
+        if (clash || offset.Length()>106 || FVector.Dot(face,offset)<offset.Length()*.985)
+        {
+            var next=guard.ActorLocation+face*(clash ? 114 : 102);
+            next.Z=start.Z;
+            var up=new FVector(0,0,1);
+            var feet=next-up*pawn.CapsuleComponent.ScaledCapsuleHalfHeight;
+            if (!SystemLibrary.LineTraceByChannel(feet+up*12,feet-up*13,ETraceTypeQuery.TraceTypeQuery1,
+                false,opponent.SightIgnore,EDrawDebugTrace.None,out var deck,true) || deck.ImpactNormal.Z<.7)
+                return false;
+            // One swept teleport. Reject a blocked lane without leaving a partial step.
+            pawn.SetActorLocation(next,true,out var hit,true);
+            if (hit.BlockingHit || (pawn.ActorLocation-next).Length()>1)
+            {
+                pawn.SetActorLocation(start,false,out _,true);
+                return false;
+            }
+        }
+        controller!.ControlRotation=MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),
+            guard.ActorLocation+new FVector(0,0,clash ? 146 : 155));
+        return true;
     }
 
     private void StartDodgeReturn()

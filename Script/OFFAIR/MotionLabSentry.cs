@@ -220,7 +220,7 @@ public partial class ARegionLoopDirector
             opponent.Flinch = Math.Max(0,opponent.Flinch-delta);
             double phase=1-opponent.Flinch/opponent.FlinchDuration;
             double cursor=opponent.FaultAge>0
-                ? Math.Min(opponent.FaultAge,.5)*(1-.48*Math.Sin(phase*Math.PI))
+                ? opponent.FaultPose*(1-.48*Math.Sin(phase*Math.PI))
                 : .11+.89*phase;
             labManny!.SetPosition((float)cursor,false);
             if (opponent.Flinch<=0 && !LabWeak) IdleLabSentry();

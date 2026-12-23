@@ -124,10 +124,10 @@ public partial class ARegionLoopDirector
         {
             opponent.Contact=GuardContact.Slipped;
             opponent.ChainLimit=opponent.Beat+1;
-            // Contact is consumed once. Follow-ups require a new attack edge.
+            // Contact is consumed once. Follow-ups require a fresh button press.
             counterLeft=.44;
             dodgeThreat=false;
-            // Remember the actual attack through the slow motion and return step.
+            // Keep the incoming attack type even if that animation ends before E.
             slipFinish=slipAge>PerfectSlipLead ? SlipFinish.None :
                 HammerAttack ? SlipFinish.Clash : SlipFinish.Chain;
             if (perfectSlip) BeginDodgeFocus();

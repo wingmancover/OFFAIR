@@ -136,9 +136,31 @@ def run():
         finally:
             down('LeftControl',False)
         check('Ring perfect dodge '+str(drill),prop('LabStance')=='PERFECT' and .19<rate()<.21,status())
-        yield from tap('LeftMouseButton',.03)
+        check('Perfect offers E '+str(drill),'[E]  Finish' in prop('PromptText'),prop('PromptText'))
+        # A wrong click and turning to a bystander must not change the verdict.
+        stage.look(team[2].get_actor_location()+u.Vector(0,0,136))
+        yield from tap('LeftMouseButton',.01)
+        check('Left click cannot spend the finisher '+str(drill),
+              prop('LabStance')=='PERFECT' and rate()<.21 and prop('LabSentryHealth')==100,status())
         expected='CLASH' if drill==6 else 'TAKEDOWN'
-        yield from stage.until(lambda:prop('LabStance')==expected,.42)
+        down('E',True)
+        frames=[]
+        try:
+            # Console key injection may queue until the next game tick. No
+            # intermediate frame may play a return step or restore normal speed.
+            for _ in range(6):
+                yield 0
+                frames.append([prop('LabStance'),round((here()-lead.get_actor_location()).length()),rate()])
+                if frames[-1][0]!='PERFECT':
+                    break
+        finally:
+            down('E',False)
+        gap=here()-lead.get_actor_location()
+        gap.z=0
+        mark=114 if drill==6 else 102
+        check('E snaps to attacker on first frame '+str(drill),prop('LabStance')==expected
+              and abs(gap.length()-mark)<2 and gap.dot(lead.get_actor_right_vector())>mark-2,
+              [str(gap),status(),frames])
         check('Ring counter type '+str(drill),stage.pc.is_look_input_ignored() and
               stage.pc.is_move_input_ignored() and rate()==1,status())
         if drill==6:

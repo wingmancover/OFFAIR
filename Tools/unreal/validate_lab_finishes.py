@@ -75,6 +75,15 @@ def run():
             if frame<36:
                 # The open hand points into the chest, with the index finger above
                 # the little finger. A flat palm against the guard fails both.
+                def angle(a,b):
+                    cosine=a.dot(b)/max(1.e-6,a.length()*b.length())
+                    return round(math.degrees(math.acos(min(1,max(-1,cosine)))),3)
+                forearm=joint('hand')-joint('lowerarm')
+                line=[angle(forearm,joint('middle_01')-joint('hand'))]
+                for digit in ('index','middle','ring','pinky'):
+                    root,mid,end=[joint(digit+'_'+n) for n in ('01','02','03')]
+                    line.extend((angle(forearm,mid-root),angle(forearm,end-mid)))
+                check('Straight wrist and fingers '+str(frame),max(line)<1.0,line)
                 along=span.dot(lens.get_forward_vector())
                 edge=(joint('index_01')-joint('pinky_01')).dot(lens.get_up_vector())
                 check('Edge-on hand '+str(frame),along>9 and edge>3 and span.length()>12
@@ -282,15 +291,30 @@ def run():
     body=mesh(team[1])
     yield from stage.until(lambda:body.get_position()*60>=33,1.)
     arms=first_person_arms(stage.p)
+    avatar,=[part for part in stage.p.get_components_by_class(u.PoseableMeshComponent)
+             if part.get_editor_property('first_person_primitive_type')==u.FirstPersonPrimitiveType.WORLD_SPACE_REPRESENTATION]
+    base=stage.p.get_actor_location()
+    axis=team[1].get_actor_location()-base
+    axis.z=0
+    axis=axis/axis.length()
     depths=[]
+    drive=[]
     for _ in range(20):
         wrist=arms.get_bone_location_by_name('hand_r',u.BoneSpaces.WORLD_SPACE)
         depths.append(round((wrist-lens.get_world_location()).dot(lens.get_forward_vector()),2))
+        points=[lens.get_world_location(),stage.p.get_actor_location()]
+        points.extend(avatar.get_bone_location_by_name(b,u.BoneSpaces.WORLD_SPACE)
+                      for b in ('pelvis','upperarm_r','foot_l','foot_r'))
+        drive.append([round((p-base).dot(axis),2) for p in points])
         if body.get_position()*60>=40.5:
             break
         yield 0
     check('Wrist goes forward without a windup',len(depths)>5 and depths[-1]-depths[0]>10
           and all(b>=a-1 for a,b in zip(depths,depths[1:])),depths)
+    eye,pawn,hips,shoulder,left,right=[round(b-a,2) for a,b in zip(drive[0],drive[-1])]
+    check('Drive through the shoulder with feet planted',
+          eye>24 and hips>6 and shoulder>hips+10 and abs(pawn)<1 and max(abs(left),abs(right))<5,
+          [eye,pawn,hips,shoulder,left,right,drive])
     yield from sample(team[1],'ShortPunch',41,'middle_01_r','spine_04','-wall')
     yield from flight(team[1],mesh(team[1]).get_socket_location('pelvis'),wall=True)
     yield from finish(1,'Blocked throw')

@@ -161,6 +161,9 @@ public partial class ARegionLoopDirector
         {
             // Only the presentation follows the execution camera. Do not move the pawn.
             root = new FVector(eye.X,eye.Y,floor)-forward*10;
+            // The inch punch travels through the hips and spine, not the feet.
+            if (InchFinish)
+                root += (new FVector(pawn.ActorLocation.X,pawn.ActorLocation.Y,floor)-root)*HandSeat;
             crouch = Math.Clamp((floor+167-eye.Z)/64,0,1);
         }
         var basis = yaw.ToQuaternion*source.RelativeRotation.ToQuaternion;
@@ -200,11 +203,12 @@ public partial class ARegionLoopDirector
         var rightShoe = Rotation("foot_r");
         double slide = LabSliding ? Math.Sin(Math.PI*labSlideTime/.58) : 0;
         double vault = labClimbing ? Math.Sin(Math.PI*LabCrossPhase) : 0;
-        if (crouch>0 || slide>0 || (vault>0 && !labStepOver))
+        double surge=InchSurge;
+        if (crouch>0 || slide>0 || (vault>0 && !labStepOver) || surge>0)
         {
             // Sink the pelvis, leave the animated footfalls on the floor and bend the knees.
             mesh.SetBoneLocationByName("pelvis",Joint("pelvis")-forward*(13*crouch+5*slide)
-                -up*(49*crouch+7*slide+12*vault),space);
+                -up*(49*crouch+7*slide+12*vault+2*surge)+forward*(10*surge),space);
             Limb("thigh_l","calf_l","foot_l",leftFoot+forward*(22*slide+19*vault)+up*26*vault,
                 forward-right*.36,leftShoe);
             Limb("thigh_r","calf_r","foot_r",rightFoot+forward*43*slide+up*12*vault,
@@ -216,7 +220,10 @@ public partial class ARegionLoopDirector
         double lean = 32*crouch*(1-.62*LabShoulderGrip)-45*slide+(labStepOver ? 10 : 17)*vault;
         void Tilt(FName bone,double degrees) =>
             Rotate(bone,FQuat.CreateFromAxisAngle(right,degrees*Math.PI/180)*Rotation(bone));
+        lean+=14*surge;
         Tilt("spine_01",lean-.27*spinePitch);
+        if (surge>0)
+            Rotate("spine_01",FQuat.CreateFromAxisAngle(up,-.32*surge)*Rotation("spine_01"));
         Tilt("spine_04",-.19*spinePitch);
         if (dodge>0)
         {

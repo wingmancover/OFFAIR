@@ -64,6 +64,9 @@ public partial class ARegionLoopDirector
         FinishMove.Chop=>40, FinishMove.Knee=>39, _=>0
     };
     private bool InchFinish => PairedFinish && currentFinish==FinishMove.ShortPunch;
+    // The camera and the full-size body drive together, then release on the
+    // same clock as the fist (including the local impact stop).
+    private double InchSurge => InchFinish ? Beat(InchDriveStart-.75,LastContact,43,54) : 0;
     private double FinishRecovery => InchFinish ? 28 : 20;
     private double HandSeat => RampLab(MoveFrame,0,10)
         -RampLab(MoveFrame,LastContact+(InchFinish ? 9 : 3),LastContact+FinishRecovery);
@@ -172,11 +175,11 @@ public partial class ARegionLoopDirector
                 // The hand stays out. Load through a small dip, then drive
                 // the shoulder past it and hold the extension after impact.
                 double slap=Beat(6,13,15,21), brace=Beat(9,InchTouch,35,41);
-                double sink=Beat(InchTouch,InchSet,InchDriveStart,42), snap=Beat(35,42,45,55), rebound=Beat(44,49,50,61);
+                double sink=Beat(InchTouch,InchSet,InchDriveStart,42), snap=InchSurge, rebound=Beat(43,48,49,60);
                 side=-5*slap+3*brace-7*snap;
                 roll=3*slap-2.5*brace+3.5*snap-2*rebound;
-                height=-6*brace-4*sink-4*snap+3*rebound;
-                advance=8*weight+2*brace+18*snap-5*rebound;
+                height=-6*brace-4*sink-8*snap+3*rebound;
+                advance=7*weight-5*brace+25*snap-5*rebound;
                 focus=130-15*Beat(12,InchTouch,42,51)+30*Beat(43,53,57,69);
                 bodyEye!.FieldOfView+=(float)(-2*brace+7*Beat(42,49,52,66));
                 break;
@@ -301,8 +304,9 @@ public partial class ARegionLoopDirector
                         chest+=(mark-chest)*RampLab(MoveFrame,41,45);
                         tipContact=seatEdge*open;
                         Reach(chest,55+10*hit+4*extend,seatEdge,
-                            new FVector(1,-.54+.21*hit-.18*extend,.20+.17*hit+.20*extend));
-                        fingers=axis+new FVector(-.10,-.24,-.16)*tipContact;
+                            new FVector(1,-.68+.35*hit-.18*extend,.19+.18*hit+.20*extend));
+                        // One line through elbow, wrist and the middle finger.
+                        fingers=axis;
                         across.Z+=2.7*Beat(1,12,51,65);
                     }
                     break;
@@ -356,13 +360,16 @@ public partial class ARegionLoopDirector
                 var normal=FVector.Normalize(FVector.Cross(along,across))*side;
                 double wrap=labRearFinish ? Beat(7,18,40,52) : 0;
                 double poseWeight=seat*SmoothLab(InchFinish && side>0 ? open : Math.Min(1,open*3));
+                // Parallel fingers while measuring. Restore the usual taper
+                // as the hand closes, without moving the point of contact.
+                double taper=1-tipContact;
                 for (int i=0;i<digits.Count;i++)
                 {
                     var (root,mid,end)=digits[i];
-                    var together=FVector.Normalize(across)*((i-1.5)*(.063+.055*tipContact));
-                    var bend=straightDigits ? .035 : .19+.13*wrap;
+                    var together=FVector.Normalize(across)*((i-1.5)*.063*taper);
+                    var bend=straightDigits ? .035*taper : .19+.13*wrap;
                     Aim(root,mid,along+normal*bend+together,poseWeight);
-                    Aim(mid,end,along*(1-.56*wrap)+normal*(straightDigits ? .04 : .43+.73*wrap)+together,poseWeight);
+                    Aim(mid,end,along*(1-.56*wrap)+normal*(straightDigits ? .04*taper : .43+.73*wrap)+together,poseWeight);
                 }
             }
             var contact=Joint(knuckle);

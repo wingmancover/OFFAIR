@@ -27,7 +27,7 @@ public partial class ARegionLoopDirector
 
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue, labBlockCue;
     private TStrongObjectPtr<USoundBase>? labStepCue, labServoCue, labLoadCue, labHeartCue;
-    private enum LabImpact { None, Jab, Hook, Drive, Upper, Slam, Hurt, Break, Rebound, Clash }
+    private enum LabImpact { None, Jab, Hook, Rise, Palm, Drive, Upper, Slam, Hurt, Break, Rebound, Clash }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
     private int labImpactSide;
@@ -60,6 +60,8 @@ public partial class ARegionLoopDirector
         {
             LabImpact.Jab   => (.17,labJabCue,.73f,.87f),
             LabImpact.Hook  => (.18,labJabCue,.75f,.77f),
+            LabImpact.Rise  => (.20,labUpperCue,.84f,1.02f),
+            LabImpact.Palm  => (.265,labUpperCue,.96f,.76f),
             LabImpact.Drive => (.21,labUpperCue,.75f,.94f),
             LabImpact.Upper => (.26,labUpperCue,1f,.91f),
             LabImpact.Slam  => (.235,labUpperCue,1f,.79f),
@@ -71,7 +73,7 @@ public partial class ARegionLoopDirector
         labImpactLength = duration;
         if (cue?.Value is { } sound)
             UGameplayStatics.SpawnSound2D(sound,volume,pitch+side*.025f);
-        if ((hit is LabImpact.Break or LabImpact.Slam or LabImpact.Clash) && labJabCrack?.Value is { } snap)
+        if ((hit is LabImpact.Break or LabImpact.Slam or LabImpact.Clash or LabImpact.Palm) && labJabCrack?.Value is { } snap)
             UGameplayStatics.SpawnSound2D(snap,.92f,.79f);
         if (hit==LabImpact.Jab && labJabCrack?.Value is { } crack)
             UGameplayStatics.SpawnSound2D(crack,.65f,1.04f-side*.035f);
@@ -116,7 +118,9 @@ public partial class ARegionLoopDirector
         double recoil = pulse-.18*(RampLab(t,.51,.72)-RampLab(t,.72,1));
         var (pitch,yaw,roll,back,side,zoom) = labImpact switch
         {
-            LabImpact.Jab   => (.78, .65, 1.38, 3.1, .73, 1.95),
+            LabImpact.Jab   => (.62, .52, 1.05, 2.1, .57, 1.5),
+            LabImpact.Rise  => (2.75, .46, 1.65, 3.3, .48, 2.7),
+            LabImpact.Palm  => (1.25, .48, 1.9, 4.6, .68, 3.8),
             LabImpact.Hook  => (-1.4, 1.4, 2.1, 3.5, 1.18, 2.45),
             LabImpact.Drive => (2.3, .88, 2.2, 3.7, .87, 2.95),
             LabImpact.Upper => (3.20, .62, 2.05, 3.4, .85, 4.6),

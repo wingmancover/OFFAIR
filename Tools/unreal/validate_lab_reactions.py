@@ -46,7 +46,9 @@ def run():
         start=clock()
         yield from tap('LeftMouseButton',0)
         load=wrist('r')
-        while hp()==prior and clock()-start<.26:
+        low=load[2]
+        while hp()==prior and clock()-start<.33:
+            low=min(low,wrist('r')[2])
             yield 0
         check('Beat '+str(number),hp()==expected and prop('Health')==100,state())
         hit=clock()
@@ -58,10 +60,12 @@ def run():
         if number==1:
             check('Left check accompanies straight', (joint('middle_03_l')-joint('hand_l')).length()>11 and guard[2]>-9,guard)
         if number==3:
-            check('Backfist loads inside the centre line',load[1]<7,[load,first])
+            check('Rising fist loads below chin',low<first[2]-6,[low,first])
+        if number==2:
+            check('Rear fist stays outside body shot',guard[1]>12 and guard[2]<-8,guard)
         if number==4:
             reach=joint('middle_03_l')-joint('hand_l')
-            check('Palm opens upwards and right arm covers',guard[2]>-5 and reach.length()>11
+            check('Palm opens upwards and right arm covers',guard[1]>12 and guard[2]<-7 and reach.length()>11
                   and reach.dot(lens.get_up_vector())>7,[first,guard,round(reach.length(),2)])
         if save:
             yield from shot('contact-'+str(number))
@@ -69,14 +73,17 @@ def run():
         while abs(pose()-cursor)<.001 and clock()-hit<.15:
             yield 0
         elapsed=clock()-hit
-        check('Local contact hold '+str(number),.023<elapsed<.099 and rate()==1 and
+        target=(.035,.060,.085,.120)[number-1]
+        check('Local contact hold '+str(number),abs(elapsed-target)<.021 and rate()==1 and
               not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),[elapsed,cursor,first,state()])
+        if number==3:
+            sweep=first
+            while clock()-hit<target+.085:
+                sweep=max(sweep,wrist('r'),key=lambda p:p[2])
+                yield 0
+            check('Uppercut follows the jaw upward',sweep[2]>first[2]+5 and abs(sweep[1]-first[1])<6,[first,sweep])
         if save:
             yield from shot('beat-'+str(number))
-        if number==3:
-            yield from play_time(.047)
-            sweep=wrist('r')
-            check('Backfist snaps out to the right',sweep[1]>first[1]+5,[first,sweep])
         while clock()-start<.38:
             yield 0
         return first
@@ -90,12 +97,12 @@ def run():
             pc.set_control_rotation(u.Rotator(yaw=0,pitch=0))
         samples=[]
         try:
-            for i in range(84):
+            for i in range(106):
                 if i%5 in (0,4):
                     down('LeftMouseButton',i%5==0)
                 yield 0
                 move=prop('LabStance')
-                if move not in ('R JAB','L HOOK','R BACKFIST','L PALM'): continue
+                if move not in ('R JAB','L HOOK','R UPPERCUT','L PALM'): continue
                 if not samples or samples[-1][0]!=move:
                     samples.append([move,0,0,hp()])
                 entry=samples[-1]
@@ -111,7 +118,7 @@ def run():
         finally:
             down('LeftMouseButton',False)
         check('Rapid clicks alternate both hands '+('on misses' if miss else 'on hits'),
-              [row[0] for row in samples[:4]]==['R JAB','L HOOK','R BACKFIST','L PALM'] and
+              [row[0] for row in samples[:4]]==['R JAB','L HOOK','R UPPERCUT','L PALM'] and
               all(row[1+i%2]>30 and row[1+i%2]>row[2-i%2]+5 for i,row in enumerate(samples[:4]))
               and hp()==(100 if miss else 20),samples)
     # Let the alert transition settle before measuring the open guard.
@@ -152,11 +159,17 @@ def run():
     yield from mash(False)
     yield from reset()
     hands=[]
-    for n,health in enumerate([82,60,42,20],1):
+    for n,health in enumerate([86,68,48,20],1):
         hands.append((yield from punch(n,health,True)))
     check('Ground punches carry well past the ready hand',min(w[0] for w in hands)>30,hands)
     check('Left body shot below right straight',hands[1][2]<hands[0][2]-3,hands)
     yield from play_time(.95)
+    landed=sentry().get_actor_location()
+    check('Palm moves the actual guard back on clear floor',55<post.x-landed.x<65 and abs(landed.y-post.y)<3,
+          [str(post),str(landed)])
+    check('Palm leaves the player outside grapple reach','Finish' not in prop('PromptText'),state())
+    stage.pos(landed.x+112,landed.y)
+    yield from play_time(.08)
     head=mesh().get_socket_location('head').z-post.z
     check('Damaged guard sinks and stops fighting',head<139 and hp()==20 and 'Finish' in prop('PromptText')
           and prop('Health')==100,[head,state()])
@@ -170,12 +183,12 @@ def run():
         heights.append(round(mesh().get_socket_location('head').z-post.z,1))
         yield 0
     check('Follow-up recoils without standing up',max(heights)<139 and max(heights)-min(heights)>3,heights)
-    check('No hidden execution at threshold',hp()==2,state())
+    check('No hidden execution at threshold',hp()==6,state())
     yield from tap('LeftMouseButton',.42)
     check('Punch defeats weak guard without E',hp()==0 and mesh().is_simulating_physics('pelvis')
           and not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),state())
 
-    stage.pos(post.x+120,post.y)
+    stage.pos(post.x+155,post.y)
     down('LeftMouseButton',True)
     try:
         yield from play_time(.55)
@@ -194,7 +207,7 @@ def run():
     try:
         yield from play_time(.46)
         loaded=wrist('l')
-        check('Second beat chambers the left fist',hp()==82 and prop('LabStance')=='CHARGED',
+        check('Second beat chambers the left fist',hp()==86 and prop('LabStance')=='CHARGED',
               [loaded,state()])
     finally:
         down('LeftMouseButton',False)
@@ -203,12 +216,12 @@ def run():
     check('Release keeps the left wrist on its arc',max(abs(x-y) for x,y in zip(loaded,start))<4,
           [loaded,start,state()])
     yield from play_time(.16)
-    check('Charged follow-up hits once',hp()==50 and prop('Health')==100,[wrist('l'),state()])
+    check('Charged follow-up hits once',hp()==54 and prop('Health')==100,[wrist('l'),state()])
 
     yield from reset()
     yield from tap('LeftMouseButton',.63)
     yield from tap('LeftMouseButton',.20)
-    check('Pause restarts on the straight',hp()==64,state())
+    check('Pause restarts on the straight',hp()==72,state())
 
     yield from reset()
     down('LeftMouseButton',True)
@@ -218,7 +231,7 @@ def run():
     finally:
         down('LeftMouseButton',False)
     yield from play_time(.16)
-    check('Early release jabs once',hp()==82 and prop('Health')==100,state())
+    check('Early release jabs once',hp()==86 and prop('Health')==100,state())
 
     stage.d.set_editor_property('LabAttackDrill',6)
     yield from reset()
@@ -259,7 +272,7 @@ def run():
     yield from reset()
     yield from tap('LeftMouseButton',.045)
     yield from tap('LeftMouseButton',.46)
-    check('One buffered click produces one follow-up',hp()==60 and prop('Health')==100,state())
+    check('One buffered click produces one follow-up',hp()==68 and prop('Health')==100,state())
     yield from reset()
     yield from tap('LeftMouseButton',.05)
     yield from tap('BackSpace',.36)

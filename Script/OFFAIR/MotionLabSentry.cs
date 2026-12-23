@@ -62,6 +62,7 @@ public partial class ARegionLoopDirector
         opponent.FaultAge=0;
         ResetLabIntegrity();
         opponent.Closing = false;
+        opponent.PalmTravel=default;
         opponent.SparkAge = -1;
         opponent.Flinch = 0;
         opponent.PunchTime = respawning ? -.65 : 0;
@@ -136,7 +137,8 @@ public partial class ARegionLoopDirector
         GuardWasHit(melee && !counter && !power);
         var reaction=!melee ? LabReaction.Body : LabAirStrike ? LabReaction.Slam
             : brokeGuard ? LabReaction.Open
-            : counter || power || hitBeat==3 ? LabReaction.Heavy : BodyHook ? LabReaction.Body
+            : counter || power ? LabReaction.Heavy : PalmStrike ? LabReaction.Stumble
+            : RisingFist ? LabReaction.Lift : BodyHook ? LabReaction.Body
             : FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0
                 ? LabReaction.Left : LabReaction.Right;
         if (power)
@@ -152,10 +154,45 @@ public partial class ARegionLoopDirector
         }
         double duration=reaction switch
         {
+            LabReaction.Lift=>HoldingGuard ? .153 : .35,
+            LabReaction.Body when melee && !HoldingGuard=>.48,
+            LabReaction.Stumble=>.43,
             LabReaction.Open=>.56, LabReaction.Slam=>.38, LabReaction.Heavy=>counter ? .46 : power ? .39 : .34,
             _=>interrupt ? .28 : opponent.FlinchDuration
         };
         ReactLab(reaction,duration);
+        if (reaction==LabReaction.Stumble)
+        {
+            // Keep the travel on the struck guard even if the player changes targets.
+            var away=labSentry!.ActorLocation-player!.ActorLocation;
+            away.Z=0;
+            if (away.Length()>1) opponent.PalmTravel=FVector.Normalize(away)*60;
+        }
+    }
+
+    private void AdvancePalmStumble(double from,double to)
+    {
+        if (opponent.PalmTravel.Length()<1) return;
+        var guard=labSentry!;
+        var here=guard.ActorLocation;
+        var shift=opponent.PalmTravel*(RampLab(to,0,.82)-RampLab(from,0,.82));
+        // Sweep every short section, including during long frames. A blocked
+        // step loses the unused travel immediately, never releasing it later.
+        int slices=(int)Math.Ceiling(shift.Length()/5);
+        for (int i=0;i<slices;i++)
+        {
+            var next=here+shift/slices;
+            if (!CanStepLabGuard(here,next) || (AdaptiveGuard && (next-labSentryPost).Length()>PostRadius))
+            {
+                opponent.PalmTravel=default;
+                break;
+            }
+            guard.SetActorLocation(next,false,out _,false);
+            here=next;
+        }
+        if (from<.50 && to>=.50 && labStepCue?.Value is { } step)
+            UGameplayStatics.SpawnSound2D(step,.48f,.8f);
+        if (to>=.82) opponent.PalmTravel=default;
     }
 
     private readonly Dictionary<int,TStrongObjectPtr<UAnimSequence>> labGuardClips = new();
@@ -217,13 +254,17 @@ public partial class ARegionLoopDirector
         if (opponent.HammerRising) { RiseFromHammer(delta); return; }
         if (opponent.Flinch>0)
         {
+            double lastPhase=1-opponent.Flinch/opponent.FlinchDuration;
             opponent.Flinch = Math.Max(0,opponent.Flinch-delta);
             double phase=1-opponent.Flinch/opponent.FlinchDuration;
+            AdvancePalmStumble(lastPhase,phase);
             double cursor=opponent.FaultAge>0
                 ? opponent.FaultPose*(1-.48*Math.Sin(phase*Math.PI))
                 : .11+.89*phase;
             labManny!.SetPosition((float)cursor,false);
-            if (opponent.Flinch<=0 && !LabWeak) IdleLabSentry();
+            // The last reaction key is combat-ready. Patrol idle is taller and
+            // would lift the chin between the uppercut and the palm.
+            if (opponent.Flinch<=0 && !LabWeak && !LabGuardAggressive) IdleLabSentry();
             return;
         }
         if (LabWeak && opponent.PunchSide==0) { TickLabFault(delta); return; }

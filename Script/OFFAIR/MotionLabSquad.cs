@@ -24,6 +24,7 @@ public partial class ARegionLoopDirector
         internal bool Down;
         internal double ReturnTime;
         internal double PunchTime, Flinch, FlinchDuration;
+        internal FVector PalmTravel;
         internal FVector SparkOrigin, SparkForward, SparkRight;
         internal double SparkAge;
         internal int PunchSide;

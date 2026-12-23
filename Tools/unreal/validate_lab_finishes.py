@@ -444,6 +444,7 @@ def run():
         yield from play_time(.06)
         for _ in range(4):
             yield from tap('LeftMouseButton',.31)
+        yield from play_time(.50)
         victim=team[i]
         mark=victim.get_actor_location()
         stage.pos(mark.x-94,mark.y)
@@ -473,6 +474,30 @@ def run():
     yield from play_time(.65)
     check('Cancel kick restores input and no pending launch',len(team)==5 and not any(fallen(g) for g in team)
           and not pc.is_move_input_ignored() and not pc.is_look_input_ignored() and rate()==1,state())
+    # The east barrier starts at X=1198. The sentry sweeps a radius of
+    # 36 cm in substeps of at most 5 cm. Reset again mid-step in open space.
+    for wall in (True,False):
+        stage.d.set_editor_property('LabAttackDrill',2)
+        yield from tap('BackSpace',.25)
+        team=fresh()
+        arrange(0,x0=1038 if wall else 360)
+        yield from play_time(.06)
+        for _ in range(3):
+            yield from tap('LeftMouseButton',.31)
+        yield from tap('LeftMouseButton',.08)
+        yield from stage.until(lambda:prop('LabSentryHealth')==20,.35)
+        start=team[0].get_actor_location().x
+        yield from play_time(.68 if wall else .25)
+        end=team[0].get_actor_location().x
+        if wall:
+            check('Palm stops at the rope barrier',1156.9<end<=1162.1 and 0<end-start<60,
+                  [start,end,state()])
+        else:
+            check('Palm step in progress',0<end-start<60,[start,end,state()])
+    yield from tap('BackSpace',.62)
+    team=fresh()
+    check('Retry clears pending palm travel',prop('LabSentryHealth')==100 and len(set(team))==5 and
+          all((a.get_actor_location()-mark).length()<3 for a,mark in zip(team,marks)),state())
     stage.d.set_editor_property('LabAttackDrill',0)
 
 

@@ -137,7 +137,7 @@ def verify():
     yield from tap('LeftMouseButton',.10)
     yield from stage.until(lambda:roles()!=before,.24)
     after=roles()
-    check('Pressed guard yields to the wing',before==(0,1,2) and after==(1,2,0) and hp()==82,
+    check('Pressed guard yields to the wing',before==(0,1,2) and after==(1,2,0) and hp()==86,
           [before,after,ranges(),state()])
     near=ranges()[1]
     yield from play_time(.53)
@@ -377,6 +377,25 @@ def verify():
     yield from play_time(2.57)
     check('Only the dodged guard is finished',downed(victim) and sum(downed(a) for a in trio)==1
           and not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),state())
+    # Place the other guard during contact stop. Both can then move,
+    # so check the actual closest approach and not a static obstacle.
+    trio=yield from reset()
+    arrange([(-112,0),(-620,240),(-690,-320)])
+    yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
+    for _ in range(3):
+        yield from tap('LeftMouseButton',.31)
+    yield from tap('LeftMouseButton',.08)
+    yield from stage.until(lambda:hp()==20,.35)
+    origin=trio[0].get_actor_location()
+    trio[1].set_actor_location_and_rotation(origin-u.Vector(118,0,0),u.Rotator(yaw=-90),False,True)
+    clearance=118
+    for _ in range(33):
+        pos=trio[0].get_actor_location()
+        clearance=min(clearance,(pos-trio[1].get_actor_location()).length())
+        yield 0
+    travel=origin.x-pos.x
+    check('Palm stops short of another guard',hp()==20 and -.01<=travel<26 and 92.99<=clearance<98.01,
+          [round(travel,2),round(clearance,2),state()])
     # The recovery clock belongs to the guard, even while the player
     # watches somebody else. Restore real squad decisions before he rises.
     trio=yield from reset()
@@ -388,6 +407,10 @@ def verify():
     for _ in range(4):
         yield from tap('LeftMouseButton',.31)
     yield from play_time(.92)
+    landed=victim.get_actor_location()
+    stage.pos(landed.x+112,landed.y)
+    aim(victim)
+    yield from play_time(.08)
     check('Low guard offers a timed E',hp()==20 and '[E]  Finish' in prop('PromptText'),state())
     stage.d.set_editor_property('LabAttackDrill',0)
     aim(trio[0])
@@ -410,7 +433,7 @@ def verify():
     yield from tap('MiddleMouseButton',.04)
     check('Front target locked',pc.is_look_input_ignored(),state())
     yield from tap('LeftMouseButton',.25)
-    check('Only first takes jab',hp()==82,state())
+    check('Only first takes jab',hp()==86,state())
     yield from tap('MiddleMouseButton',.03)
     check('Manual unlock',not pc.is_look_input_ignored(),state())
     aim(second)
@@ -418,7 +441,7 @@ def verify():
     check('Looking at second shows untouched health',hp()==100,state())
     aim(first)
     yield from play_time(.07)
-    check('Original guard keeps damage',hp()==82,state())
+    check('Original guard keeps damage',hp()==86,state())
 
     trio=yield from reset()
     victim=trio[1]

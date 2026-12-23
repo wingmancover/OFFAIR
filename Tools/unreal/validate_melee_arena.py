@@ -92,7 +92,7 @@ def run():
     stage.pc.set_control_rotation(u.Rotator(yaw=0,pitch=-9))
     yield from play_time(.045)
     yield from tap('LeftMouseButton',.12)
-    check('Fists hit without equipment',prop('LabSentryHealth')==82 and prop('LabTool')==1 and
+    check('Fists hit without equipment',prop('LabSentryHealth')==86 and prop('LabTool')==1 and
           prop('LabDetection')==0,status())
     yield from tap('BackSpace',.24)
     team=at_posts()

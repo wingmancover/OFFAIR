@@ -39,6 +39,7 @@ public partial class ARegionLoopDirector
 
     private void ClearDuel()
     {
+        opponent.PalmTravel=default;
         Tactic(Duel.None);
         opponent.GuardPose=null;
         opponent.CircleSide=opponent.Exchange=opponent.ContactRun=0;
@@ -165,6 +166,9 @@ public partial class ARegionLoopDirector
             labCounterStrike || LabAirStrike || windingFist || powerFist ||
             labStrikeSide==0 || labStrikeAge<=0 || labStrikeAge>=LabStrikeContact ||
             !InGuardArc(forward) || !LookingAtLabAttack(forward)) return false;
+        // The palm can be queued with its entire 260 ms wind-up left.
+        // Wait for the drive so its contact falls inside the 225 ms slip.
+        if (PalmStrike && LabStrikeContact-labStrikeAge>.18) return false;
         var start=labSentry!.ActorLocation;
         var side=flank*labStrikeSide;
         opponent.SlipStep=side*.87-forward*.49;

@@ -17,6 +17,8 @@ REACTIONS = {
     'Right': (( 3,-3,-2), .13, .16,-.31,.10,-.43,0),
     'Body':  (( 1,-9,-9),-.54, .09,.20,-.17,.10,0),
     'Heavy': ((-5,-17,-8),.42,-.15,.38, .24,.25,25),
+    'Lift':  ((-2,-6,.8),.32,-.075,.15,.32,.12,0),
+    'Stumble':((3,-10,-10),.44,.12,-.17,.18,-.12,0),
     'Slam':  ((-5,-6,-26),-.46,-.24,.27,-.27,.16,12),
     'Open':  (( 3,-11,-7),.28,.11,-.22,.19,-.08,17),
     'Fault': (( 6,-5,-39),-.39,.11,-.15,-.43,.12,30),
@@ -47,16 +49,30 @@ def bake(clip,ready,bones,kind):
         hands=wave(5,22,27)
         drift=math.sin(math.tau*(f-30)/60)*ramp(f,16,30) if fault else 0
         shift=V(*offset)*hips+V(1.4*drift,0,.85*drift)
+        if kind=='Lift':
+            # Release the folded torso first, then let the chin lead the lift.
+            head=wave(3,13,20)
+            torso=wave(6,19,27)
+            release=1-ramp(f,3,19)
+            shift+=V(0,-4,-6)*release
+            shift.z+=2.6*wave(10,22,25)-4.5*wave(26,36,39)
+        if kind=='Stumble':
+            shift.x+=5*wave(10,22,24)-6*wave(27,41,42)
+            shift.z-=4*wave(34,43,44)
         tracks['pelvis'][0][-1]=base['pelvis'].translation+shift
         hip=axis(0,0,1,yaw*.33*hips)
         tracks['pelvis'][1][-1]=hip*base['pelvis'].rotation
         chest=axis(0,1,0,lean*torso)*axis(1,0,0,pitch*torso)*axis(0,0,1,yaw*torso)
+        if kind=='Lift':
+            chest=axis(1,0,0,-.36*release)*chest
         prev=hip
         for i,b in enumerate(BONES[2:],1):
             rot=hip.slerp_quat(chest,i/5)
             tracks[b][1][-1]=(model[BONES[i]].rotation.inversed()*prev.inversed()*rot*model[b].rotation).normalized()
             prev=rot
         neck=axis(0,0,1,turn*head)*axis(1,0,0,nod*head+.05*drift)*axis(0,1,0,lean*.7*head)
+        if kind=='Lift':
+            neck=axis(1,0,0,-.09*release)*neck
         q=model['spine_05'].rotation
         tracks['neck_01'][1][-1]=(q.inversed()*neck*q*base['neck_01'].rotation).normalized()
         for side,d in [('l',1),('r',-1)]:
@@ -64,10 +80,17 @@ def bake(clip,ready,bones,kind):
             weight=wave(0,9,45)
             travel=wave(5,24,34) if d<0 and step else 0
             boot=foot.translation+V(0,-step*travel,6*math.sin(math.pi*travel))
+            if kind=='Stumble':
+                # Counter the runtime root displacement while each boot bears weight.
+                phase=(f/FPS-.11)/.89
+                travel=ramp(phase,.015,.51) if d<0 else ramp(phase,.36,.88)
+                boot=foot.translation+V(0,60*(ramp(phase,0,.82)-travel),9*math.sin(math.pi*travel))
             plant(tracks,['root','pelvis','thigh_'+side,'calf_'+side,'foot_'+side],
                   boot,V(d*.32,1,0),weight,foot.rotation)
             target={
                 'Body':V(9*d,26,116+5*d),
+                'Lift':V(37*d,21,106+5*d),
+                'Stumble':V(53*d,15,120-9*d),
                 'Heavy':V(44*d,17,126+9*d),
                 'Open':V(55*d,9,145-7*d),
                 'Slam':V(39*d,36,93+9*d),
@@ -125,10 +148,18 @@ def build():
     ready=pose(clip,0)
     bones=[str(b) for b in ready.get_bone_names() if not str(b).startswith(
         ('ik_','VB ','weapon_','interaction','center_of_mass'))]
-    for kind in REACTIONS:
+    combo_only='-labcomboonly' in u.SystemLibrary.get_command_line().lower().split()
+    for kind in (('Lift','Stumble') if combo_only else REACTIONS):
         bake(clip,ready,bones,kind)
     ceramic=[(715,.28,.056),(1619,.36,.08),(2661,.21,.035),(4176,.15,.025)]
     plate=[(180,.39,.095),(365,.26,.071),(878,.21,.062),(2239,.19,.033)]
+    import_sounds({
+        'S_LabReactLift':shell(347,92,.067,.35,ceramic+[(343,.41,.04)],[(0,1),(.024,.31),(.095,.14)],695),
+        'S_LabReactPalm':shell(348,61,.114,.57,plate+[(117,.38,.077),(1855,.20,.031)],
+                               [(0,1),(.041,.43),(.112,.21),(.194,.12)],401)
+    })
+    u.log('LAB_COMBO saved')
+    if combo_only: return
     import_sounds({
         'S_LabReactHead':shell(332,113,.042,.32,ceramic,[(0,1),(.037,.19)],964),
         'S_LabReactBody':shell(333,84,.071,.36,plate,[(0,1),(.056,.23)],306),

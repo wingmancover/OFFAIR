@@ -191,11 +191,31 @@ public partial class ARegionLoopDirector
         lockMotion=0;
     }
 
-    // A directional switch follows angular order. After a KO favour the
-    // next nearby threat in front, falling back to other engaged opponents.
+    private void ReadLockSwitch(double dt)
+    {
+        bool up=LabPress("MouseScrollUp"), down=LabPress("MouseScrollDown");
+        if (!up && !down)
+        {
+            if (LabFlickEnabled) ReadLockGesture(dt);
+            return;
+        }
+        // Axis preserves multiple detents in one frame. Never count the key and axis twice.
+        float axis=controller!.GetInputAnalogKeyState(new FKey("MouseWheelAxis"));
+        int steps=Math.Abs(axis)>=1 ? -(int)Math.Round(axis) : (down ? 1 : 0)-(up ? 1 : 0);
+        lockMotion=quietTime=0;
+        swipeDirection=0;
+        queuedDirection=Math.Clamp(queuedDirection+steps,-(squad.Count-1),squad.Count-1);
+    }
+
+    // Manual switches follow screen order. The view can still be inside
+    // a finish animation on KO, so automatic transfers use the threat score.
     private bool TransferLock(int direction)
     {
         var eye=bodyEye!.GetSocketLocation(default);
+        controller!.GetViewportSize(out int width,out int height);
+        bool InView(FVector chest) =>
+            UGameplayStatics.ProjectWorldToScreen(controller,chest,out var screen,false) &&
+            screen.X>=0 && screen.X<width && screen.Y>=0 && screen.Y<height;
         double origin=direction==0 ? 0 : GuardBearing(opponent);
         double best=double.PositiveInfinity;
         LabOpponent? next=null;
@@ -209,6 +229,7 @@ public partial class ARegionLoopDirector
             if (range<1 || range>LockReach) continue;
             double angle=Math.IEEERemainder(GuardBearing(opponent)-origin,360);
             if (direction!=0 && angle*direction<2) continue;
+            if (direction!=0 && !InView(LockChest)) continue;
             double cost=direction!=0 ? Math.Abs(angle) :
                 range+1.65*Math.Abs(angle)-(opponent==leadGuard || WindingUp ? 85 : 0);
             if (cost>=best || !ClearLabSight(eye,LockChest)) continue;
@@ -216,6 +237,7 @@ public partial class ARegionLoopDirector
             next=opponent;
         }
         if (next is null) return false;
+        previousLock=opponent.Health>0 && !opponent.Down ? opponent : null;
         opponent=focus=next;
         BeginLockTurn(MathLibrary.FindLookAtRotation(eye,LockChest));
         lockLost=0;
@@ -245,13 +267,13 @@ public partial class ARegionLoopDirector
                 ResetLockGesture();
                 return;
             }
-            ReadLockGesture(dt);
-            // Buffer one flick through wind-up and hit stop. Never redirect
-            // the current punch or discard a swipe between chained punches.
+            ReadLockSwitch(dt);
+            // Defer wheel steps until the punch has landed. Never carry steps past an edge.
             if (queuedDirection!=0 && (labStrikeSide==0 ||
                 !labCounterStrike && !LabAirStrike && labStrikeAge>=LabStrikeContact && contactStop<=0))
             {
-                TransferLock(queuedDirection);
+                int step=Math.Sign(queuedDirection);
+                while (queuedDirection!=0 && TransferLock(step)) queuedDirection-=step;
                 queuedDirection=0;
             }
             return;

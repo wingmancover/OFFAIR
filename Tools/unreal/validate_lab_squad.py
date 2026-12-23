@@ -16,6 +16,18 @@ def guards():
 
 
 def run():
+    settings=stage.OUT.parent/'MotionLab/look.cfg'
+    original=settings.read_bytes() if settings.exists() else None
+    try:
+        yield from verify()
+    finally:
+        if original is not None:
+            settings.write_bytes(original)
+        elif settings.exists():
+            settings.unlink()
+
+
+def verify():
     assert stage.L.load_level('/Game/OFFAIR/Levels/Lvl_3C_Test')
     stage.L.editor_request_begin_play()
     yield 3
@@ -169,6 +181,9 @@ def run():
     # right have negative Y with the camera pointing toward negative X.
     from validate_remote_look import mouse
     stage.d.set_editor_property('LabAttackDrill',6)
+    yield from tap('O')
+    yield from tap('Home')
+    yield from tap('Enter')
     trio=yield from reset()
     arrange([(-205,0),(-195,166),(-195,-166)])
     yield from stage.until(lambda:prop('LabAlert')=='Chase',1.1)
@@ -200,6 +215,21 @@ def run():
             sample()
         return turns
     verify_lock('Middle button keeps hard lock',0)
+    yield from flick(172,n=3,pause=.12)
+    verify_lock('Fast swipe disabled by default',0)
+    yield from tap('MouseScrollDown',.18)
+    verify_lock('Wheel down switches right with flick disabled',2)
+    yield from tap('MouseScrollUp',.18)
+    verify_lock('Wheel up returns to center',0)
+    yield from tap('MiddleMouseButton',.04)
+    yield from tap('O')
+    yield from tap('Up',.05)
+    yield from tap('Right',.05)
+    yield from tap('Enter')
+    trio=yield from reset()
+    arrange([(-205,0),(-195,166),(-195,-166)])
+    yield from stage.until(lambda:prop('LabAlert')=='Chase',1.1)
+    yield from tap('MiddleMouseButton',.015)
     yield from flick(2,1,pause=.015)
     verify_lock('Small drift ignored',0)
     yield from flick(8,39,pause=.03)

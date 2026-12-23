@@ -203,7 +203,9 @@ def run():
             yield 0
         fallen=[g for g in team if g.skeletal_mesh_component.is_simulating_physics('pelvis')]
         check('Ring counter singles out attacker '+str((drill,locked)),fallen==[lead] and rate()==1 and
-              stage.pc.is_look_input_ignored()==locked and not stage.pc.is_move_input_ignored(),status())
+              stage.pc.is_look_input_ignored()==locked and not stage.pc.is_move_input_ignored(),
+              [status(),[team.index(g) for g in fallen],rate(),stage.pc.is_look_input_ignored(),
+               stage.pc.is_move_input_ignored(),transfer[:24]])
         if locked:
             yaw=stage.pc.get_control_rotation().yaw
             errors=[round(abs((u.MathLibrary.find_look_at_rotation(here(),g.get_actor_location()).yaw-yaw+180)%360-180),2)
@@ -231,8 +233,69 @@ def run():
     check('Moving behind the punch restores rear prompt','Silent takedown' in prop('PromptText'),
           [status(),prop('PromptText')])
     yield from shot('behind-red')
-    stage.d.set_editor_property('LabAttackDrill',0)
+    # Hold five separate marks so angular order differs from distance order.
+    # These are ordinary input pulses: no call into the lock or switch handlers.
     yield from tap('BackSpace',.22)
+    team=at_posts()
+    stage.pos(300,0)
+    stage.pc.set_control_rotation(u.Rotator(yaw=0,pitch=-5))
+    points=[(520,0),(692,-131),(602,101),(618,-235),(719,310)]
+    def place():
+        for actor,(x,y) in zip(team,points):
+            actor.set_actor_location(u.Vector(x,y,marks[0].z),False,True)
+    def advance(count):
+        for _ in range(count):
+            place()
+            yield 0
+    def pulse(key):
+        down(key,True)
+        try:
+            yield from advance(1)
+        finally:
+            down(key,False)
+        yield from advance(1)
+    def locked(name,index):
+        yaw=stage.pc.get_control_rotation().yaw
+        aim=u.MathLibrary.find_look_at_rotation(here(),team[index].get_actor_location()).yaw
+        check(name,stage.pc.is_look_input_ignored() and abs(yaw-aim)<3,[yaw,aim,status()])
+    yield from advance(4)
+    yield from pulse('MiddleMouseButton')
+    yield from advance(3)
+    locked('Five positions start at center',0)
+    yield from pulse('MouseScrollUp')
+    yield from advance(14)
+    locked('Wheel up takes adjacent left, not closest by distance',1)
+    yield from pulse('MouseScrollUp')
+    yield from advance(14)
+    locked('Wheel up again takes far left',3)
+    yield from pulse('MouseScrollUp')
+    yield from advance(4)
+    locked('No wrapping at the left edge',3)
+    yield from pulse('MouseScrollDown')
+    yield from pulse('MouseScrollDown')
+    yield from advance(16)
+    locked('Two quick notches return to center',0)
+    yield from pulse('LeftMouseButton')
+    yield from pulse('MouseScrollDown')
+    locked('Wheel during punch wind-up keeps the original target until contact',0)
+    yield from advance(21)
+    locked('Wheel down takes adjacent right',2)
+    yield from pulse('MouseScrollDown')
+    yield from advance(2)
+    check('Camera in flight before reversal',19<stage.pc.get_control_rotation().yaw<37,
+          stage.pc.get_control_rotation().yaw)
+    yield from pulse('MouseScrollUp')
+    yield from advance(16)
+    locked('Immediate opposite notch cancels an in-flight turn',2)
+    points[4]=(226,312)
+    yield from advance(3)
+    yield from pulse('MouseScrollDown')
+    yield from advance(20)
+    locked('Clear line to an offscreen guard does not spin camera',2)
+    yield from pulse('MouseScrollUp')
+    yield from tap('BackSpace',.22)
+    check('Reset during turn clears hard lock',not stage.pc.is_look_input_ignored(),status())
+    stage.d.set_editor_property('LabAttackDrill',0)
 
 
 if __name__=='__main__':

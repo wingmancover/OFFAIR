@@ -112,12 +112,19 @@ public partial class ARegionLoopDirector
         if (Alive(controller)) controller!.IgnoreLookInput=locked;
         LabTargetLocked=locked;
         ResetLockGesture();
-        lockTurnLeft=lockLost=0;
+        lockTurnLeft=lockLost=lockHandLag=0;
+        previousLock=null;
         if (locked) lockHeading=controller!.ControlRotation.Yaw;
     }
 
     private bool labLockHeld;
-    private double lockTurnLeft, lockTurnDuration;
+    private double lockTurnLeft, lockTurnDuration, lockHandLag;
+    private LabOpponent? previousLock;
+    internal float LockPointBlend => lockTurnLeft<=0 ? 1 :
+        (float)RampLab(1-lockTurnLeft/lockTurnDuration,0,.68);
+    internal FVector? PreviousLockPoint => previousLock is { Down:false, Health:>0 } old &&
+        old.Mesh is not null && SystemLibrary.IsValid(old.Mesh) && Alive(old.Actor) && !old.Actor!.ActorHiddenInGame
+            ? old.Mesh!.GetSocketLocation("spine_04") : null;
 
     private void BeginLockTurn(FRotator aim)
     {
@@ -125,7 +132,15 @@ public partial class ARegionLoopDirector
         double yaw=Math.IEEERemainder(aim.Yaw-view.Yaw,360);
         double pitch=Math.IEEERemainder(aim.Pitch-view.Pitch,360);
         double arc=Math.Sqrt(yaw*yaw+pitch*pitch);
-        lockTurnLeft=lockTurnDuration=Math.Clamp(.125+.00135*arc,.14,.29);
+        // Interpolate through the timing marks to avoid jumps on either side of a threshold.
+        lockTurnLeft=lockTurnDuration=arc switch
+        {
+            <=15 => .12,
+            <=45 => .12+.06*(arc-15)/30,
+            <=90 => .18+.07*(arc-45)/45,
+            <=120 => .25+.07*(arc-90)/30,
+            _ => Math.Min(.40,.32+.08*(arc-120)/60)
+        };
     }
 
     // Consume the remaining smoothstep arc from the current view to the live
@@ -135,12 +150,16 @@ public partial class ARegionLoopDirector
         if (lockTurnLeft<=0) return aim;
         double remaining=SmoothLab(lockTurnLeft/lockTurnDuration);
         lockTurnLeft=Math.Max(0,lockTurnLeft-dt);
-        if (lockTurnLeft<=0) return aim;
+        if (lockTurnLeft<=0) previousLock=null;
         double weight=1-SmoothLab(lockTurnLeft/lockTurnDuration)/remaining;
         var view=controller!.ControlRotation;
+        double yaw=Math.IEEERemainder(aim.Yaw-view.Yaw,360)*weight;
+        // Only turn velocity contributes. Do not displace the shot or the hit volume.
+        double lag=Math.Clamp(-yaw*.005/Math.Max(.001,dt),-1.65,1.65);
+        lockHandLag+=lag*(1-Math.Exp(-dt/.042));
         return new FRotator(
             view.Pitch+Math.IEEERemainder(aim.Pitch-view.Pitch,360)*weight,
-            view.Yaw+Math.IEEERemainder(aim.Yaw-view.Yaw,360)*weight,0);
+            view.Yaw+yaw,0);
     }
 
     private void TickLabLock(double dt,bool toggle,bool melee,bool present,double distance,FVector chest)
@@ -182,6 +201,7 @@ public partial class ARegionLoopDirector
 
     private void TickLabFight(double delta,bool slipPressed,bool usePressed,bool finishPressed,bool selecting)
     {
+        lockHandLag*=Math.Exp(-delta/.042);
         // Consume a held lock button only once, including while an execution owns the view.
         bool toggleLock=FreshPress("MiddleMouseButton",ref labLockHeld);
         // One up frame suffices during a flurry. Keep the two-frame filter

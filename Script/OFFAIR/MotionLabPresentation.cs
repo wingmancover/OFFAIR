@@ -322,7 +322,10 @@ public partial class ARegionLoopDirector
             pose=PoseJumpHand(pose,side);
         if (labGuard>0) pose=PoseLabFight(pose,side);
         else if (side>0) pose=PoseLabSwitch(pose);
-        return DodgeSwing>0 ? PoseDodgeArm(pose,side) : pose;
+        if (DodgeSwing>0) return PoseDodgeArm(pose,side);
+        if (LabTargetLocked && labStrikeSide==0 && !ExecutingSentry && !LabHandHasProp)
+            pose=pose with { Wrist=pose.Wrist+new FVector(0,side*lockHandLag,0) };
+        return pose;
     }
 
     private double jumpWeight, jumpRise, jumpFall, jumpLanding, jumpStrength;

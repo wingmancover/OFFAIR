@@ -241,12 +241,18 @@ public partial class ARegionLoopDirector
 
 public partial class ARegionHUD
 {
-    private void DrawLabLockPoint(ARegionLoopDirector stage)
+    private void DrawLabLockPoint(FVector point,float opacity)
     {
-        var p=Project(stage.LabLockPoint,true);
+        if (opacity<=0) return;
+        var p=Project(point,true);
         float x=(float)p.X/unit, y=(float)p.Y/unit;
-        Dot(x,y,9,shadow);
-        Dot(x,y,6.5f,white);
+        if (x<0 || x>=viewW || y<0 || y>=viewH) return;
+        var rim=shadow;
+        var fill=white;
+        rim.A*=opacity;
+        fill.A*=opacity;
+        Dot(x,y,9,rim);
+        Dot(x,y,6.5f,fill);
     }
 
     private void DrawMotionLab(ARegionLoopDirector stage)
@@ -333,7 +339,10 @@ public partial class ARegionHUD
             string retry="[BACKSPACE]    Reset";
             Label(retry,viewW-46-WidthOf(retry,21),50,21,white);
             if (!stage.ArenaLive)
+            {
+                Center("MMB   Lock      Wheel up / down   Switch left / right      O   Settings",viewH-100,21,mint);
                 Center("LMB   Strike      Hold   Heavy      CTRL   Dodge      E   Break / Finish",viewH-62,22,white);
+            }
         }
         else if (!inFight)
         {
@@ -385,7 +394,9 @@ public partial class ARegionHUD
             DrawLabHushReticle(stage,cx,cy);
         else if (stage.LabTargetLocked)
         {
-            if (stage.CurrentGuardHealth>0) DrawLabLockPoint(stage);
+            float blend=stage.LockPointBlend;
+            if (blend<1 && stage.PreviousLockPoint is { } previous) DrawLabLockPoint(previous,1-blend);
+            if (stage.CurrentGuardHealth>0) DrawLabLockPoint(stage.LabLockPoint,blend);
         }
         else
         {
@@ -415,7 +426,7 @@ public partial class ARegionHUD
                 "WASD + CTRL   Dodge      CTRL   Step back",
                 "Perfect dodge + E   Finish    E   Break guard",
                 "3  HUSH   RMB  Aim     LMB  Fire",
-                "Hold E  Carry    E  Drop    MMB  Lock    Mouse L/R  Switch",
+                "Hold E  Carry    E  Drop    MMB  Lock    Wheel  Switch",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};
             for (int row=0;row<lines.Length;row++) Center(lines[row],cy-216+36*row,24,row==0 ? mint : white);
         }

@@ -35,7 +35,10 @@ def verify():
         yield from play_time(.65)
 
     def read():
-        return [int(line) for line in settings.read_text().splitlines()]
+        return [int(line) for line in settings.read_text().splitlines()[:4]]
+
+    def flick():
+        return settings.read_text().splitlines()[4]
 
     def free():
         return not stage.pc.is_look_input_ignored() and not stage.pc.is_move_input_ignored()
@@ -49,7 +52,12 @@ def verify():
         yield from play_time(.15)
         return (yield from swipe(stage.pc.get_control_rotation))
 
+    settings.parent.mkdir(parents=True,exist_ok=True)
+    settings.write_text("95\n90\n85\n80\n")
     yield from start()
+    yield from tap('O')
+    yield from tap('Enter')
+    check('Legacy preferences keep all four scales, wheel only',read()==[95,90,85,80] and flick()=='0')
     yield from tap('O')
     check('Options holds look and movement',not free() and stage.pc.is_look_input_ignored()
           and stage.pc.is_move_input_ignored(),[stage.pc.is_look_input_ignored(),
@@ -57,7 +65,7 @@ def verify():
     yield from tap('Home')
     yield from shot('look')
     yield from tap('Enter')
-    check('Defaults and unlock',free() and settings.exists() and read()==[100]*4)
+    check('Defaults and unlock',free() and settings.exists() and read()==[100]*4 and flick()=='0')
     reference=yield from body()
     check('Mouse moves both axes',min(reference)>1,reference)
     yield from tap('O')
@@ -82,22 +90,24 @@ def verify():
     for row,key in enumerate(('Right','Left','Left','Right')):
         if row: yield from tap('Down',.06)
         for _ in range(4): yield from tap(key,.06)
+    yield from tap('Down',.06)
+    yield from tap('Right',.06)
     yield from shot('changed')
     yield from tap('O')
-    check('Independent edits',[120,80,80,120]==read() and free(),read())
+    check('Independent edits',[120,80,80,120]==read() and free() and flick()=='1',read())
     compare('Body turn and pitch', (yield from body()),(1.2,.8))
     yield from tap('O')
     yield from tap('Home')
     yield from tap('Tab')
-    check('Cancel preserves prior values',free() and read()==[120,80,80,120])
+    check('Cancel preserves prior values',free() and read()==[120,80,80,120] and flick()=='1')
     yield from tap('O')
     yield from tap('Enter')
     check('Reopen discards cancelled defaults',free() and read()==[120,80,80,120],read())
-    yield from tap('Two',.55)
+    # Fists no longer use the removed blade's aim multiplier.
     down('RightMouseButton',True)
     try:
         yield from play_time(.5)
-        compare('Aim multiplies both body axes',(yield from body()),(.96,.64))
+        compare('Unarmed RMB keeps body sensitivity',(yield from body()),(1.2,.8))
     finally:
         down('RightMouseButton',False)
     yield from tap('BackSpace',.48)
@@ -143,6 +153,12 @@ def verify():
     yield from play_time(.12)
     yield from tap('Enter')
     check('Wheel increases one step',read()==[125,80,80,120],read())
+    yield from tap('O')
+    check('New PIE preserves optional flick switching',flick()=='1')
+    yield from tap('Up',.05)
+    yield from tap('Left',.05)
+    yield from tap('Enter')
+    check('Disable flick without changing scales',flick()=='0' and read()==[125,80,80,120])
     yield from tap('O')
     stage.d.destroy_actor()
     yield from play_time(.35)

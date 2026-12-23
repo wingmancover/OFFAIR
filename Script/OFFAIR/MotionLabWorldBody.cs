@@ -286,7 +286,7 @@ public partial class ARegionLoopDirector
             if ((ExecutingSentry || LabClashActive || HammerHands) && bodyEye is not null)
             {
                 double seated = PairedFinish ? HandSeat : ChainFists ? ChainSeat
-                    : HammerHands ? Math.Max(HammerCross,HammerGrab(side))
+                    : HammerHands ? HammerGrab(side)
                     : LabClashActive ? (side<0 ? ClashGrip : ClashFist) : side<0 ? FinishGrip : FinishDrive;
                 if (seated>0)
                 {

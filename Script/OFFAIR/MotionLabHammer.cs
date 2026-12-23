@@ -15,6 +15,12 @@ public partial class ARegionLoopDirector
     private FVector CastPoint(double x,double y,double z) =>
         labSentry!.ActorLocation+labSentry.ActorRotation.ToQuaternion.RotateVector(new FVector(x,y,z));
 
+    private FVector ThrowEntry => CastPoint(-17,106,130);
+    private FVector ThrowLoad => CastPoint(-22,75,97);
+    private FVector ThrowLift => CastPoint(-11,99,131);
+    private FVector ThrowCast => CastPoint(-4,76,109);
+    private FVector ThrowSeat => CastPoint(0,44,91);
+
     private bool HasLabFallSpace()
     {
         var ignore=new List<AActor>{player!,labSentry!};
@@ -22,13 +28,15 @@ public partial class ARegionLoopDirector
             a,b,radius,ETraceTypeQuery.TraceTypeQuery1,false,ignore,EDrawDebugTrace.None,out _,true);
         // Leave space for the step past the shoulder, boot arc, landing and camera.
         if (Blocked(CastPoint(34,43,113),CastPoint(46,127,103),45) ||
-            Blocked(CastPoint(21,150,72),CastPoint(16,112,192),34) ||
-            Blocked(CastPoint(16,112,192),CastPoint(8,-42,188),38) ||
+            Blocked(CastPoint(21,162,72),CastPoint(16,98,207),40) ||
+            Blocked(CastPoint(16,98,207),CastPoint(8,-42,188),40) ||
             Blocked(CastPoint(8,-42,188),CastPoint(0,-161,49),35) ||
             Blocked(CastPoint(0,13,49),CastPoint(0,-160,49),43) ||
-            Blocked(bodyEye!.GetSocketLocation(default),CastPoint(-19,94,129),15) ||
-            Blocked(CastPoint(-19,94,129),CastPoint(-10,67,103),15) ||
-            Blocked(CastPoint(-10,67,103),CastPoint(0,44,91),16)) return false;
+            Blocked(bodyEye!.GetSocketLocation(default),ThrowEntry,15) ||
+            Blocked(ThrowEntry,ThrowLoad,15) ||
+            Blocked(ThrowLoad,ThrowLift,15) ||
+            Blocked(ThrowLift,ThrowCast,18) ||
+            Blocked(ThrowCast,ThrowSeat,18)) return false;
         foreach (int y in new[]{-10,-77,-159})
         {
             if (!SystemLibrary.LineTraceByChannel(CastPoint(0,y,38),CastPoint(0,y,-12),
@@ -52,14 +60,13 @@ public partial class ARegionLoopDirector
     private const double HammerLand=1.05, HammerFirst=1.40, HammerEnd=2.70;
     // Offsets at 60 fps relative to first contact. Shared with the standing finish.
     private static readonly int[] ChainHits={0,5,11,16,22,27,32,38,43,49,62};
-    private bool ChainFists => StandingChain || labHammerCombo && HammerTime>=.86;
+    private const double HammerRelease=1.08;
+    private bool ChainFists => StandingChain || labHammerCombo && HammerTime>=HammerRelease;
     private double ChainFrame => 60*(labHammerCombo ? HammerTime-HammerFirst : labTakeTime-FinishFirst);
     private double ChainSeat => labHammerCombo
-        ? RampLab(HammerTime,.86,1.06)-RampLab(HammerTime,2.52,HammerEnd)
+        ? RampLab(HammerTime,HammerRelease,1.29)-RampLab(HammerTime,2.52,HammerEnd)
         : RampLab(labTakeTime,0,.22)-RampLab(labTakeTime,1.52,ExecuteSeconds);
     private double HammerTime => labStrikeAge;
-    private FVector HammerCentre => (labManny!.GetSocketLocation("middle_01_l")
-        +labManny.GetSocketLocation("middle_01_r"))*.5;
 
     // The first second of the clash clip is the full right-hand drive.
     // Frame 36 meets the player. Frame 60 duplicates the same pose for the
@@ -95,7 +102,7 @@ public partial class ARegionLoopDirector
         var pawn=player!;
         if (pawn.CharacterMovement.IsFalling() || !HasLabFallSpace()) return false;
         var cast=StaticLoadObject<UAnimSequence>(
-            "/Game/OFFAIR/MotionLab/AS_LabForwardCast.AS_LabForwardCast");
+            "/Game/OFFAIR/MotionLab/AS_LabShoulderPivot.AS_LabShoulderPivot");
         if (cast is null) return false;
         labHammerCombo=true;
         labHammerView=controller!.ControlRotation;
@@ -160,16 +167,20 @@ public partial class ARegionLoopDirector
         double from=labStrikeAge;
         double t=labStrikeAge=Math.Min(HammerEnd,from+delta);
         if (!labSentryDown) labManny!.SetPosition((float)t,false);
-        if (from<.56 && t>=.56)
+        if (from<.17 && t>=.17) PlayShell(LabShell.Block,.49f,1.08f);
+        if (from<.55 && t>=.55)
         {
-            bodyMotion?.Impulse(.45);
-            if (labJabCue?.Value is { } grip) UGameplayStatics.SpawnSound2D(grip,.47f,.73f);
+            // Catch the weight first, then drive off the planted leg.
+            bodyMotion?.Impulse(.49);
+            PlayShell(LabShell.Body,.65f,.74f);
         }
-        if (from<.76 && t>=.76 && labJabAir?.Value is { } air)
-            UGameplayStatics.SpawnSound2D(air,.85f,.62f);
+        if (from<.72 && t>=.72 && labJabAir?.Value is { } air)
+            UGameplayStatics.SpawnSound2D(air,.89f,.68f);
         if (from<HammerLand && t>=HammerLand)
         {
-            GroundImpact(1.4,.59f);
+            contactStop=.048;
+            GroundImpact(1.48,.59f);
+            PlayShell(LabShell.Heavy,.94f,.71f);
             StartLabImpact(LabImpact.Upper,1);
             StartLabSparks(CastPoint(0,-36,10),GroundForward);
         }
@@ -182,31 +193,34 @@ public partial class ARegionLoopDirector
     private void HammerView(ref FVector offset)
     {
         double t=HammerTime;
-        double enter=RampLab(t,0,.31), load=RampLab(t,.26,.59);
-        double lift=RampLab(t,.59,.85), cast=RampLab(t,.85,1.10);
+        double enter=RampLab(t,0,.30), load=RampLab(t,.28,.56);
+        double lift=RampLab(t,.58,.84), cast=RampLab(t,.83,1.065);
         double settle=RampLab(t,1.06,1.34), rise=RampLab(t,2.45,HammerEnd);
-        double impact=RampLab(t,1.01,1.06)-RampLab(t,1.06,1.19);
+        double impact=RampLab(t,1.00,HammerLand)-RampLab(t,HammerLand,1.18);
         static FVector Mix(FVector a,FVector b,double f) => a+(b-a)*f;
-        var eye=Mix(labHammerEye,CastPoint(-19,94,129),enter);
-        eye=Mix(eye,CastPoint(-10,67,103),load);
-        eye=Mix(eye,CastPoint(-16,96,117),lift);
-        eye=Mix(eye,CastPoint(-4,76,109),cast);
-        eye=Mix(eye,CastPoint(0,44,91),settle);
-        eye.Z-=7*impact+4*ChainPulse;
+        // Move under the near shoulder, not around the opponent. Leave a
+        // clear corridor between the eye and the captured elbow at the pivot.
+        var eye=Mix(labHammerEye,ThrowEntry,enter);
+        eye=Mix(eye,ThrowLoad,load);
+        eye=Mix(eye,ThrowLift,lift);
+        eye=Mix(eye,ThrowCast,cast);
+        eye=Mix(eye,ThrowSeat,settle);
+        eye.Z-=8*impact+4*ChainPulse;
         var anchor=bodyEye!.AttachParent;
         var baseEye=MathLibrary.TransformLocation(anchor.GetSocketTransform(bodyEye.AttachSocketName),originalEye);
         offset=Mix(eye-baseEye,offset,rise);
 
         var right=MathLibrary.GetForwardVector(labSentry!.ActorRotation);
         var up=new FVector(0,0,1);
-        double glance=.48*enter-.16*load-.10*lift-.22*cast;
-        double pitch=-.13*enter+.25*load+.15*lift-.98*cast;
+        double gather=RampLab(t,.18,.45);
+        double glance=.33*enter+.20*gather-.39*lift-.14*cast;
+        double pitch=-.22*(1-enter)+.23*load-.35*lift-.64*cast;
         var focus=Mix(eye+(GroundForward+right*glance+up*pitch)*100,CastPoint(2,-11,27),settle);
         var aim=MathLibrary.FindLookAtRotation(eye,focus);
-        aim.Roll=4*enter-10*load+8*lift-2*cast+3*impact;
+        aim.Roll=3*enter-10*load+11*lift-4*cast+3*impact;
         controller!.ControlRotation=new FRotator(FQuat.Slerp(labHammerView.ToQuaternion,aim.ToQuaternion,
-            RampLab(t,0,.24)*(1-rise)));
-        bodyEye.FieldOfView+=(float)(-4*(enter-load)+18*(load-cast)+5*(cast-settle)-3*ChainPulse);
+            RampLab(t,0,.18)*(1-rise)));
+        bodyEye.FieldOfView+=(float)(-3*(enter-load)+9*(load-cast)+3*(cast-settle)-3*ChainPulse);
     }
 
     // Both finishers commit the takedown only on the last authored contact.
@@ -318,34 +332,21 @@ public partial class ARegionLoopDirector
         Seat(1,"upperarm_r","lowerarm_r","hand_r","middle_01_r");
     }
 
-    private double HammerGrab(int side) => RampLab(HammerTime,0,.13)-
-        (side<0 ? RampLab(HammerTime,.73,.86) : RampLab(HammerTime,.71,.84));
-    private double HammerCross => RampLab(HammerTime,0,.05)-RampLab(HammerTime,.05,.14);
+    private double HammerGrab(int side) => side<0
+        ? RampLab(HammerTime,0,.155)-RampLab(HammerTime,.945,HammerRelease)
+        : RampLab(HammerTime,.085,.30)-RampLab(HammerTime,.84,1.015);
+
     private LabHand PoseHammerArm(int side)
     {
         double t=HammerTime;
-        double cross=HammerCross, grip=HammerGrab(side);
-        double dip=1-RampLab(t,0,.10);
-        var ready=new FVector(20,14,-11);
-        var wrist=ready;
-        if (cross>0)
-        {
-            var meet=LabRipostePoint(HammerCentre,28);
-            var x=new FVector(24+side*2,Math.Clamp(side*meet.Y-7,-14,4),
-                Math.Clamp(meet.Z+4-3*dip,-7,13));
-            wrist+=(x-wrist)*cross;
-        }
-        var cast=new FVector(26,9,-5);
-        wrist+=(cast-wrist)*grip;
-        if (t>=.86) return PoseChainFist(side);
-        double release=side<0 ? .73 : .71;
-        double open=(RampLab(t,0,.06)-RampLab(t,.07,.14))
-            +.52*(RampLab(t,release,release+.08)-RampLab(t,release+.08,release+.20));
-        // Bring the palm over the arm, close the fingers around it, then let go on the cast.
-        double cup=(side<0 ? .76 : .56)*grip;
-        double spread=Math.Max(open,(side<0 ? .44 : .63)*grip);
-        return new LabHand(wrist,.09-.09*grip,open,
-            -1.38*(1-grip)+cup+.36*cross,1-spread,0,0,spread);
+        if (t>=HammerRelease) return PoseChainFist(side);
+        double grip=HammerGrab(side);
+        double reach=side<0 ? RampLab(t,0,.10) : RampLab(t,.07,.19);
+        double close=side<0 ? RampLab(t,.10,.19) : RampLab(t,.20,.31);
+        double open=(reach-(side<0 ? .79 : .54)*close)*(1-RampLab(t,.93,HammerRelease));
+        double curl=(1-open)*(1-(side<0 ? .46 : .86)*grip);
+        var wrist=new FVector(20+9*grip,14-5*grip,-11+7*grip);
+        return new LabHand(wrist,.09,open,-1.38+1.7*grip,curl,0,0,1-curl);
     }
 
     private void SeatHammerArms()
@@ -357,49 +358,51 @@ public partial class ARegionLoopDirector
         var eye=bodyEye!.GetSocketLocation(default);
         var up=new FVector(0,0,1);
         var right=view.RotateVector(new FVector(0,1,0));
-        var ahead=view.RotateVector(new FVector(1,0,0));
+        var wristPoint=labManny!.GetSocketLocation("hand_l");
+        var elbowPoint=labManny.GetSocketLocation("lowerarm_l");
+        var draw=RampLab(HammerTime,.29,.57);
+        var cast=RampLab(HammerTime,.61,.94);
         FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
         void Arm(int side,FName top,FName elbow,FName wrist,FName digit)
         {
-            void Place(FName joint,FVector point,double depth,double weight)
-            {
-                var local=LabRipostePoint(point,depth);
-                local.Y=Math.Clamp(local.Y,-depth*.72,depth*.72);
-                local.Z=Math.Clamp(local.Z,-depth*.62,depth*.62);
-                var move=eye+view.RotateVector(local)-Joint(joint);
-                arms.SetBoneLocationByName(top,Joint(top)+move*weight,space);
-            }
-            void Align(FVector axis,double weight)
-            {
-                var old=FVector.Normalize(Joint(wrist)-Joint(elbow));
-                var next=FVector.Normalize(axis);
-                var q=new FQuat(FVector.Cross(old,next),1+FVector.Dot(old,next));
-                if (q.Length()<.0001) return;
-                var r=new FQuat(arms.GetBoneRotationByName(elbow,space));
-                arms.SetBoneRotationByName(elbow,new FRotator(FQuat.Slerp(r,FQuat.Normalize(q)*r,weight)),space);
-            }
-            if (HammerCross>0)
-            {
-                // Keep the two wrists at different depths so the bones cross cleanly.
-                double load=1-RampLab(HammerTime,0,.10);
-                var goal=HammerCentre-right*(side*9)+up*(4-3*load+.45*Math.Sin(labImpactAge*80));
-                Align(ahead*.36-right*side+up*.86,HammerCross);
-                Place(wrist,goal,26+side*2.4,HammerCross);
-            }
             double grab=HammerGrab(side);
-            if (grab>0)
+            if (grab<=0) return;
+            bool left=side<0;
+            // Pull across the chest with the left hand. The other forearm
+            // wedges under the same arm and carries the elbow past the eye.
+            var target=left ? wristPoint+(elbowPoint-wristPoint)*.13+up*2.6-right*2
+                : elbowPoint+(wristPoint-elbowPoint)*.21-up*3.8+right*2.8;
+            double depth=(left ? 53 : 46)-4*draw+8*cast;
+            var seat=LabRipostePoint(target,depth);
+            double width=depth*Math.Tan(bodyEye.FirstPersonFieldOfView*Math.PI/360);
+            seat.Y=Math.Clamp(seat.Y,-width*.82,width*.82);
+            seat.Z=Math.Clamp(seat.Z,-width*.43,width*.43);
+            // As the hands rise, drop the elbows out of frame instead of
+            // letting a forearm run back through the camera's near plane.
+            double high=Math.Max(0,seat.Z/depth);
+            var axis=new FVector(1,left ? .55-.20*draw : -.42,.57+high-.25*cast);
+            var old=FVector.Normalize(Joint(wrist)-Joint(elbow));
+            var next=FVector.Normalize(view.RotateVector(axis));
+            var q=new FQuat(FVector.Cross(old,next),1+FVector.Dot(old,next));
+            if (q.Length()>.0001)
             {
-                var forearm=labManny!.GetSocketLocation("lowerarm_l");
-                var hold=labManny.GetSocketLocation(side<0 ? "hand_l" : "upperarm_l");
-                var seat=LabRipostePoint(hold+(forearm-hold)*(side<0 ? .12 : .58),side<0 ? 39 : 34);
-                // Draw the wrist across the chest while the other hand lifts under the arm.
-                double tuck=RampLab(HammerTime,.37,.65);
-                seat.Y=Math.Clamp(seat.Y,side<0 ? -22 : 6,side<0 ? 14-17*tuck : 22);
-                seat.Z=Math.Clamp(seat.Z+(side<0 ? 2 : -.8),-12,10);
-                Align(ahead-right*(side*.32)+up*.27,grab*.8);
-                var move=eye+view.RotateVector(seat)-Joint(digit);
-                arms.SetBoneLocationByName(top,Joint(top)+move*grab,space);
+                var r=new FQuat(arms.GetBoneRotationByName(elbow,space));
+                arms.SetBoneRotationByName(elbow,new FRotator(FQuat.Slerp(r,FQuat.Normalize(q)*r,grab)),space);
             }
+            var edge=Joint(left ? "index_01_l" : "index_01_r")-Joint(left ? "pinky_01_l" : "pinky_01_r");
+            var palm=MathLibrary.MakeRotFromXZ(Joint(digit)-Joint(wrist),edge).ToQuaternion;
+            // Opposing palms: knuckles above the wrist, support palm up
+            // under the elbow. Keep the fingertips away from the camera.
+            var fingers=left ? new FVector(1,.44-.25*draw,.18-.14*cast)
+                : new FVector(1,-.48,.08+.12*cast);
+            var across=left ? new FVector(0,1,.08) : new FVector(0,1,.11);
+            var goal=view*MathLibrary.MakeRotFromXZ(fingers,across).ToQuaternion;
+            var hand=new FQuat(arms.GetBoneRotationByName(wrist,space));
+            var turn=FQuat.Slerp(FQuat.Identity,goal*FQuat.Inverse(palm),grab);
+            arms.SetBoneRotationByName(wrist,new FRotator(turn*hand),space);
+            arms.SetBoneScaleByName(wrist,arms.GetBoneScaleByName(wrist,space)*(1-.16*grab),space);
+            var move=eye+view.RotateVector(seat)-Joint(digit);
+            arms.SetBoneLocationByName(top,Joint(top)+move*grab,space);
         }
         Arm(-1,"upperarm_l","lowerarm_l","hand_l","middle_01_l");
         Arm(1,"upperarm_r","lowerarm_r","hand_r","middle_01_r");

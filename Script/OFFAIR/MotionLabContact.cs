@@ -40,7 +40,7 @@ public partial class ARegionLoopDirector
         contactStop-=spent;
         strikeDelta=delta-spent;
         stringLeft=Math.Max(0,stringLeft-delta);
-        if (contactStop<=0 && pendingFall is { } impulse)
+        if (contactStop<=0 && pendingFall is { } impulse && !InchRecoil)
         {
             pendingFall=null;
             if (labSentryDown && Alive(labSentry)) ReleaseLabBody(impulse);

@@ -1,4 +1,4 @@
-"""Bake four in-place Motion Lab finish reactions only. Manny faces local +Y."""
+"""Motion Lab reactions. Use -LabShortPunchOnly to bake just the inch punch."""
 from pathlib import Path
 import sys
 import unreal as u
@@ -17,17 +17,20 @@ def action(kind,f):
     # Hip translation, spine pitch / lean / yaw, neck pitch / twist, then
     # wrist goals in guard space. A positive spine pitch opens the chest.
     if kind=='ShortPunch':
-        # Pak sau: present the right wrist, lose the centre line to the slap,
-        # try to square up, and take the short punch through the sternum.
-        check=wave(12,20,24,39)
-        press=ramp(f,15,29)
-        recoil=ramp(f,41,48)
-        hips=ramp(f,43,51)
-        return (V(-5*check,6*press-15*hips,-5*press-4*hips),
-                -.16*check-.09*press+.61*recoil,-.12*check,.54*check+.09*press-.19*recoil,
-                -.17*press+.49*recoil,-.31*check,
-                V(-9-26*check-13*press,56-14*check-14*press,147-21*check-35*press),
-                V(23+13*recoil,31-12*recoil,145-19*check-31*recoil))
+        # Open the centre line, then let the captured wrist pull the
+        # shoulders ahead of the feet. Show compression before the recoil.
+        slap=wave(12,19,24,36)
+        pull=wave(17,33,41,51)
+        compress=wave(37,41,41,45)
+        rib=ramp(f,41,48)
+        hip=ramp(f,44,51)
+        head=ramp(f,43,50)
+        return (V(-4*slap+4*pull-3*hip,9*pull-14*hip,-6*pull-4*hip),
+                -.12*slap-.24*pull+.12*compress+.51*rib,-.19*slap+.11*pull-.13*rib,
+                .57*slap-.32*pull+.18*compress+.26*hip,
+                -.14*pull-.21*compress+.45*head,-.32*slap+.18*head,
+                V(-9-30*slap-17*pull-34*hip,53-13*slap+5*pull-37*hip,149-20*slap-32*pull-41*hip),
+                V(21+9*slap+32*rib,30+7*pull-25*rib,142-15*slap-8*pull-33*head))
     if kind=='FrontKick':
         # The forearms part before the kick. Start to step in against the
         # intercept, then break the stance backwards from the waist.
@@ -95,7 +98,7 @@ def bake(kind,clip,base,bones):
                   boot,V(.30*d,1,0),w,foot.rotation)
             arm=BONES+[part+'_'+side for part in ('clavicle','upperarm','lowerarm','hand')]
             plant(curves,arm,wrist,V(.9*d,.1,-1),w)
-    name='AS_LabFinish'+kind
+    name='AS_LabFinish'+('InchStrike' if kind=='ShortPunch' else kind)
     anim=write_clip(name,clip,curves,frames)
     first=pose(anim,0.)
     for b in ('head','hand_r','hand_l','foot_l','foot_r'):
@@ -108,6 +111,11 @@ def bake(kind,clip,base,bones):
             assert (world(hit,foot).translation-model[foot].translation).length()<4,(kind,foot,f)
         heads.append(round(world(hit,'head').translation.z))
     assert (world(pose(anim,frames/FPS),'head').translation-world(first,'head').translation).length()>12,kind
+    if kind=='ShortPunch':
+        def depth(f,b):
+            return world(pose(anim,f/FPS),b).translation.y
+        assert depth(41,'spine_04')>depth(50,'spine_04')+25
+        assert depth(41,'head')>depth(50,'head')+36
     assert u.EditorAssetLibrary.save_loaded_asset(anim,False)
     u.log('LAB_FINISH saved '+name+' contact heights '+str(heads))
 
@@ -119,7 +127,7 @@ def build():
     idle=pose(u.load_asset(folder+'MM_Idle'),0.)
     bones=[str(b) for b in guard.get_bone_names() if not str(b).startswith(
         ('ik_','VB ','weapon_','interaction','center_of_mass'))]
-    for kind in CONTACTS:
+    for kind in (('ShortPunch',) if '-labshortpunchonly' in u.SystemLibrary.get_command_line().lower() else CONTACTS):
         bake(kind,clip,idle if kind in REAR else guard,bones)
     u.log('LAB_FINISH all saved')
 

@@ -42,7 +42,8 @@ def run():
         m=mesh(actor)
         yield from stage.until(lambda:m.get_position()*60>=frame-.5,1.25)
         at=m.get_position()
-        expected=u.load_asset('/Game/OFFAIR/MotionLab/AS_LabFinish'+name)
+        clip='InchStrike' if name=='ShortPunch' else name
+        expected=u.load_asset('/Game/OFFAIR/MotionLab/AS_LabFinish'+clip)
         pose=expected.get_anim_pose_at_time(at,u.AnimPoseEvaluationOptions())
         errors=[]
         for joint in ('head','hand_l','hand_r'):
@@ -101,10 +102,36 @@ def run():
     def throw(victim,label):
         m=mesh(victim)
         check(label+' starts shoulder throw',mode()=='THROW' and not fallen(victim),state())
+        if label=='white':
+            arms=first_person_arms(stage.p)
+            grip=[]
+            for frame in (10,19,26,33,42,47):
+                yield from stage.until(lambda:m.get_position()*60>=frame-.3,.35)
+                eye=lens.get_world_location()
+                def project(point,fov):
+                    ray=point-eye
+                    k=ray.dot(lens.get_forward_vector())*math.tan(math.radians(fov/2))
+                    return [ray.dot(a)/max(1,k) for a in (lens.get_right_vector(),lens.get_up_vector())]
+                def gap(side,weight):
+                    hand=arms.get_bone_location_by_name('middle_01_'+side,u.BoneSpaces.WORLD_SPACE)
+                    wrist=m.get_socket_location('hand_l')
+                    guard=wrist+(m.get_socket_location('lowerarm_l')-wrist)*weight
+                    return round(math.dist(project(hand,lens.get_editor_property('first_person_field_of_view')),
+                                           project(guard,lens.field_of_view)),3)
+                grip.append([frame,gap('l',.13),gap('r',.79)])
+                yield from shot('pivot-'+str(frame))
+            # Units are fractions of half the viewport width. The right palm
+            # seats after the catch and remains just below the elbow.
+            check('Wrist catch and elbow support through release',
+                  grip[0][1]<.13 and all(l<.13 and r<.18 for _,l,r in grip[1:]),grip)
         yield from stage.until(lambda:m.get_position()>=.84,1.)
         heights=[m.get_socket_location(joint).z for joint in ('head','pelvis','foot_l','foot_r')]
         check(label+' passes over shoulder',heights[1]>heights[0]+28 and min(heights[2:])>heights[1],heights)
         yield from shot(label+'-cast')
+        if label=='white':
+            for frame in (56,61,65):
+                yield from stage.until(lambda:m.get_position()*60>=frame-.3,.25)
+                yield from shot('pivot-'+str(frame))
         yield from stage.until(lambda:m.get_position()>=1.26,.62)
         check(label+' lands alive before chain',m.get_socket_location('pelvis').z<38 and not fallen(victim),state())
         arms=first_person_arms(stage.p)
@@ -127,8 +154,19 @@ def run():
             yield from throw(victim,'white')
         elif name=='ShortPunch':
             yield from sample(victim,name,13,'middle_01_l','hand_r')
-            yield from sample(victim,name,32,'middle_01_r')
+            yield from sample(victim,name,23,'middle_01_r')
+            yield from sample(victim,name,35,'middle_01_r')
             yield from sample(victim,name,41,'middle_01_r','spine_04')
+            body=mesh(victim)
+            head=body.get_socket_location('head')
+            chest=body.get_socket_location('spine_04')
+            check('Punch commits before physics',prop('LabSentryHealth')==0 and not fallen(victim),state())
+            yield from stage.until(lambda:body.get_position()*60>=49 or fallen(victim),.32)
+            drift=[round((at-body.get_socket_location(b)).dot(victim.get_actor_right_vector()),2)
+                   for at,b in ((head,'head'),(chest,'spine_04'))]
+            check('Authored chest and head recoil before release',not fallen(victim)
+                  and drift[0]>32 and drift[1]>22,[drift,body.get_position()])
+            yield from shot('inch-recoil')
         elif name=='FrontKick':
             yield from sample(victim,name,15,'middle_01_r','hand_l')
             yield from sample(victim,name,35,'calf_r')
@@ -182,9 +220,22 @@ def run():
     yield from sample(team[1],'ShortPunch',41,'middle_01_r','spine_04','-wall')
     yield from finish(1,'Blocked throw')
 
+    # Cancel the delayed physics hand-off before a new team spawns.
+    yield from tap('BackSpace',.25)
+    team=fresh()
+    yield from counter(0,2,'Recoil setup')
+    yield from finish(0,'Recoil setup')
+    yield from counter(1,2,'Recoil restart',x0=975)
+    yield from stage.until(lambda:prop('LabSentryHealth')==0,1.4)
+    check('Restart during punch stop',not fallen(team[1]) and mode()=='TAKEDOWN',state())
+
     # Low health and sufficient room must permit two throws in succession.
     yield from tap('BackSpace',.25)
     team=fresh()
+    yield from play_time(.30)
+    check('Restart discards deferred impulse and restores controls',len(team)==5 and
+          not any(fallen(g) for g in team) and not pc.is_move_input_ignored() and
+          not pc.is_look_input_ignored() and rate()==1,state())
     for i in range(2):
         arrange(i)
         yield from play_time(.06)

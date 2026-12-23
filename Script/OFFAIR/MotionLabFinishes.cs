@@ -19,7 +19,7 @@ public partial class ARegionLoopDirector
         foreach (var move in Enum.GetValues<FinishMove>())
         {
             if (move==FinishMove.Classic) continue;
-            string name="AS_LabFinish"+move;
+            string name=move==FinishMove.ShortPunch ? "AS_LabFinishInchStrike" : "AS_LabFinish"+move;
             finishClips[move]=new(StaticLoadObject<UAnimSequence>($"/Game/OFFAIR/MotionLab/{name}.{name}"));
         }
     }
@@ -62,6 +62,9 @@ public partial class ARegionLoopDirector
         FinishMove.Knee=>Beat(24,39,41,57),
         _=>0
     };
+    // The punch commits at frame 41, but the torso and then the hips
+    // recoil on the authored clip before ragdoll takes over.
+    private bool InchRecoil => PairedFinish && currentFinish==FinishMove.ShortPunch && MoveFrame<51;
     private double KickExtension => Beat(35,43,45,54);
 
     // The guard clip, hands and view all use the local contact clock. Check
@@ -69,7 +72,8 @@ public partial class ARegionLoopDirector
     private void AdvancePairedFinish(double previous)
     {
         double f=MoveFrame;
-        if (!labSentryDown) labManny!.SetPosition((float)labTakeTime,false);
+        if (!labSentryDown || currentFinish==FinishMove.ShortPunch && pendingFall is not null)
+            labManny!.SetPosition((float)labTakeTime,false);
         bool Crossed(int at) => previous*60<at && f>=at;
         if (!labSentryDown)
         {
@@ -86,6 +90,8 @@ public partial class ARegionLoopDirector
                 bodyMotion?.Impulse(labRearFinish ? .18 : .35);
                 contactStop=labRearFinish ? .024 : .044;
             }
+            if (currentFinish==FinishMove.ShortPunch && Crossed(24))
+                PlayShell(LabShell.Body,.35f,.78f);
             if (Crossed(LastContact-8) && labJabAir?.Value is { } rush)
                 UGameplayStatics.SpawnSound2D(rush,labRearFinish ? .28f : .70f,
                     currentFinish==FinishMove.FrontKick ? .62f : 1.09f);
@@ -95,7 +101,7 @@ public partial class ARegionLoopDirector
                 var up=new FVector(0,0,1);
                 var (target,force,stop,pitch)=currentFinish switch
                 {
-                    FinishMove.ShortPunch=>("spine_04",finishAxis*1.38+up*.48,.121,.84f),
+                    FinishMove.ShortPunch=>("spine_04",finishAxis*1.69+up*.55,.079,.74f),
                     FinishMove.FrontKick=>("spine_03",finishAxis*1.76+up*.51,.103,.68f),
                     FinishMove.Chop=>("neck_01",finishAxis*.47-side*.88-up*.36,.074,1.08f),
                     _=>("spine_03",finishAxis*1.05+side*.21-up*.22,.092,.78f)
@@ -104,9 +110,9 @@ public partial class ARegionLoopDirector
                 PlayShell(labRearFinish ? LabShell.Fault : LabShell.Heavy,labRearFinish ? .61f : 1f,pitch);
                 if (!labRearFinish && labUpperCue?.Value is { } hit) UGameplayStatics.SpawnSound2D(hit,.83f,pitch);
                 if (currentFinish==FinishMove.ShortPunch && labJabCrack?.Value is { } crack)
-                    UGameplayStatics.SpawnSound2D(crack,.66f,1.08f);
+                    UGameplayStatics.SpawnSound2D(crack,.86f,.95f);
                 StartLabSparks(labManny!.GetSocketLocation(target)-finishAxis*9,finishAxis);
-                bodyMotion?.Impulse(labRearFinish ? .88 : 1.34);
+                bodyMotion?.Impulse(labRearFinish ? .88 : currentFinish==FinishMove.ShortPunch ? 1.62 : 1.34);
                 DropLabSentry(force,hold:true);
             }
         }
@@ -122,12 +128,14 @@ public partial class ARegionLoopDirector
         switch (currentFinish)
         {
             case FinishMove.ShortPunch:
-                double slap=Beat(6,14,15,27);
-                side=-5*slap+6*load-4*drive;
-                roll=3*slap-3*load+3.6*drive;
-                height=-6*load-2*drive;
-                advance=7*weight-4*load+8*drive;
-                focus=130-12*Beat(14,26,44,57);
+                double slap=Beat(6,13,15,24), drawBack=Beat(16,27,32,41);
+                double snap=Beat(37,42,42,50), rebound=Beat(42,46,46,56);
+                side=-5*slap+8*drawBack-6*snap;
+                roll=3*slap-4*drawBack+4*snap-1.5*rebound;
+                height=-9*drawBack-3*snap+2*rebound;
+                advance=8*weight-7*drawBack+12*snap-5*rebound;
+                focus=130-12*Beat(14,26,43,58)+6*rebound;
+                bodyEye!.FieldOfView+=(float)(-4*drawBack+4*rebound);
                 break;
             case FinishMove.FrontKick:
                 double spread=Beat(6,15,18,28);
@@ -169,6 +177,7 @@ public partial class ARegionLoopDirector
     private double OpenFinishHand(int side) => currentFinish switch
     {
         FinishMove.ShortPunch when side<0=>.87*Beat(0,9,15,25)+.32*Beat(15,25,40,52),
+        FinishMove.ShortPunch=>.95*Beat(9,19,25,34),
         FinishMove.FrontKick=>.79*Beat(0,9,21,32),
         FinishMove.Chop when side>0=>.96*Beat(4,18,43,56),
         FinishMove.Chop or FinishMove.Knee=>.84*Beat(0,7,11,19)+.38*Beat(11,19,40,51),
@@ -231,14 +240,20 @@ public partial class ARegionLoopDirector
                     }
                     else
                     {
-                        // Establish contact without a backswing, pause at short
-                        // range, then drive the shoulder and fist through as one.
+                        // Gauge the range with an open palm, close vertically
+                        // and drive through the original line for four frames.
                         var chest=mesh.GetSocketLocation("spine_04")+up*5-finishAxis*5;
-                        double set=Beat(11,26,42,55), hit=Beat(36,41,44,56);
-                        Reach(chest+right*5-up*4,42,set,new FVector(1,-.37,.32));
-                        Reach(chest,55,hit,new FVector(1,-.32,.18));
-                        fingers=axis;
-                        across.Z+=2.8*Beat(9,22,44,56);
+                        double measure=Beat(11,23,26,35), coil=Beat(24,34,37,41);
+                        double hit=Beat(37,41,47,59);
+                        Reach(chest+right*3-up*4,49,measure,new FVector(1,-.43,.29));
+                        Reach(chest+right*9-up*9,36,coil,new FVector(1,-.35,.31));
+                        // Once struck, the opponent can separate from the fist.
+                        var mark=labTakePose.Location+up*127;
+                        chest+=(mark-chest)*RampLab(MoveFrame,41,46);
+                        Reach(chest,57,hit,new FVector(1,-.27,.14));
+                        point+=new FVector(1,-1,1)*Beat(41,44,45,52);
+                        fingers=axis+new FVector(-.49,.09,.71)*measure;
+                        across.Z+=2.7*Beat(24,34,47,58);
                     }
                     break;
                 case FinishMove.FrontKick:

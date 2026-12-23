@@ -394,7 +394,7 @@ def verify():
         clearance=min(clearance,(pos-trio[1].get_actor_location()).length())
         yield 0
     travel=origin.x-pos.x
-    check('Palm stops short of another guard',hp()==20 and -.01<=travel<26 and 92.99<=clearance<98.01,
+    check('Short punch stops short of another guard',hp()==20 and -.01<=travel<26 and 92.99<=clearance<98.01,
           [round(travel,2),round(clearance,2),state()])
     # The recovery clock belongs to the guard, even while the player
     # watches somebody else. Restore real squad decisions before he rises.

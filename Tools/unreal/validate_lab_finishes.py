@@ -490,13 +490,13 @@ def run():
         yield from play_time(.68 if wall else .25)
         end=team[0].get_actor_location().x
         if wall:
-            check('Palm stops at the rope barrier',1156.9<end<=1162.1 and 0<end-start<60,
+            check('Short punch stops at the rope barrier',1156.9<end<=1162.1 and 0<end-start<60,
                   [start,end,state()])
         else:
-            check('Palm step in progress',0<end-start<60,[start,end,state()])
+            check('Short punch step in progress',0<end-start<60,[start,end,state()])
     yield from tap('BackSpace',.62)
     team=fresh()
-    check('Retry clears pending palm travel',prop('LabSentryHealth')==100 and len(set(team))==5 and
+    check('Retry clears pending short punch travel',prop('LabSentryHealth')==100 and len(set(team))==5 and
           all((a.get_actor_location()-mark).length()<3 for a,mark in zip(team,marks)),state())
     stage.d.set_editor_property('LabAttackDrill',0)
 

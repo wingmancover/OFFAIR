@@ -574,7 +574,7 @@ def run():
         yield from tap('LeftMouseButton',.31)
         check('Standard blocks repeated jabs without slipping',
               hp()==before and prop('LabTactic')=='Catch' and prop('Health')==100,state())
-    # A buffered straight can start late behind the longer palm. Measure
+    # A buffered straight can start late behind the longer short punch. Measure
     # from the last actual block, not from the buffered button press.
     yield from stage.until(lambda:mode()=='READY',.46)
     yield from stage.until(lambda:prop('LabTactic')!='Catch',.56)
@@ -604,7 +604,7 @@ def run():
     before=hp()
     origin=sentry().get_actor_location()
     for i in range(4):
-        # An input queued behind the palm may start later. Sample each
+        # An input queued behind the short punch may start later. Sample each
         # frame so we never send another punch after the sidestep begins.
         yield from tap('LeftMouseButton',0)
         until=clock()+.30
@@ -623,7 +623,7 @@ def run():
         yield from stage.until(lambda:hp()<before,.17)
     check('Next punch interrupts the reply', hp()==before-14 and prop('Health')==100, [before,state()])
 
-    def follow_palm(gap):
+    def follow_drive(gap):
         for i in range(4):
             yield from tap('LeftMouseButton', .31)
         yield from play_time(.50)
@@ -632,7 +632,7 @@ def run():
         yield from play_time(.05)
 
     yield from reset(2)
-    yield from follow_palm(112)
+    yield from follow_drive(112)
     yield from tap('MiddleMouseButton',.90)
     head=lambda:mesh().get_socket_location('head').z-post.z
     check('Kneeling guard still exposed',hp()==20 and head()<139 and '[E]  Finish' in prop('PromptText'),
@@ -657,7 +657,7 @@ def run():
           and 'Finish' not in prop('PromptText'),state())
 
     yield from reset(2)
-    yield from follow_palm(112)
+    yield from follow_drive(112)
     check('Weak at 20 without counter', hp()==20 and 'Finish' in prop('PromptText'), state())
     yield from tap('E', .18)
     check('Front finisher begins', not free() and hp()==20, state())
@@ -665,7 +665,7 @@ def run():
     check('Front finisher releases input', hp()==0 and free(), state())
 
     yield from reset(2)
-    yield from follow_palm(94)
+    yield from follow_drive(94)
     yield from tap('E', .06)
     check('Close weak E loads shoulder',mode()=='THROW' and hp()==20 and not free(),state())
     start=clock()
@@ -694,7 +694,7 @@ def run():
     check('Shoulder releases control',hp()==0 and free(),state())
 
     yield from reset(2)
-    yield from follow_palm(94)
+    yield from follow_drive(94)
     yield from tap('E', .32)
     yield from shot('front-finish')
     yield from play_time(.09)

@@ -137,8 +137,9 @@ public partial class ARegionLoopDirector
         GuardWasHit(melee && !counter && !power);
         var reaction=!melee ? LabReaction.Body : LabAirStrike ? LabReaction.Slam
             : brokeGuard ? LabReaction.Open
-            : counter || power ? LabReaction.Heavy : PalmStrike ? LabReaction.Stumble
-            : RisingFist ? LabReaction.Lift : BodyHook ? LabReaction.Body
+            : counter || power ? LabReaction.Heavy : ShortDrive ? LabReaction.Stumble
+            : FormStrike && fistBeat==2 ? LabReaction.Lift
+            : FormStrike ? (labStrikeSide>0 ? LabReaction.Left : LabReaction.Right)
             : FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0
                 ? LabReaction.Left : LabReaction.Right;
         if (power)
@@ -154,8 +155,8 @@ public partial class ARegionLoopDirector
         }
         double duration=reaction switch
         {
-            LabReaction.Lift=>HoldingGuard ? .153 : .35,
-            LabReaction.Body when melee && !HoldingGuard=>.48,
+            // Let the third straight open the shoulders before the final drive.
+            LabReaction.Lift=>HoldingGuard ? .153 : .48,
             LabReaction.Stumble=>.43,
             LabReaction.Open=>.56, LabReaction.Slam=>.38, LabReaction.Heavy=>counter ? .46 : power ? .39 : .34,
             _=>interrupt ? .28 : opponent.FlinchDuration
@@ -263,7 +264,7 @@ public partial class ARegionLoopDirector
                 : .11+.89*phase;
             labManny!.SetPosition((float)cursor,false);
             // The last reaction key is combat-ready. Patrol idle is taller and
-            // would lift the chin between the uppercut and the palm.
+            // would lift the chin between the third punch and the short strike.
             if (opponent.Flinch<=0 && !LabWeak && !LabGuardAggressive) IdleLabSentry();
             return;
         }

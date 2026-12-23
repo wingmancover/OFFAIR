@@ -112,13 +112,39 @@ public partial class ARegionLoopDirector
         if (Alive(controller)) controller!.IgnoreLookInput=locked;
         LabTargetLocked=locked;
         ResetLockGesture();
-        lockLost=0;
+        lockTurnLeft=lockLost=0;
         if (locked) lockHeading=controller!.ControlRotation.Yaw;
     }
 
-    private void TickLabLock(double dt,bool melee,bool present,double distance,FVector chest)
+    private bool labLockHeld;
+    private double lockTurnLeft, lockTurnDuration;
+
+    private void BeginLockTurn(FRotator aim)
     {
-        bool toggle=LabPress("MiddleMouseButton");
+        var view=controller!.ControlRotation;
+        double yaw=Math.IEEERemainder(aim.Yaw-view.Yaw,360);
+        double pitch=Math.IEEERemainder(aim.Pitch-view.Pitch,360);
+        double arc=Math.Sqrt(yaw*yaw+pitch*pitch);
+        lockTurnLeft=lockTurnDuration=Math.Clamp(.125+.00135*arc,.14,.29);
+    }
+
+    // Consume the remaining smoothstep arc from the current view to the live
+    // chest. Reversals start where the previous turn actually got to.
+    private FRotator FollowLockTurn(double dt,FRotator aim)
+    {
+        if (lockTurnLeft<=0) return aim;
+        double remaining=SmoothLab(lockTurnLeft/lockTurnDuration);
+        lockTurnLeft=Math.Max(0,lockTurnLeft-dt);
+        if (lockTurnLeft<=0) return aim;
+        double weight=1-SmoothLab(lockTurnLeft/lockTurnDuration)/remaining;
+        var view=controller!.ControlRotation;
+        return new FRotator(
+            view.Pitch+Math.IEEERemainder(aim.Pitch-view.Pitch,360)*weight,
+            view.Yaw+Math.IEEERemainder(aim.Yaw-view.Yaw,360)*weight,0);
+    }
+
+    private void TickLabLock(double dt,bool toggle,bool melee,bool present,double distance,FVector chest)
+    {
         if (LabTargetLocked && toggle) { SetLabLock(false); return; }
         if (!LabTargetLocked && !toggle) return;
         // SelectLabTarget transfers the lock after the lethal reaction.
@@ -151,11 +177,13 @@ public partial class ARegionLoopDirector
                 Math.Abs(Math.IEEERemainder(aim.Pitch-view.Pitch,360))>52) return;
             SetLabLock(true);
         }
-        controller!.ControlRotation=aim;
+        controller!.ControlRotation=FollowLockTurn(dt,aim);
     }
 
     private void TickLabFight(double delta,bool slipPressed,bool usePressed,bool finishPressed,bool selecting)
     {
+        // Consume a held lock button only once, including while an execution owns the view.
+        bool toggleLock=FreshPress("MiddleMouseButton",ref labLockHeld);
         // One up frame suffices during a flurry. Keep the two-frame filter
         // for a held button carried across reset, menus and equipment changes.
         usePressed=labJabButton.Sample(labUseHeld,usePressed,rapid:labStrikeSide!=0 || usePressed);
@@ -211,7 +239,7 @@ public partial class ARegionLoopDirector
                 : clear && (distance<FistReach || UnlitWindup);
         }
         bool exposed=LabGuardAggressive && front && distance<StrikeReach;
-        if (!ClosingForFinish) TickLabLock(delta,melee,present,distance,chest);
+        if (!ClosingForFinish) TickLabLock(delta,toggleLock,melee,present,distance,chest);
         bool boxing=melee && present && LabGuardAggressive && distance>1 && distance<=235
             && LookingAtLabAttack(toBody) && !LabSprintHeld;
         bool facing=melee && front && LookingAtLabAttack(toBody);

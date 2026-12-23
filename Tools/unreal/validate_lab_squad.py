@@ -179,27 +179,49 @@ def run():
         ray=u.MathLibrary.find_look_at_rotation(eye,target)
         error=abs((ray.yaw-pc.get_control_rotation().yaw+180)%360-180)
         check(name,pc.is_look_input_ignored() and error<4,[i,error,state(),ranges()])
-    def flick(x,y=0,n=3,pause=.12):
+    def flick(x,y=0,n=3,pause=.24):
         trace=[]
+        start=pc.get_control_rotation().yaw
+        turns=[0]
+        def sample():
+            turns.append(round((pc.get_control_rotation().yaw-start+180)%360-180,2))
         stage.report.setdefault('lockMouseSamples',[]).append([x,y,trace])
         mouse(x,y)
         try:
             for _ in range(n):
                 yield 0
                 trace.append(list(pc.get_input_mouse_delta()))
+                sample()
         finally:
             down('Mouse2D',False)
-        yield from play_time(pause)
+        end=clock()+pause
+        while clock()<end:
+            yield 0
+            sample()
+        return turns
     verify_lock('Middle button keeps hard lock',0)
     yield from flick(2,1,pause=.015)
     verify_lock('Small drift ignored',0)
     yield from flick(8,39,pause=.03)
     verify_lock('Vertical motion ignored',0)
-    yield from flick(36)
+    yield from flick(28,n=2,pause=.12)
+    verify_lock('Small horizontal nudge stays on center',0)
+    yield from flick(10,n=24,pause=.045)
+    verify_lock('Long slow drift never builds into a swipe',0)
+
+    trio=yield from reset()
+    arrange([(-205,0),(-195,166),(-195,-166)])
+    yield from stage.until(lambda:prop('LabAlert')=='Chase',1.1)
+    yield from tap('MiddleMouseButton',.015)
+    turns=yield from flick(66,n=4)
     verify_lock('Right flick selects right guard',2)
-    yield from flick(-36,0,7)
+    steps=[b-a for a,b in zip(turns,turns[1:])]
+    check('Camera accelerates and brakes over the short arc across 180',
+          turns[-1]>25 and sum(d>.3 for d in steps)>=7 and min(steps)>-1.5
+          and max(steps)<turns[-1]*.22 and max(steps)>steps[-1]+2,turns)
+    yield from flick(-78,0,7)
     verify_lock('Sustained left flick only advances one',0)
-    yield from flick(-36,pause=.02)
+    yield from flick(-150,n=2)
     verify_lock('Left flick selects left guard',1)
     yield from tap('MiddleMouseButton',.04)
     check('Middle button still unlocks',not pc.is_look_input_ignored(),state())
@@ -214,18 +236,44 @@ def run():
     yield from tap('MiddleMouseButton',.015)
     verify_lock('Hard lock on center before wider switch',0)
     check('Switch crosses former limit',ranges()[2]>370,ranges())
-    yield from flick(17,n=2,pause=.025)
+    yield from flick(165,n=2)
     verify_lock('One short flick reaches a far wing',2)
-    yield from flick(-19,n=2,pause=.03)
-    verify_lock('Immediately reversing direction returns to center',0)
-    yield from play_time(.13)
+    yield from flick(-165,n=2)
+    verify_lock('Reversing direction returns to center',0)
+    # Reverse while the camera is moving. Neither gesture can snap it.
+    out=yield from flick(155,n=2,pause=.055)
+    back=yield from flick(-155,n=2)
+    verify_lock('Reverse during the turn returns to center',0)
+    check('Mid-turn reversal uses current heading',3<out[-1]<40 and
+          max(abs(b-a) for a,b in zip(back,back[1:]))<10,[out,back])
     yield from tap('LeftMouseButton',.012)
-    yield from flick(-28,n=2,pause=.31)
+    yield from flick(-158,n=2,pause=.36)
     verify_lock('Flick during a punch waits for contact',1)
-    yield from flick(-30)
+    yield from flick(-158,n=2)
     verify_lock('No guard further left keeps the lock',1)
-    yield from tap('MiddleMouseButton',.04)
-    check('Unlock after rapid changes',not pc.is_look_input_ignored(),state())
+    # A fresh group keeps this test separate from the next heavy impact.
+    trio=yield from reset()
+    arrange([(-205,0),(-195,166),(-195,-166)])
+    yield from stage.until(lambda:prop('LabAlert')=='Chase',1.1)
+    yield from tap('MiddleMouseButton',.015)
+    partial=yield from flick(164,n=2,pause=.045)
+    check('Unlock probe starts partway through a turn',4<partial[-1]<30,partial)
+    def unlock_frame():
+        return [round(pc.get_control_rotation().yaw%360-180,2),pc.is_look_input_ignored(),
+                round(pc.get_input_mouse_delta()[0],2)]
+    frames=[unlock_frame()]
+    down('MiddleMouseButton',True)
+    try:
+        for _ in range(5):
+            yield 0
+            frames.append(unlock_frame())
+    finally:
+        down('MiddleMouseButton',False)
+    yield from play_time(.2)
+    frames.append(unlock_frame())
+    released=[angle for angle,locked,_ in frames if not locked]
+    check('Unlock stops the turn immediately',len(released)>=3 and 4<released[0]<35 and
+          max(released)-min(released)<.2,frames)
 
     # Knock out the focused sentry with a deferred physics impulse. Ensure
     # the next living guard owns the view and never receives that impulse.

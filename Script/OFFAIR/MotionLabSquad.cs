@@ -156,8 +156,8 @@ public partial class ARegionLoopDirector
     }
 
     private double lockMotion, quietTime, lockHeading, lockLost;
-    private bool lockSwiped;
-    private int queuedDirection;
+    private const double FlickThreshold=120, FlickDecay=.12, FlickRelease=.105;
+    private int swipeDirection, queuedDirection;
     // Include both waiting positions. Initial acquisition still uses DuelRange.
     private double LockReach => LabArena ? 660 : 520;
     private FVector LockChest => labSentry!.ActorLocation+
@@ -166,29 +166,29 @@ public partial class ARegionLoopDirector
     private void ResetLockGesture()
     {
         lockMotion=quietTime=0;
-        lockSwiped=false;
-        queuedDirection=0;
+        swipeDirection=queuedDirection=0;
     }
 
-    // Read raw motion while look is suppressed. A reversal begins a fresh
-    // gesture without first requiring a stationary frame.
+    // Recent horizontal movement matters. A slow drift must never build up
+    // indefinitely, and a small recoil must not re-arm the same swipe.
     private void ReadLockGesture(double dt)
     {
         double dx=controller!.GetInputVectorKeyState(new FKey("MouseX")).X;
         double dy=controller.GetInputVectorKeyState(new FKey("MouseY")).X;
-        if (Math.Abs(dx)<.5 || Math.Abs(dx)<Math.Abs(dy))
+        lockMotion*=Math.Exp(-dt/FlickDecay);
+        if (Math.Abs(dx)<=1 || Math.Abs(dx)<1.35*Math.Abs(dy))
         {
             quietTime+=dt;
-            if (quietTime>=.075) { lockMotion=0; lockSwiped=false; }
+            if (quietTime>=FlickRelease) { lockMotion=0; swipeDirection=0; }
             return;
         }
         quietTime=0;
-        if (dx*lockMotion<0) { lockMotion=0; lockSwiped=false; }
-        if (lockSwiped) return;
+        if (dx*lockMotion<0) lockMotion=0;
+        if (dx*swipeDirection>0) return;
         lockMotion+=dx;
-        if (Math.Abs(lockMotion)<14) return;
-        lockSwiped=true;
-        queuedDirection=Math.Sign(lockMotion);
+        if (Math.Abs(lockMotion)<FlickThreshold) return;
+        swipeDirection=queuedDirection=Math.Sign(lockMotion);
+        lockMotion=0;
     }
 
     // A directional switch follows angular order. After a KO favour the
@@ -217,6 +217,7 @@ public partial class ARegionLoopDirector
         }
         if (next is null) return false;
         opponent=focus=next;
+        BeginLockTurn(MathLibrary.FindLookAtRotation(eye,LockChest));
         lockLost=0;
         return true;
     }

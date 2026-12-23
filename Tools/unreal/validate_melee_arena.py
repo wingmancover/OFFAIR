@@ -195,7 +195,12 @@ def run():
         else:
             yield from play_time(.62)
             yield from shot('white-chain')
-        yield from play_time(1.86)
+        transfer=[]
+        end=now()+1.86
+        while now()<end:
+            if locked and not stage.pc.is_move_input_ignored():
+                transfer.append(round(stage.pc.get_control_rotation().yaw,2))
+            yield 0
         fallen=[g for g in team if g.skeletal_mesh_component.is_simulating_physics('pelvis')]
         check('Ring counter singles out attacker '+str((drill,locked)),fallen==[lead] and rate()==1 and
               stage.pc.is_look_input_ignored()==locked and not stage.pc.is_move_input_ignored(),status())
@@ -203,6 +208,9 @@ def run():
             yaw=stage.pc.get_control_rotation().yaw
             errors=[round(abs((u.MathLibrary.find_look_at_rotation(here(),g.get_actor_location()).yaw-yaw+180)%360-180),2)
                     for g in team if g not in fallen]
+            steps=[abs((b-a+180)%360-180) for a,b in zip(transfer,transfer[1:])]
+            check('Automatic transfer pans smoothly '+str(drill),len(steps)>=8 and
+                  sum(d>.3 for d in steps)>=6 and max(steps)<16,transfer[:20])
             check('Finish transfers aim to live opponent '+str(drill),min(errors)<4 and
                   prop('LabSentryHealth')>0,[errors,status()])
             yield from tap('MiddleMouseButton',.04)

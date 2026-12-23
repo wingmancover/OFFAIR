@@ -68,8 +68,22 @@ def run():
             error=math.hypot(*(visible[k+1]*scale/visible[0]-goal.dot(axis)/z for k,axis in
                                enumerate((lens.get_right_vector(),lens.get_up_vector()))))
             check(name+' contact '+bone+' to '+target,z>0 and error<.15,[frame,round(error,3),visible])
+        if name=='ShortPunch' and frame in (18,27,35,38,41):
+            def joint(b):
+                return arms.get_bone_location_by_name(b+'_r',u.BoneSpaces.WORLD_SPACE)
+            span=joint('middle_03')-joint('hand')
+            if frame<36:
+                # The open hand points into the chest, with the index finger above
+                # the little finger. A flat palm against the guard fails both.
+                along=span.dot(lens.get_forward_vector())
+                edge=(joint('index_01')-joint('pinky_01')).dot(lens.get_up_vector())
+                check('Edge-on hand '+str(frame),along>9 and edge>3 and span.length()>12
+                      and prop('LabSentryHealth')==100,[round(along,2),round(edge,2),round(span.length(),2)])
+            elif frame==41:
+                check('Hand closed at impact',span.length()<9,round(span.length(),2))
+        stamp=u.GameplayStatics.get_time_seconds(stage.w)
         yield from shot(name.lower()+'-'+str(frame)+suffix)
-        return visible[0]
+        return visible,stamp
 
     def flight(actor,origin,wall=False):
         yield from stage.until(lambda:fallen(actor),.44)
@@ -185,11 +199,20 @@ def run():
             yield from throw(victim,'white')
         elif name=='ShortPunch':
             yield from sample(victim,name,13,'middle_01_l','hand_r')
-            yield from sample(victim,name,23,'middle_01_r')
-            loaded=yield from sample(victim,name,35,'middle_01_r','spine_04')
-            driven=yield from sample(victim,name,41,'middle_01_r','spine_04')
-            check('Chest contact and full extension',driven>59 and driven-loaded>26,[loaded,driven])
             body=mesh(victim)
+            pressed,touch=yield from sample(victim,name,18,'middle_03_r','spine_04')
+            middle,_=yield from sample(victim,name,27,'middle_03_r','spine_04')
+            loaded,_=yield from sample(victim,name,35,'middle_03_r','spine_04')
+            yield from stage.until(lambda:body.get_position()*60>=36,.2)
+            held=u.GameplayStatics.get_time_seconds(stage.w)-touch
+            check('Fingertips stay out until release',.41<=held<=.49 and
+                  min(pressed[0],middle[0],loaded[0])>50 and prop('LabSentryHealth')==100,
+                  [round(held,3),pressed,middle,loaded])
+            moving,_=yield from sample(victim,name,38,'middle_01_r')
+            driven,at=yield from sample(victim,name,41,'middle_01_r','spine_04')
+            check('Strike directly from edge without drawing back',moving[0]>46 and
+                  driven[0]>60 and driven[0]>moving[0] and .05<=at-touch-held<.12,
+                  [round(at-touch-held,3),moving,driven])
             origin=body.get_socket_location('pelvis')
             head=body.get_socket_location('head')
             chest=body.get_socket_location('spine_04')
@@ -255,6 +278,19 @@ def run():
     # room for a punch but no safe 160 cm landing strip behind this guard.
     yield from counter(1,2,'Blocked throw',x0=975)
     check('Ropes prevent a throw',mode()=='TAKEDOWN' and team[1].get_actor_location().x>1040,state())
+    # Track the wrist continuously through hand closure without screenshot ticks.
+    body=mesh(team[1])
+    yield from stage.until(lambda:body.get_position()*60>=33,1.)
+    arms=first_person_arms(stage.p)
+    depths=[]
+    for _ in range(20):
+        wrist=arms.get_bone_location_by_name('hand_r',u.BoneSpaces.WORLD_SPACE)
+        depths.append(round((wrist-lens.get_world_location()).dot(lens.get_forward_vector()),2))
+        if body.get_position()*60>=40.5:
+            break
+        yield 0
+    check('Wrist goes forward without a windup',len(depths)>5 and depths[-1]-depths[0]>10
+          and all(b>=a-1 for a,b in zip(depths,depths[1:])),depths)
     yield from sample(team[1],'ShortPunch',41,'middle_01_r','spine_04','-wall')
     yield from flight(team[1],mesh(team[1]).get_socket_location('pelvis'),wall=True)
     yield from finish(1,'Blocked throw')
@@ -289,6 +325,15 @@ def run():
         yield from tap('E',.06)
         yield from throw(victim,'close'+str(i))
         yield from finish(i,'Close '+str(i))
+    yield from counter(2,2,'Windup setup')
+    yield from finish(2,'Windup setup')
+    yield from counter(3,2,'Windup restart',x0=975)
+    yield from sample(team[3],'ShortPunch',33,'middle_03_r',suffix='-cancel')
+    yield from tap('BackSpace',.25)
+    team=fresh()
+    yield from play_time(.65)
+    check('Restart during hand set clears pending punch',len(team)==5 and not any(fallen(g) for g in team)
+          and not pc.is_move_input_ignored() and not pc.is_look_input_ignored() and rate()==1,state())
     stage.d.set_editor_property('LabAttackDrill',0)
 
 

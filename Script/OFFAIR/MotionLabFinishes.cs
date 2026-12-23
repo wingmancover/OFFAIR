@@ -47,7 +47,17 @@ public partial class ARegionLoopDirector
     }
 
     private bool PairedFinish => ExecutingSentry && currentFinish!=FinishMove.Classic;
-    private double MoveFrame => labTakeTime*60;
+    // Let the torso settle after the deflection, then linger for the last
+    // six frames. The guard, hands, camera and sound share this clock.
+    private const int InchTouch=18, InchSet=30, InchDriveStart=36, InchExtraFrames=9;
+    private double FinishFrame(double seconds)
+    {
+        double frame=seconds*60;
+        if (!InchFinish) return frame;
+        double held=Math.Clamp((frame-InchSet)/(InchDriveStart-InchSet+InchExtraFrames),0,1);
+        return frame-InchExtraFrames*held;
+    }
+    private double MoveFrame => FinishFrame(labTakeTime);
     private int LastContact => currentFinish switch
     {
         FinishMove.ShortPunch=>41, FinishMove.FrontKick=>43,
@@ -104,7 +114,8 @@ public partial class ARegionLoopDirector
                 ? LastContact+Math.Min((f-LastContact)*2,10) : f;
             labManny!.SetPosition((float)(frame/60),false);
         }
-        bool Crossed(int at) => previous*60<at && f>=at;
+        double before=FinishFrame(previous);
+        bool Crossed(int at) => before<at && f>=at;
         if (!labSentryDown)
         {
             // The first contact traps a wrist or catches a shoulder. Keep it
@@ -120,10 +131,10 @@ public partial class ARegionLoopDirector
                 bodyMotion?.Impulse(labRearFinish ? .18 : .35);
                 contactStop=labRearFinish ? .024 : .044;
             }
-            if (currentFinish==FinishMove.ShortPunch && Crossed(24))
-                PlayShell(LabShell.Body,.35f,.78f);
-            if (Crossed(LastContact-8) && labJabAir?.Value is { } rush)
-                UGameplayStatics.SpawnSound2D(rush,labRearFinish ? .28f : .70f,
+            if (InchFinish && Crossed(InchTouch))
+                PlayShell(LabShell.Body,.28f,.84f);
+            if (Crossed(InchFinish ? InchDriveStart : LastContact-8) && labJabAir?.Value is { } rush)
+                UGameplayStatics.SpawnSound2D(rush,labRearFinish ? .28f : InchFinish ? .84f : .70f,
                     currentFinish==FinishMove.FrontKick ? .62f : 1.09f);
             if (Crossed(LastContact))
             {
@@ -158,15 +169,16 @@ public partial class ARegionLoopDirector
         switch (currentFinish)
         {
             case FinishMove.ShortPunch:
-                double slap=Beat(6,13,15,24), drawBack=Beat(17,30,36,41);
-                double snap=Beat(36,42,43,53), rebound=Beat(43,48,49,61);
-                side=-5*slap+10*drawBack-7*snap;
-                roll=3*slap-5*drawBack+4*snap-2*rebound;
-                height=-12*drawBack-4*snap+3*rebound;
-                advance=11*weight-10*drawBack+16*snap-5*rebound;
-                // Lift off the chest and open the framing as the guard flies.
-                focus=130-15*Beat(14,26,42,51)+30*Beat(43,53,57,69);
-                bodyEye!.FieldOfView+=(float)(-5*drawBack+7*Beat(42,49,52,66));
+                // The hand stays out. Load through a small dip, then drive
+                // the shoulder past it and hold the extension after impact.
+                double slap=Beat(6,13,15,21), brace=Beat(9,InchTouch,35,41);
+                double sink=Beat(InchTouch,InchSet,InchDriveStart,42), snap=Beat(35,42,45,55), rebound=Beat(44,49,50,61);
+                side=-5*slap+3*brace-7*snap;
+                roll=3*slap-2.5*brace+3.5*snap-2*rebound;
+                height=-6*brace-4*sink-4*snap+3*rebound;
+                advance=8*weight+2*brace+18*snap-5*rebound;
+                focus=130-15*Beat(12,InchTouch,42,51)+30*Beat(43,53,57,69);
+                bodyEye!.FieldOfView+=(float)(-2*brace+7*Beat(42,49,52,66));
                 break;
             case FinishMove.FrontKick:
                 double spread=Beat(6,15,18,28);
@@ -208,7 +220,7 @@ public partial class ARegionLoopDirector
     private double OpenFinishHand(int side) => currentFinish switch
     {
         FinishMove.ShortPunch when side<0=>.87*Beat(0,9,15,25)+.32*Beat(15,25,40,52),
-        FinishMove.ShortPunch=>.95*Beat(9,19,25,34),
+        FinishMove.ShortPunch=>Beat(0,10,InchDriveStart,39.5),
         FinishMove.FrontKick=>.79*Beat(0,9,21,32),
         FinishMove.Chop when side>0=>.96*Beat(4,18,43,56),
         FinishMove.Chop or FinishMove.Knee=>.84*Beat(0,7,11,19)+.38*Beat(11,19,40,51),
@@ -258,33 +270,40 @@ public partial class ARegionLoopDirector
             }
             var straight=new FVector(1,-side*.46,.32);
             FVector fingers;
+            double tipContact=0, open=OpenFinishHand(side);
             switch (currentFinish)
             {
                 case FinishMove.ShortPunch:
                     if (side<0)
                     {
-                        // Sweep inside-out across the attacking wrist, then pin it low.
+                        // Clear the wrist, then drop the off hand out of the strike line.
                         point.Y+=13*Beat(0,7,7,13);
                         Reach(mesh.GetSocketLocation("hand_r")+right*3+up*3-finishAxis*4,48,
-                            Beat(5,13,36,43),new FVector(1,.27,.14));
+                            Beat(5,13,16,25),new FVector(1,.27,.14));
+                        point+=new FVector(-8,-3,-13)*Beat(16,26,49,63);
                         fingers=axis+new FVector(-.29,.22,.72)*Beat(3,10,14,24);
                     }
                     else
                     {
-                        // Fold the palm into a vertical fist on the breastplate.
-                        // The elbow loads behind it without winding back the hand.
+                        // Measure with the fingertips, edge on. The fingers
+                        // fold in place as the forearm drives straight through.
+                        double seatEdge=Beat(3,InchTouch,51,65);
+                        double hit=RampLab(MoveFrame,InchDriveStart,41);
+                        double extend=Beat(41,45,50,60);
                         var chest=mesh.GetSocketLocation("spine_04")+up*5-finishAxis*6;
-                        double measure=Beat(11,22,26,34), coil=Beat(24,32,36,41);
-                        double hit=Beat(36,41,51,65), extend=Beat(41,45,49,60);
-                        Reach(chest+right*2-up*3,51,measure,new FVector(1,-.43,.29));
-                        Reach(chest+right*2,33,coil,new FVector(1,-.48,.36));
-                        // Keep driving along the impact line, independent of the
-                        // moving ragdoll. The elbow stays below the fist.
+                        if (hit<1)
+                        {
+                            var shoulders=mesh.GetSocketLocation("upperarm_r")-mesh.GetSocketLocation("upperarm_l");
+                            var front=FVector.Normalize(FVector.Cross(shoulders,up));
+                            chest+=(front*13+finishAxis*6)*(1-hit);
+                        }
                         var mark=labTakePose.Location+up*128;
                         chest+=(mark-chest)*RampLab(MoveFrame,41,45);
-                        Reach(chest,62+7*extend,hit,new FVector(1,-.30-.21*extend,.31+.26*extend));
-                        fingers=axis+new FVector(-.49,.09,.71)*measure;
-                        across.Z+=2.7*Beat(24,33,51,65);
+                        tipContact=seatEdge*open;
+                        Reach(chest,55+10*hit+4*extend,seatEdge,
+                            new FVector(1,-.54+.21*hit-.18*extend,.20+.17*hit+.20*extend));
+                        fingers=axis+new FVector(-.10,-.24,-.16)*tipContact;
+                        across.Z+=2.7*Beat(1,12,51,65);
                     }
                     break;
                 case FinishMove.FrontKick:
@@ -325,29 +344,35 @@ public partial class ARegionLoopDirector
             var hand=new FQuat(arms.GetBoneRotationByName(wrist,space));
             var turn=FQuat.Slerp(FQuat.Identity,goal*FQuat.Inverse(old),seat);
             arms.SetBoneRotationByName(wrist,new FRotator(turn*hand),space);
-            // Keep the fingers together for the knife hand. Curl a grip
+            // Keep straight fingers together on the plate and chop. Curl a grip
             // over the far edge of each shoulder instead of hanging down.
-            double open=OpenFinishHand(side);
             if (open>.1)
             {
                 var scale=arms.GetBoneScaleByName(wrist,space);
                 arms.SetBoneScaleByName(wrist,scale*(1-.15*seat),space);
                 var digits=side<0 ? leftDigits : rightDigits;
-                bool blade=currentFinish==FinishMove.Chop && side>0;
+                bool straightDigits=side>0 && (currentFinish==FinishMove.Chop || InchFinish);
                 var along=FVector.Normalize(fingers);
                 var normal=FVector.Normalize(FVector.Cross(along,across))*side;
                 double wrap=labRearFinish ? Beat(7,18,40,52) : 0;
-                double poseWeight=seat*SmoothLab(Math.Min(1,open*3));
+                double poseWeight=seat*SmoothLab(InchFinish && side>0 ? open : Math.Min(1,open*3));
                 for (int i=0;i<digits.Count;i++)
                 {
                     var (root,mid,end)=digits[i];
-                    var together=FVector.Normalize(across)*((i-1.5)*.063);
-                    var bend=blade ? .035 : .19+.13*wrap;
+                    var together=FVector.Normalize(across)*((i-1.5)*(.063+.055*tipContact));
+                    var bend=straightDigits ? .035 : .19+.13*wrap;
                     Aim(root,mid,along+normal*bend+together,poseWeight);
-                    Aim(mid,end,along*(1-.56*wrap)+normal*(blade ? .04 : .43+.73*wrap)+together,poseWeight);
+                    Aim(mid,end,along*(1-.56*wrap)+normal*(straightDigits ? .04 : .43+.73*wrap)+together,poseWeight);
                 }
             }
-            var shift=eye+view.RotateVector(point)-Joint(knuckle);
+            var contact=Joint(knuckle);
+            if (tipContact>0)
+            {
+                var tip=Joint("middle_03_r");
+                tip+=FVector.Normalize(tip-Joint("middle_02_r"))*1.5;
+                contact+=(tip-contact)*tipContact;
+            }
+            var shift=eye+view.RotateVector(point)-contact;
             arms.SetBoneLocationByName(top,Joint(top)+shift*seat,space);
         }
         Arm(-1,"upperarm_l","lowerarm_l","hand_l","middle_01_l");

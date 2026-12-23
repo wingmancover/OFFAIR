@@ -384,7 +384,9 @@ public partial class ARegionHUD
         else if (hush)
             DrawLabHushReticle(stage,cx,cy);
         else if (stage.LabTargetLocked)
-            DrawLabLockPoint(stage);
+        {
+            if (stage.CurrentGuardHealth>0) DrawLabLockPoint(stage);
+        }
         else
         {
             Dot(cx,cy,4,shadow);

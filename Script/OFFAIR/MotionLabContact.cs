@@ -29,7 +29,7 @@ public partial class ARegionLoopDirector
     // Separate the local pose clock from movement, input, camera and perfect-dodge dilation.
     private double contactStop, strikeDelta;
     private FVector? pendingFall;
-    private int nextBeat, fistBeat;
+    private int nextBeat, fistBeat, nextHitBeat, hitBeat;
     private double stringLeft;
     private bool followUp, connected;
     private FVector labTouch; // Hand target in view space, latched at first contact.
@@ -50,7 +50,7 @@ public partial class ARegionLoopDirector
     private void ResetFistString()
     {
         ClearFistWind();
-        nextBeat=fistBeat=0;
+        nextBeat=fistBeat=nextHitBeat=hitBeat=0;
         stringLeft=0;
         connected=followUp=false;
         if (pendingFall is null) contactStop=0;
@@ -108,7 +108,7 @@ public partial class ARegionLoopDirector
 
     private bool BodyHook => fistBeat==1 && !labCounterStrike && !LabAirStrike && !powerFist;
     private int StrikePower => labCounterStrike ? LabCounterDamage : LabAirStrike ? AirDamage
-        : powerFist ? PowerDamage : fistBeat%2==0 ? 18 : 22;
+        : powerFist ? PowerDamage : hitBeat%2==0 ? 18 : 22;
 
     private void FistContact(FVector forward,bool blocked)
     {
@@ -121,16 +121,7 @@ public partial class ARegionLoopDirector
         bool armour=HammerWinding;
         contactStop=Math.Max(0,stop-(labStrikeAge-LabStrikeContact));
         labStrikeAge=LabStrikeContact;
-        if (blocked || armour || LabAirStrike || labCounterStrike || powerFist)
-        {
-            nextBeat=0;
-            stringLeft=0;
-        }
-        else
-        {
-            nextBeat=(fistBeat+1)%4;
-            stringLeft=.56;
-        }
+        if (!blocked && !armour && stringLeft>0) nextHitBeat=(hitBeat+1)%4;
         bool hard=LabAirStrike || labCounterStrike || powerFist || fistBeat==3;
         var shell=blocked || armour ? LabShell.Block : hard ? LabShell.Heavy
             : BodyHook ? LabShell.Body : LabShell.Head;

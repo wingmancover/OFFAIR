@@ -155,58 +155,107 @@ public partial class ARegionLoopDirector
         }
     }
 
-    private double lockMotion, quietTime, lockHeading;
+    private double lockMotion, quietTime, lockHeading, lockLost;
     private bool lockSwiped;
+    private int queuedDirection;
+    // Include both waiting positions. Initial acquisition still uses DuelRange.
+    private double LockReach => LabArena ? 660 : 520;
+    private FVector LockChest => labSentry!.ActorLocation+
+        new FVector(0,0,146-39*RampLab(opponent.FaultPose,0,FaultDrop));
 
-    // Read raw horizontal motion while the normal look axis stays disabled.
-    // One gesture advances by one visible opponent, never around the back.
-    private void SwitchLabLock(double dt)
+    private void ResetLockGesture()
     {
-        if (LabSettingsOpen || LabControls || LabDazed || LabSwitching || !LabMeleeEquipped ||
-            !Alive(labSentry) || labSentryDown || labSentry!.ActorHiddenInGame) return;
+        lockMotion=quietTime=0;
+        lockSwiped=false;
+        queuedDirection=0;
+    }
+
+    // Read raw motion while look is suppressed. A reversal begins a fresh
+    // gesture without first requiring a stationary frame.
+    private void ReadLockGesture(double dt)
+    {
         double dx=controller!.GetInputVectorKeyState(new FKey("MouseX")).X;
         double dy=controller.GetInputVectorKeyState(new FKey("MouseY")).X;
         if (Math.Abs(dx)<.5 || Math.Abs(dx)<Math.Abs(dy))
         {
             quietTime+=dt;
-            if (quietTime>=.10) { lockMotion=0; lockSwiped=false; }
+            if (quietTime>=.075) { lockMotion=0; lockSwiped=false; }
             return;
         }
         quietTime=0;
+        if (dx*lockMotion<0) { lockMotion=0; lockSwiped=false; }
         if (lockSwiped) return;
-        if (dx*lockMotion<0) lockMotion=0;
         lockMotion+=dx;
-        if (Math.Abs(lockMotion)<22) return;
+        if (Math.Abs(lockMotion)<14) return;
         lockSwiped=true;
+        queuedDirection=Math.Sign(lockMotion);
+    }
+
+    // A directional switch follows angular order. After a KO favour the
+    // next nearby threat in front, falling back to other engaged opponents.
+    private bool TransferLock(int direction)
+    {
         var eye=bodyEye!.GetSocketLocation(default);
-        double origin=GuardBearing(opponent), closest=110;
+        double origin=direction==0 ? 0 : GuardBearing(opponent);
+        double best=double.PositiveInfinity;
         LabOpponent? next=null;
         for (int i=0;i<squad.Count;i++)
         {
             using var visit=new GuardVisit(this,i);
-            if (Focused || !LabGuardAggressive || labSentryDown || !Alive(labSentry) ||
-                labSentry!.ActorHiddenInGame || GuardOffset(opponent).Length()>DuelRange+65) continue;
-            double angle=Math.IEEERemainder(GuardBearing(opponent)-origin,360)*Math.Sign(lockMotion);
-            if (angle<2 || angle>=closest) continue;
-            var point=labSentry.ActorLocation+new FVector(0,0,146-39*RampLab(opponent.FaultPose,0,FaultDrop));
-            if (!ClearLabSight(eye,point)) continue;
-            closest=angle;
+            if (Focused || labSentryDown || opponent.Health<=0 || !Alive(labSentry) ||
+                labSentry!.ActorHiddenInGame || !(LabGuardAggressive ||
+                    opponent.Watch==WatchMode.Investigate && opponent.Lost<.26)) continue;
+            double range=GuardOffset(opponent).Length();
+            if (range<1 || range>LockReach) continue;
+            double angle=Math.IEEERemainder(GuardBearing(opponent)-origin,360);
+            if (direction!=0 && angle*direction<2) continue;
+            double cost=direction!=0 ? Math.Abs(angle) :
+                range+1.65*Math.Abs(angle)-(opponent==leadGuard || WindingUp ? 85 : 0);
+            if (cost>=best || !ClearLabSight(eye,LockChest)) continue;
+            best=cost;
             next=opponent;
         }
-        if (next is not null) opponent=focus=next;
+        if (next is null) return false;
+        opponent=focus=next;
+        lockLost=0;
+        return true;
     }
 
     private void SelectLabTarget(bool dodging,double dt)
     {
-        if (squad.Count<=1 || LabCarryBusy || LabFinishing || LabClashActive ||
-            labTakeTarget is not null || RemoteActive || labStrikeSide!=0 || labDodgeReturning ||
-            counterLeft>0 || slipAge<SlipLength || pendingFall is not null) return;
-
-        if (LabTargetLocked)
+        if (LabCarryBusy || LabFinishing || LabClashActive || labTakeTarget is not null ||
+            RemoteActive || labDodgeReturning || counterLeft>0 || slipAge<SlipLength || pendingFall is not null)
         {
-            if (!dodging) SwitchLabLock(dt);
+            if (LabTargetLocked) ResetLockGesture();
             return;
         }
+        if (LabTargetLocked)
+        {
+            if (labSentryDown)
+            {
+                // Wait until the old body has received its deferred impulse.
+                ResetLockGesture();
+                if (!TransferLock(0)) SetLabLock(false);
+                return;
+            }
+            if (dodging || LabSettingsOpen || LabControls || LabDazed || LabSwitching ||
+                !LabMeleeEquipped || !Alive(labSentry) || labSentry!.ActorHiddenInGame)
+            {
+                ResetLockGesture();
+                return;
+            }
+            ReadLockGesture(dt);
+            // Buffer one flick through wind-up and hit stop. Never redirect
+            // the current punch or discard a swipe between chained punches.
+            if (queuedDirection!=0 && (labStrikeSide==0 ||
+                !labCounterStrike && !LabAirStrike && labStrikeAge>=LabStrikeContact && contactStop<=0))
+            {
+                TransferLock(queuedDirection);
+                queuedDirection=0;
+            }
+            return;
+        }
+        if (squad.Count<=1 || labStrikeSide!=0) return;
         controller!.GetPlayerViewPoint(out var eye,out var look);
         var aim=MathLibrary.GetForwardVector(look);
         LabOpponent? best=null;

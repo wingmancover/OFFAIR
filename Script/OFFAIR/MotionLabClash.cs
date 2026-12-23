@@ -102,7 +102,6 @@ public partial class ARegionLoopDirector
         clashStartFrame=HammerAttack && opponent.PunchSide!=0 ? opponent.DriveContactFrame : 26;
         clashSpacing=Math.Clamp(114-GuardOffset(opponent).Length(),-21,35);
         ClearLabSlip();
-        SetLabLock(false);
         ClearDuel();
         ResetFistString();
         clashLook=controller!.ControlRotation;

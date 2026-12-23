@@ -63,6 +63,36 @@ def run():
             yield 0
         return first
 
+    # Alternate down/up with a single released frame. Test both a miss and
+    # actual contacts, including both wrists and the combo damage schedule.
+    def mash(miss):
+        yield from reset()
+        if miss:
+            stage.pos(post.x+670,post.y)
+            pc.set_control_rotation(u.Rotator(yaw=0,pitch=0))
+        samples=[]
+        try:
+            for i in range(84):
+                if i%5 in (0,4):
+                    down('LeftMouseButton',i%5==0)
+                yield 0
+                move=prop('LabStance')
+                if move not in ('R JAB','L HOOK','R SWING','L DRIVE'): continue
+                if not samples or samples[-1][0]!=move:
+                    samples.append([move,0,0,hp()])
+                entry=samples[-1]
+                entry[1]=max(entry[1],wrist('r')[0])
+                entry[2]=max(entry[2],wrist('l')[0])
+                entry[3]=hp()
+                if len(samples)==4 and entry[1+(len(samples)+1)%2]>30 and (miss or hp()==20): break
+        finally:
+            down('LeftMouseButton',False)
+        check('Rapid clicks alternate both hands '+('on misses' if miss else 'on hits'),
+              [row[0] for row in samples[:4]]==['R JAB','L HOOK','R SWING','L DRIVE'] and
+              all(row[1+i%2]>30 and row[1+i%2]>row[2-i%2]+5 for i,row in enumerate(samples[:4]))
+              and hp()==(100 if miss else 20),samples)
+    yield from mash(True)
+    yield from mash(False)
     yield from reset()
     hands=[]
     for n,health in enumerate([82,60,42,20],1):

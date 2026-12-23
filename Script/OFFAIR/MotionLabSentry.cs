@@ -136,7 +136,7 @@ public partial class ARegionLoopDirector
         GuardWasHit(melee && !counter && !power);
         var reaction=!melee ? LabReaction.Body : LabAirStrike ? LabReaction.Slam
             : brokeGuard ? LabReaction.Open
-            : counter || power || fistBeat==3 ? LabReaction.Heavy : BodyHook ? LabReaction.Body
+            : counter || power || hitBeat==3 ? LabReaction.Heavy : BodyHook ? LabReaction.Body
             : FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0
                 ? LabReaction.Left : LabReaction.Right;
         if (power)
@@ -331,7 +331,7 @@ public partial class ARegionLoopDirector
         opponent.HammerRising=false;
         opponent.PunchSide=0;
         opponent.Flinch=0;
-        if (Focused) { ClearLabSlip(); SetLabLock(false); }
+        if (Focused) ClearLabSlip();
         StopHammerWarning();
         opponent.Health = opponent.HealthBeforeHit = 0;
         opponent.Detection = 0;

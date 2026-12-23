@@ -234,7 +234,7 @@ public partial class ARegionLoopDirector
             FVector.Dot(face,offset)>=offset.Length()*.985) path=default;
         RestoreSlipSpeed();
         ClearRushCamera();
-        SetLabLock(false);
+        ResetLockGesture();
         counterLeft=0;
         entryLook=controller!.ControlRotation;
         labDodgeReturning=true;

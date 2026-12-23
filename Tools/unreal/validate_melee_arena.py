@@ -53,6 +53,7 @@ def run():
     hits=[]
     min_gap=999
     pressure=[]
+    pairs=[]
     last_hit=False
     while now()-t<23:
         r=roles()
@@ -63,11 +64,13 @@ def run():
         loc=[g.get_actor_location() for g in team]
         ranges=sorted(round(u.Vector(pt.x-here().x,pt.y-here().y,0).length()) for pt in loc)
         pressure.append(ranges)
+        if ranges[1]<=225 and ranges[0]<210 and ranges[2]>250:
+            pairs.append([round(now()-t,2),ranges[:3]])
         min_gap=min(min_gap,*[(a-b).length() for i,a in enumerate(loc) for b in loc[i+1:]])
         hit=p.get_velocity().length()>155
         if hit and not last_hit: hits.append(round(now()-t,2))
         last_hit=hit
-        if len(set(i for i,_ in leads))==5 and len(hits)>=5: break
+        if len(set(i for i,_ in leads))==5 and len(hits)>=5 and len(pairs)>=6: break
         yield 0
     stage.report.update(leads=leads,contacts=hits)
     yield from shot('formation')
@@ -77,6 +80,8 @@ def run():
     crowded=sum(row[1]<190 for row in pressure)/len(pressure)
     check('No sustained swarm inside punching range',crowded<.06 and min(r[2] for r in pressure)>200,
           [round(crowded,3),[min(r[i] for r in pressure) for i in range(5)]])
+    check('Wing occasionally steps up with the lead',6<=len(pairs)<len(pressure)*.48,
+          [len(pairs),len(pressure),pairs[:1],pairs[-1:]])
     stage.pos(-155,120)
     yield from play_time(.42)
     check('Retreat across stripe keeps bout live',prop('LabAlert')=='Chase' and roles()[0]>=0,status())
@@ -127,15 +132,20 @@ def run():
 
     # Force a single move type in this PIE session only. The other four
     # remain live while the player dodges and counters the middle attacker.
-    for drill,wait in ((2,.31),(6,.78)):
+    for drill,wait,locked in ((2,.31,False),(6,.78,False),(2,.31,True),(6,.78,True)):
         stage.d.set_editor_property('LabAttackDrill',drill)
         yield from tap('BackSpace',.24)
         team=at_posts()
         lead=team[0]
         stage.pos(82,0)
         stage.pc.set_control_rotation(u.Rotator(yaw=0,pitch=-10))
-        yield from play_time(wait)
-        yield from shot('white-tell' if drill==2 else 'red-tell')
+        if locked:
+            yield from play_time(.10)
+            yield from tap('MiddleMouseButton',wait-.18)
+            check('Locked before dodge '+str(drill),stage.pc.is_look_input_ignored(),status())
+        else:
+            yield from play_time(wait)
+            yield from shot('white-tell' if drill==2 else 'red-tell')
         rate=lambda:u.GameplayStatics.get_global_time_dilation(stage.w)
         down('LeftControl',True)
         try:
@@ -187,8 +197,16 @@ def run():
             yield from shot('white-chain')
         yield from play_time(1.86)
         fallen=[g for g in team if g.skeletal_mesh_component.is_simulating_physics('pelvis')]
-        check('Ring counter singles out attacker '+str(drill),fallen==[lead] and rate()==1 and
-              not stage.pc.is_look_input_ignored() and not stage.pc.is_move_input_ignored(),status())
+        check('Ring counter singles out attacker '+str((drill,locked)),fallen==[lead] and rate()==1 and
+              stage.pc.is_look_input_ignored()==locked and not stage.pc.is_move_input_ignored(),status())
+        if locked:
+            yaw=stage.pc.get_control_rotation().yaw
+            errors=[round(abs((u.MathLibrary.find_look_at_rotation(here(),g.get_actor_location()).yaw-yaw+180)%360-180),2)
+                    for g in team if g not in fallen]
+            check('Finish transfers aim to live opponent '+str(drill),min(errors)<4 and
+                  prop('LabSentryHealth')>0,[errors,status()])
+            yield from tap('MiddleMouseButton',.04)
+            check('Unlock after finish '+str(drill),not stage.pc.is_look_input_ignored(),status())
     # Reproduce moving behind the lead during a committed red attack. The
     # incoming prompt used to paint over the valid F interaction in this case.
     yield from tap('BackSpace',.24)

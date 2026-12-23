@@ -47,10 +47,10 @@ public partial class ARegionLoopDirector
         public bool Held => remaining>0 && !consumed;
         public void ConsumeHold() => consumed = remaining>0;
 
-        public bool Sample(bool down,bool pressed)
+        public bool Sample(bool down,bool pressed,bool rapid=false)
         {
             bool fresh = remaining==0 && pressed;
-            if (down || fresh) remaining = 2;
+            if (down || fresh) remaining = rapid ? 1 : 2;
             else if (remaining>0 && --remaining==0) consumed = false;
             return fresh;
         }
@@ -87,13 +87,13 @@ public partial class ARegionLoopDirector
         base.EndPlay(endPlayReason);
     }
 
-    private void ClearLabFight(bool keepHurt = false)
+    private void ClearLabFight(bool keepHurt = false,bool keepLock = false)
     {
         EndHammerCounter(interrupted:true);
         CancelLabClash();
         ClearLabSlip();
         if (!keepHurt || labImpact is not (LabImpact.Hurt or LabImpact.Break)) ClearLabImpact();
-        SetLabLock(false);
+        if (!keepLock) SetLabLock(false);
         labGuard=labReadyTime=labJabFlow=labStrikeAge=labAirContact=0;
         labStrikeSide=0;
         labCounterStrike=labRebounded=false;
@@ -111,27 +111,36 @@ public partial class ARegionLoopDirector
         if (locked==LabTargetLocked) return;
         if (Alive(controller)) controller!.IgnoreLookInput=locked;
         LabTargetLocked=locked;
-        lockMotion=quietTime=0;
-        lockSwiped=false;
+        ResetLockGesture();
+        lockLost=0;
         if (locked) lockHeading=controller!.ControlRotation.Yaw;
     }
 
-    private void TickLabLock(bool melee,bool present,double distance,FVector chest)
+    private void TickLabLock(double dt,bool melee,bool present,double distance,FVector chest)
     {
         bool toggle=LabPress("MiddleMouseButton");
         if (LabTargetLocked && toggle) { SetLabLock(false); return; }
         if (!LabTargetLocked && !toggle) return;
+        // SelectLabTarget transfers the lock after the lethal reaction.
+        if (LabTargetLocked && labSentryDown) return;
         // Guard break temporarily blocks actions, but the target is still valid.
         bool stunnedInLock=LabTargetLocked && LabDazed && LabMeleeEquipped && !RemoteActive;
         if ((!melee && !stunnedInLock) || !present || labSentryDown ||
             (!LabTargetLocked && !LabGuardAggressive) || distance<1 ||
-            distance>(LabTargetLocked ? DuelRange+65 : DuelRange))
+            (!LabTargetLocked && distance>DuelRange))
         {
             SetLabLock(false);
             return;
         }
         var eye=bodyEye!.GetSocketLocation(default);
-        if (!ClearLabSight(eye,chest)) { SetLabLock(false); return; }
+        if (distance>LockReach || !ClearLabSight(eye,chest))
+        {
+            // Let a crossing teammate pass without dropping a valid lock.
+            lockLost+=dt;
+            if (lockLost>=.22) SetLabLock(false);
+            return;
+        }
+        lockLost=0;
         // Centre on a stable torso height. Only the marker follows individual
         // bone movement, keeping a winding punch from jerking the camera.
         var aim=MathLibrary.FindLookAtRotation(eye,chest);
@@ -147,13 +156,16 @@ public partial class ARegionLoopDirector
 
     private void TickLabFight(double delta,bool slipPressed,bool usePressed,bool finishPressed,bool selecting)
     {
-        usePressed=labJabButton.Sample(labUseHeld,usePressed);
+        // One up frame suffices during a flurry. Keep the two-frame filter
+        // for a held button carried across reset, menus and equipment changes.
+        usePressed=labJabButton.Sample(labUseHeld,usePressed,rapid:labStrikeSide!=0 || usePressed);
         bool melee=!LabDazed && LabMeleeEquipped && !LabSwitching && !LabControls && !selecting
             && (labAction<=0 || labInspect>0) && !RemoteActive && !labClimbing
             && !LabSliding && labTakeTarget is null && bodyEye is not null;
+        if (ExecutingSentry) return;
         if (!melee && !LabDazed) ClearLabFight(keepHurt: !RemoteActive && !selecting && !LabSwitching
             && labTakeTarget is null && !labClimbing && !LabSliding);
-        if (ExecutingSentry || LabSettingsOpen) return;
+        if (LabSettingsOpen) return;
         TickLabSlip(delta);
         bool airborne=player!.CharacterMovement.IsFalling();
         if (!airborne) labAirSpent=false;
@@ -183,7 +195,7 @@ public partial class ARegionLoopDirector
             AdvanceLabStep(delta);
             var guard=labSentry!;
             // Follow the sustained drop into a fault without chasing the initial recoil.
-            chest=guard.ActorLocation+new FVector(0,0,146-39*RampLab(opponent.FaultPose,0,FaultDrop));
+            chest=LockChest;
             toBody=player!.ActorLocation-guard.ActorLocation;
             double height=toBody.Z;
             toBody.Z=0;
@@ -199,7 +211,7 @@ public partial class ARegionLoopDirector
                 : clear && (distance<FistReach || UnlitWindup);
         }
         bool exposed=LabGuardAggressive && front && distance<StrikeReach;
-        if (!ClosingForFinish) TickLabLock(melee,present,distance,chest);
+        if (!ClosingForFinish) TickLabLock(delta,melee,present,distance,chest);
         bool boxing=melee && present && LabGuardAggressive && distance>1 && distance<=235
             && LookingAtLabAttack(toBody) && !LabSprintHeld;
         bool facing=melee && front && LookingAtLabAttack(toBody);
@@ -248,8 +260,8 @@ public partial class ARegionLoopDirector
             BeginLabSlip();
         else if (labStrikeSide!=0)
         {
-            // Cache one new click during contact/recovery. A held button is never sampled twice.
-            if (usePressed && melee && !labCounterStrike && !LabAirStrike && labStrikeAge>=LabStrikeContact)
+            // Keep at most one follow-up, even if the next tap precedes contact.
+            if (usePressed && melee && !labCounterStrike && !LabAirStrike && !powerFist)
                 followUp=true;
             if (!windingFist || !WindLabFist(strikeDelta,airborne,toBody))
                 AdvanceLabStrike(strikeDelta,inPunchRange,toBody);
@@ -289,7 +301,6 @@ public partial class ARegionLoopDirector
         if (throwFirst && LabMeleeEquipped && StartHammerCounter())
         {
             ClearLabSlip();
-            SetLabLock(false);
             labStrikeAge=0;
             labGuard=1;
             labStrikeSide=1;
@@ -306,7 +317,8 @@ public partial class ARegionLoopDirector
         if (counter || airborne || LabLeftOccupied) ResetFistString();
         windingFist=!counter && !airborne && labJabButton.Held;
         fistBeat=stringLeft>0 ? nextBeat : 0;
-        nextBeat=0;
+        hitBeat=stringLeft>0 ? nextHitBeat : 0;
+        nextBeat=nextHitBeat=0;
         stringLeft=0;
         connected=labRebounded=false;
         labCounterStrike=counter;
@@ -393,6 +405,12 @@ public partial class ARegionLoopDirector
             var view=controller!.ControlRotation;
             var forward=MathLibrary.GetForwardVector(view);
             var across=MathLibrary.GetRightVector(view)*-labStrikeSide;
+            // Alternate the arms even on a miss. Only a clean hit advances damage.
+            if (!labCounterStrike && !LabAirStrike && !powerFist && !LabLeftOccupied)
+            {
+                nextBeat=(fistBeat+1)%4;
+                stringLeft=.56;
+            }
             if (!reachable || !CanLandLabMelee(forward) || opponent.Tactic==Duel.Slip && InGuardArc(toBody))
                 NoteMissedSwing();
             else if (!labCounterStrike && !powerFist && GuardCatches(forward,toBody))

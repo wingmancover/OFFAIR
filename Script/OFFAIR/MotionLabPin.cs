@@ -70,7 +70,7 @@ public partial class ARegionLoopDirector
 
     private void BeginLabFinish(bool rear)
     {
-        ClearLabFight();
+        ClearLabFight(keepLock:true);
         ClearDuel();
         opponent.PunchSide=0;
         opponent.PunchTime=opponent.Flinch=0;

@@ -11,6 +11,7 @@ public partial class ARegionLoopDirector
     private LabOpponent? leadGuard, wingGuard, outerGuard;
     private double leadAge, blindTell;
     private bool changingLead;
+    private double wingPress, wingRest;
     private int wingSide;
     private const double BlindLead=.55, WingRadius=300, OuterRadius=450;
 
@@ -19,6 +20,8 @@ public partial class ARegionLoopDirector
         leadGuard=wingGuard=outerGuard=null;
         leadAge=blindTell=0;
         changingLead=false;
+        wingPress=0;
+        wingRest=3.2;
         wingSide=1;
         LabFormation="Lead=-1 Wing=-1 Outer=-1";
     }
@@ -100,6 +103,21 @@ public partial class ARegionLoopDirector
             }
         }
         if (LabArena) RotateArenaReserves(lead,wing,ref outer);
+        // Occasionally let the wing step in beside the lead. The attack turn
+        // still belongs to the lead alone. Cancel if the formation breaks.
+        if (wingPress>0)
+        {
+            wingPress=lead==leadGuard && wing==wingGuard ? Math.Max(0,wingPress-dt) : 0;
+            if (wingPress==0) wingRest=4.5+Random.Shared.NextDouble()*1.5;
+        }
+        else if (lead is not null && wing is not null)
+        {
+            wingRest=Math.Max(0,wingRest-dt);
+            if (wingRest<=0 && lead==leadGuard && wing==wingGuard && leadAge>.26 &&
+                GuardOffset(lead).Length()<223 && GuardOffset(wing).Length()<365 &&
+                wing.Flinch<=0 && wing.PunchSide==0 && Math.Abs(GuardBearing(wing))<85)
+                wingPress=2.05;
+        }
         if (lead==leadGuard && wing==wingGuard && outer==outerGuard) return;
         if (lead!=leadGuard)
         {
@@ -152,7 +170,7 @@ public partial class ARegionLoopDirector
         bool wing=opponent==wingGuard;
         int reserve=LabArena ? arenaReserves.IndexOf(opponent) : -1;
         if ((!wing && opponent!=outerGuard && reserve<0) || leadGuard is null || !Alive(leadGuard.Actor)) return false;
-        double radius=reserve>=0 ? 550 : wing ? WingRadius : OuterRadius;
+        double radius=reserve>=0 ? 550 : wing ? (wingPress>0 ? 205 : WingRadius) : OuterRadius;
         if (HoldingGuard || opponent.Tactic==Duel.Slip) return false;
         // The ring opens with a single advance. Others take their marks in beats.
         if (LabArena && gap>=radius-25 && arenaAge<(wing ? .32 : reserve<0 ? .58 : .88+reserve*.16))
@@ -191,7 +209,8 @@ public partial class ARegionLoopDirector
         // Move clear of the inner lane before crossing the lead's line.
         double across=Math.Clamp(lateral,-130,130)*(gap<218 ? .30 : 1);
         var path=forward*radial+right*across;
-        double stride=Math.Min(dt*(gap<218 ? 250 : wing ? 154 : reserve<0 ? 129 : 112),path.Length());
+        double stride=Math.Min(dt*(gap<218 ? 250 : wing && wingPress>0 ? 216 :
+            wing ? 154 : reserve<0 ? 129 : 112),path.Length());
         var lateralPose=across>0 ? Footwork.Right : Footwork.Left;
         var radialPose=radial>0 ? Footwork.In : Footwork.Out;
         bool sidestep=Math.Abs(across)>Math.Abs(radial);

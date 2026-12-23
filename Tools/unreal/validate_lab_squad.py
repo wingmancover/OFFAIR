@@ -180,10 +180,13 @@ def run():
         error=abs((ray.yaw-pc.get_control_rotation().yaw+180)%360-180)
         check(name,pc.is_look_input_ignored() and error<4,[i,error,state(),ranges()])
     def flick(x,y=0,n=3,pause=.12):
+        trace=[]
+        stage.report.setdefault('lockMouseSamples',[]).append([x,y,trace])
         mouse(x,y)
         try:
             for _ in range(n):
                 yield 0
+                trace.append(list(pc.get_input_mouse_delta()))
         finally:
             down('Mouse2D',False)
         yield from play_time(pause)
@@ -200,6 +203,49 @@ def run():
     verify_lock('Left flick selects left guard',1)
     yield from tap('MiddleMouseButton',.04)
     check('Middle button still unlocks',not pc.is_look_input_ignored(),state())
+
+    # Lateral guards can be outside the former 350 cm limit. A change of
+    # direction should register even without waiting for the mouse to settle.
+    trio=yield from reset()
+    arrange([(-245,0),(-300,290),(-295,-305)])
+    yield from stage.until(lambda:prop('LabAlert')=='Chase',1.1)
+    yield from play_time(.63)
+    arrange([(-245,0),(-300,290),(-295,-305)])
+    yield from tap('MiddleMouseButton',.015)
+    verify_lock('Hard lock on center before wider switch',0)
+    check('Switch crosses former limit',ranges()[2]>370,ranges())
+    yield from flick(17,n=2,pause=.025)
+    verify_lock('One short flick reaches a far wing',2)
+    yield from flick(-19,n=2,pause=.03)
+    verify_lock('Immediately reversing direction returns to center',0)
+    yield from play_time(.13)
+    yield from tap('LeftMouseButton',.012)
+    yield from flick(-28,n=2,pause=.31)
+    verify_lock('Flick during a punch waits for contact',1)
+    yield from flick(-30)
+    verify_lock('No guard further left keeps the lock',1)
+    yield from tap('MiddleMouseButton',.04)
+    check('Unlock after rapid changes',not pc.is_look_input_ignored(),state())
+
+    # Knock out the focused sentry with a deferred physics impulse. Ensure
+    # the next living guard owns the view and never receives that impulse.
+    stage.d.set_editor_property('LabAttackDrill',2)
+    trio=yield from reset()
+    arrange([(-112,0),(-245,195),(-315,-295)])
+    yield from stage.until(lambda:prop('LabAlert')=='Chase',1.1)
+    yield from tap('MiddleMouseButton',.01)
+    impacts=[]
+    for i in range(9):
+        yield from tap('LeftMouseButton',.29)
+        impacts.append([hp(),ranges(),pc.is_look_input_ignored(),prop('LabStance')])
+        if downed(trio[0]): break
+    stage.report['knockout']=impacts
+    check('Maintain focus until impact',all(row[2] for row in impacts),impacts)
+    check('Punch KO transfers to a living opponent',downed(trio[0]) and hp()==100 and
+          sum(downed(a) for a in trio)==1 and pc.is_look_input_ignored() and
+          not pc.is_move_input_ignored(),[state(),ranges()])
+    yield from tap('MiddleMouseButton',.025)
+    check('Single toggle after a KO restores free look',not pc.is_look_input_ignored(),state())
 
     # Pin the test marks only in this drill. Isolate the three attack clocks from pushback.
     stage.d.set_editor_property('LabAttackDrill',6)

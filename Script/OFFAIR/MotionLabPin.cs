@@ -8,12 +8,12 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     private const double FinishContact=.58, FinishFirst=.40;
-    private double ExecuteSeconds => labRearFinish ? 1.02 : 1.74;
-    private bool StandingChain => ExecutingSentry && !labRearFinish;
+    private double ExecuteSeconds => PairedFinish ? (LastContact+20)/60.0 : labRearFinish ? 1.02 : 1.74;
+    private bool StandingChain => ExecutingSentry && !labRearFinish && !PairedFinish;
     private bool labRearFinish;
     private FRotator labCutView;
     private FVector finishAxis, finishShoulder, finishHead;
-    private double FinishGrip => !labRearFinish ? 0 : RampLab(labTakeTime,.03,.25)-RampLab(labTakeTime,FinishContact,.82);
+    private double FinishGrip => currentFinish==FinishMove.Crush ? Beat(0,10,56,66) : !labRearFinish ? 0 : RampLab(labTakeTime,.03,.25)-RampLab(labTakeTime,FinishContact,.82);
     private double FinishDrive => RampLab(labTakeTime,.39,FinishContact)-RampLab(labTakeTime,.63,.94);
 
     // A tap only belongs to melee when a real, unobstructed opponent is in reach.
@@ -68,7 +68,7 @@ public partial class ARegionLoopDirector
         return true;
     }
 
-    private void BeginLabFinish(bool rear)
+    private void BeginLabFinish(bool rear,bool drive=false)
     {
         ClearLabFight(keepLock:true);
         ClearDuel();
@@ -80,7 +80,16 @@ public partial class ARegionLoopDirector
         var to=labSentry!.ActorLocation-player!.ActorLocation;
         to.Z=0;
         finishAxis=FVector.Normalize(to);
-        if (rear) IdleLabSentry();
+        currentFinish=drive ? FinishMove.Drive : rear ? (nextSweep ? FinishMove.Sweep : FinishMove.Classic) : nextFront;
+        var clip=currentFinish==FinishMove.Classic ? null : finishClips[currentFinish].Value;
+        if (clip is null) currentFinish=FinishMove.Classic;
+        if (clip is not null)
+        {
+            labManny!.PlayAnimation(clip,false);
+            labManny.Stop();
+            labManny.SetPosition(0,false);
+        }
+        else if (rear) IdleLabSentry();
         else
         {
             labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
@@ -105,6 +114,7 @@ public partial class ARegionLoopDirector
     private void AdvanceLabFinish(double previous,double t)
     {
         if (!labSentryDown) UpdateFinishContacts();
+        if (PairedFinish) { AdvancePairedFinish(previous); return; }
         if (previous<.36 && t>=.36 && labJabAir?.Value is { } air)
             UGameplayStatics.SpawnSound2D(air,.48f,.82f);
         if (!labRearFinish)
@@ -129,6 +139,7 @@ public partial class ARegionLoopDirector
 
     private void ApplyLabExecutionView(ref FVector offset)
     {
+        if (PairedFinish) { FramePairedFinish(ref offset); return; }
         double t=labTakeTime;
         double follow=RampLab(t,.02,.32)-RampLab(t,labRearFinish ? .66 : 1.49,ExecuteSeconds);
         double load=labRearFinish ? RampLab(t,.22,.39)-RampLab(t,.39,FinishContact)
@@ -156,6 +167,7 @@ public partial class ARegionLoopDirector
 
     private LabHand PoseLabExecution(LabHand pose,int side)
     {
+        if (PairedFinish) return PairedHand(side);
         if (StandingChain) return PoseChainFist(side);
         if (side<0) return new LabHand(new FVector(22+9*FinishGrip,15,-14+10*FinishGrip),
             .1,.8*(1-FinishGrip),.5,0,0,0);
@@ -166,6 +178,7 @@ public partial class ARegionLoopDirector
 
     private void SeatLabFinish()
     {
+        if (PairedFinish) { SeatPairedFinish(); return; }
         if (StandingChain) { SeatChainFists(); return; }
         var arms=movingArms!;
         const EBoneSpaces space=EBoneSpaces.WorldSpace;

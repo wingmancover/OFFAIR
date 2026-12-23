@@ -16,7 +16,8 @@ public partial class ARegionLoopDirector
     {
         get
         {
-            double phase=clashFinish ? (labStrikeAge+ClashLead)/(ClashLead+ClashPress+FinishHit) :
+            double phase=currentFinish==FinishMove.Drive ? .35+.65*LabTakePhase :
+                clashFinish ? (labStrikeAge+ClashLead)/(ClashLead+ClashPress+FinishHit) :
                 labHammerCombo ? HammerTime/HammerEnd : LabTakePhase;
             return (float)(RampLab(phase,0,.17)-RampLab(phase,.83,1));
         }
@@ -327,6 +328,7 @@ public partial class ARegionLoopDirector
     {
         if (labSentryDown || !Alive(labSentry)) return;
         ClearDuel();
+        if (Focused && LabFinishing) RecordFinish();
         opponent.Down = true;
         opponent.HammerRising=false;
         opponent.PunchSide=0;

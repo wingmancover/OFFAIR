@@ -109,6 +109,7 @@ public partial class ARegionLoopDirector
         LabTool = 1;
         ResetLabEquipment();
         EndLabTakedown(resetting:true);
+        ResetFinishRotation();
         if (labClimbing) EndClimb();
         StopBodyMotion();
         if (died) DeathCount++;

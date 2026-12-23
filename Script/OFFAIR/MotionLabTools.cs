@@ -196,6 +196,7 @@ public partial class ARegionLoopDirector
             if (Alive(controller)) controller!.ControlRotation = labCutView;
             if (!resetting && Alive(labSentry) && !labSentryDown) IdleLabSentry();
             labRearFinish=false;
+            currentFinish=FinishMove.Classic;
         }
         else if (Alive(labTakeTarget))
         {

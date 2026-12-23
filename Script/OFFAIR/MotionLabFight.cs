@@ -62,7 +62,7 @@ public partial class ARegionLoopDirector
     internal FVector LabLockPoint => labManny!.GetSocketLocation("spine_04");
     private int labStrikeSide;
     private double labStrikeAge, labUpperLane;
-    private string? LabFightStance => LabDazed ? "STAGGER" : labHammerCombo ? "THROW"
+    private string? LabFightStance => currentFinish==FinishMove.Drive ? "CLASH" : LabDazed ? "STAGGER" : labHammerCombo ? "THROW"
         : LabClashActive ? ClashStance : labStrikeSide!=0
         ? windingFist && fistHold>.1 ? FistLoaded ? "CHARGED" : "CHARGING" : powerFist ? "HEAVY"
         : LabAirStrike ? "JUMP STRIKE" : labCounterStrike ? "COUNTER" : fistBeat switch
@@ -346,7 +346,7 @@ public partial class ARegionLoopDirector
     private void BeginFrontFinish(bool throwFirst)
     {
         ResetFistString();
-        if (throwFirst && LabMeleeEquipped && StartHammerCounter())
+        if (throwFirst && !lastThrow && LabMeleeEquipped && StartHammerCounter())
         {
             ClearLabSlip();
             labStrikeAge=0;
@@ -578,11 +578,11 @@ public partial class ARegionLoopDirector
     // the knuckles and keep the thumb against the outside of the curled fingers.
     private void FinishLabBoxingPose()
     {
-        if ((!StandingChain && labGuard<=0) || !posingArms || movingArms is null) return;
+        if ((!StandingChain && !PairedFinish && labGuard<=0) || !posingArms || movingArms is null) return;
         const EBoneSpaces space = EBoneSpaces.WorldSpace;
         var arms = movingArms;
         FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
-        double close = StandingChain ? 1 : SmoothLab(labGuard)*(1-DodgeSwing);
+        double close = StandingChain || PairedFinish ? 1 : SmoothLab(labGuard)*(1-DodgeSwing);
         void Turn(FName bone,FVector axis,double angle)
         {
             var q = new FQuat(arms.GetBoneRotationByName(bone,space));
@@ -591,12 +591,13 @@ public partial class ARegionLoopDirector
         }
         void Fist(int side,FName hand,FName thumb)
         {
+            if (PairedFinish && OpenFinishHand(side)>.1) return;
             var digits = side<0 ? leftDigits : rightDigits;
             var palm = FVector.Normalize(Joint(digits[1].Base)-Joint(hand));
             var edge = Joint(digits[0].Base)-Joint(digits[3].Base);
             var hinge = FVector.Normalize(palm*FVector.Dot(palm,edge)-edge)*side;
             // Close the gaps between the curled fingers without pronating the wrist.
-            double squeeze = ChainFists ? .74
+            double squeeze = PairedFinish ? .82 : ChainFists ? .74
                 : LabAirStrike ? (side>0 ? .85 : .35)
                 : HammerHands || LabClashActive ? 0
                 : labStrikeSide==side && !LabUpper ? JabLine(FistPoseTime) : 0;
@@ -605,13 +606,13 @@ public partial class ARegionLoopDirector
                 Turn(digits[i].Base,hinge,.215+.07*squeeze);
                 if (squeeze>0) Turn(digits[i].Base,palm,side*(1.5-i)*.085*squeeze);
             }
-            Turn(thumb,hinge,ChainFists ? -.24 : -.145);
+            Turn(thumb,hinge,ChainFists || PairedFinish ? -.24 : -.145);
             if (squeeze>0) Turn(thumb,palm,side*.155*squeeze);
             // The owner-only mesh gets a fresh pose each frame. Preserve its wrist pivot.
             var scale = arms.GetBoneScaleByName(hand,space);
             double extension=labStrikeSide==side && !labCounterStrike
                 ? (LabAirStrike ? AirDrive-AirReset : JabLine(FistPoseTime)) : 0;
-            arms.SetBoneScaleByName(hand,scale*(1-(ChainFists ? .17 : .10+.08*extension)*close),space);
+            arms.SetBoneScaleByName(hand,scale*(1-(ChainFists || PairedFinish ? .17 : .10+.08*extension)*close),space);
         }
         if (HammerHands)
         {
@@ -625,7 +626,7 @@ public partial class ARegionLoopDirector
             Fist(1,"hand_r","thumb_01_r");
             return;
         }
-        if (StandingChain || !LabLeftOccupied || LabNeedsBothHands) Fist(-1,"hand_l","thumb_01_l");
+        if (PairedFinish || StandingChain || !LabLeftOccupied || LabNeedsBothHands) Fist(-1,"hand_l","thumb_01_l");
         Fist(1,"hand_r","thumb_01_r");
         if (labStrikeSide==0 || LabAirStrike) return;
 

@@ -37,6 +37,7 @@ public partial class ARegionLoopDirector
         TStrongObjectPtr<USoundBase> Cue(string name) => new(
             StaticLoadObject<USoundBase>($"/Game/OFFAIR/MotionLab/{name}.{name}"));
         LoadLabReactions();
+        LoadFinishClips();
         labJabCue = Cue("S_LabJab");
         labJabAir = Cue("S_LabJabAir");
         labJabCrack = Cue("S_LabJabCrack");

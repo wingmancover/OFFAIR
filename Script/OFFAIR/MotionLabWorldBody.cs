@@ -285,7 +285,7 @@ public partial class ARegionLoopDirector
             // need to undo the view model's special projection.
             if ((ExecutingSentry || LabClashActive || HammerHands) && bodyEye is not null)
             {
-                double seated = ChainFists ? ChainSeat
+                double seated = PairedFinish ? HandSeat : ChainFists ? ChainSeat
                     : HammerHands ? Math.Max(HammerCross,HammerGrab(side))
                     : LabClashActive ? (side<0 ? ClashGrip : ClashFist) : side<0 ? FinishGrip : FinishDrive;
                 if (seated>0)

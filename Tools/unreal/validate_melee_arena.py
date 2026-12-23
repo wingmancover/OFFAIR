@@ -97,6 +97,7 @@ def run():
     yield from tap('BackSpace',.24)
     team=at_posts()
     yield from tap('C',.3)
+    crouch_z=here().z
     victim=team[0]
     mark=victim.get_actor_location()
     stage.pos(mark.x+99,mark.y,here().z)
@@ -116,10 +117,20 @@ def run():
         yield from stage.until(lambda:prop('LabStance')!='STAGGER',1)
         point=u.Vector(820,(i-1.5)*235,1)
         guard.set_actor_location_and_rotation(point,u.Rotator(yaw=90),False,True)
-        stage.pos(point.x+99,point.y,here().z)
+        # A knockback can leave the previous mark mid-air. Place each new
+        # mark on the deck at the measured crouched height, then verify the
+        # actual grounded pose and prompt before sending F.
+        previous_z=here().z
+        stage.pos(point.x+99,point.y,crouch_z)
         stage.look(point+u.Vector(0,0,128))
         yield from play_time(.05)
-        assert 'Silent takedown' in prop('PromptText'),[i,status(),prop('PromptText')]
+        movement=p.character_movement
+        in_air=movement.is_falling()
+        if in_air:
+            yield from stage.until(lambda:not movement.is_falling(),.28)
+        check('Grounded rear prompt '+str(i),p.is_crouched and not movement.is_falling()
+              and 'Silent takedown' in prop('PromptText'),
+              [previous_z,crouch_z,here().z,in_air,p.is_crouched,movement.is_falling(),status(),prop('PromptText')])
         yield from tap('F',1.6)
         assert guard.skeletal_mesh_component.is_simulating_physics('pelvis'),i
     yield from play_time(.55)

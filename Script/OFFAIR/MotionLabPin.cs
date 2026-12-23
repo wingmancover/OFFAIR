@@ -13,7 +13,7 @@ public partial class ARegionLoopDirector
     private bool labRearFinish;
     private FRotator labCutView;
     private FVector finishAxis, finishShoulder, finishHead;
-    private double FinishGrip => currentFinish==FinishMove.Crush ? Beat(0,10,56,66) : !labRearFinish ? 0 : RampLab(labTakeTime,.03,.25)-RampLab(labTakeTime,FinishContact,.82);
+    private double FinishGrip => PairedFinish ? HandSeat : !labRearFinish ? 0 : RampLab(labTakeTime,.03,.25)-RampLab(labTakeTime,FinishContact,.82);
     private double FinishDrive => RampLab(labTakeTime,.39,FinishContact)-RampLab(labTakeTime,.63,.94);
 
     // A tap only belongs to melee when a real, unobstructed opponent is in reach.
@@ -68,7 +68,7 @@ public partial class ARegionLoopDirector
         return true;
     }
 
-    private void BeginLabFinish(bool rear,bool drive=false)
+    private void BeginLabFinish(bool rear)
     {
         ClearLabFight(keepLock:true);
         ClearDuel();
@@ -80,7 +80,7 @@ public partial class ARegionLoopDirector
         var to=labSentry!.ActorLocation-player!.ActorLocation;
         to.Z=0;
         finishAxis=FVector.Normalize(to);
-        currentFinish=drive ? FinishMove.Drive : rear ? (nextSweep ? FinishMove.Sweep : FinishMove.Classic) : nextFront;
+        currentFinish=rear ? (rearKnee ? FinishMove.Knee : FinishMove.Chop) : nextFront;
         var clip=currentFinish==FinishMove.Classic ? null : finishClips[currentFinish].Value;
         if (clip is null) currentFinish=FinishMove.Classic;
         if (clip is not null)

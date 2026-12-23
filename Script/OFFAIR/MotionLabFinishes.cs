@@ -8,11 +8,11 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     // Selection belongs to the player, not the currently visited guard. Only a
-    // completed finish advances its sequence. A new attempt starts with the originals.
-    private enum FinishMove { Classic, Lift, Crush, Sweep, Drive }
+    // completed finish advances its sequence. A new attempt starts with chain and chop.
+    private enum FinishMove { Classic, ShortPunch, FrontKick, Chop, Knee }
     private readonly Dictionary<FinishMove,TStrongObjectPtr<UAnimSequence>> finishClips=new();
     private FinishMove currentFinish, nextFront;
-    private bool nextSweep, nextDrive, lastThrow;
+    private bool rearKnee, throwDue;
 
     private void LoadFinishClips()
     {
@@ -27,42 +27,42 @@ public partial class ARegionLoopDirector
     private void ResetFinishRotation()
     {
         currentFinish=nextFront=FinishMove.Classic;
-        lastThrow=nextSweep=nextDrive=false;
+        rearKnee=throwDue=false;
     }
 
     private void RecordFinish()
     {
-        if (clashFinish || currentFinish==FinishMove.Drive) nextDrive=!nextDrive;
-        else if (labRearFinish) nextSweep=!nextSweep;
-        else if (labHammerCombo)
+        if (clashFinish) return;
+        if (labRearFinish) { rearKnee=!rearKnee; return; }
+        // A close low-health throw is always allowed. It can also satisfy the
+        // throw slot after a standing chain, but never consumes a kung fu move.
+        if (labHammerCombo) { throwDue=false; return; }
+        throwDue=currentFinish==FinishMove.Classic;
+        nextFront=currentFinish switch
         {
-            lastThrow=true;
-            // A throw already ends with the full chain on the ground.
-            if (nextFront==FinishMove.Classic) nextFront=FinishMove.Lift;
-        }
-        else
-        {
-            lastThrow=false;
-            nextFront=currentFinish switch
-            {
-                FinishMove.Classic=>FinishMove.Lift,
-                FinishMove.Lift=>FinishMove.Crush,
-                _=>FinishMove.Classic
-            };
-        }
+            FinishMove.Classic=>FinishMove.ShortPunch,
+            FinishMove.ShortPunch=>FinishMove.FrontKick,
+            _=>FinishMove.Classic
+        };
     }
 
     private bool PairedFinish => ExecutingSentry && currentFinish!=FinishMove.Classic;
     private double MoveFrame => labTakeTime*60;
     private int LastContact => currentFinish switch
     {
-        FinishMove.Lift=>54, FinishMove.Crush=>57, FinishMove.Sweep=>37, FinishMove.Drive=>45,
-        _=>0
+        FinishMove.ShortPunch=>41, FinishMove.FrontKick=>43,
+        FinishMove.Chop=>40, FinishMove.Knee=>39, _=>0
     };
-    private double FinishWeight => RampLab(MoveFrame,0,10)-RampLab(MoveFrame,LastContact+3,LastContact+20);
-    private double HandSeat => currentFinish==FinishMove.Drive ? 1-RampLab(MoveFrame,50,65) : FinishWeight;
+    private double HandSeat => RampLab(MoveFrame,0,10)-RampLab(MoveFrame,LastContact+3,LastContact+20);
     private double Beat(double a,double b,double c,double d) =>
         RampLab(MoveFrame,a,b)-RampLab(MoveFrame,c,d);
+    private double FinishLeg => currentFinish switch
+    {
+        FinishMove.FrontKick=>Beat(22,35,47,62),
+        FinishMove.Knee=>Beat(24,39,41,57),
+        _=>0
+    };
+    private double KickExtension => Beat(35,43,45,54);
 
     // The guard clip, hands and view all use the local contact clock. Check
     // crossings instead of comparing frame numbers for slower machines.
@@ -71,47 +71,42 @@ public partial class ARegionLoopDirector
         double f=MoveFrame;
         if (!labSentryDown) labManny!.SetPosition((float)labTakeTime,false);
         bool Crossed(int at) => previous*60<at && f>=at;
-        void Strike(int frame,FName bone,LabShell shell,double stop,float pitch,double power)
-        {
-            if (!Crossed(frame)) return;
-            contactStop=stop;
-            PlayShell(shell,(float)Math.Min(1,power),pitch);
-            if (labJabCrack?.Value is { } crack && currentFinish!=FinishMove.Sweep)
-                UGameplayStatics.SpawnSound2D(crack,.53f,pitch);
-            StartLabSparks(labManny!.GetSocketLocation(bone)-finishAxis*7,finishAxis);
-            bodyMotion?.Impulse(power);
-        }
         if (!labSentryDown)
         {
-            switch (currentFinish)
+            // The first contact traps a wrist or catches a shoulder. Keep it
+            // lighter and shorter than the finishing blow, with no early KO.
+            int touch=currentFinish switch
             {
-                case FinishMove.Lift:
-                    Strike(13,"head",LabShell.Head,.045,1.10f,.57);
-                    Strike(29,"spine_03",LabShell.Body,.072,.88f,.88);
-                    break;
-                case FinishMove.Crush:
-                    Strike(24,"head",LabShell.Head,.086,.93f,.98);
-                    break;
-                case FinishMove.Drive:
-                    Strike(18,"spine_03",LabShell.Body,.078,.82f,.94);
-                    break;
+                FinishMove.ShortPunch=>13, FinishMove.FrontKick=>15,
+                FinishMove.Chop=>12, _=>14
+            };
+            if (Crossed(touch))
+            {
+                PlayShell(labRearFinish ? LabShell.Body : LabShell.Block,labRearFinish ? .26f : .53f,1.16f);
+                bodyMotion?.Impulse(labRearFinish ? .18 : .35);
+                contactStop=labRearFinish ? .024 : .044;
             }
-            bool quiet=currentFinish==FinishMove.Sweep;
-            if (Crossed(LastContact-10) && labJabAir?.Value is { } rush)
-                UGameplayStatics.SpawnSound2D(rush,quiet ? .29f : .78f,quiet ? .83f : .72f);
+            if (Crossed(LastContact-8) && labJabAir?.Value is { } rush)
+                UGameplayStatics.SpawnSound2D(rush,labRearFinish ? .28f : .70f,
+                    currentFinish==FinishMove.FrontKick ? .62f : 1.09f);
             if (Crossed(LastContact))
             {
-                Strike(LastContact,currentFinish==FinishMove.Drive ? "spine_04" : "head",
-                    quiet ? LabShell.Fault : LabShell.Heavy,quiet ? .064 : .119,quiet ? .96f : .76f,quiet ? .68 : 1.34);
-                if (!quiet && labUpperCue?.Value is { } hit) UGameplayStatics.SpawnSound2D(hit,.84f,.85f);
                 var side=FVector.Cross(new FVector(0,0,1),finishAxis);
-                var force=currentFinish switch
+                var up=new FVector(0,0,1);
+                var (target,force,stop,pitch)=currentFinish switch
                 {
-                    FinishMove.Lift=>finishAxis*.96+side*.25+new FVector(0,0,.96),
-                    FinishMove.Crush=>finishAxis*.61-side*.69-new FVector(0,0,.54),
-                    FinishMove.Sweep=>finishAxis*.24-side*.82-new FVector(0,0,.35),
-                    _=>finishAxis*1.42
+                    FinishMove.ShortPunch=>("spine_04",finishAxis*1.38+up*.48,.121,.84f),
+                    FinishMove.FrontKick=>("spine_03",finishAxis*1.76+up*.51,.103,.68f),
+                    FinishMove.Chop=>("neck_01",finishAxis*.47-side*.88-up*.36,.074,1.08f),
+                    _=>("spine_03",finishAxis*1.05+side*.21-up*.22,.092,.78f)
                 };
+                contactStop=stop;
+                PlayShell(labRearFinish ? LabShell.Fault : LabShell.Heavy,labRearFinish ? .61f : 1f,pitch);
+                if (!labRearFinish && labUpperCue?.Value is { } hit) UGameplayStatics.SpawnSound2D(hit,.83f,pitch);
+                if (currentFinish==FinishMove.ShortPunch && labJabCrack?.Value is { } crack)
+                    UGameplayStatics.SpawnSound2D(crack,.66f,1.08f);
+                StartLabSparks(labManny!.GetSocketLocation(target)-finishAxis*9,finishAxis);
+                bodyMotion?.Impulse(labRearFinish ? .88 : 1.34);
                 DropLabSentry(force,hold:true);
             }
         }
@@ -120,60 +115,63 @@ public partial class ARegionLoopDirector
 
     private void FramePairedFinish(ref FVector offset)
     {
-        double weight=FinishWeight;
-        double impact=Beat(LastContact-8,LastContact,LastContact+2,LastContact+14);
-        double load=Beat(LastContact-21,LastContact-9,LastContact-9,LastContact);
-        double side,roll,height,focus;
+        double weight=HandSeat;
+        double drive=Beat(LastContact-7,LastContact,LastContact+2,LastContact+15);
+        double load=Beat(LastContact-23,LastContact-8,LastContact-8,LastContact);
+        double side,roll,height,focus,advance;
         switch (currentFinish)
         {
-            case FinishMove.Lift:
-                double jab=Beat(6,13,14,23), body=Beat(18,29,30,45);
-                side=-4*jab+6*body-5*impact;
-                roll=2.3*jab-4*body+4.1*impact;
-                height=-10*body-8*load+6*impact;
-                focus=151-28*body-14*load-5*impact;
+            case FinishMove.ShortPunch:
+                double slap=Beat(6,14,15,27);
+                side=-5*slap+6*load-4*drive;
+                roll=3*slap-3*load+3.6*drive;
+                height=-6*load-2*drive;
+                advance=7*weight-4*load+8*drive;
+                focus=130-12*Beat(14,26,44,57);
                 break;
-            case FinishMove.Crush:
-                double elbow=Beat(11,24,25,39);
-                side=7*load-7*elbow-5*impact;
-                roll=5*load-5*elbow-5*impact;
-                height=5*load-4*impact;
-                focus=152-6*elbow+9*impact;
+            case FinishMove.FrontKick:
+                double spread=Beat(6,15,18,28);
+                side=-9*FinishLeg;
+                roll=3*spread-5*load+2*drive;
+                height=-5*load+4*drive;
+                advance=6*weight-9*load-5*drive;
+                focus=139-24*FinishLeg;
                 break;
-            case FinishMove.Sweep:
-                double turn=Beat(12,36,39,53);
-                side=-9*turn;
-                roll=-6*turn;
-                height=24*weight-8*impact;
-                focus=153-11*impact;
+            case FinishMove.Chop:
+                double pull=Beat(12,29,40,55);
+                side=9*pull-6*drive;
+                roll=5*pull-7*drive;
+                height=32*weight-7*drive;
+                advance=12*weight-6*pull+9*drive;
+                focus=148-12*pull;
                 break;
             default:
-                double rib=Beat(5,18,20,31);
-                side=5*rib;
-                roll=3*load-4*rib-2*impact;
-                height=-8*rib-5*load;
-                focus=146-23*rib-11*load-13*impact;
+                double tug=Beat(14,30,32,43);
+                side=-6*FinishLeg;
+                roll=-3*tug+2*drive;
+                height=25*weight-8*tug+13*drive;
+                advance=12*weight-11*tug+8*drive;
+                focus=143-17*tug-26*drive;
                 break;
         }
         var at=labTakePose.Location+new FVector(0,0,focus);
-        if (currentFinish==FinishMove.Sweep)
-            at-=FVector.Cross(new FVector(0,0,1),finishAxis)*(13*Beat(14,37,40,55));
         var aim=MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),at);
         var view=labCutView;
         view.Yaw+=Math.IEEERemainder(aim.Yaw-view.Yaw,360)*weight;
         view.Pitch+=Math.IEEERemainder(aim.Pitch-view.Pitch,360)*weight;
         view.Roll+=roll;
         controller!.ControlRotation=view;
-        offset+=finishAxis*(10*weight-6*load+10*impact)+FVector.Cross(new FVector(0,0,1),finishAxis)*side;
+        offset+=finishAxis*advance+FVector.Cross(new FVector(0,0,1),finishAxis)*side;
         offset.Z+=height+(player!.IsCrouched && !labRearFinish ? 17*weight : 0);
-        bodyEye.FieldOfView-=(float)(5*weight+3*load-3*impact);
+        bodyEye.FieldOfView-=(float)(5*weight+3*load-3*drive);
     }
 
     private double OpenFinishHand(int side) => currentFinish switch
     {
-        FinishMove.Crush when side<0=>Beat(0,6,10,17)*.6+.35*Beat(2,9,55,66),
-        FinishMove.Sweep=>side<0 ? .8*Beat(0,5,8,17)+.26*Beat(5,10,37,47) : .46*Beat(5,14,31,45),
-        FinishMove.Drive=>.88*Beat(side<0 ? 1 : 21,side<0 ? 7 : 32,49,62),
+        FinishMove.ShortPunch when side<0=>.87*Beat(0,9,15,25)+.32*Beat(15,25,40,52),
+        FinishMove.FrontKick=>.79*Beat(0,9,21,32),
+        FinishMove.Chop when side>0=>.96*Beat(4,18,43,56),
+        FinishMove.Chop or FinishMove.Knee=>.84*Beat(0,7,11,19)+.38*Beat(11,19,40,51),
         _=>0
     };
 
@@ -193,6 +191,7 @@ public partial class ARegionLoopDirector
         var eye=bodyEye!.GetSocketLocation(default);
         var right=view.RotateVector(new FVector(0,1,0));
         var up=new FVector(0,0,1);
+        var mesh=labManny!;
         FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
         void Aim(FName from,FName to,FVector axis,double amount)
         {
@@ -207,7 +206,7 @@ public partial class ARegionLoopDirector
         {
             var point=new FVector(34,side*14,-7);
             var axis=new FVector(1,-side*.55,.64);
-            double elbowHit=0;
+            var across=new FVector(0,-side,.26);
             void Reach(FVector world,double depth,double w,FVector direction)
             {
                 if (w<=0) return;
@@ -217,87 +216,115 @@ public partial class ARegionLoopDirector
                 point+=(local-point)*w;
                 axis+=(direction-axis)*w;
             }
-            var straight=new FVector(1,-side*.56,.43);
+            var straight=new FVector(1,-side*.46,.32);
+            FVector fingers;
             switch (currentFinish)
             {
-                case FinishMove.Lift:
+                case FinishMove.ShortPunch:
                     if (side<0)
                     {
-                        Reach(finishHead-right*5,49,Beat(5,13,14,23),straight);
-                        point+=new FVector(-5,2,-9)*Beat(28,43,45,54);
-                        Reach(finishHead-up*4,46,Beat(44,54,57,69),new FVector(.48,.20,1));
-                        point.Z+=6*Beat(54,60,61,69);
+                        // Sweep inside-out across the attacking wrist, then pin it low.
+                        point.Y+=13*Beat(0,7,7,13);
+                        Reach(mesh.GetSocketLocation("hand_r")+right*3+up*3-finishAxis*4,48,
+                            Beat(5,13,39,49),new FVector(1,.27,.14));
+                        fingers=axis+new FVector(-.29,.22,.72)*Beat(3,10,14,24);
                     }
                     else
                     {
-                        point.Y+=8*Beat(13,21,21,29);
-                        Reach(labManny!.GetSocketLocation("spine_03")+right*8-finishAxis*10,
-                            50,Beat(20,29,31,43),new FVector(1,-.94,.24));
+                        // Establish contact without a backswing, pause at short
+                        // range, then drive the shoulder and fist through as one.
+                        var chest=mesh.GetSocketLocation("spine_04")+up*5-finishAxis*5;
+                        double set=Beat(11,26,42,55), hit=Beat(36,41,44,56);
+                        Reach(chest+right*5-up*4,42,set,new FVector(1,-.37,.32));
+                        Reach(chest,55,hit,new FVector(1,-.32,.18));
+                        fingers=axis;
+                        across.Z+=2.8*Beat(9,22,44,56);
                     }
                     break;
-                case FinishMove.Crush:
-                    if (side<0) Reach(finishShoulder-right*3,45,Beat(0,10,56,66),straight);
-                    else
-                    {
-                        point+=new FVector(-4,11,4)*Beat(1,13,13,23);
-                        elbowHit=Beat(13,24,26,38);
-                        point+=new FVector(-3,6,21)*Beat(31,43,47,57);
-                        Reach(finishHead+up*5,51,Beat(46,57,59,73),new FVector(1,-.9,-.56));
-                        point.Z-=7*Beat(58,64,64,73);
-                    }
+                case FinishMove.FrontKick:
+                    double parry=Beat(4,15,24,33);
+                    Reach(mesh.GetSocketLocation(side<0 ? "hand_r" : "hand_l")-finishAxis*4+up*3,
+                        45,parry,straight);
+                    point+=new FVector(2,side*6,3)*FinishLeg;
+                    point+=new FVector(-3,side*4,-6)*KickExtension;
+                    fingers=axis+new FVector(-.38,0,.74)*parry;
                     break;
-                case FinishMove.Sweep:
-                    if (side<0) Reach(finishShoulder,45,Beat(0,10,37,48),straight);
-                    else
-                    {
-                        point+=new FVector(3,9,6)*Beat(0,11,13,25);
-                        Reach(finishHead+right*2-up*8,49,Beat(12,25,38,51),new FVector(.28,-1,.16));
-                        Aim(top,elbow,new FVector(.58,-1,.74),Beat(10,24,38,52));
-                        point.Y-=3*Beat(32,41,42,51);
-                    }
+                case FinishMove.Chop when side>0:
+                    // A flat hand arrives edge first from the right. Follow
+                    // across the neck, then recover below the eye line.
+                    double chamber=Beat(2,22,31,40), slice=Beat(31,40,44,54);
+                    point+=new FVector(2,10,14)*chamber;
+                    Reach(mesh.GetSocketLocation("neck_01")+right*9-finishAxis*2,53,
+                        slice,new FVector(1,-.79,.34));
+                    point+=new FVector(-2,-6,-4)*Beat(40,47,47,56);
+                    fingers=axis+new FVector(0,-.34,.02)*slice;
+                    across.Z+=1.7*slice;
                     break;
-                case FinishMove.Drive:
-                    if (side>0)
-                    {
-                        Reach(ClashPoint,43,1-RampLab(MoveFrame,0,10),new FVector(1,-.7,.36));
-                        Reach(labManny!.GetSocketLocation("spine_03")+right*5-finishAxis*10,52,
-                            Beat(9,18,19,30),new FVector(1,-.75,.32));
-                    }
-                    else Reach(labManny!.GetSocketLocation("hand_r"),35,Beat(0,6,13,22),straight);
-                    point+=new FVector(-5,side*3,-3)*Beat(21,32,34,45);
-                    Reach(labManny!.GetSocketLocation("spine_04")+right*(side*17)+up*9-finishAxis*11,
-                        50,Beat(34,45,48,62),new FVector(1,-side*.34,.30));
+                default:
+                    // Catch the actual shoulders before pulling the torso back.
+                    // The guard's left shoulder is on screen left from behind.
+                    var shoulder=mesh.GetSocketLocation(side<0 ? "upperarm_l" : "upperarm_r")+up*9+right*(side*2);
+                    double catchArm=Beat(1,currentFinish==FinishMove.Chop ? 12 : 14,40,51);
+                    double tug=Beat(14,30,35,42);
+                    Reach(shoulder,59-5*tug,catchArm,new FVector(1,-side*.45,.64));
+                    fingers=axis+new FVector(0,side*.35,-.05)*catchArm;
+                    across.Z=-.14;
                     break;
-            }
-            if (elbowHit>0)
-            {
-                Aim(top,elbow,new FVector(1,-.82,.79),elbowHit);
-                Aim(elbow,wrist,new FVector(-.42,-1,-.43),elbowHit);
-                var jaw=LabRipostePoint(finishHead+right*8-up*4,60);
-                point+=(jaw+FQuat.Inverse(view).RotateVector(Joint(knuckle)-Joint(elbow))-point)*elbowHit;
             }
             double seat=HandSeat;
-            Aim(elbow,wrist,axis,seat*(1-elbowHit));
-            // Match the plane across the knuckles as well as the direction of
-            // the hand. A punch rolls palm-down, a push extends the wrist.
-            double push=currentFinish==FinishMove.Drive ? Beat(23,35,48,62) : 0;
-            var fingers=axis+(new FVector(.46,-side*.10,1)-axis)*push;
-            var across=new FVector(0,-side,.22);
-            if (side<0 && currentFinish is (FinishMove.Sweep or FinishMove.Crush))
-                fingers.Z-=.36;
-            if (side>0 && currentFinish==FinishMove.Sweep) across.X=-.84;
-            if (side<0 && currentFinish==FinishMove.Lift)
-                across.Z+=1.5*Beat(31,45,57,70);
+            Aim(elbow,wrist,axis,seat);
             var edge=Joint(side<0 ? "index_01_l" : "index_01_r")-Joint(side<0 ? "pinky_01_l" : "pinky_01_r");
             var old=MathLibrary.MakeRotFromXZ(Joint(knuckle)-Joint(wrist),edge).ToQuaternion;
             var goal=view*MathLibrary.MakeRotFromXZ(fingers,across).ToQuaternion;
             var hand=new FQuat(arms.GetBoneRotationByName(wrist,space));
-            var turn=FQuat.Slerp(FQuat.Identity,goal*FQuat.Inverse(old),seat*(1-elbowHit));
+            var turn=FQuat.Slerp(FQuat.Identity,goal*FQuat.Inverse(old),seat);
             arms.SetBoneRotationByName(wrist,new FRotator(turn*hand),space);
+            // Keep the fingers together for the knife hand. Curl a grip
+            // over the far edge of each shoulder instead of hanging down.
+            double open=OpenFinishHand(side);
+            if (open>.1)
+            {
+                var scale=arms.GetBoneScaleByName(wrist,space);
+                arms.SetBoneScaleByName(wrist,scale*(1-.15*seat),space);
+                var digits=side<0 ? leftDigits : rightDigits;
+                bool blade=currentFinish==FinishMove.Chop && side>0;
+                var along=FVector.Normalize(fingers);
+                var normal=FVector.Normalize(FVector.Cross(along,across))*side;
+                double wrap=labRearFinish ? Beat(7,18,40,52) : 0;
+                double poseWeight=seat*SmoothLab(Math.Min(1,open*3));
+                for (int i=0;i<digits.Count;i++)
+                {
+                    var (root,mid,end)=digits[i];
+                    var together=FVector.Normalize(across)*((i-1.5)*.063);
+                    var bend=blade ? .035 : .19+.13*wrap;
+                    Aim(root,mid,along+normal*bend+together,poseWeight);
+                    Aim(mid,end,along*(1-.56*wrap)+normal*(blade ? .04 : .43+.73*wrap)+together,poseWeight);
+                }
+            }
             var shift=eye+view.RotateVector(point)-Joint(knuckle);
             arms.SetBoneLocationByName(top,Joint(top)+shift*seat,space);
         }
         Arm(-1,"upperarm_l","lowerarm_l","hand_l","middle_01_l");
         Arm(1,"upperarm_r","lowerarm_r","hand_r","middle_01_r");
+
+        double leg=FinishLeg;
+        if (leg<=0) return;
+        // Use the same projection as the hands. The knee travels first.
+        // Only the front kick unfolds the lower leg, heel leading, toes up.
+        double extend=KickExtension;
+        bool kick=currentFinish==FinishMove.FrontKick;
+        Aim("thigh_r","calf_r",new FVector(1,-.08,.54-.33*extend),leg);
+        Aim("calf_r","foot_r",new FVector(-.39+1.39*extend,-.12,-1+1.13*extend),leg);
+        Aim("foot_r","ball_r",new FVector(1-.71*extend,-.12,-.34+1.34*extend),leg);
+        var target=mesh.GetSocketLocation("spine_03")-finishAxis*10;
+        var knee=LabRipostePoint(target,50)+new FVector(-5,7,0);
+        if (kick)
+        {
+            var heel=LabRipostePoint(target-up*6,78);
+            knee+=(heel+FQuat.Inverse(view).RotateVector(Joint("calf_r")-Joint("foot_r"))-knee)*extend;
+        }
+        else knee=LabRipostePoint(target,55);
+        var shift=eye+view.RotateVector(knee)-Joint("calf_r");
+        arms.SetBoneLocationByName("thigh_r",Joint("thigh_r")+shift*leg,space);
     }
 }

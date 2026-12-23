@@ -128,15 +128,6 @@ public partial class ARegionLoopDirector
         double from=ClashTime;
         labStrikeAge+=delta;
         double t=ClashTime;
-        if (nextDrive && t>0 && finishClips[FinishMove.Drive].Value is not null)
-        {
-            // The new clip starts on the same two knuckles at frame 60.
-            // Exchange input ownership once, after the full clash and push.
-            var matchedView=controller!.ControlRotation;
-            BeginLabFinish(false,drive:true);
-            controller.ControlRotation=labCutView=matchedView;
-            return;
-        }
         var guard=labSentry!;
         double enter=RampLab(t,-ClashLead,-.035);
         double yaw=MathLibrary.MakeRotFromX(-GuardOffset(opponent)).Yaw-90;

@@ -1,5 +1,6 @@
 """Isolated ring. Real dodge, grab and restart inputs, controlled opponent marks."""
 from pathlib import Path
+import math
 import sys
 import unreal as u
 
@@ -28,16 +29,16 @@ def run():
     def fresh():
         return [min(guards(),key=lambda g:(g.get_actor_location()-p).length()) for p in marks]
 
-    def arrange(i,back=False,gap=112):
+    def arrange(i,back=False,gap=112,x0=360):
         y=(i-2)*213
-        stage.pos(360,y)
+        stage.pos(x0,y)
         pc.set_control_rotation(u.Rotator(yaw=0,pitch=-9))
         for j,actor in enumerate(team[i:],i):
-            x,side=(360+gap,y) if j==i else (1230,(j-2)*215)
+            x,side=(x0+gap,y) if j==i else (1230,(j-2)*215)
             angle=-90 if j==i and back else 90
             actor.set_actor_location_and_rotation(u.Vector(x,side,marks[0].z),u.Rotator(yaw=angle),False,True)
 
-    def sample(actor,name,frame,bone,suffix=''):
+    def sample(actor,name,frame,bone,target=None,suffix=""):
         m=mesh(actor)
         yield from stage.until(lambda:m.get_position()*60>=frame-.5,1.25)
         at=m.get_position()
@@ -51,15 +52,27 @@ def run():
         arms=first_person_arms(stage.p)
         point=arms.get_bone_location_by_name(bone,u.BoneSpaces.WORLD_SPACE)-lens.get_world_location()
         visible=[round(point.dot(axis),2) for axis in (lens.get_forward_vector(),lens.get_right_vector(),lens.get_up_vector())]
+        # Reserve space for the cinema bars in the actual 16:9 viewport.
+        half=math.tan(math.radians(lens.get_editor_property('first_person_field_of_view')/2))
         check(name+' paired pose '+str(frame),max(errors)<7 and abs(at*60-frame)<2 and
-              visible[0]>15 and max(map(abs,visible[1:]))<visible[0]*.85 and pc.is_move_input_ignored()
+              visible[0]>15 and abs(visible[1])<visible[0]*half*.94
+              and abs(visible[2])<visible[0]*half*.51 and pc.is_move_input_ignored()
               and pc.is_look_input_ignored(),[round(at*60,2),errors,visible,state()])
+        if target:
+            # Compare contact on screen at the two actual fields of view.
+            goal=m.get_socket_location(target)-lens.get_world_location()
+            scale=math.tan(math.radians(lens.field_of_view/2))/math.tan(math.radians(
+                lens.get_editor_property('first_person_field_of_view')/2))
+            z=goal.dot(lens.get_forward_vector())
+            error=math.hypot(*(visible[k+1]*scale/visible[0]-goal.dot(axis)/z for k,axis in
+                               enumerate((lens.get_right_vector(),lens.get_up_vector()))))
+            check(name+' contact '+bone+' to '+target,z>0 and error<.15,[frame,round(error,3),visible])
         yield from shot(name.lower()+'-'+str(frame)+suffix)
 
-    def counter(i,drill,label):
+    def counter(i,drill,label,x0=360):
         victim=team[i]
         stage.d.set_editor_property('LabAttackDrill',drill)
-        arrange(i)
+        arrange(i,x0=x0)
         yield from play_time(.31 if drill==2 else .78)
         down('LeftControl',True)
         try:
@@ -69,7 +82,7 @@ def run():
         check(label+' perfect window',mode()=='PERFECT' and '[E]  Finish' in prop('PromptText'),state())
         down('E',True)
         try:
-            yield from stage.until(lambda:pc.is_move_input_ignored() and mode() in ('CLASH','TAKEDOWN'),.40)
+            yield from stage.until(lambda:pc.is_move_input_ignored() and mode() in ('CLASH','TAKEDOWN','THROW'),.40)
         finally:
             down('E',False)
         check(label+' owns camera and victim',pc.is_look_input_ignored() and rate()==1 and
@@ -85,22 +98,49 @@ def run():
               not pc.is_look_input_ignored() and rate()==1 and
               [j for j,g in enumerate(team) if fallen(g)]==list(range(i+1)),state())
 
+    def throw(victim,label):
+        m=mesh(victim)
+        check(label+' starts shoulder throw',mode()=='THROW' and not fallen(victim),state())
+        yield from stage.until(lambda:m.get_position()>=.84,1.)
+        heights=[m.get_socket_location(joint).z for joint in ('head','pelvis','foot_l','foot_r')]
+        check(label+' passes over shoulder',heights[1]>heights[0]+28 and min(heights[2:])>heights[1],heights)
+        yield from shot(label+'-cast')
+        yield from stage.until(lambda:m.get_position()>=1.26,.62)
+        check(label+' lands alive before chain',m.get_socket_location('pelvis').z<38 and not fallen(victim),state())
+        arms=first_person_arms(stage.p)
+        peaks=[]
+        deadline=u.GameplayStatics.get_time_seconds(stage.w)+1.8
+        while mode()=='THROW' and not fallen(victim) and u.GameplayStatics.get_time_seconds(stage.w)<deadline:
+            depths=[(arms.get_bone_location_by_name('middle_01_'+s,u.BoneSpaces.WORLD_SPACE)-
+                     lens.get_world_location()).dot(lens.get_forward_vector()) for s in 'lr']
+            leading='lr'[depths.index(max(depths))]
+            if max(depths)>40 and (not peaks or peaks[-1]!=leading):
+                peaks.append(leading)
+            yield 0
+        check(label+' eleven alternating ground punches',''.join(peaks)=='lr'*5+'l',peaks)
+
     team=fresh()
-    for i,(drill,name) in enumerate(((2,'Chain'),(2,'Lift'),(2,'Crush'),(6,'Clash'),(6,'Drive'))):
+    for i,(drill,name) in enumerate(((2,'Chain'),(2,'Throw'),(2,'ShortPunch'),(2,'FrontKick'),(6,'Clash'))):
         yield from counter(i,drill,name)
         victim=team[i]
-        if name=='Lift':
-            yield from sample(victim,name,13,'middle_01_l')
-            yield from sample(victim,name,29,'middle_01_r')
-            yield from sample(victim,name,54,'middle_01_l')
-        elif name=='Crush':
-            yield from sample(victim,name,24,'lowerarm_r')
-            yield from sample(victim,name,57,'middle_01_r')
-        elif name=='Drive':
-            yield from stage.until(lambda:mesh(victim).get_position()<.2,.6)
-            yield from sample(victim,name,18,'middle_01_r')
-            yield from sample(victim,name,45,'middle_01_l')
+        if name=='Throw':
+            yield from throw(victim,'white')
+        elif name=='ShortPunch':
+            yield from sample(victim,name,13,'middle_01_l','hand_r')
+            yield from sample(victim,name,32,'middle_01_r')
+            yield from sample(victim,name,41,'middle_01_r','spine_04')
+        elif name=='FrontKick':
+            yield from sample(victim,name,15,'middle_01_r','hand_l')
+            yield from sample(victim,name,35,'calf_r')
+            yield from sample(victim,name,43,'foot_r','spine_03')
         yield from finish(i,name)
+    yield from tap('BackSpace',.25)
+    team=fresh()
+    for i in range(2):
+        yield from counter(i,6,'Clash '+str(i))
+        yield from play_time(.83)
+        check('Red keeps original follow-up '+str(i),mode()=='CLASH' and not fallen(team[i]),state())
+        yield from finish(i,'Red '+str(i))
     stage.d.set_editor_property('LabAttackDrill',2)
     yield from tap('BackSpace',.25)
     team=fresh()
@@ -112,9 +152,13 @@ def run():
         check('Rear available '+str(i),'Silent takedown' in prop('PromptText'),state())
         yield from tap('F',.04)
         check('Rear owns input '+str(i),mode()=='TAKEDOWN' and pc.is_move_input_ignored(),state())
+        if i==0:
+            yield from sample(team[i],'Chop',12,'middle_01_l','upperarm_l')
+            yield from sample(team[i],'Chop',40,'middle_01_r','neck_01')
         if i==1:
-            yield from sample(team[i],'Sweep',27,'middle_01_r')
-            yield from sample(team[i],'Sweep',37,'middle_01_l')
+            yield from sample(team[i],'Knee',14,'middle_01_r','upperarm_r')
+            yield from sample(team[i],'Knee',30,'middle_01_l','upperarm_l')
+            yield from sample(team[i],'Knee',39,'calf_r','spine_03')
         if i==3:
             yield from play_time(.26)
             check('Alive before release',not fallen(team[i]),state())
@@ -131,8 +175,14 @@ def run():
           mesh(team[0]).get_position()<.2 and not fallen(team[0]),state())
     yield from finish(0,'Restart')
 
-    # Two close low-health executions in a row. A throw ends in ground
-    # chain punches, so the next finish should have a different rhythm.
+    # The second white would be a throw. The real east ring barrier leaves
+    # room for a punch but no safe 160 cm landing strip behind this guard.
+    yield from counter(1,2,'Blocked throw',x0=975)
+    check('Ropes prevent a throw',mode()=='TAKEDOWN' and team[1].get_actor_location().x>1040,state())
+    yield from sample(team[1],'ShortPunch',41,'middle_01_r','spine_04','-wall')
+    yield from finish(1,'Blocked throw')
+
+    # Low health and sufficient room must permit two throws in succession.
     yield from tap('BackSpace',.25)
     team=fresh()
     for i in range(2):
@@ -147,10 +197,7 @@ def run():
         yield from play_time(.05)
         check('Weak guard '+str(i),prop('LabSentryHealth')==20 and 'Finish' in prop('PromptText'),state())
         yield from tap('E',.06)
-        check('Close sequence '+str(i),mode()==('THROW' if i==0 else 'TAKEDOWN') and
-              pc.is_move_input_ignored() and not fallen(victim),state())
-        if i==1:
-            yield from sample(victim,'Lift',29,'middle_01_r','-weak')
+        yield from throw(victim,'close'+str(i))
         yield from finish(i,'Close '+str(i))
     stage.d.set_editor_property('LabAttackDrill',0)
 

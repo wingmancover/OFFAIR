@@ -62,7 +62,7 @@ public partial class ARegionLoopDirector
     internal FVector LabLockPoint => labManny!.GetSocketLocation("spine_04");
     private int labStrikeSide;
     private double labStrikeAge, labUpperLane;
-    private string? LabFightStance => currentFinish==FinishMove.Drive ? "CLASH" : LabDazed ? "STAGGER" : labHammerCombo ? "THROW"
+    private string? LabFightStance => LabDazed ? "STAGGER" : labHammerCombo ? "THROW"
         : LabClashActive ? ClashStance : labStrikeSide!=0
         ? windingFist && fistHold>.1 ? FistLoaded ? "CHARGED" : "CHARGING" : powerFist ? "HEAVY"
         : LabAirStrike ? "JUMP STRIKE" : labCounterStrike ? "COUNTER" : fistBeat switch
@@ -284,7 +284,11 @@ public partial class ARegionLoopDirector
                 if (labDodgeMoving) return;
                 if (!reachable || airborne) ClearLabSlip();
                 else if (slipFinish==SlipFinish.Clash) BeginClashFinish();
-                else BeginFrontFinish(throwFirst:false);
+                else
+                {
+                    var gap=GuardOffset(opponent);
+                    BeginFrontFinish(throwFirst:throwDue && InGuardArc(-gap));
+                }
                 return;
             }
         }
@@ -346,7 +350,7 @@ public partial class ARegionLoopDirector
     private void BeginFrontFinish(bool throwFirst)
     {
         ResetFistString();
-        if (throwFirst && !lastThrow && LabMeleeEquipped && StartHammerCounter())
+        if (throwFirst && LabMeleeEquipped && StartHammerCounter())
         {
             ClearLabSlip();
             labStrikeAge=0;

@@ -88,6 +88,7 @@ public partial class ARegionLoopDirector
         if (MotionLab)
         {
             StopSquadWarnings();
+            RemovePracticeBag();
             ClearLabInjury();
             SetLabGuardStun(0);
             ClearLabCarry();
@@ -276,6 +277,17 @@ public partial class ARegionLoopDirector
         if (!ClosingForFinish) TickLabLock(delta,toggleLock,melee,present,distance,chest);
         bool boxing=melee && present && LabGuardAggressive && distance>1 && distance<=235
             && LookingAtLabAttack(toBody) && !LabSprintHeld;
+        if (arenaBag is { } bag && Alive(bag.Actor))
+        {
+            var offset=player!.ActorLocation-bag.Post;
+            double height=offset.Z;
+            offset.Z=0;
+            double gap=offset.Length();
+            FacingPracticeBag=gap>1 && LookingAtLabAttack(offset);
+            boxing=melee && !LabSprintHeld && gap<=235 && FacingPracticeBag;
+            inPunchRange=gap>1 && height>35 && (LabAirStrike
+                ? gap<JumpReach && height<205 : gap<FistReach && height<145);
+        }
         bool facing=melee && front && LookingAtLabAttack(toBody);
         // SelectLabTarget pins the actual attacker throughout counterLeft. Looking
         // elsewhere after contact must neither cancel nor redirect a perfect E.
@@ -358,7 +370,7 @@ public partial class ARegionLoopDirector
         else if (windingFist && FistLoaded) PromptText="[Release LMB]  Heavy strike";
         else if (melee && airborne && !labAirSpent && !striking && PromptText.Length==0)
             PromptText="[LMB]  Jump strike";
-        else if (boxing && !airborne && !striking && PromptText.Length==0) PromptText="[LMB]  Strike    [Hold LMB]  Heavy    [CTRL]  Dodge";
+        else if (boxing && !FacingPracticeBag && !airborne && !striking && PromptText.Length==0) PromptText="[LMB]  Strike    [Hold LMB]  Heavy    [CTRL]  Dodge";
     }
 
     private void BeginFrontFinish(bool throwFirst)
@@ -492,7 +504,8 @@ public partial class ARegionLoopDirector
             else
             {
                 FistContact(forward,blocked:false);
-                HitLabSentry(forward,across,melee:true,brokeGuard:powerFist && LabSentryGuarding && InGuardArc(toBody));
+                if (arenaBag is not null) PracticeHits++;
+                else HitLabSentry(forward,across,melee:true,brokeGuard:powerFist && LabSentryGuarding && InGuardArc(toBody));
                 StartLabImpact(LabAirStrike ? LabImpact.Slam : labCounterStrike ? LabImpact.Upper :
                     powerFist ? LabImpact.Drive : ShortDrive ? LabImpact.Short :
                     FormStrike ? LabImpact.Straight : LabImpact.Jab,labStrikeSide);
@@ -512,12 +525,12 @@ public partial class ARegionLoopDirector
     private bool CanLandLabMelee(FVector forward)
     {
         var eye = bodyEye!.GetSocketLocation(default);
-        var point = labSentry!.ActorLocation+new FVector(0,0,Math.Clamp(eye.Z+forward.Z*95,92,155));
+        var point = PunchTarget.Actor!.ActorLocation+new FVector(0,0,Math.Clamp(eye.Z+forward.Z*95,92,155));
         // Sweep down from shoulder height without pitching the player's actual aim.
         var aim=LabAirStrike ? FVector.Normalize(forward-new FVector(0,0,.34)) : forward;
         if (FVector.Dot(FVector.Normalize(point-eye),aim)<.88) return false;
         return !SystemLibrary.LineTraceByChannel(eye,point,ETraceTypeQuery.TraceTypeQuery1,false,
-            labDiscIgnore,EDrawDebugTrace.None,out var hit,true) || hit.Actor==labSentry;
+            labDiscIgnore,EDrawDebugTrace.None,out var hit,true) || hit.Actor==PunchTarget.Actor;
     }
 
     private void ApplyLabFightView(ref FVector offset)

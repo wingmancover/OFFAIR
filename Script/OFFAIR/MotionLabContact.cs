@@ -133,15 +133,16 @@ public partial class ARegionLoopDirector
         if (!blocked && !armour)
         {
             if (leadCheck.HasValue && UnlitWindup) PlayShell(LabShell.Block,.28f,1.18f);
-            StartLabSparks(spot-forward*8,forward);
+            StartLabSparks(PunchTarget,spot-forward*8,forward);
         }
     }
 
     private FVector ContactPoint()
     {
-        var head=labManny!.GetSocketLocation("head");
+        var mesh=PunchTarget.Mesh!;
+        var head=mesh.GetSocketLocation("head");
         if (FormStrike && !ShortDrive) return head-new FVector(0,0,2);
-        if (ShortDrive) return labManny.GetSocketLocation("spine_05");
+        if (ShortDrive) return mesh.GetSocketLocation("spine_05");
         return head;
     }
 
@@ -175,7 +176,7 @@ public partial class ARegionLoopDirector
     private FVector PredictedTouch(FVector fallback)
     {
         if (connected || labRebounded) return labTouch;
-        if (!Alive(labSentry) || labSentryDown || labManny is null) return fallback;
+        if (!Alive(PunchTarget.Actor) || PunchTarget.Down || PunchTarget.Mesh is null) return fallback;
         var spot=ContactPoint();
         var ray=spot-bodyEye!.GetSocketLocation(default);
         double distance=ray.Length();

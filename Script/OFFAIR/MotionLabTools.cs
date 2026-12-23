@@ -335,12 +335,16 @@ public partial class ARegionHUD
             int left=stage.ArenaRemaining;
             bool cleared=left==0;
             Label("MELEE   /   05",46,49,21,mint);
-            Label(cleared ? "Ring clear" : stage.ArenaLive ? $"{left}    /    5    remaining" :
+            Label(stage.FacingPracticeBag ? $"Training dummy    /    {stage.PracticeHits} hits" :
+                cleared ? "Ring clear" : stage.ArenaLive ? $"{left}    /    5    remaining" :
                 "[W]   Step forward to fight",46,88,27,white);
             string retry="[BACKSPACE]    Reset";
             Label(retry,viewW-46-WidthOf(retry,21),50,21,white);
-            if (!stage.ArenaLive)
+            if (stage.FacingPracticeBag)
+                Center("LMB   Strike      Hold   Heavy",viewH-62,22,white);
+            else if (!stage.ArenaLive)
             {
+                Label("[D]   Training dummy on right",46,186,20,mint);
                 Center("MMB   Lock      Wheel up / down   Switch left / right      O   Settings",viewH-100,21,mint);
                 Center("LMB   Strike      Hold   Heavy      CTRL   Dodge      E   Break / Finish",viewH-62,22,white);
             }

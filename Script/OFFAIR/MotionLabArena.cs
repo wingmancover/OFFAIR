@@ -13,6 +13,37 @@ public partial class ARegionLoopDirector
     internal int ArenaRemaining => squad.Count(g=>!g.Down && Alive(g.Actor));
     private const double EntryDistance=160;
 
+    // The warm-up target owns a body and impact effects, but never a squad slot.
+    // Its pose is frozen, even on heavy hits. No AI, takedowns, lock or damage.
+    private LabOpponent? arenaBag;
+    internal int PracticeHits { get; private set; }
+    internal bool FacingPracticeBag { get; private set; }
+    private LabOpponent PunchTarget => arenaBag ?? opponent;
+
+    private void RemovePracticeBag()
+    {
+        if (arenaBag is null) return;
+        if (Alive(arenaBag.Actor)) arenaBag.Actor!.DestroyActor();
+        arenaBag=null;
+        PracticeHits=0;
+        FacingPracticeBag=false;
+    }
+
+    private void ResetPracticeBag()
+    {
+        RemovePracticeBag();
+        var rotation=StartA.ActorRotation;
+        var post=StartA.ActorLocation+MathLibrary.GetRightVector(rotation)*260;
+        post.Z=GuardSpawnPoints[0].ActorLocation.Z;
+        arenaBag=new LabOpponent(-1,post) { SparkAge=-1 };
+        SpawnLabMannequin(arenaBag,new FRotator(0,rotation.Yaw+180,0));
+        arenaBag.Actor!.Tags.Add("OFFAIR_PRACTICE_BAG");
+        var mesh=arenaBag.Mesh!;
+        mesh.PlayAnimation(labSteps[Footwork.Ready].Value!,false);
+        mesh.Stop();
+        mesh.SetPosition(0,false);
+    }
+
     private double arenaAge;
     private void UpdateArenaEntry(double dt)
     {
@@ -20,7 +51,17 @@ public partial class ARegionLoopDirector
         {
             var fromStart=player!.ActorLocation-StartA.ActorLocation;
             if (LabSettingsOpen || FVector.Dot(fromStart,MathLibrary.GetForwardVector(StartA.ActorRotation))<EntryDistance)
+            {
+                if (arenaBag is { } bag)
+                {
+                    if (!Alive(bag.Actor)) RemovePracticeBag();
+                    else TickLabDamage(bag,dt);
+                }
                 return;
+            }
+            // A warm-up string cannot prime extra damage on the first guard.
+            if (PracticeHits>0) hitBeat=nextHitBeat=0;
+            RemovePracticeBag();
             ArenaLive=true;
             arenaAge=0;
             if (labServoCue?.Value is { } sound) UGameplayStatics.PlaySound2D(sound,.52f,.88f);

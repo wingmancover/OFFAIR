@@ -353,7 +353,7 @@ public partial class ARegionLoopDirector
         for (int i=0;i<squad.Count;i++)
         {
             using var visit=new GuardVisit(this,i);
-            TickLabDamage(dt);
+            TickLabDamage(opponent,dt);
             // Don't resume a frozen, half-finished punch as a paired animation lets go.
             if (!Focused && (labTakeTarget is not null || labHammerCombo || LabClashActive) &&
                 opponent.PunchSide!=0 && Alive(labSentry))

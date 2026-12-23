@@ -67,19 +67,27 @@ public partial class ARegionLoopDirector
         opponent.Flinch = 0;
         opponent.PunchTime = respawning ? -.65 : 0;
         opponent.Sparks.Clear();
+        SpawnLabMannequin(opponent,LabArena ? GuardSpawnPoints[opponent.Slot].ActorRotation : new FRotator(0,-90,0));
+        IdleLabSentry();
+        BuildHammerWarning(labSentry!);
+        ResetLabPatrol();
+    }
+
+    private void SpawnLabMannequin(LabOpponent target,FRotator rotation)
+    {
         var guard = SpawnActor<ASkeletalMeshActor>(new TSubclassOf<ASkeletalMeshActor>(),
-            new FTransform(LabArena ? GuardSpawnPoints[opponent.Slot].ActorRotation : new FRotator(0,-90,0),labSentryPost),
+            new FTransform(rotation,target.Post),
             spawnMethod:ESpawnActorCollisionHandlingMethod.AlwaysSpawn,owner:this);
-        opponent.Actor = guard;
+        target.Actor = guard;
         var mesh = guard.GetComponentsByClass<USkeletalMeshComponent>().First();
-        opponent.Mesh = mesh;
+        target.Mesh = mesh;
         mesh.Mobility = EComponentMobility.Movable;
         mesh.SetSkinnedAssetAndUpdate(StaticLoadObject<USkeletalMesh>(
             "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"),true);
         mesh.SetCollisionProfileName("BlockAllDynamic",true);
         // A swinging wrist must not move the pawn before the timed impact.
         mesh.SetCollisionResponseToChannel(ECollisionChannel.ECC_Pawn,ECollisionResponse.ECR_Ignore);
-        opponent.Capsule = guard.AddComponentByClass<UCapsuleComponent>(true,FTransform.Identity,c =>
+        target.Capsule = guard.AddComponentByClass<UCapsuleComponent>(true,FTransform.Identity,c =>
         {
             c.SetCapsuleSize(36,88,false);
             c.CollisionEnabled = ECollisionEnabled.QueryOnly;
@@ -87,12 +95,9 @@ public partial class ARegionLoopDirector
             c.SetCollisionResponseToChannel(ECollisionChannel.ECC_Pawn,ECollisionResponse.ECR_Block);
         });
         const EAttachmentRule snap = EAttachmentRule.SnapToTarget;
-        opponent.Capsule.AttachToComponent(mesh,default,snap,snap,snap,false);
-        opponent.Capsule.SetRelativeLocation(new FVector(0,0,88),false,out _,true);
-        IdleLabSentry();
-        BuildLabSparks(guard);
-        BuildHammerWarning(guard);
-        ResetLabPatrol();
+        target.Capsule.AttachToComponent(mesh,default,snap,snap,snap,false);
+        target.Capsule.SetRelativeLocation(new FVector(0,0,88),false,out _,true);
+        BuildLabSparks(target,guard);
     }
 
     private void IdleLabSentry() => labManny!.PlayAnimation(StaticLoadObject<UAnimSequence>(
@@ -316,12 +321,12 @@ public partial class ARegionLoopDirector
         else opponent.PunchTime = -(.43+.32*Random.Shared.NextDouble()+(CurrentBeat.Heavy ? .22 : 0));
     }
 
-    private void BuildLabSparks(ASkeletalMeshActor guard)
+    private void BuildLabSparks(LabOpponent target,ASkeletalMeshActor guard)
     {
         UStaticMeshComponent Part(USceneComponent parent,FVector center,FVector size,UMaterialInterface ink)
-            => SentryPart(parent,center,size,ink);
+            => SentryPart(guard,parent,center,size,ink);
 
-        opponent.Flash = guard.AddComponentByClass<UPointLightComponent>(true,FTransform.Identity,c =>
+        target.Flash = guard.AddComponentByClass<UPointLightComponent>(true,FTransform.Identity,c =>
         {
             c.Mobility = EComponentMobility.Movable;
             c.CastShadows = false;
@@ -334,7 +339,7 @@ public partial class ARegionLoopDirector
         {
             var spark = Part(guard.RootComponent,default,FVector.One,i%3==0 ? PlayerTracerMaterial : GuardTracerMaterial);
             spark.SetVisibility(false);
-            opponent.Sparks.Add(spark);
+            target.Sparks.Add(spark);
         }
     }
 
@@ -403,31 +408,33 @@ public partial class ARegionLoopDirector
         if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.38f,.78f);
     }
 
-    private void StartLabSparks(FVector origin,FVector forward)
+    private void StartLabSparks(FVector origin,FVector forward) => StartLabSparks(opponent,origin,forward);
+
+    private static void StartLabSparks(LabOpponent target,FVector origin,FVector forward)
     {
-        opponent.SparkOrigin = origin;
-        opponent.SparkForward = forward;
-        opponent.SparkRight = FVector.Cross(new FVector(0,0,1),forward);
-        if (opponent.SparkRight.Length()<.1) opponent.SparkRight = new FVector(0,1,0);
-        opponent.SparkAge = 0;
-        opponent.Flash!.SetWorldLocation(origin-forward*10,false,out _,true);
+        target.SparkOrigin = origin;
+        target.SparkForward = forward;
+        target.SparkRight = FVector.Cross(new FVector(0,0,1),forward);
+        if (target.SparkRight.Length()<.1) target.SparkRight = new FVector(0,1,0);
+        target.SparkAge = 0;
+        target.Flash!.SetWorldLocation(origin-forward*10,false,out _,true);
     }
 
-    private void PoseLabSparks(double age)
+    private static void PoseLabSparks(LabOpponent target,double age)
     {
-        opponent.Flash!.Intensity = (float)(7*(1-RampLab(age,0,.115)));
-        for (int i=0;i<opponent.Sparks.Count;i++)
+        target.Flash!.Intensity = (float)(7*(1-RampLab(age,0,.115)));
+        for (int i=0;i<target.Sparks.Count;i++)
         {
-            var spark = opponent.Sparks[i];
+            var spark = target.Sparks[i];
             double life = .15+.035*(i%5);
             spark.SetVisibility(age<life);
             if (age>=life) continue;
             double a = i*2.4;
             double speed = .43 + .19*(i%5);
-            var up = FVector.Cross(opponent.SparkForward,opponent.SparkRight);
-            var v = opponent.SparkRight*(Math.Sin(a)*188)+up*(Math.Cos(a)*162)
-                +new FVector(0,0,80)-opponent.SparkForward*45;
-            var tip = opponent.SparkOrigin + v*(age*speed) - new FVector(0,0,430*age*age);
+            var up = FVector.Cross(target.SparkForward,target.SparkRight);
+            var v = target.SparkRight*(Math.Sin(a)*188)+up*(Math.Cos(a)*162)
+                +new FVector(0,0,80)-target.SparkForward*45;
+            var tip = target.SparkOrigin + v*(age*speed) - new FVector(0,0,430*age*age);
             var rotation = MathLibrary.MakeRotFromX(v-new FVector(0,0,860*age));
             spark.SetWorldTransform(new FTransform(rotation,tip,new FVector((.03+.017*(i%4))*(1-age/life),.0019,.0019)),false,out _,true);
         }

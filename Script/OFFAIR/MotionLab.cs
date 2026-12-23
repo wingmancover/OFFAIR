@@ -148,7 +148,11 @@ public partial class ARegionLoopDirector
         if (!LabArena) LabReceiver.ActorHiddenInGame = LabLinked;
         ResetLabSquad();
         ResetLabWorldBody();
-        if (LabArena) LabMessage("");
+        if (LabArena)
+        {
+            ResetPracticeBag();
+            LabMessage("");
+        }
         else LabMessage(died ? "REWIND   /   gear reset" : "STAGE  03   /   motion test");
     }
 

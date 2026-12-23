@@ -12,7 +12,7 @@ stage.report['input']='Default trio, controlled player starts, UE key events, di
 
 def guards():
     return [a for a in u.GameplayStatics.get_all_actors_of_class(stage.w,u.SkeletalMeshActor)
-            if a.get_owner()==stage.d]
+            if a.get_owner()==stage.d and not a.actor_has_tag("OFFAIR_PRACTICE_BAG")]
 
 
 def run():

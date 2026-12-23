@@ -8,10 +8,10 @@ public partial class ARegionLoopDirector
 {
     private UStaticMesh? labShellShape;
 
-    private UStaticMeshComponent SentryPart(USceneComponent parent,FVector center,FVector size,
+    private UStaticMeshComponent SentryPart(ASkeletalMeshActor guard,USceneComponent parent,FVector center,FVector size,
         UMaterialInterface ink,UStaticMesh? shape = null)
     {
-        var part = labSentry!.AddComponentByClass<UStaticMeshComponent>(true,FTransform.Identity,item =>
+        var part = guard.AddComponentByClass<UStaticMeshComponent>(true,FTransform.Identity,item =>
         {
             item.Mobility = EComponentMobility.Movable;
             item.CollisionEnabled = ECollisionEnabled.NoCollision;
@@ -44,10 +44,10 @@ public partial class ARegionLoopDirector
         LabMessage("Sentry damaged");
     }
 
-    private void TickLabDamage(double delta)
+    private void TickLabDamage(LabOpponent target,double delta)
     {
-        if (!Alive(labSentry) || opponent.SparkAge<0) return;
-        PoseLabSparks(opponent.SparkAge);
-        opponent.SparkAge = opponent.SparkAge>=.30 ? -1 : opponent.SparkAge+delta;
+        if (!Alive(target.Actor) || target.SparkAge<0) return;
+        PoseLabSparks(target,target.SparkAge);
+        target.SparkAge = target.SparkAge>=.30 ? -1 : target.SparkAge+delta;
     }
 }

@@ -8,7 +8,7 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     private const double FinishContact=.58, FinishFirst=.40;
-    private double ExecuteSeconds => PairedFinish ? (LastContact+20)/60.0 : labRearFinish ? 1.02 : 1.74;
+    private double ExecuteSeconds => PairedFinish ? (LastContact+FinishRecovery)/60.0 : labRearFinish ? 1.02 : 1.74;
     private bool StandingChain => ExecutingSentry && !labRearFinish && !PairedFinish;
     private bool labRearFinish;
     private FRotator labCutView;

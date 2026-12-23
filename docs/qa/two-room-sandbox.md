@@ -1,5 +1,13 @@
 # 双房间改图副本
 
+## 2026-12-23 · 寸拳贴胸发力与击飞
+
+只调整隔离场[拍手寸拳](../../Script/OFFAIR/MotionLabFinishes.cs)，复用 InchStrike 配合动画。操作、处决顺序、其他击倒和地图保持原样。[处决专项](../../Tools/unreal/validate_lab_finishes.py)在 Windows UE 5.8.3 离屏 PIE 中通过 103 项。测试使用固定站位、指定来招和按键事件，按每秒 60 帧采样。
+
+- 蓄力与命中时都检查拳面与胸口投影。拳头在镜头前的深度从 31.6 cm 增至 60.7 cm，命中后继续向前伸。加快后震时曾过早读取关节位置，改为完整采样末帧后交给物理模拟。原有胸口和头部位移阈值保留。
+- 初测机器人直立平移。调整上身与小腿受力后，检查双脚离地、胸口领先脚部。以命中时髋部为起点，开阔站位记录的最大前向位移 711 cm，髋部最高上升 47 cm。东侧围绳旁前向位移 81 cm。两处采样髋部均留在场内。以上为实测样本，实际距离受碰撞和站位影响。
+- 复测命中时重开、输入和镜头归还、其他处决及连续摔投。托管构建与热重载成功。原有 CS8604 警告和离屏启动时两条 LogAutomationTest Condition failed 仍在。未测真人手感、全部场景碰撞、打包、macOS 或正式双房间全流程。
+
 ## 2026-12-23 · 过肩摔入身与寸拳后震
 
 仅调整隔离场的两段处决。用 UE 单独生成[摔投](../../Content/OFFAIR/MotionLab/AS_LabShoulderPivot.uasset)和[寸拳](../../Content/OFFAIR/MotionLab/AS_LabFinishInchStrike.uasset)。旧动画、地图和共享骨架均保留。接触时序见[近战动作说明](../engineering/first-person-motion.md)。

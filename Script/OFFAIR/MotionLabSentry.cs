@@ -351,8 +351,12 @@ public partial class ARegionLoopDirector
         mesh.SimulatePhysics = true;
         mesh.WakeAllRigidBodies();
         mesh.SetAllPhysicsAngularVelocityInDegrees(new FVector(),false);
-        mesh.SetAllPhysicsLinearVelocity(forward*78+new FVector(0,0,-95),false);
-        mesh.AddImpulse(forward*160+new FVector(0,0,-60),"spine_05",true);
+        if (InchFinish) LaunchInchStrike(mesh,forward);
+        else
+        {
+            mesh.SetAllPhysicsLinearVelocity(forward*78+new FVector(0,0,-95),false);
+            mesh.AddImpulse(forward*160+new FVector(0,0,-60),"spine_05",true);
+        }
         if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.38f,.78f);
     }
 

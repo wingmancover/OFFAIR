@@ -69,6 +69,37 @@ def run():
                                enumerate((lens.get_right_vector(),lens.get_up_vector()))))
             check(name+' contact '+bone+' to '+target,z>0 and error<.15,[frame,round(error,3),visible])
         yield from shot(name.lower()+'-'+str(frame)+suffix)
+        return visible[0]
+
+    def flight(actor,origin,wall=False):
+        yield from stage.until(lambda:fallen(actor),.44)
+        body=mesh(actor)
+        hip=lambda:body.get_socket_location('pelvis')
+        # Bone motion relative to impact, independent of the mesh root.
+        step=lambda:[round(hip().x-origin.x),round(hip().z-origin.z),
+                     round(min(body.get_socket_location(b).z for b in ('foot_l','foot_r'))-marks[0].z)]
+        trace=[step()]
+        lead=[]
+        for i in range(1,50):
+            yield 0
+            trace.append(step())
+            if not wall and i<=30:
+                feet=(body.get_socket_location('foot_l')+body.get_socket_location('foot_r'))*.5
+                lead.append(round(body.get_socket_location('spine_04').x-feet.x))
+            if i in (10,21,30,44):
+                yield from shot(('wall' if wall else 'flight')+'-'+str(i))
+        label='Corner' if wall else 'Open ring'
+        stage.report[label]=trace
+        check(label+' keeps the body inside the ropes',
+              max(x for x,_,_ in trace)+origin.x<1200 and min(z for _,z,_ in trace)>-115,
+              [round(origin.x),trace[::6]])
+        if wall:
+            check('Ropes shorten launch',0<max(x for x,_,_ in trace)<145,trace[::6])
+        else:
+            check('Whole body leaves the deck and travels at least 4.5 m',
+                  max(h for _,h,_ in trace)>23 and max(z for _,_,z in trace)>19
+                  and max(x for x,_,_ in trace)>450,trace[::6])
+            check('Chest leads the trailing boots in flight',max(lead)>55,lead[::3])
 
     def counter(i,drill,label,x0=360):
         victim=team[i]
@@ -155,18 +186,25 @@ def run():
         elif name=='ShortPunch':
             yield from sample(victim,name,13,'middle_01_l','hand_r')
             yield from sample(victim,name,23,'middle_01_r')
-            yield from sample(victim,name,35,'middle_01_r')
-            yield from sample(victim,name,41,'middle_01_r','spine_04')
+            loaded=yield from sample(victim,name,35,'middle_01_r','spine_04')
+            driven=yield from sample(victim,name,41,'middle_01_r','spine_04')
+            check('Chest contact and full extension',driven>59 and driven-loaded>26,[loaded,driven])
             body=mesh(victim)
+            origin=body.get_socket_location('pelvis')
             head=body.get_socket_location('head')
             chest=body.get_socket_location('spine_04')
             check('Punch commits before physics',prop('LabSentryHealth')==0 and not fallen(victim),state())
-            yield from stage.until(lambda:body.get_position()*60>=49 or fallen(victim),.32)
+            yield from stage.until(lambda:body.get_position()*60>=45 or fallen(victim),.32)
+            yield from shot('inch-drive')
+            # At double rate the socket transforms are one update behind
+            # the sampled clip time. Check the last pose before physics.
+            yield from stage.until(lambda:body.get_position()*60>=50.9 or fallen(victim),.32)
             drift=[round((at-body.get_socket_location(b)).dot(victim.get_actor_right_vector()),2)
                    for at,b in ((head,'head'),(chest,'spine_04'))]
             check('Authored chest and head recoil before release',not fallen(victim)
                   and drift[0]>32 and drift[1]>22,[drift,body.get_position()])
             yield from shot('inch-recoil')
+            yield from flight(victim,origin)
         elif name=='FrontKick':
             yield from sample(victim,name,15,'middle_01_r','hand_l')
             yield from sample(victim,name,35,'calf_r')
@@ -218,6 +256,7 @@ def run():
     yield from counter(1,2,'Blocked throw',x0=975)
     check('Ropes prevent a throw',mode()=='TAKEDOWN' and team[1].get_actor_location().x>1040,state())
     yield from sample(team[1],'ShortPunch',41,'middle_01_r','spine_04','-wall')
+    yield from flight(team[1],mesh(team[1]).get_socket_location('pelvis'),wall=True)
     yield from finish(1,'Blocked throw')
 
     # Cancel the delayed physics hand-off before a new team spawns.

@@ -99,8 +99,12 @@ def run():
                 if not samples or samples[-1][0]!=move:
                     samples.append([move,0,0,hp()])
                 entry=samples[-1]
-                entry[1]=max(entry[1],wrist('r')[0])
-                entry[2]=max(entry[2],wrist('l')[0])
+                # Measure the guard on the same frame as the striking wrist's
+                # furthest reach. The lead hand extends again during recovery.
+                pair=(wrist('r')[0],wrist('l')[0])
+                striking=0 if move.startswith('R ') else 1
+                if pair[striking]>entry[1+striking]:
+                    entry[1:3]=pair
                 entry[3]=hp()
                 # Sample the full palm extension, not the first tick past 30 cm.
                 if len(samples)==4 and entry[2]>36 and (miss or hp()==20): break
@@ -110,22 +114,39 @@ def run():
               [row[0] for row in samples[:4]]==['R JAB','L HOOK','R BACKFIST','L PALM'] and
               all(row[1+i%2]>30 and row[1+i%2]>row[2-i%2]+5 for i,row in enumerate(samples[:4]))
               and hp()==(100 if miss else 20),samples)
-    # Let the alert transition settle before the first blow. The extended
-    # left and short right hand should be readable on either side of aim.
+    # Let the alert transition settle before measuring the open guard.
     yield from reset()
     yield from stage.until(lambda:prop('LabStance')=='READY',.45)
     yield from play_time(.08)
     left,right=wrist('l'),wrist('r')
-    check('Lead hand forward and higher than rear guard',left[0]>right[0]+6 and left[2]>right[2]+5
+    check('Lead hand forward and higher than rear guard',left[0]>right[0]+8 and left[2]>right[2]+2
           and left[1]<-6 and right[1]>6,[left,right])
-    for side,sign in (('l',-1),('r',1)):
+    for side in ('l','r'):
         def joint(name):
             return arms.get_bone_location_by_name(name+'_'+side,u.BoneSpaces.WORLD_SPACE)
         tip=joint('middle_03')
         span=tip-joint('hand')
-        gap=(tip-lens.get_world_location()).dot(lens.get_right_vector())*sign
-        check('Open fingers clear centre '+side,span.length()>12 and span.dot(lens.get_up_vector())>7 and gap>3,
-              [round(span.length(),2),round(gap,2)])
+        ray=tip-lens.get_world_location()
+        depth=ray.dot(lens.get_forward_vector())
+        lateral=ray.dot(lens.get_right_vector())
+        rise=span.dot(lens.get_up_vector())
+        height=ray.dot(lens.get_up_vector())
+        fore=joint('hand')-joint('lowerarm')
+        along=joint('middle_01')-joint('hand')
+        align=fore.dot(along)/(fore.length()*along.length())
+        check('Open fingers and supported wrist '+side,span.length()>12 and rise>6 and align>.82,
+              [round(x,2) for x in (span.length(),rise,align)])
+        # Test in camera space. The rear hand crosses the centre line only
+        # below the opponent's shoulders. Keep its fingers inside the frame.
+        pos=[round(x,2) for x in (depth,lateral,height)]
+        if side=='l':
+            normal=(joint('index_01')-joint('pinky_01')).cross(along)
+            tilt=normal.dot(lens.get_up_vector())/normal.length()
+            check('Lead palm up and clear of aim',depth>42 and lateral<-.27*depth
+                  and height<-.09*depth and tilt>.25,pos+[round(tilt,2)])
+        else:
+            check('Rear guard crosses low towards lead arm',depth>24 and lateral<0
+                  and -.32*depth<height<-.16*depth,pos)
     yield from shot('ready-centre')
     yield from mash(True)
     yield from mash(False)

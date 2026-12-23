@@ -186,14 +186,26 @@ public partial class ARegionLoopDirector
         return fistBeat==3 ? (RampLab(FistPoseTime,.02,.085)-RampLab(FistPoseTime,.191,.275))*(1-FistCoil) : 0;
     }
 
-    // Orient the solved limb, then seat the wrist in FinishLabBoxingPose.
     // Local forward is the metacarpal, local up runs from little finger to index.
+    private void OrientLabPalm(UPoseableMeshComponent arms,int side,FName wrist,FVector palm,FVector edge,double weight)
+    {
+        const EBoneSpaces space=EBoneSpaces.WorldSpace;
+        FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
+        var fingers=side<0 ? leftDigits : rightDigits;
+        var from=MathLibrary.MakeRotFromXZ(Joint(fingers[1].Base)-Joint(wrist),
+            Joint(fingers[0].Base)-Joint(fingers[3].Base)).ToQuaternion;
+        var to=controller!.ControlRotation.ToQuaternion*MathLibrary.MakeRotFromXZ(palm,edge).ToQuaternion;
+        var old=new FQuat(arms.GetBoneRotationByName(wrist,space));
+        var q=FQuat.Slerp(FQuat.Identity,to*FQuat.Inverse(from),weight);
+        arms.SetBoneRotationByName(wrist,new FRotator(q*old),space);
+    }
+
     private void AlignFormHands(UPoseableMeshComponent arms,double close)
     {
         const EBoneSpaces space=EBoneSpaces.WorldSpace;
         var view=controller!.ControlRotation.ToQuaternion;
         FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
-        void Align(int side,FName elbow,FName wrist,FName middle,FName index,FName pinky)
+        void Align(int side,FName elbow,FName wrist)
         {
             bool strike=side==labStrikeSide;
             if (!strike && fistBeat>=2) return;
@@ -226,19 +238,15 @@ public partial class ARegionLoopDirector
             else if (fistBeat==3) palm=new FVector(.54,-.23,1);
             else if (fistBeat==2) edge=new FVector(0,.23,1);
             else if (fistBeat==1) edge=new FVector(0,.67,.82);
-            var from=MathLibrary.MakeRotFromXZ(Joint(middle)-Joint(wrist),Joint(index)-Joint(pinky)).ToQuaternion;
-            var to=view*MathLibrary.MakeRotFromXZ(palm,edge).ToQuaternion;
-            var old=new FQuat(arms.GetBoneRotationByName(wrist,space));
-            var q=FQuat.Slerp(FQuat.Identity,to*FQuat.Inverse(from),weight);
-            arms.SetBoneRotationByName(wrist,new FRotator(q*old),space);
+            OrientLabPalm(arms,side,wrist,palm,edge,weight);
             double open=FormOpen(side);
             if (open<=.1) return;
             // Keep the four fingers together in the check and on palm impact.
             ShapeOpenHand(arms,side,FVector.Normalize(view.RotateVector(palm)),
                 FVector.Normalize(view.RotateVector(edge)),open*weight,false);
         }
-        Align(-1,"lowerarm_l","hand_l","middle_01_l","index_01_l","pinky_01_l");
-        Align(1,"lowerarm_r","hand_r","middle_01_r","index_01_r","pinky_01_r");
+        Align(-1,"lowerarm_l","hand_l");
+        Align(1,"lowerarm_r","hand_r");
     }
 
     private void ShapeOpenHand(UPoseableMeshComponent arms,int side,FVector along,FVector across,double weight,bool ready)
@@ -260,13 +268,13 @@ public partial class ARegionLoopDirector
         for (int i=0;i<fingers.Count;i++)
         {
             var (root,mid,end)=fingers[i];
-            Bend(root,mid,ready ? .045 : .10,(i-1.5)*(ready ? .015 : .068));
-            Bend(mid,end,ready ? .14 : .25,(i-1.5)*(ready ? .01 : .035));
+            Bend(root,mid,ready ? .045 : .10,(i-1.5)*(ready ? .118 : .068));
+            Bend(mid,end,ready ? .14 : .25,(i-1.5)*(ready ? .061 : .035));
         }
         if (side<0)
         {
-            Bend("thumb_01_l","thumb_02_l",.33,.54);
-            Bend("thumb_02_l","thumb_03_l",.36,-.07);
+            Bend("thumb_01_l","thumb_02_l",.33,ready ? 1.12 : .54);
+            Bend("thumb_02_l","thumb_03_l",.36,ready ? .31 : -.07);
         }
         else
         {

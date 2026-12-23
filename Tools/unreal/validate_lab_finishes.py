@@ -213,6 +213,8 @@ def run():
         # The toe can land on the correct pixel even with the knee facing
         # sideways. Measure the anatomical plane before and after impact.
         samples=[]
+        approach=[]
+        clock=lambda:u.GameplayStatics.get_time_seconds(stage.w)
         def sample_leg():
             space=u.BoneSpaces.WORLD_SPACE
             names=('thigh_r','calf_r','foot_r','ball_r')
@@ -224,8 +226,20 @@ def run():
             samples.append((roll,upper.dot(lower),lower.dot(toe),abs(hinge.dot(toe))))
         def impact():
             sample_leg()
+            approach.append((clock(),samples[-1][1],lens.get_world_location()))
             return prop('LabSentryHealth')==0
         yield from stage.until(impact,.49)
+        contact=clock()
+        def before(seconds):
+            return min(approach,key=lambda s:abs(contact-seconds-s[0]))
+        # At 60 Hz check that the hip holds over the plant before the shin
+        # opens in the final tenth. The camera also travels with the body.
+        _,loaded,plant=before(.20)
+        _,start,drive=before(.10)
+        _,end,seat=approach[-1]
+        check(label+' plant then late extension',abs(loaded-start)<.06 and end-start>.31
+              and (drive-plant).length()<4 and (seat-drive).length()>9,
+              [round(v,3) for v in (loaded,start,end,(drive-plant).length(),(seat-drive).length())])
         eye=lens.get_world_location()
         head=m.get_socket_location('head')
         def foot_delta():
@@ -246,8 +260,9 @@ def run():
         if label=='white':
             yield from shot('kick-hit')
         yield from stage.until(lambda:fallen(victim),.24)
+        check(label+' kick holds locally before launch',.105<=clock()-contact<.16,
+              round(clock()-contact,3))
         def sample_for(seconds):
-            clock=lambda:u.GameplayStatics.get_time_seconds(stage.w)
             end=clock()+seconds
             while clock()<end:
                 sample_leg()

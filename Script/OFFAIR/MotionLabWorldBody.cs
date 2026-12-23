@@ -225,6 +225,13 @@ public partial class ARegionLoopDirector
         if (surge>0)
             Rotate("spine_01",FQuat.CreateFromAxisAngle(up,-.32*surge)*Rotation("spine_01"));
         Tilt("spine_04",-.19*spinePitch);
+        if (labHammerCombo && MatRise>0)
+        {
+            double drive=MatDrive;
+            Tilt("spine_01",8*drive-4*MatCoil);
+            var twist=FQuat.CreateFromAxisAngle(up,.23*MatCoil-.29*drive);
+            Rotate("spine_01",twist*Rotation("spine_01"));
+        }
         if (HandPair)
         {
             bool elbow=currentFinish==FinishMove.Elbow;

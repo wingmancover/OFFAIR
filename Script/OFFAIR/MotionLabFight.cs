@@ -619,6 +619,11 @@ public partial class ARegionLoopDirector
             double ready=ReadyPalm(side);
             if (ready>.1)
             {
+                // Float the lead palm slightly up. The rear hand cuts across the
+                // chest towards the inside of the lead arm, below the sightline.
+                var axis=side<0 ? new FVector(1,.13,.62) : new FVector(.49,-.91,.94);
+                var thumbEdge=side<0 ? new FVector(0,-.55,1) : new FVector(-.28,0,1);
+                OrientLabPalm(arms,side,hand,axis,thumbEdge,ready*close);
                 var direction=FVector.Normalize(Joint(side<0 ? "middle_01_l" : "middle_01_r")-Joint(hand));
                 var radial=FVector.Normalize(Joint(side<0 ? "index_01_l" : "index_01_r")
                     -Joint(side<0 ? "pinky_01_l" : "pinky_01_r"));
@@ -627,7 +632,7 @@ public partial class ARegionLoopDirector
             if (FormOpen(side)>.1 || ready>.1)
             {
                 var size=arms.GetBoneScaleByName(hand,space);
-                arms.SetBoneScaleByName(hand,size*(1-.14*close),space);
+                arms.SetBoneScaleByName(hand,size*(1-(.14+.055*ready)*close),space);
                 return;
             }
             var digits = side<0 ? leftDigits : rightDigits;
@@ -784,11 +789,11 @@ public partial class ARegionLoopDirector
         double pitch=pose.Pitch;
         if (guardWeight>0)
         {
-            var guard=side<0 ? new FVector(36,11.5,-8.1+breath) : new FVector(26,10.6,-17.8+breath);
+            var guard=side<0 ? new FVector(36,17.4,-13.1+breath) : new FVector(25.5,7.1,-15.8+breath);
             wrist+=(guard-wrist)*guardWeight;
-            brace+=(-1.12-brace)*guardWeight;
+            brace+=((side<0 ? -1.45 : .30)-brace)*guardWeight;
             open+=(1-open)*guardWeight;
-            pitch+=((side<0 ? 1.04 : 1.60)-pitch)*guardWeight;
+            pitch+=((side<0 ? .68 : .86)-pitch)*guardWeight;
         }
         return pose with {
             Pitch=pitch, Wrist=pose.Wrist+(wrist-pose.Wrist)*amount, Open=pose.Open+(open-pose.Open)*amount,

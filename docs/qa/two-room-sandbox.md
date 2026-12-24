@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-24 · 蓄力移速与视角灵敏度线性变化
+
+仅隔离场。本条取代下方记录中途降至 105 cm/s 和 55% 灵敏度的两段变化。按住前 0.10 秒留给点按，之后 0.50 秒与[蓄力动作及提示](../engineering/first-person-motion.md)共用进度。松手后的 20% 灵敏度、近战吸附、白光抗打断和红光打断不变。
+
+- [移动与视角](../../Tools/unreal/validate_lab_sprint.py) 119 项。固定 60 帧，持续后退时逐帧检查 30 个蓄力采样。行走上限从 420 线性降至 80 cm/s，蹲行上限从 260 降至 80 cm/s。半蓄时分别为 250、170 cm/s，实际速度比上限变化晚一帧。持续小幅鼠标输入时，横纵灵敏度在半蓄和蓄满分别测得原来的 67.5% 和 35%。另检查甩动限速、出掌、取消、恢复和重试。
+- [沙袋](../../Tools/unreal/validate_lab_dummy.py) 52 项、[受击](../../Tools/unreal/validate_lab_reactions.py) 124 项、[吸附](../../Tools/unreal/validate_lab_punch_assist.py) 42 项和[世界模型](../../Tools/unreal/validate_lab_world.py) 46 项。
+
+Windows 托管构建通过，五组 PIE 共 383 项通过。移动和世界模型用无渲染模式，其余离屏渲染。引擎模拟按键和鼠标输入，未做真人键鼠、打包、macOS 或主工程通关验证。构建仍有既存 CS8604 警告，各次启动仍有两条 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-24 · 蓄力步速、转向、右手外展和白光抗打断
 
 仅隔离场。[掌击规则](../engineering/first-person-motion.md)更新了下方同日记录中白光打断掌击的部分。保留 0.60 秒蓄力、32 点伤害、原近战吸附、红光可打断掌击以及擂台无敌。未改主工程、地图、蓝图或素材。

@@ -13,6 +13,8 @@ public partial class ARegionLoopDirector
     // its reach, guard break, damage and recovery, with no focus or auto-entry.
     private const double SlapWindStart=.10;
     private const double SlapCarry=.083;
+    // The tap interval does not count towards the visible windup.
+    private double SlapProgress => Math.Clamp((fistHold-SlapWindStart)/(FistChargeTime-SlapWindStart),0,1);
     private bool chargedSlap, slapLink;
     private bool SlapCounter => labCounterStrike && labStrikeSide!=0 && counterStyle==SlipFinish.Chain
         && !LabClashActive && !labHammerCombo;
@@ -24,7 +26,7 @@ public partial class ARegionLoopDirector
         get
         {
             if (!chargedSlap) return labStrikeAge;
-            if (!powerFist) return SlapRelease*(fistHold-SlapWindStart)/(FistChargeTime-SlapWindStart);
+            if (!powerFist) return SlapRelease*SlapProgress;
             if (labStrikeAge<PowerContact)
                 return SlapRelease+(SlapContact-SlapRelease)*labStrikeAge/PowerContact;
             // The palm crosses the cheek at the same speed on hits and
@@ -43,14 +45,14 @@ public partial class ARegionLoopDirector
     // Only the held heavy raises the hand. The dodge counter stays compact.
     // Cock the palm down and in, then visibly snap it back open on full
     // charge. Fade this cue on the same clock as the release, even on a tap.
-    private double SlapSet => chargedSlap ? (RampLab(LabHeavyCharge,.65,.875)-RampLab(LabHeavyCharge,.875,1))
-        *SlapGather : 0;
+    private double SlapSet => chargedSlap && windingFist
+        ? (RampLab(SlapProgress,.58,.85)-RampLab(SlapProgress,.85,1))*SlapGather : 0;
     private double SlapLift => chargedSlap ? SlapGather-.36*SlapSet : 0;
     private double SlapTurn => .52*SlapGather-.46*SlapDrive-.48*SlapThrough;
 
     // Only a free-hand charged attack plants the feet. Keep the assist step
     // independent from locomotion, and cap both standing and crouched speed.
-    private double SlapPlant => !chargedSlap ? 0 : windingFist ? RampLab(fistHold,SlapWindStart,.25)
+    private double SlapPlant => !chargedSlap ? 0 : windingFist ? SlapProgress
         : powerFist ? 1-RampLab(labStrikeAge,PowerContact,PowerContact+.20) : 0;
     private double slapYaw, slapTurnAge, slapLag, slapLower;
     private bool trackSlapLook;
@@ -94,11 +96,10 @@ public partial class ARegionLoopDirector
             ApplyLabLook(LabAim);
             return;
         }
-        double full=windingFist ? RampLab(fistHold,FistChargeTime-.10,FistChargeTime) : 1;
-        double cap=105-25*full;
+        const double cap=80;
         move.MaxWalkSpeed+=(float)((cap-move.MaxWalkSpeed)*plant);
         move.MaxWalkSpeedCrouched+=(float)((cap-LabSneakSpeed)*plant);
-        double scale=powerFist ? .20 : .55-.20*full;
+        double scale=powerFist ? .20 : .35;
         ApplyLabLook(LabAim,(float)(1+(scale-1)*plant));
         if (LabTargetLocked) ClearSlapTurn();
         else

@@ -109,9 +109,18 @@ def run():
     try:
         yield from play_time(.08)
         check('Tap threshold leaves walk speed alone',speed()>410,stats())
-        yield from play_time(.32)
-        check('Backing up during charge',mode()=='CHARGING' and abs(speed()-105)<4,stats())
-        yield from play_time(.31)
+        # The visible 0.50 s windup spans 30 fixed ticks. Check each one,
+        # including both movement caps, while actually holding reverse.
+        ramp=[]
+        while mode()!='CHARGED' and len(ramp)<40:
+            yield 0
+            if move.max_walk_speed<419:
+                ramp.append([round(move.max_walk_speed,2),round(move.max_walk_speed_crouched,2),round(speed(),2)])
+        check('Whole windup drops speed linearly',len(ramp)==30 and
+              all(abs(walk-(420-340*i/30))<.1 and abs(low-(260-180*i/30))<.1
+                  for i,(walk,low,_) in enumerate(ramp,1)),ramp)
+        check('Body follows the walking limit',all(abs(v-limit)<13 for limit,_,v in ramp),ramp[::5])
+        yield from play_time(.12)
         check('Full charge plants feet',mode()=='CHARGED' and abs(speed()-80)<3
               and lens.field_of_view<base_fov-2,stats())
         down('S',False)
@@ -149,12 +158,21 @@ def run():
     yield from mark(yaw=90)
     down('LeftMouseButton',True)
     try:
-        yield from play_time(.26)
-        wind=settled((yield from sweep(3,1.5,12)))
-        check('Winding uses 55 percent on both axes',all(.52<a/b<.58 for a,b in zip(wind,reference)),wind)
-        yield from play_time(.30)
         mouse(3,1.5)
-        yield from play_time(.18)
+        samples=[]
+        for _ in range(44):
+            previous=pc.get_control_rotation()
+            progress=(420-move.max_walk_speed)/340
+            yield 0
+            x,y=delta(previous,pc.get_control_rotation())
+            samples.append([round(progress,4),round(abs(x)/reference[0],4),round(abs(y)/reference[1],4)])
+        # Horizontal turns have 80 ms of start-up drag. Once settled they
+        # should match pitch, including at half charge.
+        check('Linear input across the full windup',samples[-1][0]==1 and
+              all(abs(y-(1-.65*f))<.025 and (f<.20 or abs(x-y)<.025)
+                  for f,x,y in samples[4:]),samples)
+        check('Half charge is half the sensitivity reduction',
+              any(abs(f-.5)<.01 and abs(x-.675)<.025 and abs(y-.675)<.025 for f,x,y in samples),samples[21:24])
         down('LeftMouseButton',False)
         yield from stage.until(lambda:mode()=='HEAVY',.10)
         yield 0

@@ -17,7 +17,16 @@ public partial class ARegionLoopDirector
     private bool windingFist, powerFist;
     private double fistHold;
     private bool FistLoaded => fistHold>=FistChargeTime;
-    internal float LabHeavyCharge => windingFist ? (float)Math.Clamp(fistHold/FistChargeTime,0,1) : 0;
+    internal float LabHeavyCharge
+    {
+        get
+        {
+            if (!windingFist) return 0;
+            if (chargedSlap) return (float)SlapProgress;
+            if (fistHold<SlapWindStart && !LabLeftOccupied) return 0;
+            return (float)Math.Clamp(fistHold/FistChargeTime,0,1);
+        }
+    }
     // The same winding pose feeds both outcomes. Only release commits the attack.
     // Share the arm solver while timing each contact and recovery separately.
     // Retain the five-hundredths charging pose shared by light/heavy input.

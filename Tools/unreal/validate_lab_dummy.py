@@ -4,7 +4,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from validate_motion_lab import stage, prop, check, down, tap, play_time, shot
+from validate_motion_lab import stage, prop, check, down, tap, play_time, shot, first_person_arms
 from validate_lab_squad import guards
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabDummyPIE'
@@ -62,15 +62,37 @@ def run():
     yield from play_time(.72)
     look()
     yield from play_time(.2)
-    for i in range(8):
+    arms=first_person_arms(stage.p)
+    lens=stage.p.get_component_by_class(u.CameraComponent)
+    punches=[]
+    for i in range(12):
         yield from tap('LeftMouseButton',0)
         yield from stage.until(lambda:flash.intensity>0,.44)
         check('Immobile with contact '+str(i+1),fixed() and prop('LabSentryHealth')==100,
               [flash.intensity,prop('LabStance')])
-        check('Warm-up form '+str(i+1),prop('LabStance')==
-              ('L JAB','R CROSS','L HOOK','R DRIVE')[i%4],prop('LabStance'))
+        move=prop('LabStance')
+        punches.append(move)
+        side='l' if i%2==0 else 'r'
+        def bone(b):
+            return arms.get_bone_location_by_name(b+'_'+side,u.BoneSpaces.WORLD_SPACE)
+        axis=bone('hand')-bone('lowerarm')
+        palm=bone('middle_01')-bone('hand')
+        f,r,h=[axis.dot(v)/axis.length() for v in (lens.get_forward_vector(),lens.get_right_vector(),lens.get_up_vector())]
+        inward=r if side=='l' else -r
+        edge=bone('index_01')-bone('pinky_01')
+        roll=edge.dot(lens.get_up_vector())/edge.length()
+        shape=h>.49 and inward>.31 if move.endswith('HOOK') else (
+            inward>.79 and h<.22 if move.endswith('SWING') else f>.82)
+        check('Warm-up form '+str(i+1),move.startswith(side.upper()+' ') and shape and
+              axis.dot(palm)>.95*axis.length()*palm.length() and abs(roll)<.38,[move,f,r,h,roll])
         if i<4: yield from shot('contact-'+str(i+1))
         yield from play_time(.58 if i%4==3 else .24)
+    check('Every string starts with a jab and ends with a heavy cross',
+          punches[::4]==['L JAB']*3 and punches[3::4]==['R DRIVE']*3,punches)
+    check('Three combinations cover all middle punches without repeats',
+          set(punches[1::4])=={'R CROSS','R HOOK','R SWING'} and
+          set(punches[2::4])=={'L JAB','L HOOK','L SWING'} and
+          all(a[2:]!=b[2:] for a,b in zip(punches[1::4],punches[2::4])),punches)
     down('LeftMouseButton',True)
     try:
         yield from play_time(.52)

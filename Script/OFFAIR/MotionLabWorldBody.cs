@@ -206,19 +206,19 @@ public partial class ARegionLoopDirector
         double surge=InchSurge;
         // Shift over the planted lead foot. Never add a gameplay lunge or
         // override the locomotion footfalls when moving, jumping or sliding.
-        double stance=FormStrike && !RemoteActive && !labClimbing && !LabSliding
+        double stance=(FormStrike || (powerFist && BoxingPose)) && !RemoteActive && !labClimbing && !LabSliding
             && !pawn.CharacterMovement.IsFalling() ? (1-crouch)*(1-FistCoil) : 0;
-        double transfer=stance*FormWeight;
+        double transfer=stance*(powerFist ? JabReach(FistPoseTime) : FormWeight);
         double sink=stance*FormGather;
         if (crouch>0 || slide>0 || (vault>0 && !labStepOver) || surge>0 || transfer>0 || sink>0)
         {
             // Sink the pelvis, leave the animated footfalls on the floor and bend the knees.
             mesh.SetBoneLocationByName("pelvis",Joint("pelvis")-forward*(13*crouch+5*slide)
                 -up*(49*crouch+7*slide+12*vault+2*surge+4.5*sink+transfer*(PowerCross ? 1.8 : .55))
-                +forward*(10*surge+transfer*(PowerCross ? 8 : RearCross ? 5.3 : 2.8)-2*sink)
-                +right*(labStrikeSide*(1.5*sink-(LeadHook ? 3.5 : PowerCross ? 2.4 : RearCross ? 1.45 : .55)*transfer)),space);
+                +forward*(10*surge+transfer*(powerFist ? 9 : BoxTravel*.62)-3*sink)
+                +right*(labStrikeSide*(1.5*sink-(WideSwing ? 4.7 : RisingHook ? 3.4 : PowerCross ? 3.0 : RearCross ? 2.25 : 1.3)*transfer)),space);
             if (transfer>0)
-                Rotate("pelvis",FQuat.CreateFromAxisAngle(up,-labStrikeSide*(LeadHook ? .20 : PowerCross ? .18 : RearCross ? .14 : .055)*transfer)*Rotation("pelvis"));
+                Rotate("pelvis",FQuat.CreateFromAxisAngle(up,-labStrikeSide*(WideSwing ? .30 : RisingHook ? .24 : PowerCross ? .22 : RearCross ? .18 : .09)*transfer)*Rotation("pelvis"));
             Limb("thigh_l","calf_l","foot_l",leftFoot+forward*(22*slide+19*vault)+up*26*vault,
                 forward-right*.36,leftShoe);
             Limb("thigh_r","calf_r","foot_r",rightFoot+forward*43*slide+up*12*vault,
@@ -260,7 +260,7 @@ public partial class ARegionLoopDirector
         {
             double drive=FormStrike ? FormDrive : JabReach(FistPoseTime);
             double gather=FormGather;
-            Tilt("spine_01",(powerFist ? 10 : PowerCross ? 11 : RearCross ? 7 : LeadHook ? 4 : FormStrike ? 3.5 : 7)*drive
+            Tilt("spine_01",(powerFist ? 10 : PowerCross ? 14 : RearCross ? 10 : WideSwing ? 8 : RisingHook ? -2 : FormStrike ? 6 : 7)*drive
                 +3*gather-4*FistCoil-(FormStrike ? .55 : 2)*JabLoad);
             var twist=FQuat.CreateFromAxisAngle(up,(.29*FistCoil+labStrikeSide*(.13*JabLoad+.18*gather-FormTwist*drive)));
             Rotate("spine_01",twist*Rotation("spine_01"));
@@ -327,7 +327,7 @@ public partial class ARegionLoopDirector
                     wrist += (UGameplayStatics.TransformWorldToFirstPerson(camera,wrist,false)-wrist)*seated;
                 }
             }
-            double tuck=FormStrike && labStrikeSide==side ? (LeadHook ? -1.5 : .5)*JabLine(FistPoseTime) : 0;
+            double tuck=FormStrike && labStrikeSide==side ? (WideSwing ? -1.5 : RisingHook ? .13 : .5)*JabLine(FistPoseTime) : 0;
             Limb(top,mid,hand,wrist,right*(side*(.7-tuck))-up,orientation);
         }
         Arm(-1,"upperarm_l","lowerarm_l","hand_l");

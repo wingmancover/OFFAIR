@@ -142,8 +142,8 @@ public partial class ARegionLoopDirector
         GuardWasHit(melee && !counter && !power);
         var reaction=!melee ? LabReaction.Body : LabAirStrike ? LabReaction.Slam
             : brokeGuard ? LabReaction.Open
-            : counter || power ? LabReaction.Heavy : PowerCross ? LabReaction.Stumble
-            : FormStrike ? (labStrikeSide>0 ? LabReaction.Left : LabReaction.Right)
+            : counter || power ? LabReaction.Heavy
+            : FormStrike ? BoxingReaction
             : FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0
                 ? LabReaction.Left : LabReaction.Right;
         if (power)
@@ -159,14 +159,14 @@ public partial class ARegionLoopDirector
         }
         double duration=reaction switch
         {
-            // Keep the guard decision on the third contact, now the hook.
-            _ when melee && LeadHook=>HoldingGuard ? .153 : .48,
-            LabReaction.Stumble=>.43,
+            // Guard windows depend on the beat, not the randomly drawn pose.
+            _ when melee && FormStrike && fistBeat==2=>HoldingGuard ? .153 : .48,
+            LabReaction.BoxDrive=>.43,
             LabReaction.Open=>.56, LabReaction.Slam=>.38, LabReaction.Heavy=>counter ? .46 : power ? .39 : .34,
             _=>interrupt ? .28 : opponent.FlinchDuration
         };
         ReactLab(reaction,duration);
-        if (reaction==LabReaction.Stumble)
+        if (reaction==LabReaction.BoxDrive)
         {
             // Keep the travel on the struck guard even if the player changes targets.
             var away=labSentry!.ActorLocation-player!.ActorLocation;
@@ -268,7 +268,7 @@ public partial class ARegionLoopDirector
                 : .11+.89*phase;
             labManny!.SetPosition((float)cursor,false);
             // The last reaction key is combat-ready. Patrol idle is taller and
-            // would lift the chin between the third punch and the short strike.
+            // would lift the chin between the third punch and the finishing cross.
             if (opponent.Flinch<=0 && !LabWeak && !LabGuardAggressive) IdleLabSentry();
             return;
         }

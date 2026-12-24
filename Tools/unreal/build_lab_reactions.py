@@ -25,8 +25,26 @@ REACTIONS = {
 }
 
 
+# Separate clips so old callers and the shared mannequin remain unchanged.
+# Local +X is screen right when the sentry faces the player. A left punch
+# throws the chin to that side. The boot placement follows the game clock.
+BOXING = {
+    'BoxJab':    (( 2,-6,-3), .23, .10,-.14, .22,-.21,0),
+    'BoxCross':  ((-4,-9,-6), .32,-.15, .25, .25, .31,0),
+    'BoxHookL':  (( 5,-8,-2), .38, .22,-.29, .32,-.31,0),
+    'BoxHookR':  ((-5,-8,-2), .38,-.22, .29, .32, .31,0),
+    'BoxSwingL': (( 8,-4,-8), .13, .35,-.58, .10,-.48,0),
+    'BoxSwingR': ((-8,-4,-8), .13,-.35, .58, .10, .48,0),
+    'BoxDrive':  ((-2,-13,-12), .55,-.14,.21, .21,.10,0),
+}
+
+
 def bake(clip,ready,bones,kind):
-    offset,pitch,lean,yaw,nod,turn,step=REACTIONS[kind]
+    boxing=kind in BOXING
+    offset,pitch,lean,yaw,nod,turn,step=(BOXING if boxing else REACTIONS)[kind]
+    drive=kind=='BoxDrive'
+    hook=kind.startswith('BoxHook')
+    swing=kind.startswith('BoxSwing')
     fault=kind=='Fault'
     base={b:ready.get_bone_pose(b) for b in bones}
     model={b:world(ready,b) for b in bones}
@@ -47,6 +65,13 @@ def bake(clip,ready,bones,kind):
         torso=wave(2,17,24)
         hips=wave(6,24,32)
         hands=wave(5,22,27)
+        if boxing:
+            # At contact (.11) the neck has snapped, while the trailing arms
+            # still have to clear the line. The shoulder follows, then the knees.
+            head=wave(0,8,14)-.13*wave(18,30,35)
+            torso=wave(2,16 if drive else 13,23)-.12*wave(26,39,42)
+            hips=wave(5,21,30)
+            hands=wave(6,21,26)
         drift=math.sin(math.tau*(f-30)/60)*ramp(f,16,30) if fault else 0
         shift=V(*offset)*hips+V(1.4*drift,0,.85*drift)
         if kind=='Lift':
@@ -56,13 +81,20 @@ def bake(clip,ready,bones,kind):
             release=1-ramp(f,3,19)
             shift+=V(0,-4,-6)*release
             shift.z+=2.6*wave(10,22,25)-4.5*wave(26,36,39)
-        if kind=='Stumble':
+        if boxing:
+            shift.z-= (7 if drive else 4)*wave(19,32,35)
+            if hook:
+                shift.z+=2.2*wave(3,11,15)
+        if kind=='Stumble' or drive:
             shift.x+=5*wave(10,22,24)-6*wave(27,41,42)
             shift.z-=4*wave(34,43,44)
         tracks['pelvis'][0][-1]=base['pelvis'].translation+shift
         hip=axis(0,0,1,yaw*.33*hips)
         tracks['pelvis'][1][-1]=hip*base['pelvis'].rotation
         chest=axis(0,1,0,lean*torso)*axis(1,0,0,pitch*torso)*axis(0,0,1,yaw*torso)
+        if drive:
+            # Fold on the chest hit and then fling both shoulders back.
+            chest=axis(1,0,0,-.30*wave(0,6,7)*(1-ramp(f,7,15)))*chest
         if kind=='Lift':
             chest=axis(1,0,0,-.36*release)*chest
         prev=hip
@@ -80,7 +112,7 @@ def bake(clip,ready,bones,kind):
             weight=wave(0,9,45)
             travel=wave(5,24,34) if d<0 and step else 0
             boot=foot.translation+V(0,-step*travel,6*math.sin(math.pi*travel))
-            if kind=='Stumble':
+            if kind=='Stumble' or drive:
                 # Counter the runtime root displacement while each boot bears weight.
                 phase=(f/FPS-.11)/.89
                 travel=ramp(phase,.015,.51) if d<0 else ramp(phase,.36,.88)
@@ -96,6 +128,17 @@ def bake(clip,ready,bones,kind):
                 'Slam':V(39*d,36,93+9*d),
                 'Fault':V(28*d,30,82+9*d+drift)
             }.get(kind,V(28*d,24,134+35*d*lean))
+            if boxing:
+                push=1 if lean>0 else -1
+                trailing=d!=push
+                if swing:
+                    target=V(48*d-10*push,19,106 if trailing else 132)
+                elif hook:
+                    target=V(39*d-6*push,22,111 if trailing else 124)
+                elif drive:
+                    target=V(58*d,5,117+11*d)
+                else:
+                    target=V(31*d,23,125 if trailing else 136)
             chain=BONES+[part+'_'+side for part in ('clavicle','upperarm','lowerarm','hand')]
             plant(tracks,chain,target+shift,V(.9*d,.10,-1),hands)
     name='AS_LabReact'+kind
@@ -107,6 +150,13 @@ def bake(clip,ready,bones,kind):
     assert abs(world(hit,'foot_l').translation.z-world(ready,'foot_l').translation.z)<2,kind
     if not fault:
         assert (world(pose(anim,1.),'head').translation-ref).length()<1,kind
+    if boxing:
+        peak=world(pose(anim,.26),'head').translation-ref
+        u.log('BOX_PEAK '+kind+' '+str(peak))
+        if swing or hook:
+            assert peak.x*(1 if lean>0 else -1)>9,(kind,peak)
+        if drive or kind in ('BoxJab','BoxCross'):
+            assert peak.y < -8,(kind,peak)
     assert u.EditorAssetLibrary.save_loaded_asset(anim,False)
     u.log('LAB_REACT '+name+' head delta '+str(delta))
 
@@ -148,6 +198,12 @@ def build():
     ready=pose(clip,0)
     bones=[str(b) for b in ready.get_bone_names() if not str(b).startswith(
         ('ik_','VB ','weapon_','interaction','center_of_mass'))]
+    # -LabBoxOnly writes only the seven isolated skeletal clips. No map or audio.
+    if '-labboxonly' in u.SystemLibrary.get_command_line().lower().split():
+        for kind in BOXING:
+            bake(clip,ready,bones,kind)
+        u.log('LAB_BOX saved')
+        return
     combo_only='-labcomboonly' in u.SystemLibrary.get_command_line().lower().split()
     for kind in (('Lift','Stumble') if combo_only else REACTIONS):
         bake(clip,ready,bones,kind)

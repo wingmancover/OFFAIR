@@ -46,6 +46,8 @@ def run():
         start=clock()
         # A tap holds for 80 ms. Measure from before the shoulder starts to load.
         eye_start=lens.get_world_location()
+        root=stage.p.get_actor_location()
+        look=lens.get_forward_vector()
         yield from tap('LeftMouseButton',0)
         side='l' if number%2 else 'r'
         rear='r' if side=='l' else 'l'
@@ -62,7 +64,7 @@ def run():
             delta=lens.get_world_location()-eye_start
             dip=max(dip,-delta.z)
             travel=max(travel,delta.dot(lens.get_forward_vector()))
-            outside=max(outside,-wrist('l')[1])
+            outside=max(outside,abs(wrist(side)[1]))
             yield 0
         check('Beat '+str(number),hp()==expected and prop('Health')==100,state())
         hit=clock()
@@ -80,13 +82,21 @@ def run():
               [line,span(side),knuckle,forward,across])
         check('Other fist protects the chin '+str(number),abs(guard[1])>9 and guard[2]>-12.5
               and 15<guard[0]<26 and span(rear)<10.5, [guard,first,span(rear)])
-        if number==3:
-            check('Lead hook enters across the face',outside>18 and across>.83 and first[1]>-14,
-                  [outside,across,first])
+        move=prop('LabStance')
+        inward=across if side=='l' else -across
+        delta=lens.get_world_location()-eye_start
+        travel=max(travel,delta.dot(look))
+        check('Weight leads impact '+str(number),travel>(6,10,8,16)[number-1] and
+              (stage.p.get_actor_location()-root).length()<1,[move,travel,low,dip])
+        if move.endswith('SWING'):
+            check('Swing crosses from outside',outside>18 and inward>.82 and abs(first[1])<15,[move,outside,inward,first])
+        elif move.endswith('HOOK'):
+            check('Hook angles up under the chin',axis.dot(lens.get_up_vector())>.48*axis.length()
+                  and low<first[2]-4 and inward>.3,[move,low,inward,first])
         else:
             check('Direct extension '+str(number),forward>.84 and first[0]>34,[forward,first])
         if number==4:
-            check('Drop and drive through the chest',low<first[2]-2 and dip>3 and travel>6 and first[0]>38,
+            check('Drop and drive through the chest',low<first[2]-2 and dip>3 and travel>16 and first[0]>38,
                   [low,dip,travel,first])
         if save:
             yield from shot('contact-'+str(number))
@@ -97,12 +107,25 @@ def run():
         target=(.038,.058,.072,.100)[number-1]
         check('Local contact hold '+str(number),abs(elapsed-target)<.021 and rate()==1 and
               not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),[elapsed,cursor,first,state()])
-        if number==3:
-            furthest=first[1]
-            while clock()-hit<target+.10:
-                furthest=max(furthest,wrist('l')[1])
-                yield 0
-            check('Hook carries inward on impact',furthest>first[1]+2.5,[first,furthest])
+        # Measure the head relative to this sentry, independently of camera travel.
+        furthest=0
+        while clock()-hit<target+.095:
+            w=wrist(side)
+            follow=(w[2]-first[2] if move.endswith('HOOK') else
+                    (w[1]-first[1])*(1 if side=='l' else -1))
+            furthest=max(furthest,follow)
+            yield 0
+        if move.endswith(('HOOK','SWING')):
+            check('Fist follows the curve after impact '+str(number),furthest>2,[move,first,furthest])
+        # Manny faces local +Y. Use the common ready frame as the origin.
+        ready=u.load_asset('/Game/OFFAIR/MotionLab/AS_LabReactBoxJab').get_anim_pose_at_time(
+            0.,u.AnimPoseEvaluationOptions()).get_bone_pose('head',u.AnimPoseSpaces.WORLD).translation
+        head=mesh().get_socket_location('head')-mesh().get_world_location()
+        sideways=(head.dot(mesh().get_forward_vector())-ready.x)*(1 if side=='l' else -1)
+        back=ready.y-head.dot(mesh().get_right_vector())
+        reaction=sideways>16 if move.endswith('SWING') else (
+            sideways>8 and back>12 if move.endswith('HOOK') else back>(21 if number==4 else 9))
+        check('Directional reaction '+str(number),reaction,[move,sideways,back,pose()])
         if save:
             yield from shot('beat-'+str(number))
         while clock()-start<.38:
@@ -123,7 +146,7 @@ def run():
                     down('LeftMouseButton',i%5==0)
                 yield 0
                 move=prop('LabStance')
-                if move not in ('L JAB','R CROSS','L HOOK','R DRIVE'): continue
+                if move not in ('L JAB','R CROSS','L HOOK','R DRIVE','R HOOK','L SWING','R SWING'): continue
                 if not samples or samples[-1][0]!=move:
                     samples.append([move,0,0,hp()])
                 entry=samples[-1]
@@ -139,8 +162,12 @@ def run():
         finally:
             down('LeftMouseButton',False)
         check('Rapid clicks alternate both hands '+('on misses' if miss else 'on hits'),
-              [row[0] for row in samples[:4]]==['L JAB','R CROSS','L HOOK','R DRIVE'] and
-              all(row[1+i%2]>(30 if i==2 else 35) and row[1+i%2]>row[2-i%2]+6 for i,row in enumerate(samples[:4]))
+              len(samples)>=4 and samples[0][0]=='L JAB' and samples[3][0]=='R DRIVE'
+              and samples[1][0] in ('R CROSS','R HOOK','R SWING')
+              and samples[2][0] in ('L JAB','L HOOK','L SWING')
+              and samples[1][0][2:]!=samples[2][0][2:] and
+              all(row[1+i%2]>(30 if row[0].endswith('HOOK') else 35)
+                  and row[1+i%2]>row[2-i%2]+6 for i,row in enumerate(samples[:4]))
               and hp()==(100 if miss else 20),samples)
         if miss:
             check('Rear guard stays back on a miss',samples[0][2]<26,samples[0])
@@ -179,9 +206,9 @@ def run():
     for n,health in enumerate([86,68,48,20],1):
         hands.append((yield from punch(n,health,True)))
     check('Ground punches carry well past the ready hand',min(w[0] for w in hands)>30,hands)
-    check('Straight punches flank the hook and finish lower',
-          hands[0][1]<0<hands[1][1] and hands[2][1]<hands[0][1]-2 and
-          hands[3][2]<hands[1][2]-2 and hands[3][0]>hands[2][0]+4,hands)
+    check('Left jab opens high and rear cross finishes lower',
+          hands[0][1]<0<hands[1][1] and hands[2][1]<0 and hands[3][1]>0 and
+          hands[3][2]<hands[0][2]-2 and hands[3][0]>hands[0][0]+3,hands)
     yield from play_time(.95)
     landed=sentry().get_actor_location()
     check('Heavy cross moves the actual guard back on clear floor',55<post.x-landed.x<65 and abs(landed.y-post.y)<3,

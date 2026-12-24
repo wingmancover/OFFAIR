@@ -27,7 +27,7 @@ public partial class ARegionLoopDirector
 
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue, labBlockCue;
     private TStrongObjectPtr<USoundBase>? labStepCue, labServoCue, labLoadCue, labHeartCue;
-    private enum LabImpact { None, Jab, Straight, Cross, Hook, PowerCross, Drive, Upper, Slam, Hurt, Break, Rebound, Clash }
+    private enum LabImpact { None, Jab, Straight, Cross, Hook, Swing, PowerCross, Drive, Upper, Slam, Hurt, Break, Rebound, Clash }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
     private int labImpactSide;
@@ -61,7 +61,8 @@ public partial class ARegionLoopDirector
             LabImpact.Jab   => (.17,labJabCue,.73f,.87f),
             LabImpact.Straight => (.132,labJabCue,.79f,1.01f),
             LabImpact.Cross => (.185,labUpperCue,.85f,.94f),
-            LabImpact.Hook => (.215,labUpperCue,.90f,.86f),
+            LabImpact.Hook => (.215,labUpperCue,.94f,.84f),
+            LabImpact.Swing => (.22,labUpperCue,.95f,.80f),
             LabImpact.PowerCross => (.275,labUpperCue,.98f,.74f),
             LabImpact.Drive => (.21,labUpperCue,.75f,.94f),
             LabImpact.Upper => (.26,labUpperCue,1f,.91f),
@@ -76,7 +77,7 @@ public partial class ARegionLoopDirector
             UGameplayStatics.SpawnSound2D(sound,volume,pitch+side*.025f);
         if ((hit is LabImpact.Break or LabImpact.Slam or LabImpact.Clash or LabImpact.PowerCross) && labJabCrack?.Value is { } snap)
             UGameplayStatics.SpawnSound2D(snap,.92f,.79f);
-        if ((hit is LabImpact.Jab or LabImpact.Straight or LabImpact.Cross or LabImpact.Hook) && labJabCrack?.Value is { } crack)
+        if ((hit is LabImpact.Jab or LabImpact.Straight or LabImpact.Cross or LabImpact.Hook or LabImpact.Swing) && labJabCrack?.Value is { } crack)
             UGameplayStatics.SpawnSound2D(crack,.65f,1.04f-side*.035f);
         EnsureLabImpactCamera();
     }
@@ -122,7 +123,8 @@ public partial class ARegionLoopDirector
             LabImpact.Jab   => (.62, .52, 1.05, 2.1, .57, 1.5),
             LabImpact.Straight => (.48, .17, .30, 1.9, .24, .95),
             LabImpact.Cross => (.98, .55, .94, 2.65, .68, 1.7),
-            LabImpact.Hook => (.52, 1.83, 1.94, 2.3, 1.52, 1.8),
+            LabImpact.Hook => (1.68, 1.02, 1.25, 2.1, .86, 1.75),
+            LabImpact.Swing => (.52, 2.1, 2.16, 2.5, 1.64, 1.8),
             LabImpact.PowerCross => (1.92, .72, 1.27, 4.7, 1.06, 3.25),
             LabImpact.Drive => (2.3, .88, 2.2, 3.7, .87, 2.95),
             LabImpact.Upper => (3.20, .62, 2.05, 3.4, .85, 4.6),
@@ -140,6 +142,11 @@ public partial class ARegionLoopDirector
                 +.10*RampLab(t,.18,.235)-1.04*RampLab(t,.25,.73)+.12*RampLab(t,.73,1);
             offset.Z-=5*(RampLab(t,.03,.32)-RampLab(t,.32,.89));
         }
+        // Pitch responds on contact. Forward momentum wins before the arm
+        // compresses and the small axial return begins, even during local stop.
+        if (labImpact is LabImpact.Straight or LabImpact.Cross or LabImpact.Hook
+            or LabImpact.Swing or LabImpact.PowerCross or LabImpact.Drive)
+            back*=RampLab(t,.17,.39);
         double lean = labImpactSide*recoil;
         offset += MathLibrary.GetRightVector(view)*(lean*side)-MathLibrary.GetForwardVector(view)*(back*recoil);
         if (LabMeleeEquipped) bodyEye!.FieldOfView -= (float)(zoom*recoil);

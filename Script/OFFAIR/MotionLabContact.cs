@@ -7,7 +7,8 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    private enum LabReaction { Left, Right, Body, Lift, Stumble, Heavy, Slam, Open, Fault }
+    private enum LabReaction { Left, Right, Body, Lift, Stumble, Heavy, Slam, Open, Fault,
+        BoxJab, BoxCross, BoxHookL, BoxHookR, BoxSwingL, BoxSwingR, BoxDrive }
     private enum LabShell { Head, Body, Lift, Palm, Heavy, Block, Fault }
     private readonly Dictionary<LabReaction,TStrongObjectPtr<UAnimSequence>> labReactions=new();
     private readonly Dictionary<LabShell,TStrongObjectPtr<USoundBase>> labShellSounds=new();
@@ -117,7 +118,7 @@ public partial class ARegionLoopDirector
         if (blocked) spot=labManny!.GetSocketLocation(labStrikeSide>0 ? "lowerarm_l" : "lowerarm_r");
         labTouch=ProjectFist(spot,blocked);
         double stop=blocked ? .025 : LabAirStrike ? .083 : labCounterStrike ? .10 : powerFist ? .09 :
-            !FormStrike ? .055 : PowerCross ? .100 : LeadHook ? .072 : RearCross ? .058 : .038;
+            !FormStrike ? .055 : PowerCross ? .100 : fistBeat==2 ? .072 : fistBeat==1 ? .058 : .038;
         // A red attack never borrows a pause from the player's punch.
         bool armour=HammerWinding;
         contactStop=Math.Max(0,stop-(labStrikeAge-LabStrikeContact));
@@ -136,7 +137,9 @@ public partial class ARegionLoopDirector
         var mesh=PunchTarget.Mesh!;
         if (PowerCross) return mesh.GetSocketLocation("spine_05");
         var head=mesh.GetSocketLocation("head");
-        if (LeadHook) return head-MathLibrary.GetRightVector(controller!.ControlRotation)*7-new FVector(0,0,4);
+        if (CurvedPunch)
+            return head+MathLibrary.GetRightVector(controller!.ControlRotation)*(labStrikeSide*(WideSwing ? 8 : 4))
+                -new FVector(0,0,WideSwing ? 2 : 6);
         return FormStrike ? head-new FVector(0,0,2) : head;
     }
 
@@ -155,11 +158,11 @@ public partial class ARegionLoopDirector
         if (blocked) x-=4;
         if (FormStrike)
         {
-            // Leave space between the projected knuckles and the wrist. The
-            // hook arrives from the outside with a bent elbow, at shorter depth.
-            var local=LabRipostePoint(target,x+(LeadHook ? -1 : PowerCross ? 8 : RearCross ? 6 : 4));
-            local.Y=Math.Clamp(local.Y*labStrikeSide+(LeadHook ? 6.4 : 2.2),-7,17);
-            local.Z=Math.Clamp(local.Z+(PowerCross ? -.45 : LeadHook ? 2.45 : 1.15),-13,3);
+            // Aim past the near cheek so the knuckles stay on the moving head
+            // through the first displaced frame of the reaction.
+            var local=LabRipostePoint(target,x+(RisingHook ? 0 : WideSwing ? 3 : PowerCross ? 8 : RearCross ? 6 : 4));
+            local.Y=Math.Clamp(local.Y*labStrikeSide+(WideSwing ? 2.6 : RisingHook ? 3.0 : 2.2),-7,17);
+            local.Z=Math.Clamp(local.Z+(PowerCross ? -.45 : WideSwing ? 3.0 : RisingHook ? -2.0 : 1.15),-13,3);
             return local;
         }
         double edge=LabAirStrike ? 5 : 5.8;
@@ -181,13 +184,53 @@ public partial class ARegionLoopDirector
         return fallback+(ProjectFist(spot,false)-fallback)*blend;
     }
 
-    // Orthodox 1-2-3-2. Air attacks, counters and the occupied left hand
+    // Orthodox guard. Air attacks, counters and the occupied left hand
     // keep their independent poses. The hands share a guard at every link.
     private bool FormStrike => labStrikeSide!=0 && !labCounterStrike && !LabAirStrike
         && !powerFist && !LabLeftOccupied && !labHammerCombo;
-    private bool RearCross => FormStrike && fistBeat==1;
-    private bool LeadHook => FormStrike && fistBeat==2;
+    // Draw once per combination. A group of three covers every middle punch
+    // on both sides, without two rising hooks or two swings back to back.
+    private enum BoxPunch { Jab, Cross, Hook, Swing, Drive }
+    private int comboRow, rowsLeft, rowStep;
+    private bool swapLead;
+    private void DrawBoxingString()
+    {
+        if (rowsLeft==0)
+        {
+            comboRow=rowStep==0 ? Random.Shared.Next(3) : (comboRow+Random.Shared.Next(1,3))%3;
+            rowStep=Random.Shared.Next(1,3);
+            swapLead=Random.Shared.Next(2)==0;
+            rowsLeft=3;
+        }
+        else comboRow=(comboRow+rowStep)%3;
+        --rowsLeft;
+    }
+
+    private BoxPunch BoxingPunch => fistBeat switch
+    {
+        1=>comboRow switch { 0=>BoxPunch.Cross, 1=>BoxPunch.Hook, _=>BoxPunch.Swing },
+        2=>(comboRow,swapLead) switch
+        {
+            (0,false) or (2,true)=>BoxPunch.Hook,
+            (1,false) or (0,true)=>BoxPunch.Swing,
+            _=>BoxPunch.Jab
+        },
+        3=>BoxPunch.Drive,
+        _=>BoxPunch.Jab
+    };
+    private bool RearCross => FormStrike && BoxingPunch==BoxPunch.Cross;
+    private bool RisingHook => FormStrike && BoxingPunch==BoxPunch.Hook;
+    private bool WideSwing => FormStrike && BoxingPunch==BoxPunch.Swing;
+    private bool CurvedPunch => RisingHook || WideSwing;
     private bool PowerCross => FormStrike && fistBeat==3;
+    private LabReaction BoxingReaction => BoxingPunch switch
+    {
+        BoxPunch.Hook=>labStrikeSide<0 ? LabReaction.BoxHookL : LabReaction.BoxHookR,
+        BoxPunch.Swing=>labStrikeSide<0 ? LabReaction.BoxSwingL : LabReaction.BoxSwingR,
+        BoxPunch.Drive=>LabReaction.BoxDrive,
+        BoxPunch.Cross=>LabReaction.BoxCross,
+        _=>LabReaction.BoxJab
+    };
     private double LinkedGuard => nextBeat>0 && !LabLeftOccupied && !labDodgeReturning
         ? RampLab(stringLeft,0,.14) : 0;
     private bool BoxingPose => LabMeleeEquipped && !LabLeftOccupied && !LabDazed && !LabFinishing
@@ -245,7 +288,8 @@ public partial class ARegionLoopDirector
             double reach=strike ? (RampLab(t,PowerCross ? .076 : .022,.113)
                 -RampLab(t,.157,.272))*(1-FistCoil) : 0;
             var guard=new FVector(side<0 ? .69 : .43,-side*.38,1);
-            var delivery=LeadHook ? new FVector(.26,1,.04) :
+            var delivery=WideSwing ? new FVector(.38,-side,-.09) :
+                RisingHook ? new FVector(.62,-side*.57,.72) :
                 new FVector(1,-side*(PowerCross ? .32 : .26),PowerCross ? .15 : .26);
             var goal=FVector.Normalize(view.RotateVector(guard+(delivery-guard)*reach));
             var turn=new FQuat(FVector.Cross(axis,goal),1+FVector.Dot(axis,goal));
@@ -264,49 +308,60 @@ public partial class ARegionLoopDirector
             double turnOver=strike ? (RampLab(t,PowerCross ? .086 : .055,.112)
                 -RampLab(t,.15,.244))*(1-FistCoil) : 0;
             var edge=new FVector(.32,-side,-.06);
-            var flat=LeadHook ? new FVector(-1,.26,.21) : new FVector(-.3,-side,.08);
+            var flat=WideSwing ? new FVector(-1,-side*.38,.14) :
+                RisingHook ? new FVector(-.64,-side*.62,.06) : new FVector(-.3,-side,.08);
             AlignKnuckles(arms,side,wrist,fist,edge+(flat-edge)*turnOver,weight);
         }
         Align(-1,"lowerarm_l","hand_l");
         Align(1,"lowerarm_r","hand_r");
     }
 
-    private double FormTwist => !FormStrike ? .30 : PowerCross ? .48 : LeadHook ? .58 : RearCross ? .38 : .13;
+    private double FormTwist => !FormStrike ? .30 : PowerCross ? .59 : WideSwing ? .82 :
+        RisingHook ? .54 : RearCross ? .45 : .20;
     private double FormGather => !FormStrike ? 0 :
-        (PowerCross ? 1 : LeadHook ? .42 : RearCross ? .20 : 0)*
-        (RampLab(FistPoseTime,0,.059)-RampLab(FistPoseTime,.076,.114))*(1-FistCoil);
-    private double FormDrive => RampLab(FistPoseTime,PowerCross ? .074 : .019,JabContact)
-        -RampLab(FistPoseTime,labRebounded ? JabContact : .146,.264);
-    // The pelvis starts the transfer, then shoulder, then fist.
+        (PowerCross ? 1 : RisingHook ? .86 : WideSwing ? .55 : RearCross ? .43 : .17)*
+        (RampLab(FistPoseTime,0,.056)-RampLab(FistPoseTime,.073,.110))*(1-FistCoil);
+    // Start with the legs, then whip the torso through the last part of the
+    // extension. Keep that commitment through the local pause at contact.
+    private double FormDrive => RampLab(FistPoseTime,PowerCross ? .084 : .054,JabContact)
+        -RampLab(FistPoseTime,labRebounded ? JabContact : .145,.274);
     private double FormWeight => !FormStrike ? 0 :
-        (RampLab(FistPoseTime,PowerCross ? .056 : .007,.098)
-        -RampLab(FistPoseTime,labRebounded ? .115 : .15,.269))*(1-FistCoil);
+        (RampLab(FistPoseTime,PowerCross ? .065 : .034,.107)
+        -RampLab(FistPoseTime,labRebounded ? .115 : .164,.281))*(1-FistCoil);
+    private double BoxTravel => PowerCross ? 19 : RearCross ? 14.5 : WideSwing ? 12 :
+        RisingHook ? 13.5 : fistBeat==2 ? 11 : 8.5;
 
     private FVector FormPath(double t,FVector target)
     {
         var start=LinkWrist(fistBeat,labStrikeSide);
-        double release=PowerCross ? .080 : LeadHook ? .030 : RearCross ? .024 : .010;
+        double release=PowerCross ? .080 : CurvedPunch ? .022 : RearCross ? .032 : .016;
         double phase=Math.Clamp((t-release)/(JabContact-release),0,1);
         double drive=PowerCross ? phase*phase*(1.75-.75*phase) : phase*(.44+.56*phase);
         var path=start+(target-start)*drive;
         double arc=4*drive*(1-drive);
-        if (LeadHook)
+        if (WideSwing)
         {
-            // Lift the elbow out, then cut in with the whole shoulder.
-            path+=new FVector(4,10.5,3)*arc;
+            // The long arc starts outside the shoulder and sweeps back over the cheek.
+            path+=new FVector(7.5,13.8,6.3)*arc;
         }
-        else if (PowerCross) path+=new FVector(-2.4,1.1,-1.5)*FormGather;
+        else if (RisingHook)
+        {
+            // Drop inside the guard, then rotate up into the jaw.
+            path+=new FVector(-1,5.8,-8.7)*arc;
+        }
+        else path+=new FVector(-2.7,1.1,PowerCross ? -1.5 : -.4)*FormGather;
         double hit=t-JabContact;
         if (labRebounded) path+=new FVector(-7,4,1)*RampLab(hit,0,.05);
         else
         {
             double carry=RampLab(hit,0,connected ? .026 : .050);
-            if (LeadHook) path.Y-=carry*(connected ? 4.8 : 10);
+            if (WideSwing) path.Y-=carry*(connected ? 7.6 : 13);
+            else if (RisingHook) path+=new FVector(1.8,-3.8,connected ? 4.8 : 8)*carry;
             else path.X+=carry*(connected ? PowerCross ? 3.6 : RearCross ? 2.4 : 1.4 : 5);
         }
         double reset=RampLab(hit,labRebounded ? .005 : PowerCross ? .045 : .023,JabLength-JabContact);
         path+=(LinkWrist(nextBeat,labStrikeSide)-path)*reset;
-        path+=new FVector(0,LeadHook ? 4 : 1,PowerCross ? -2.3 : -.8)*(4*reset*(1-reset));
+        path+=new FVector(0,WideSwing ? 5 : RisingHook ? 2.8 : 1,PowerCross ? -2.3 : -.8)*(4*reset*(1-reset));
         return path;
     }
 
@@ -314,7 +369,7 @@ public partial class ARegionLoopDirector
     {
         var rest=BoxingPose ? BoxGuard(labStrikeSide) : new FVector(20,14,-10);
         var chamber=BoxingPose ? LoadedWrist(labStrikeSide) : new FVector(15.5,18,-11.7);
-        var target=PredictedTouch(LeadHook ? new FVector(34,8,-4) :
+        var target=PredictedTouch(WideSwing ? new FVector(39,8,-3) : RisingHook ? new FVector(35,6,-5) :
             new FVector(PowerCross ? 44 : 39,FormStrike ? 2.8 : 5,PowerCross ? -8 : -3));
         if (FormStrike)
         {

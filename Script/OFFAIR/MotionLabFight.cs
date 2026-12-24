@@ -48,9 +48,9 @@ public partial class ARegionLoopDirector
     private double labJabFlow;
     private bool labCounterStrike, labRebounded, labWaitForAimUp;
     private double LabStrikeContact => LabAirStrike ? labAirContact : LabUpper ? UpperContact : powerFist ? PowerContact
-        : !FormStrike ? JabContact : PowerCross ? .260 : LeadHook ? .155 : RearCross ? .140 : .100;
+        : !FormStrike ? JabContact : PowerCross ? .260 : fistBeat==2 ? .155 : fistBeat==1 ? .140 : .100;
     private double LabStrikeLength => LabAirStrike ? labAirContact+AirRecovery : LabUpper ? UpperLength : powerFist ? PowerLength
-        : !FormStrike ? JabLength : PowerCross ? .465 : LeadHook ? .285 : RearCross ? .270 : .240;
+        : !FormStrike ? JabLength : PowerCross ? .465 : fistBeat==2 ? .285 : fistBeat==1 ? .270 : .240;
 
     // UE can report both mouse buttons up for a single sample as one is released.
     // Require two up samples before the other held button can produce another edge.
@@ -79,8 +79,13 @@ public partial class ARegionLoopDirector
     private string? LabFightStance => LabDazed ? "STAGGER" : labHammerCombo ? "THROW"
         : LabClashActive ? ClashStance : labStrikeSide!=0
         ? windingFist && fistHold>.1 ? FistLoaded ? "CHARGED" : "CHARGING" : powerFist ? "HEAVY"
-        : LabAirStrike ? "JUMP STRIKE" : labCounterStrike ? "COUNTER" : fistBeat switch
-            { 1=>"R CROSS", 2=>"L HOOK", 3=>"R DRIVE", _=>FormStrike ? "L JAB" : "R JAB" }
+        : LabAirStrike ? "JUMP STRIKE" : labCounterStrike ? "COUNTER" : !FormStrike ? "R JAB" : BoxingPunch switch
+            {
+                BoxPunch.Drive=>"R DRIVE", BoxPunch.Cross=>"R CROSS",
+                BoxPunch.Hook=>labStrikeSide<0 ? "L HOOK" : "R HOOK",
+                BoxPunch.Swing=>labStrikeSide<0 ? "L SWING" : "R SWING",
+                _=>"L JAB"
+            }
         : slowLeft>0 ? "PERFECT" : labDodgeReturning ? "STEP IN" : slipAge<SlipLength ? "DODGE" : labGuard>.5 ? "READY" : null;
 
     public override void EndPlay(EEndPlayReason endPlayReason)
@@ -113,6 +118,8 @@ public partial class ARegionLoopDirector
         labStrikeSide=0;
         labCounterStrike=labRebounded=false;
         ResetFistString();
+        comboRow=rowsLeft=rowStep=0;
+        swapLead=false;
     }
 
     // A stepping heavy can start outside the range of melee aim assist.
@@ -424,7 +431,12 @@ public partial class ARegionLoopDirector
             labStrikeSide=1;
             labAirContact=.14+.22*RampLab(player!.CharacterMovement.Velocity.Z,-290,310);
         }
-        else labStrikeSide=LabLeftOccupied || fistBeat%2!=0 ? 1 : -1;
+        else
+        {
+            labStrikeSide=LabLeftOccupied || fistBeat%2!=0 ? 1 : -1;
+            // Only the second punch needs the draw. A lone jab costs no variation.
+            if (fistBeat==1) DrawBoxingString();
+        }
         if (!airborne && !windingFist && !PowerCross) PlayLabSwing();
     }
 
@@ -432,7 +444,7 @@ public partial class ARegionLoopDirector
     {
         if (labJabAir?.Value is { } air)
             UGameplayStatics.SpawnSound2D(air,powerFist || labCounterStrike || PowerCross ? .73f : .52f,
-                powerFist || labCounterStrike ? .79f : PowerCross ? .74f : RearCross ? .92f : LeadHook ? .81f : FormStrike ? 1.06f : .965f+labStrikeSide*.035f);
+                powerFist || labCounterStrike ? .79f : PowerCross ? .74f : RearCross ? .92f : WideSwing ? .76f : RisingHook ? .84f : FormStrike ? 1.06f : .965f+labStrikeSide*.035f);
     }
 
     private bool WindLabFist(double dt,bool airborne,FVector toBody)
@@ -509,10 +521,10 @@ public partial class ARegionLoopDirector
                 else HitLabSentry(forward,across,melee:true,brokeGuard:powerFist && LabSentryGuarding && InGuardArc(toBody));
                 StartLabImpact(LabAirStrike ? LabImpact.Slam : labCounterStrike ? LabImpact.Upper :
                     powerFist ? LabImpact.Drive : PowerCross ? LabImpact.PowerCross :
-                    RearCross ? LabImpact.Cross : LeadHook ? LabImpact.Hook :
+                    RearCross ? LabImpact.Cross : RisingHook ? LabImpact.Hook : WideSwing ? LabImpact.Swing :
                     FormStrike ? LabImpact.Straight : LabImpact.Jab,labStrikeSide);
                 bodyMotion?.Impulse(LabAirStrike ? .95 : labCounterStrike || powerFist ? 1.15 :
-                    PowerCross ? 1.24 : LeadHook ? .95 : RearCross ? .81 : FormStrike ? .53 : .54);
+                    PowerCross ? 1.34 : CurvedPunch ? 1.06 : RearCross ? .95 : FormStrike ? .62 : .54);
                 LabPulse=labCounterStrike || LabAirStrike || powerFist ? .18f : .095f;
             }
         }
@@ -557,21 +569,21 @@ public partial class ARegionLoopDirector
         {
             double shoulder = JabReach(FistPoseTime);
             offset+=(-forward*2.6+right*((BoxingPose ? 1 : labStrikeSide)*1.8)-new FVector(0,0,1.4))*FistCoil;
-            if (powerFist) offset+=forward*(3.4*shoulder);
+            if (powerFist) offset+=forward*((BoxingPose ? 10 : 3.4)*shoulder);
             bodyEye.FieldOfView-=(float)(3.2*FistCoil);
             double load=JabLoad*(FormStrike ? .3 : 1);
             offset+=(-forward*1.6+right*(1.3*labStrikeSide))*load;
             if (FormStrike)
             {
                 double press=FormDrive*(labRebounded ? 1-.6*RampLab(FistPoseTime,JabContact,.16) : 1);
-                double weight=.73*press+.27*FormWeight;
+                double weight=.78*press+.22*FormWeight;
                 double coil=FormGather;
-                double travel=PowerCross ? 10 : RearCross ? 6.4 : LeadHook ? 3.2 : 3.6;
-                double pivot=LeadHook ? 4.4 : PowerCross ? 2.7 : RearCross ? 1.8 : .62;
-                offset+=forward*(travel*weight-3*coil)
-                    +right*(labStrikeSide*(2.1*coil-pivot*press));
-                offset.Z-=5.1*coil+(PowerCross ? 1.6 : LeadHook ? .5 : .2)*press;
-                bodyEye.FieldOfView-=(float)(1.9*coil);
+                double pivot=WideSwing ? 6.8 : RisingHook ? 4.4 : PowerCross ? 3.4 : RearCross ? 2.8 : .8;
+                offset+=forward*(BoxTravel*weight-4.5*coil)
+                    +right*(labStrikeSide*(3.4*coil-pivot*press));
+                offset.Z-=(RisingHook ? 7 : 5.7)*coil;
+                offset.Z+=(RisingHook ? 3.0 : PowerCross ? -2.2 : -.35)*press;
+                bodyEye.FieldOfView-=(float)(1.4*coil);
             }
             else offset+=(forward*(5.6+1.2*labJabFlow)-right*(labStrikeSide*(2+.6*labJabFlow)))*shoulder;
             return;
@@ -745,7 +757,7 @@ public partial class ARegionLoopDirector
             {
                 // Change the elbow plane before extension, keeping the wrist stacked.
                 double ready = RampLab(t,0,.044)-RampLab(t,.205,JabLength);
-                double palm=BoxingPose ? (LeadHook ? -.18 : -1.22) : 1.02;
+                double palm=BoxingPose ? (WideSwing ? -.18 : RisingHook ? -.64 : -1.22) : 1.02;
                 brace += (palm-brace)*ready;
                 var reach=FistPath(t);
                 wrist += (reach-wrist)*(FormStrike ? 1 : JabLine(t));

@@ -1,5 +1,15 @@
 # 双房间改图副本
 
+## 2026-12-23 · 拳击前送、随机组合和分方向受击
+
+隔离工程保留左手在前的站架、出拳节奏、伤害与距离。只在 [Motion Lab](../engineering/first-person-motion.md) 使用新动作。[作者脚本](../../Tools/unreal/build_lab_reactions.py) 传 `-LabBoxOnly`，通过 UE 生成七段独立的 AS_LabReactBox 动画。校验了关键帧头部偏移、回到备战、支撑脚与根骨。没有保存地图，未修改共享骨架、模板动画、音频或正式打包配置。
+
+- [普攻反馈](../../Tools/unreal/validate_lab_reactions.py) 66 项。首轮发现勾拳拳面偏斜，调正前臂和拳面，同时把两侧勾拳和摆拳落点往内收。保留原腕肘对齐与拳面角度阈值。开启渲染后实测左刺、右摆、左勾、右重直的视点最大前送约 8.2、11.9、12.8、18.9 cm，角色根部偏移小于 1 cm。相对备战姿势，右摆受击后头部侧偏 27.8 cm，左勾受击后侧偏 17.4 cm，末拳后头部相对身体向后约 39 cm。另检查命中停顿、挥空、快速连点与蓄力。
+- [固定沙袋](../../Tools/unreal/validate_lab_dummy.py) 37 项。三套共十二拳，检查左右手、勾拳上行、摆拳向内、护腕方向、六种中段选项和固定站位。五人擂台另在三个固定站位通过左键录取 216 帧。按顺序抽到右勾接左摆、右摆接左刺、右直接左勾。三套均在第 15、25、36、50 帧（从 0 计）命中，守卫依次剩 86、68、48、20 点血，最后一击在空地击退 60 cm。动作演示的音效以已有音频按画面另行同步。
+- [左手设备](../../Tools/unreal/validate_lab_abilities.py) 69 项、[身体和影子](../../Tools/unreal/validate_lab_world.py) 37 项。[闪避和跳击](../../Tools/unreal/validate_lab_slip.py) 206 项、[处决和围绳](../../Tools/unreal/validate_lab_finishes.py) 183 项、[三人遭遇](../../Tools/unreal/validate_lab_squad.py) 86 项、[五人擂台](../../Tools/unreal/validate_melee_arena.py) 81 项。八组离屏 PIE 合计 765 项通过。另一次关闭渲染的试跑里头部位置没有随播放进度变化，方向、跪地和过肩摔检查失败，三人切换目标也未通过。上述数字采用开启渲染的复测结果，未改判定阈值。
+
+Windows UE 5.8.3、.NET SDK 10.0.403，托管编译与编辑器热重载成功。以上为固定 60 Hz 脚本输入，未验证人工键鼠、打包和 macOS。编译仍有原有 CS8604，各离屏进程在引擎初始化前仍记录两条 LogAutomationTest Condition failed。
+
 ## 2026-12-23 · 拳击站架和四拳普攻
 
 本次只改隔离测试场[拳击动作和反馈](../engineering/first-person-motion.md)，保留原伤害、距离、输入和处决。没有保存地图、修改共享资产或引入跨局状态。

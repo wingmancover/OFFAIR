@@ -13,7 +13,9 @@ public partial class ARegionLoopDirector
     private enum Duel { None, Watch, Circle, Slip, Close, Brace, Guard, Catch, Reply, Break, Attack, Recover, Support }
     private enum Footwork { Ready, Left, Right, In, Out, Feint, Brace, Catch }
     private readonly Dictionary<Footwork,TStrongObjectPtr<UAnimSequence>> labSteps = new();
+    // Keep the contact streak independent of the visible opening for a charged slap.
     private const double GuardQuietTime=.56;
+    private const double GuardHold=1.35, GuardWindLimit=1.65, BraceReady=.085;
     private const double HammerChance=.08;
     private const double DuelRange = 285, StandOff = 208;
     private double PostRadius => LabArena ? double.PositiveInfinity : 1150;
@@ -116,7 +118,7 @@ public partial class ARegionLoopDirector
     // A defensive hold and its impact animation share one uninterrupted guard.
     private bool HoldingGuard => opponent.Tactic is Duel.Guard or Duel.Catch;
     internal bool LabSentryGuarding => !LabWeak && AdaptiveGuard && opponent.Flinch<=0 && opponent.PunchSide==0 &&
-        LabGuardAggressive && (HoldingGuard || opponent.Tactic==Duel.Brace && opponent.DuelAge>=.085);
+        LabGuardAggressive && (HoldingGuard || opponent.Tactic==Duel.Brace && opponent.DuelAge>=BraceReady);
 
     private bool GuardCatches(FVector forward,FVector toBody)
     {
@@ -195,10 +197,14 @@ public partial class ARegionLoopDirector
         if (gap>146 || LabTool==3 && HasGun)
             PickFlank(flank);
         else if (opponent.Exchange%5==2)
-            Tactic(Duel.Brace,.46);
+            Tactic(Duel.Brace,BraceReady+GuardHold);
         else
             Tactic(Duel.Close);
     }
+
+    // Let a visible wind-up finish, but do not let holding LMB pin the guard.
+    private bool WaitingForHeavy => Focused && labStrikeSide!=0 && labStrikeAge<LabStrikeContact &&
+        (!windingFist || opponent.DuelAge<GuardWindLimit);
 
     private bool CanCommit => !AdaptiveGuard || opponent.Tactic is Duel.Close or Duel.Reply;
     private void TickDuel(double dt,FVector offset,double gap)
@@ -249,10 +255,10 @@ public partial class ARegionLoopDirector
                 else ShowStep(Footwork.Feint,phase);
                 break;
             case Duel.Brace:
-                ShowStep(Footwork.Brace,phase);
+                ShowStep(Footwork.Brace,opponent.DuelAge/.26);
                 // If pinned against a wall, contest the space instead of
                 // repeatedly trying to retreat into the same obstruction.
-                if (due)
+                if (due && !WaitingForHeavy)
                 {
                     if (gap<125) Tactic(Duel.Close);
                     else Tactic(Duel.Break,.29);
@@ -261,9 +267,7 @@ public partial class ARegionLoopDirector
             case Duel.Guard:
             case Duel.Catch:
                 ShowStep(opponent.Tactic==Duel.Guard ? Footwork.Brace : Footwork.Catch,opponent.DuelAge/.26);
-                // Give an incoming wind-up time to arrive, but don't let a held fist pin the guard.
-                if (opponent.RecentHit>0 || Focused && labStrikeSide!=0 && labStrikeAge<LabStrikeContact &&
-                    (!windingFist || opponent.DuelAge<(chargedSlap ? 1.14 : .88))) break;
+                if (opponent.DuelAge<GuardHold || WaitingForHeavy) break;
                 Tactic(Duel.Reply);
                 break;
             case Duel.Recover:

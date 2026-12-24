@@ -537,7 +537,9 @@ def run():
     # A buffered straight can start late behind the longer final cross. Measure
     # from the last actual block, not from the buffered button press.
     yield from stage.until(lambda:mode()=='READY',.46)
-    yield from stage.until(lambda:prop('LabTactic')!='Catch',.56)
+    yield from play_time(.74)
+    check('Guard stays raised for a deliberate heavy',prop('LabTactic')=='Catch' and hp()==before,state())
+    yield from stage.until(lambda:prop('LabTactic')!='Catch',.80)
     check('Standard drops guard after a pause',prop('LabTactic') in ('Reply','Attack') and hp()==before,state())
 
     for basic in (True,False):
@@ -545,6 +547,8 @@ def run():
         label='standard' if basic else 'elite'
         yield from seek_guard(112,'HEAVY '+label)
         before=hp()
+        yield from play_time(.51)
+        check('Readable guard before charging '+label,prop('LabTactic')=='Guard' and 'Break guard' in prop('PromptText'),state())
         down('LeftMouseButton',True)
         try:
             yield from play_time(.84)

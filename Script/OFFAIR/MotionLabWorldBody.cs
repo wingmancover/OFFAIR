@@ -253,9 +253,9 @@ public partial class ARegionLoopDirector
         }
         if (dodge>0)
         {
-            if (forwardSlip) Tilt("spine_01",12*dodge);
-            var twist=FQuat.CreateFromAxisAngle(up,slipSide*.24*dodge);
-            var leanSide=FQuat.CreateFromAxisAngle(forward,-slipSide*.16*dodge);
+            if (forwardSlip) Tilt("spine_01",12*slipIntent.X*dodge);
+            var twist=FQuat.CreateFromAxisAngle(up,slipIntent.Y*.24*dodge);
+            var leanSide=FQuat.CreateFromAxisAngle(forward,-slipIntent.Y*.16*dodge);
             Rotate("spine_01",leanSide*twist*Rotation("spine_01"));
         }
         if (slapWeight>0)

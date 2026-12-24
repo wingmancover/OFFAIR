@@ -10,7 +10,7 @@ public partial class ARegionLoopDirector
 {
 
     private static readonly MotionProfile LabProfile = new(CruiseSpeed: 420, RunSpeed: 740, Acceleration: 2850,
-        RunRamp: .17, RunKick: 1.12, RunFootfall: .54, StrideLength: 356, ExtraFov: 8.5);
+        RunRamp: .17, RunKick: 1.12, RunFootfall: .54, StrideLength: 356, ExtraFov: 8.5, AllowStrafeSprint: true);
     private const float LabSneakSpeed = 260;
     private const double LabDuckSeconds = .15;
     private bool labLow, labClimbing, labVault, labTerminal, labCrouchHeld, labControl, labOtherControl, labUseHeld, labRestartHeld;
@@ -175,8 +175,18 @@ public partial class ARegionLoopDirector
     // The key starts a run. Only locomotion can end it, never a repeat press.
     private bool labSprintKey, labWantsRun, labReachedRun;
     private double runGrace;
-    private bool LabSprintHeld => labWantsRun && !labLow && !player!.IsCrouched &&
-        !labDodgeMoving && LabMoveIntent().X>.985;
+    private bool LabSprintHeld
+    {
+        get
+        {
+            if (!labWantsRun || labLow || player!.IsCrouched || labDodgeMoving) return false;
+            var axis=LabMoveIntent();
+            // Start on W, WA or WD. Once up to speed, keep momentum on A/D too.
+            // On a key handoff UE can sample a neutral frame. Keep the
+            // speed cap until actual braking reaches the walk threshold.
+            return axis.X>.1 || labReachedRun && axis.X>=-.1;
+        }
+    }
 
     private void ResetLabSprint()
     {
@@ -212,7 +222,6 @@ public partial class ARegionLoopDirector
         // fresh acceleration window, including time to restore movement input.
         if (labDodgeMoving || slipAge<SlipLength)
         {
-            labReachedRun=false;
             runGrace=.24;
             return;
         }
@@ -220,8 +229,15 @@ public partial class ARegionLoopDirector
         var v=move.Velocity;
         double speed=Math.Sqrt(v.X*v.X+v.Y*v.Y);
         runGrace=Math.Max(0,runGrace-dt);
-        if (speed>LabProfile.CruiseSpeed+1) labReachedRun=true;
-        else if (labReachedRun || runGrace<=0) ResetLabSprint();
+        if (speed>LabProfile.CruiseSpeed+1)
+        {
+            labReachedRun=true;
+            // CharacterMovement can momentarily dip below walking speed
+            // during a sharp turn, even with continuous movement input.
+            runGrace=.16;
+        }
+        else if (runGrace<=0 || labReachedRun && (!LabSprintHeld || LabMoveIntent().Length()<.1))
+            ResetLabSprint();
     }
 
     private void StepMotionLab(float delta)

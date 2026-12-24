@@ -1,4 +1,4 @@
-"""Forward sprint and normal walking for every other Shift direction."""
+"""Forward and diagonal starts, lateral stride retention and two-axis Ctrl travel."""
 from pathlib import Path
 import sys
 import unreal as u
@@ -23,7 +23,7 @@ def run():
     speed=lambda:pawn.get_velocity().length()
     def stats():
         return [mode(),round(speed()),move.max_walk_speed,move.ground_friction,
-                move.max_acceleration,move.braking_deceleration_walking,round(lens.field_of_view,2)]
+                move.max_acceleration,move.braking_deceleration_walking,round(lens.field_of_view,2),str(pos())]
     def keys(names,held):
         for name in names:
             down(name,held)
@@ -41,8 +41,33 @@ def run():
             if c.static_mesh and c.static_mesh.get_name()=='SM_LabBayonet']
     check('No bayonet in hand or shadow',not blades and prop('LabTool')==1)
 
+    # Check actual world travel, independent of the hand or HUD animation.
+    for buttons,late in [(b,d) for d in (False,True) for b in ('WA','WD','SA','SD')]:
+        label=buttons+('-late' if late else '')
+        yield from mark()
+        start=pos()
+        keys(buttons[:1] if late else buttons,True)
+        down('LeftControl',True)
+        try:
+            if late:
+                yield 0
+                yield 0
+                down(buttons[1],True)
+            yield from play_time(.09)
+            check('Diagonal start '+label,mode()=='DODGE',stats())
+            if not late: yield from shot('dodge-'+label)
+        finally:
+            down('LeftControl',False)
+            keys(buttons,False)
+        yield from play_time(.30)
+        offset=pos()-start
+        f=offset.x*(1 if 'W' in buttons else -1)
+        r=offset.y*(1 if 'D' in buttons else -1)
+        check('Diagonal direction '+label,f>80 and r>80 and abs(f-r)<6
+              and 118<offset.length()<137 and not pc.is_move_input_ignored(),[f,r,offset.length()])
+
     for i,buttons in enumerate(('A','S','D','SA','SD','WA','WD','W')):
-        yield from mark(y=820 if buttons=='W' else 0)
+        yield from mark(y=820 if 'W' in buttons else 0)
         shift='RightShift' if i%2 else 'LeftShift'
         down(shift,True)
         keys(buttons,True)
@@ -50,14 +75,15 @@ def run():
             for interval in (.1,.14,.19):
                 yield from play_time(interval)
                 check(buttons+' preserves friction and gear',mode()!='DODGE' and prop('LabTool')==1
-                      and stats()[3:6]==normal[1:] and speed()<(750 if buttons=='W' else 425),stats())
-            check('Speed '+buttons,(mode()=='SPRINT' and speed()>720) if buttons=='W'
+                      and stats()[3:6]==normal[1:] and speed()<(750 if 'W' in buttons else 425),stats())
+            check('Speed '+buttons,(mode()=='SPRINT' and speed()>720) if 'W' in buttons
                   else (mode()=='WALK' and abs(speed()-420)<6),stats())
         finally:
             down(shift,False)
             keys(buttons,False)
 
-    yield from mark(y=820)
+    # Run across the open apron. The sprint lane has a hurdle at x=1550.
+    yield from mark(yaw=90,y=-920)
     keys(['W','LeftShift'],True)
     try:
         yield from play_time(.44)
@@ -67,12 +93,38 @@ def run():
         check('Release keeps sprint',mode()=='SPRINT' and speed()>720,stats())
         down('A',True)
         yield from play_time(.38)
-        check('Diagonal slows to walk',mode()=='WALK' and abs(speed()-420)<6,stats())
+        check('WA keeps sprint',mode()=='SPRINT' and speed()>720,stats())
         down('A',False)
-        yield from play_time(.38)
-        check('Returning to W needs a fresh Shift',mode()=='WALK' and abs(speed()-420)<6,stats())
+        down('D',True)
+        yield from play_time(.32)
+        check('WD keeps sprint',mode()=='SPRINT' and speed()>720,stats())
+        down('W',False)
+        yield from play_time(.24)
+        check('D keeps an established sprint',mode()=='SPRINT' and speed()>700,stats())
+        down('W',True)
+        down('D',False)
+        for _ in range(19):
+            yield 0
+            check('Turn retains the run limit',move.max_walk_speed>720,stats())
+        check('W resumes directly after D',mode()=='SPRINT' and speed()>700,stats())
     finally:
-        keys(['W','A','LeftShift'],False)
+        keys(['W','A','D','LeftShift'],False)
+    yield from mark()
+    keys('WA',True)
+    try:
+        yield from tap('RightShift',.32)
+        down('W',False)
+        yield from play_time(.26)
+        check('A keeps an established sprint',mode()=='SPRINT' and speed()>700,stats())
+        down('S',True)
+        yield from play_time(.42)
+        check('Backing up cancels sprint',mode()=='WALK' and abs(speed()-420)<6,stats())
+        down('S',False)
+        down('W',True)
+        yield from play_time(.41)
+        check('Forward again needs a new Shift',mode()=='WALK' and abs(speed()-420)<6,stats())
+    finally:
+        keys('WAS',False)
     yield from mark(y=420)
     keys(['W','LeftShift'],True)
     try:

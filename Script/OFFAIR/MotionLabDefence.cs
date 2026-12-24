@@ -10,12 +10,15 @@ public partial class ARegionLoopDirector
     private enum SlipMotion { Side, Duck, Lean, Recoil, Pivot }
     private const double SlipWindow=.245, SlipLength=.39, DodgeTravel=.215, DodgeRange=125, DodgeCooldown=.68;
     private double dodgeCooldown, dodgeTravelAge, dodgeDuration;
-    private bool labDodgeMoving, labDodgeReturning, forwardSlip, kneelEntry;
+    private bool labDodgeMoving, labDodgeReturning, kneelEntry;
     private LabOpponent? dodgeSource;
     private bool blindSlip, bufferedCounter;
     private FVector dodgeOrigin, dodgePath;
     private SlipMotion slipMotion;
-    private int slipSide;
+    private FVector slipIntent;
+    private FQuat slipHeading;
+    private int slipSide => Math.Abs(slipIntent.Y)>.1 ? Math.Sign(slipIntent.Y) : 0;
+    private bool forwardSlip => slipIntent.X>.1;
     private double slipAge=1, slowLeft;
     private enum SlipFinish { None, Chain, Clash }
     private SlipFinish slipFinish;
@@ -39,7 +42,7 @@ public partial class ARegionLoopDirector
     internal float LabRush => labDodgeReturning ? 0 : (float)RushDrive;
     internal float LabRushPhase => (float)Math.Min(1,slipAge/SlipLength);
     internal int LabRushSide => slipSide;
-    internal bool LabRushForward => forwardSlip;
+    internal float LabRushDepth => (float)slipIntent.X;
 
 
     // Preserve the player's camera values, including any pre-existing blend and overrides.
@@ -100,7 +103,8 @@ public partial class ARegionLoopDirector
     {
         StopDodgeTravel();
         ClearRushCamera();
-        labDodgeReturning=kneelEntry=forwardSlip=false;
+        labDodgeReturning=kneelEntry=false;
+        slipIntent=default;
         dodgeSource=slippedPartner=null;
         blindSlip=bufferedCounter=false;
         slipExecution=false;
@@ -146,29 +150,16 @@ public partial class ARegionLoopDirector
         ClearLabSlip();
         var pawn=player!;
         dodgeOrigin=pawn.ActorLocation;
-        var yaw=new FRotator(0,controller!.ControlRotation.Yaw,0);
+        slipHeading=new FRotator(0,controller!.ControlRotation.Yaw,0).ToQuaternion;
+        slipIntent=intent;
         dodgeCooldown=DodgeCooldown;
-        var travel=yaw.ToQuaternion.RotateVector(intent)*DodgeRange;
         // One committed attacker at a time. The player may be watching or
         // locked onto a different guard. Do not rotate the view on input.
         using var source=new GuardVisit(this,attackTurn>=0 ? attackTurn : opponent.Slot);
         bool incoming=WindingUp;
         dodgeSource=incoming ? opponent : null;
         blindSlip=incoming && (opponent.BlindStart || BlindAttack);
-        // A neutral retreat can otherwise pass through the attacker behind us.
-        // Stop on the near side, leaving room for the turn back into the counter.
-        if (blindSlip)
-        {
-            var offset=GuardOffset(opponent);
-            double lane=FVector.Dot(offset,travel)/DodgeRange;
-            double miss=FVector.Dot(offset,offset)-lane*lane;
-            if (lane>0 && miss<68*68)
-            {
-                double limit=lane-Math.Sqrt(68*68-miss);
-                if (limit>=18) travel*=Math.Min(1,limit/DodgeRange);
-                else travel=FVector.Normalize(FVector.Cross(new FVector(0,0,1),offset))*DodgeRange;
-            }
-        }
+        var travel=SlipPath();
         StartDodgeTravel(travel,DodgeTravel);
         // The enemy can make contact later in this same tick. Sweep the first
         // 13 cm now, never through cover. Subsequent ticks only move the remainder.
@@ -176,8 +167,6 @@ public partial class ARegionLoopDirector
         double startTime=DodgeTravel*(1-Math.Sqrt(1-portion));
         if (incoming && PunchContact-opponent.PunchTime<=dt+startTime)
             AdvanceDodgeTravel(startTime);
-        forwardSlip=intent.X>.1;
-        slipSide=Math.Abs(intent.Y)>.1 ? Math.Sign(intent.Y) : 0;
         slipMotion=!incoming ? SlipMotion.Side : CurrentBeat.Move switch
         {
             GuardMove.Hook or GuardMove.Whip or GuardMove.Fan or GuardMove.Elbow => SlipMotion.Duck,
@@ -193,6 +182,37 @@ public partial class ARegionLoopDirector
         bodyMotion?.Impulse(.54);
         if (labStepCue?.Value is { } step) UGameplayStatics.SpawnSound2D(step,.58f,.89f);
         if (labJabAir?.Value is { } cue) UGameplayStatics.SpawnSound2D(cue,.46f,1.14f);
+    }
+
+    private FVector SlipPath()
+    {
+        var travel=slipHeading.RotateVector(slipIntent)*DodgeRange;
+        // Stop short of a blind attacker, leaving space to turn for a counter.
+        if (!blindSlip || dodgeSource?.Actor is not { } guard || !Alive(guard)) return travel;
+        var offset=guard.ActorLocation-dodgeOrigin;
+        offset.Z=0;
+        double lane=FVector.Dot(offset,travel)/DodgeRange;
+        double miss=FVector.Dot(offset,offset)-lane*lane;
+        if (lane<=0 || miss>=68*68) return travel;
+        double limit=lane-Math.Sqrt(68*68-miss);
+        return limit>=18 ? travel*Math.Min(1,limit/DodgeRange)
+            : FVector.Normalize(FVector.Cross(new FVector(0,0,1),offset))*DodgeRange;
+    }
+
+    // A second key may land one or two frames after Ctrl. Complete the chord
+    // once, without turning the committed dodge or restarting its easing.
+    private void CompleteDiagonal(double dt)
+    {
+        if (labDodgeReturning || dodgeTravelAge+dt>.051 || perfectSlip ||
+            Math.Abs(slipIntent.X)>.1 && Math.Abs(slipIntent.Y)>.1) return;
+        var input=LabMoveIntent();
+        if (Math.Abs(input.X)<.1 || Math.Abs(input.Y)<.1 || FVector.Dot(slipIntent,input)<.1) return;
+        slipIntent=input;
+        var moved=player!.ActorLocation-dodgeOrigin;
+        moved.Z=0;
+        double left=1-dodgeTravelAge/dodgeDuration;
+        // Remaining fraction of the quadratic ease-out is (1-t)^2.
+        dodgePath=(SlipPath()-moved)/(left*left);
     }
 
     // Commit to the original world heading even when the hard lock rotates the camera.
@@ -217,6 +237,7 @@ public partial class ARegionLoopDirector
     {
         var pawn=player!;
         if (pawn.CharacterMovement.IsFalling()) { ClearLabSlip(); return; }
+        CompleteDiagonal(dt);
         double before=dodgeTravelAge/dodgeDuration;
         dodgeTravelAge=Math.Min(dodgeDuration,dodgeTravelAge+dt);
         double after=dodgeTravelAge/dodgeDuration;
@@ -308,7 +329,7 @@ public partial class ARegionLoopDirector
         var wrist=!lead ? new FVector(16,26,-33)
             : straight && forwardSlip ? new FVector(39-8*sweep,12+7*sweep,-12-6*sweep)
             : straight ? new FVector(36-6*sweep,10+10*sweep,-9-5*sweep)
-            : new FVector(33-5*sweep,14+9*sweep,-10-4*sweep);
+            : new FVector(33-5*sweep+6*slipIntent.X,14+9*sweep-3*slipIntent.X,-10-4*sweep-3*slipIntent.X);
         return pose with
         {
             Wrist=pose.Wrist+(wrist-pose.Wrist)*swing,
@@ -346,8 +367,11 @@ public partial class ARegionLoopDirector
         bodyEye!.FieldOfView+=(float)((forwardSlip ? 12 : 10)*drive-2.6*brake);
         EnsureLabImpactCamera();
         if (labImpactCamera is not null)
-            labImpactCamera.Rush=new FRotator((forwardSlip ? -2.6 : slipSide==0 ? 2.1 : -1.1)*catchUp,
-                -1.3*slipSide*catchUp,4.3*slipSide*catchUp);
+        {
+            double pitch=(forwardSlip ? -2.6 : -2.1)*slipIntent.X-1.1*Math.Abs(slipIntent.Y);
+            labImpactCamera.Rush=new FRotator(pitch*catchUp,
+                -1.3*slipIntent.Y*catchUp,4.3*slipIntent.Y*catchUp);
+        }
     }
 
 
@@ -396,7 +420,8 @@ public partial class ARegionHUD
         // Broad soft tails and narrower streaks share a heading. Side lanes slide
         // across the top/bottom edges instead of radiating from the reticle.
         int side=stage.LabRushSide;
-        bool retreat=side==0 && !stage.LabRushForward;
+        float depth=stage.LabRushDepth;
+        bool retreat=depth<0;
         float t=stage.LabRushPhase;
         for (int i=0;i<48;i++)
         {
@@ -416,8 +441,10 @@ public partial class ARegionHUD
             {
                 float band=(i%2==0 ? 1 : -1)*(.25f+.26f*lane);
                 x=.5f-side*(phase-.5f)*1.40f;
-                y=.5f+band*(1+.12f*(phase-.5f));
-                dx=-side; dy=band*.16f;
+                // Diagonal rush widens toward the edges or contracts on retreat.
+                float fan=.12f+depth*1.26f;
+                y=.5f+band*(1+fan*(phase-.5f));
+                dx=-side*1.40f; dy=band*fan;
             }
             float degrees=MathF.Atan2(dy*CanvasHeight,dx*CanvasWidth)*180/MathF.PI;
             float len=CanvasWidth*(.12f+.24f*lane)*(.53f+.47f*power);

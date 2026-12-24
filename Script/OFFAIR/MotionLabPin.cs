@@ -18,18 +18,39 @@ public partial class ARegionLoopDirector
     private double FinishGrip => PairedFinish ? HandSeat : !labRearFinish ? 0 : RampLab(labTakeTime,.03,.25)-RampLab(labTakeTime,FinishContact,.82);
     private double FinishDrive => RampLab(labTakeTime,.39,FinishContact)-RampLab(labTakeTime,.63,.94);
 
-    // A tap only belongs to melee when a real, unobstructed opponent is in reach.
-    private const double FinishReach=142, KneelStepReach=320;
+    // Only the aimed kneeling finish gets the extended reach.
+    private const double FinishReach=142, KneelStepReach=400;
 
-    private bool AimedAtKneel(FVector eye,FVector aim)
+    // Share the reticle sample between group selection, the prompt and E. Test
+    // the vertical span of the falling body, not just the animated chest point.
+    private void UpdateKneelAim(double dt)
     {
-        if (GuardOffset(opponent).Length()>KneelStepReach) return false;
-        var ray=LockChest-eye;
-        double depth=FVector.Dot(ray,aim);
-        if (depth<1) return false;
-        // Allow the head and torso along the same vertical line.
-        var error=ray-aim*depth;
-        return Math.Abs(error.Z)<=37 && error.X*error.X+error.Y*error.Y<=28*28;
+        opponent.KneelScore=0;
+        opponent.KneelGrace=Math.Max(0,opponent.KneelGrace-dt);
+        if (!LabGuardFinishable || !Alive(labSentry) || labSentryDown || labSentry!.ActorHiddenInGame ||
+            !Alive(controller) || RemoteActive || LabFinishing || bodyEye is null ||
+            GuardOffset(opponent).Length()>KneelStepReach)
+        {
+            opponent.KneelGrace=0;
+            return;
+        }
+        controller!.GetPlayerViewPoint(out var eye,out var view);
+        var aim=MathLibrary.GetForwardVector(view);
+        var ray=labSentry.ActorLocation-eye;
+        double xy=aim.X*aim.X+aim.Y*aim.Y;
+        if (xy<.01) return;
+        double travel=(ray.X*aim.X+ray.Y*aim.Y)/xy;
+        if (travel<=0) return;
+        double across=Math.Abs(ray.X*aim.Y-ray.Y*aim.X)/Math.Sqrt(xy);
+        double height=travel*aim.Z-ray.Z;
+        double top=LockChest.Z-labSentry.ActorLocation.Z+53;
+        double outside=Math.Max(0,Math.Max(32-height,height-top));
+        // A small release margin tolerates camera sway during a tap. It never
+        // extends reach, crosses cover or transfers to another guard.
+        double margin=opponent.KneelGrace>0 ? 16 : 0;
+        if (across>48+margin || outside>margin || !ClearLabSight(eye,LockChest)) return;
+        if (across<=48 && outside<=0) opponent.KneelGrace=.15;
+        opponent.KneelScore=2-(across+outside)/80;
     }
 
     private bool CanReachLabGuard(FVector? stableChest=null,bool allowStep=false)
@@ -47,8 +68,7 @@ public partial class ARegionLoopDirector
         if (gap<1 || gap>(allowStep ? KneelStepReach : FinishReach)) return false;
         var eye=bodyEye!.GetSocketLocation(default);
         if (gap>FinishReach)
-            return AimedAtKneel(eye,MathLibrary.GetForwardVector(controller!.ControlRotation)) &&
-                ClearLabSight(eye,LockChest);
+            return opponent.KneelScore>0 && ClearLabSight(eye,LockChest);
         // At point blank the attacking spine may pass under the lens. Use the lock anchor for a dodge finish.
         var chest=stableChest ?? labManny!.GetSocketLocation("spine_04");
         return FVector.Dot(FVector.Normalize(chest-eye),MathLibrary.GetForwardVector(controller!.ControlRotation))>.81

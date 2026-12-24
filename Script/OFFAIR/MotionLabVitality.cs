@@ -7,7 +7,7 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     internal const int LabMaxIntegrity = 100, LabFinishThreshold = 10;
-    private const int RecoveryHealth = 25, PerfectCounterDamage = 50;
+    private const int RecoveryHealth = 25, PerfectCounterDamage = 50, PerfectFinishHealth = 60;
     private const double FaultDrop=.5, FaultHold=3, FaultRise=FaultDrop+FaultHold, FaultEnd=FaultRise+FaultDrop;
     private bool LabWeak => opponent.InFault;
     private const int LabCounterDamage = 40;
@@ -16,6 +16,7 @@ public partial class ARegionLoopDirector
     {
         opponent.Health=opponent.HealthBeforeHit=LabMaxIntegrity;
         opponent.RecoveredFromFault=false;
+        opponent.KneelScore=opponent.KneelGrace=0;
         opponent.FaultCounter=SlipFinish.None;
         opponent.DamageAge=3;
     }

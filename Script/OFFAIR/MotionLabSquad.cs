@@ -30,7 +30,7 @@ public partial class ARegionLoopDirector
         internal int PunchSide;
         internal bool Closing, HammerRising;
         internal double DriveContactFrame;
-        internal double FaultAge, DamageAge;
+        internal double FaultAge, DamageAge, KneelScore, KneelGrace;
         internal bool RecoveredFromFault;
         internal SlipFinish FaultCounter;
         internal bool InFault => Health is >0 and <=LabFinishThreshold && !RecoveredFromFault;
@@ -155,6 +155,7 @@ public partial class ARegionLoopDirector
             using var visit=new GuardVisit(this,i);
             opponent.DamageAge=Math.Min(3,opponent.DamageAge+dt);
             if (!LabArena) TickLabRespawn((float)dt);
+            UpdateKneelAim(dt);
         }
     }
 
@@ -268,7 +269,7 @@ public partial class ARegionLoopDirector
     private void SelectLabTarget(bool dodging,double dt,bool attacking)
     {
         if (LabCarryBusy || LabFinishing || LabClashActive || labTakeTarget is not null ||
-            RemoteActive || labDodgeReturning || finishAfterCounter || counterLeft>0 || slipAge<SlipLength || pendingFall is not null)
+            RemoteActive || labDodgeReturning || counterLeft>0 || slipAge<SlipLength || pendingFall is not null)
         {
             if (LabTargetLocked) ResetLockGesture();
             return;
@@ -301,7 +302,7 @@ public partial class ARegionLoopDirector
         if (squad.Count<=1 || labStrikeSide!=0) return;
         controller!.GetPlayerViewPoint(out var eye,out var look);
         var aim=MathLibrary.GetForwardVector(look);
-        LabOpponent? best=null;
+        LabOpponent? best=null, body=null;
         double high=double.NegativeInfinity;
         for (int i=0;i<squad.Count;i++)
         {
@@ -309,10 +310,10 @@ public partial class ARegionLoopDirector
             if (!Alive(labSentry) || labSentry!.ActorHiddenInGame) continue;
             if (labSentryDown)
             {
-                if (LookingAtLabBody()) { best=opponent; break; }
+                if (LookingAtLabBody()) body??=opponent;
                 continue;
             }
-            var point=labSentry.ActorLocation+new FVector(0,0,146-39*RampLab(opponent.FaultPose,0,FaultDrop));
+            var point=LockChest;
             var ray=point-eye;
             double gap=ray.Length();
             if (gap<1 || !ClearLabSight(eye,point)) continue;
@@ -322,10 +323,11 @@ public partial class ARegionLoopDirector
             double score=dot+(LabMeleeEquipped && near ? .34 : 0)
                 + (Focused ? .008 : 0) - .00012*Math.Min(1500,gap);
             if (dodging && WindingUp && dot>.76) score+=2;
-            // A centred kneeling guard beats a closer bystander at the edge.
-            if (!attacking && !dodging && LabGuardFinishable && AimedAtKneel(eye,aim)) score+=1;
+            if (!attacking && !dodging && opponent.KneelScore>0) score=2+opponent.KneelScore+dot*.1;
             if (score>high) { high=score; best=opponent; }
         }
+        // Do not let a prone body earlier in the list steal an aimed E.
+        if (body is not null && (attacking || dodging || best is null || best.KneelScore<=0)) best=body;
         if (best is not null) opponent=focus=best;
     }
 

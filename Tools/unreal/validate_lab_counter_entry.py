@@ -44,6 +44,9 @@ def run():
         yield from tap('LeftControl',.075)
         check('Perfect all around '+str(yaw),mode()=='PERFECT' and rate()==1 and hp()==100 and
               'Heavy counter' in prop('PromptText') and prop('Health')==100,[state(),distance()])
+        if yaw==90:
+            check('Distinct real-time perfect cue','PERFECT' in prop('PromptText'),state())
+            yield from shot('mint-perfect')
         yield from tap('LeftMouseButton',.56)
         check('Turns to the real attacker '+str(yaw),mode()=='COUNTER' and hp()==50 and
               abs(pc.get_control_rotation().yaw%360-180)<4 and rate()==1 and free(),[state(),distance()])
@@ -66,9 +69,9 @@ def run():
         stage.look(mark+u.Vector(0,0,106))
         yield from play_time(.06)
 
-    yield from stand(345)
+    yield from stand(425)
     yield from tap('E',.05)
-    check('Too far to finish',free() and 'finish' not in prop('PromptText').lower() and distance()>340,state())
+    check('Too far to finish',free() and 'finish' not in prop('PromptText').lower() and distance()>410,state())
     yield from stand(295)
     pc.set_control_rotation(u.Rotator(yaw=150,pitch=-10))
     yield from tap('E',.05)
@@ -101,11 +104,35 @@ def run():
         check('New cover aborts without damage',hp()==6 and free() and distance()>125,[state(),distance()])
     finally:
         gate.set_actor_transform(original,False,True)
-    yield from stand(300)
+    yield from stand(390)
+    stage.look(mark+u.Vector(0,42,45))
+    yield from play_time(.055)
+    check('Reticle near the knee at 3.9m','Step in' in prop('PromptText'),[state(),distance()])
+    stage.look(mark+u.Vector(0,59,45))
+    yield from play_time(.06)
+    check('Brief aim grace','Step in' in prop('PromptText'),state())
+    yield from play_time(.16)
+    check('No stale target after grace','Step in' not in prop('PromptText'),state())
+    stage.look(mark+u.Vector(0,37,153))
+    yield from play_time(.06)
+    check('Reticle near the head at 3.9m','Step in' in prop('PromptText'),state())
     yield from tap('E',0)
     check('Retry during step',mode()=='STEP IN',state())
     yield from tap('BackSpace',.55)
     check('No stale hit or frozen movement',hp()==100 and free() and rate()==1 and mode()=='STAND',state())
+
+    mark=yield from kneel()
+    yield from stand(395)
+    stage.look(mark+u.Vector(0,-41,56))
+    yield from play_time(.04)
+    down('E',True)
+    yield 0
+    down('E',False)
+    yield from play_time(.27)
+    check('Single frame press at 3.95m starts execution',mode()=='TAKEDOWN' and
+          96<distance()<120 and hp()==6,[state(),distance()])
+    yield from play_time(2)
+    check('Wide step finish releases inputs',hp()==0 and free(),state())
 
     yield from kneel()
     yield from stage.until(lambda:hp()==25,4.)

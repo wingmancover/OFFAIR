@@ -211,6 +211,19 @@ def run():
             yield from tap('LeftMouseButton',.31)
             check('Finish setup '+str((drill,hp)),prop('LabSentryHealth')==hp,status())
         check('E offered at 1 HP','Finish' in prop('PromptText'),status())
+        if not locked and drill==2:
+            # A closer active guard overlaps the edge of the reticle. E must
+            # step to the kneeling target, not attempt to grab the other one.
+            yield from play_time(.34)
+            point=lead.get_actor_location()
+            stage.pos(point.x-355,point.y)
+            team[1].set_actor_location(point+u.Vector(-225,85,0),False,True)
+            stage.look(point+u.Vector(0,24,72))
+            yield from play_time(.08)
+            check('Distant exposed guard wins over nearby fighter',
+                  prop('LabSentryHealth')==1 and 'Step in' in prop('PromptText'),
+                  [status(),prop('LabSentryHealth'),prop('PromptText'),str(point),str(here())])
+            yield from shot('step-target-in-crowd')
         yield from tap('E',.52)
         check('E finishes the original target',prop('LabStance')=='TAKEDOWN'
               and stage.pc.is_look_input_ignored() and stage.pc.is_move_input_ignored(),status())

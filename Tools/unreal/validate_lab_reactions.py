@@ -265,7 +265,7 @@ def run():
     yield from play_time(.2)
     check('Old charge cannot hit a new sentry',hp()==100,state())
 
-    # Ordinary counter plus perfect counter is exactly the inclusive boundary.
+    # An ordinary counter leaves exactly the direct perfect-finish threshold.
     yield from reset()
     yield from play_time(.194)
     down('LeftControl',True)
@@ -284,12 +284,19 @@ def run():
     finally:
         down('LeftControl',False)
     check('60 HP opens slow E',hp()==60 and '[E]  Finish' in prop('PromptText') and .19<rate()<.21,state())
-    yield from tap('LeftMouseButton',0)
-    yield from stage.until(lambda:hp()==10,.58)
-    check('Exactly 10 HP opens E',hp()==10 and 'Finish' in prop('PromptText'),state())
-    yield from shot('exact-ten')
-    yield from tap('E',2.2)
-    check('E at 10 HP finishes once',hp()==0 and mesh().is_simulating_physics('pelvis'),state())
+    for _ in range(2):
+        down('LeftMouseButton',True)
+        yield from play_time(.018)
+        down('LeftMouseButton',False)
+        yield from play_time(.012)
+        check('Slow window ignores LMB '+str(_),hp()==60 and prop('LabStance')=='PERFECT'
+              and '[E]  Finish' in prop('PromptText') and rate()<.21,state())
+    yield from tap('E',0)
+    yield from stage.until(lambda:prop('LabStance') in ('TAKEDOWN','THROW'),.23)
+    check('E goes straight to execution at 60',hp()==60 and rate()==1,state())
+    yield from shot('direct-sixty')
+    yield from play_time(2.2)
+    check('Direct E finishes once',hp()==0 and mesh().is_simulating_physics('pelvis'),state())
 
     yield from reset()
     yield from tap('LeftMouseButton',.26)

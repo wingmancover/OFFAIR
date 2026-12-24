@@ -242,6 +242,8 @@ public partial class ARegionLoopDirector
             ClearLabFight(keepHurt: !RemoteActive && !selecting && !LabSwitching
                 && labTakeTarget is null && !labClimbing && !LabSliding);
         if (LabSettingsOpen) return;
+        // Consume the button edge even on the last frame of an E-only window.
+        if (perfectSlip && slipExecution) usePressed=false;
         TickLabSlip(delta);
         bool airborne=player!.CharacterMovement.IsFalling();
         if (!airborne) labAirSpent=false;
@@ -330,22 +332,14 @@ public partial class ARegionLoopDirector
         if (perfectSlip)
         {
             if (!ClosingForFinish && !airborne && !labCasting &&
-                (CanChainFinish && finishPressed || !LabWeak && usePressed))
-            {
-                finishAfterCounter=CanChainFinish && finishPressed;
+                (slipExecution ? finishPressed : usePressed))
                 StartFinishEntry();
-            }
             if (ClosingForFinish)
             {
                 FaceFinishTarget();
                 if (labDodgeMoving) return;
                 if (!reachable || airborne) ClearLabSlip();
-                else if (!LabGuardFinishable)
-                {
-                    bool follow=finishAfterCounter;
-                    BeginLabStrike(true);
-                    finishAfterCounter=follow;
-                }
+                else if (!slipExecution) BeginLabStrike(true);
                 else if (slipFinish==SlipFinish.Clash) BeginClashFinish();
                 else
                 {
@@ -566,15 +560,6 @@ public partial class ARegionLoopDirector
                 bodyMotion?.Impulse(LabAirStrike ? .95 : labCounterStrike || powerFist ? 1.15 :
                     PowerCross ? 1.34 : CurvedPunch ? 1.06 : RearCross ? .95 : FormStrike ? .62 : .54);
                 LabPulse=labCounterStrike || LabAirStrike || powerFist ? .18f : .095f;
-            }
-        }
-        if (finishAfterCounter && labCounterStrike && labStrikeAge>=LabStrikeContact+.09)
-        {
-            finishAfterCounter=false;
-            if (connected && LabGuardFinishable && CanReachLabGuard(LockChest))
-            {
-                FinishWeakGuard();
-                return;
             }
         }
         if (labStrikeAge<LabStrikeLength) return;

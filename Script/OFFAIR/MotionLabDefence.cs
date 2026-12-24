@@ -20,11 +20,11 @@ public partial class ARegionLoopDirector
     private enum SlipFinish { None, Chain, Clash }
     private SlipFinish slipFinish;
     private bool perfectSlip => slipFinish!=SlipFinish.None;
-    // E can queue the finish only when the approaching counter can actually
-    // expose this guard. Damage is still resolved at the fist, never on input.
-    private bool CanChainFinish => LabNeedsFinish && opponent.Health is >0 and <=LabFinishThreshold+PerfectCounterDamage;
-    private string PerfectPrompt => CanChainFinish ? "[E]  Finish" : "[LMB]  Heavy counter";
-    private bool finishAfterCounter;
+    // Decide once at contact, even if the focus effect ends before the input.
+    private bool slipExecution;
+    private string PerfectPrompt => slipExecution ? "[E]  Finish" : "PERFECT    [LMB]  Heavy counter";
+    private const double CounterWindow=.44;
+    internal float LabPerfectCounter => perfectSlip && !slipExecution ? (float)(counterLeft/CounterWindow) : 0;
     private bool ClosingForFinish => (perfectSlip || kneelEntry) && labDodgeReturning;
     private FRotator entryLook;
     private float normalSpeed, slipSpeed;
@@ -100,7 +100,7 @@ public partial class ARegionLoopDirector
         ClearRushCamera();
         labDodgeReturning=kneelEntry=forwardSlip=false;
         dodgeSource=slippedPartner=null;
-        finishAfterCounter=false;
+        slipExecution=false;
         slipFinish=SlipFinish.None;
         entryLook=default;
         RestoreSlipSpeed();
@@ -129,7 +129,11 @@ public partial class ARegionLoopDirector
             ClearRushCamera();
         }
         counterLeft=Math.Max(0,counterLeft-dt);
-        if (counterLeft<=0 && !labDodgeReturning) slipFinish=SlipFinish.None;
+        if (counterLeft<=0 && !labDodgeReturning)
+        {
+            slipFinish=SlipFinish.None;
+            slipExecution=false;
+        }
         if (labDodgeMoving) AdvanceDodgeTravel(dt);
     }
 
@@ -379,7 +383,32 @@ public partial class ARegionHUD
             float flash=MathF.Pow(focus,12);
             Box(0,0,viewW,viewH,new FLinearColor(1,.49f,.15f,.05f*focus+.22f*flash));
         }
-        if (power<=0 || stage.LabRushRay is not { } ray) return;
+        if (stage.LabRushRay is not { } ray) return;
+        // Two mint glints close towards the sight line, then fade with the
+        // heavy-counter window. They stay readable with text disabled.
+        float counter=stage.LabPerfectCounter;
+        if (counter>0)
+        {
+            float flash=MathF.Pow(counter,5);
+            float opacity=Math.Min(1,counter*3);
+            float cx=CanvasWidth*.5f, cy=CanvasHeight*.5f;
+            float scale=CanvasHeight/1080f;
+            float gap=scale*(38+92*flash);
+            float length=scale*(74+98*flash);
+            for (int i=0;i<2;i++)
+            {
+                float x=cx+(i==0 ? -1 : 1)*(gap+length*.74f);
+                void Glint(float thickness,FLinearColor ink)
+                {
+                    float height=thickness*scale;
+                    DrawTexture(ray,x-length*.5f,cy-height*.5f,length,height,
+                        0,0,1,1,ink,EBlendMode.BLEND_Translucent,1,false,i*180,new FVector2D(.5,.5));
+                }
+                Glint(84+58*flash,new FLinearColor(.01f,1,.56f,.62f*opacity));
+                Glint(16,new FLinearColor(.78f,1,.92f,opacity));
+            }
+        }
+        if (power<=0) return;
         if (stage.LabEdge is { } edge)
             DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,.38f*power));
 
@@ -416,6 +445,7 @@ public partial class ARegionHUD
             void Trail(float length,float height,float opacity,bool mist)
             {
                 var ink=focus>0 ? new FLinearColor(1,.62f,.23f,opacity)
+                    : counter>0 ? new FLinearColor(.12f,1,.61f,opacity)
                     : mist ? new FLinearColor(.13f,.56f,.77f,opacity) : new FLinearColor(.72f,.97f,1,opacity);
                 DrawTexture(ray,x*CanvasWidth-length*.5f,y*CanvasHeight-height*.5f,length,height,
                     0,0,1,1,ink,EBlendMode.BLEND_Translucent,1,false,degrees,new FVector2D(.5,.5));

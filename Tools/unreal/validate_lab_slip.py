@@ -306,10 +306,10 @@ def run():
         yield from stage.until(lambda:mesh().get_position()>.91,.67)
         yield from stage.until(lambda:mesh().get_position()<.12,.55)
 
-    def counter_to_kneel():
+    def reject_click():
         yield from tap('LeftMouseButton',0)
-        yield from stage.until(lambda:hp()<48,.56)
-        check('Overkill stops at 1 for E',hp()==1 and rate()==1 and 'Finish' in prop('PromptText'),state())
+        check('No heavy in E window',mode()=='PERFECT' and hp()==48 and rate()<.21
+              and '[E]  Finish' in prop('PromptText'),state())
 
     yield from prime(2)
     yield from play_time(.325)
@@ -369,13 +369,13 @@ def run():
     yield from prime(6)
     yield from play_time(.41)
     yield from slip()
-    yield from counter_to_kneel()
+    yield from reject_click()
     shutter=prop('TutorialGate')
     saved=shutter.get_actor_transform()
     try:
         shutter.set_actor_location(post+u.Vector(-105,0,195),False,True)
         yield from tap('E',.29)
-        check('Blocked landing still allows fist clash',mode()=='CLASH' and hp()==1 and not free(),state())
+        check('Blocked landing still allows fist clash',mode()=='CLASH' and hp()==48 and not free(),state())
         yield from play_time(2.31)
         check('Wall clash completes once and releases input',hp()==0 and rate()==1 and free(),state())
     finally:
@@ -461,11 +461,13 @@ def run():
         yield from play_time(wait)
         yield from slip()
         check('Timed slip '+str(drill), prop('Health')==100 and rate()<.8, state())
-        yield from counter_to_kneel()
-        yield from tap('E', .07)
+        yield from reject_click()
+        yield from tap('E', 0)
         expected='CLASH' if drill==6 else 'TAKEDOWN'
+        check('No punch before '+expected,mode()=='STEP IN' and hp()==48 and rate()==1,state())
+        yield from stage.until(lambda:mode()==expected,.22)
         check('E starts the finisher '+str(drill),
-              mode()==expected and rate()==1 and not free(), state())
+              mode()==expected and rate()==1 and hp()==48 and not free(), state())
         if drill!=6:
             yield from punches('white-'+str(drill),2.02)
             check('Standing chain releases control '+str(drill),hp()==0 and free() and rate()==1,state())
@@ -480,12 +482,12 @@ def run():
         ray=ray*scale+view*(ray.dot(view)*(1-scale))
         target=mesh().get_socket_location('middle_01_r')-eye
         error=(target-ray*(target.dot(view)/ray.dot(view))).length()
-        check('Right fists align '+str(drill),error<3 and target.dot(view)>12 and hp()==1,
+        check('Right fists align '+str(drill),error<3 and target.dot(view)>12 and hp()==48,
               [round(error,2),round(target.dot(view),1),state()])
         yield from shot('fist-contact-'+str(drill))
         yield from play_time(.245)
         check('Clash sustains contact before the pull',abs(mesh().get_position()-1)<.002
-              and hp()==1 and mode()=='CLASH',[clock()-contact,state()])
+              and hp()==48 and mode()=='CLASH',[clock()-contact,state()])
         for name,at in [('pull',1.25),('knee',1.55),('elbow',1.96)]:
             yield from stage.until(lambda:mesh().get_position()>=at,.60)
             yield from shot('clash-'+name)
@@ -496,9 +498,9 @@ def run():
     yield from prime(6)
     yield from play_time(.41)
     yield from slip()
-    yield from counter_to_kneel()
-    yield from tap('E', 1.40)
-    check('Knee follows the wrist pull', hp()==1 and mode()=='CLASH' and not free(), state())
+    yield from reject_click()
+    yield from tap('E', 1.50)
+    check('Knee follows the wrist pull', hp()==48 and mode()=='CLASH' and not free(), state())
     yield from tap('BackSpace', .21)
     yield from play_time(1.28)
     check('Reset during clash clears controls and contacts', free() and hp()==100 and rate()==1, state())

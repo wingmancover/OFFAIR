@@ -92,7 +92,7 @@ def run():
                 along=span.dot(lens.get_forward_vector())
                 edge=(joint('index_01')-joint('pinky_01')).dot(lens.get_up_vector())
                 check('Edge-on hand '+str(frame),along>9 and edge>3 and span.length()>12
-                      and prop('LabSentryHealth')==1,[round(along,2),round(edge,2),round(span.length(),2)])
+                      and prop('LabSentryHealth')==48,[round(along,2),round(edge,2),round(span.length(),2)])
             elif frame==41:
                 check('Hand closed at impact',span.length()<9,round(span.length(),2))
         stamp=u.GameplayStatics.get_time_seconds(stage.w)
@@ -150,11 +150,11 @@ def run():
         check(label+' perfect window',mode()=='PERFECT' and '[E]  Finish' in prop('PromptText')
               and .19<rate()<.21,state())
         yield from tap('E',0)
-        yield from stage.until(lambda:prop('LabSentryHealth')==1,.58)
-        check(label+' E lands the heavy before finishing',rate()==1 and mode()=='COUNTER',state())
+        check(label+' E steps straight in',rate()==1 and mode()=='STEP IN'
+              and prop('LabSentryHealth')==48,state())
         yield from stage.until(lambda:pc.is_move_input_ignored() and mode() in ('CLASH','TAKEDOWN','THROW'),.40)
         check(label+' owns camera and victim',pc.is_look_input_ignored() and rate()==1 and
-              prop('LabSentryHealth')==1 and not fallen(victim),state())
+              prop('LabSentryHealth')==48 and not fallen(victim),state())
         if drill==6:
             yield from stage.until(lambda:mesh(victim).get_position()>=1,.48)
             check(label+' retains knuckle collision',mode()=='CLASH',state())
@@ -308,7 +308,7 @@ def run():
             yield from stage.until(lambda:body.get_position()*60>=36,.2)
             held=u.GameplayStatics.get_time_seconds(stage.w)-touch
             check('Fingertips stay out until release',.41<=held<=.49 and
-                  min(pressed[0],middle[0],loaded[0])>50 and prop('LabSentryHealth')==1,
+                  min(pressed[0],middle[0],loaded[0])>50 and prop('LabSentryHealth')==48,
                   [round(held,3),pressed,middle,loaded])
             moving,_=yield from sample(victim,name,38,'middle_01_r')
             driven,at=yield from sample(victim,name,41,'middle_01_r','spine_04')
@@ -480,7 +480,7 @@ def run():
     yield from finish(0,'Kick setup')
     yield from counter(1,2,'Kick cancel')
     yield from stage.until(lambda:mesh(team[1]).get_position()>=2.67,3.2)
-    check('Kick armed before restart',mode()=='THROW' and prop('LabSentryHealth')==1,state())
+    check('Kick armed before restart',mode()=='THROW' and prop('LabSentryHealth')==48,state())
     yield from tap('BackSpace',.25)
     team=fresh()
     yield from play_time(.65)

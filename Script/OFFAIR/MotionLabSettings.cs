@@ -205,7 +205,7 @@ public partial class ARegionHUD
             if (i==ARegionLoopDirector.FlickRow)
             {
                 bool enabled=value!=0;
-                Label("Wheel up   Left       Wheel down   Right",left,row,21,muted);
+                Guide("WHEEL","Up  /  Left      Down  /  Right",left,row,25);
                 Box(x+363,row-15,102,30,enabled ? mint : line);
                 Dot(x+(enabled ? 449 : 379),row,10,enabled ? panel : white);
                 Label(enabled ? "ON" : "OFF",x+(enabled ? 396 : 428),row,19,enabled ? panel : white,true);
@@ -220,11 +220,11 @@ public partial class ARegionHUD
         }
         Box(x-475,y+215,950,2,line);
         if (stage.HoverReset) Box(x-475,y+218,210,60,line);
-        Label("Home   Defaults",x-370,y+248,23,stage.HoverReset ? mint : white,true);
-        Label("Arrows   Adjust       Tab   Cancel",x,y+248,22,muted,true);
-        Box(x+265,y+222,210,52,stage.HoverApply ? amber : mint);
-        const string apply = "Enter   Apply";
-        DrawText(apply,black,(x+370-WidthOf(apply,24)/2)*unit,(y+236)*unit,SmallPlayFont,unit*24/27);
+        Guide("HOME","Defaults",x-448,y+248,26);
+        Guide("ARROWS","Adjust",x-202,y+248,26);
+        Guide("TAB","Cancel",x+58,y+248,26);
+        Box(x+265,y+222,210,52,stage.HoverApply ? amber : line);
+        Guide("ENTER","Apply",x+298,y+248,26);
         if (!stage.LookPointer) return;
         float px=x+stage.LookX, py=y+stage.LookY;
         Dot(px,py,8,black);

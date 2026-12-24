@@ -95,7 +95,7 @@ public partial class ARegionLoopDirector
         if (!LabLinked) { LabMessage("Collect the earpiece + signal key"); return; }
         if (LabPuckOut)
         {
-            if (LabPuckLive) LabMessage("One camera   /   Hold E nearby to recover");
+            if (LabPuckLive) LabMessage("Pocket camera already deployed");
             return;
         }
         if (labCasting || LabNeedsBothHands || LabControls || labHoldTime>0) return;
@@ -276,7 +276,7 @@ public partial class ARegionLoopDirector
         labPuckCamera.CameraComponent.FieldOfView = 97;
         labPuckCamera.AttachToActor(labPuck,default,keep,keep,keep,false);
         if (CardDropSound is not null) UGameplayStatics.PlaySoundAtLocation(CardDropSound,spot,default,.55f,1.42f,0,null,null,null,null);
-        LabMessage("Pocket cam online   /   Tap E to link",1.45f);
+        LabMessage("Pocket cam online",1.45f);
         return true;
     }
 

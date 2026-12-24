@@ -85,9 +85,10 @@ public partial class ARegionLoopDirector
             // Uniform travel until the real timing boundary, then count down
             // the remaining perfect window. Each beat owns its own clock.
             double left=PunchContact-opponent.PunchTime;
-            frame=left<=PerfectSlipLead
-                ? 24+Math.Clamp((int)(8*(1-left/PerfectSlipLead)),0,7)
-                : 1+Math.Clamp((int)(23*opponent.PunchTime/(PunchContact-PerfectSlipLead)),0,22);
+            double lead=TellLead;
+            frame=left<=lead
+                ? 24+Math.Clamp((int)(8*(1-left/lead)),0,7)
+                : 1+Math.Clamp((int)(23*opponent.PunchTime/(PunchContact-lead)),0,22);
         }
         var from=labSentry.ActorLocation-player!.ActorLocation;
         from.Z=0;
@@ -124,21 +125,25 @@ public partial class ARegionLoopDirector
             opponent.Contact=GuardContact.Slipped;
             opponent.ChainLimit=opponent.Beat+1;
             // Contact is consumed once. Follow-ups require a fresh button press.
-            counterLeft=CounterWindow;
+            bool precise=slipAge<=(blindSlip ? BlindSlipLead : PerfectSlipLead);
+            counterLeft=precise ? CounterDuration : CounterWindow;
             // A partner may be ticking inside GuardVisit. Commit focus after
             // the entire group has ticked so neither actor advances twice.
             dodgeSource=null;
             // A regular sidestep out of view evades the blow but should not
             // grant a counter against an unrelated, selected bystander.
-            if (!Focused && slipAge>PerfectSlipLead) { counterLeft=0; return; }
+            if (!Focused && !precise) { counterLeft=0; return; }
             if (!Focused) slippedPartner=opponent;
             // Keep the incoming attack type even if that animation ends before E.
-            slipFinish=slipAge>PerfectSlipLead ? SlipFinish.None :
+            slipFinish=!precise ? SlipFinish.None :
                 HammerAttack ? SlipFinish.Clash : SlipFinish.Chain;
-            slipExecution=perfectSlip && LabNeedsFinish && opponent.Health is >0 and <=PerfectFinishHealth;
-            if (slipExecution) BeginDodgeFocus();
+            // Red enters the paired animation automatically after the squad
+            // visit has ended. Only a low-health white attack opens slow E.
+            slipExecution=slipFinish==SlipFinish.Clash ||
+                perfectSlip && LabNeedsFinish && opponent.Health is >0 and <=PerfectFinishHealth;
+            if (slipFinish==SlipFinish.Chain && slipExecution) BeginDodgeFocus();
             bool heavyReady=perfectSlip && !slipExecution;
-            if (heavyReady) bodyMotion?.Impulse(.32);
+            if (heavyReady) bodyMotion?.Impulse(.72);
             if (labStepCue?.Value is { } cue)
                 UGameplayStatics.SpawnSound2D(cue,heavyReady ? .78f : .55f,heavyReady ? 1.48f : 1.17f);
             return;
@@ -194,5 +199,9 @@ public partial class ARegionHUD
         DrawTexture(dial,x-128*scale,y-64*scale,256*scale,128*scale,
             frame%8/8f,frame/8*.25f,.125f,.25f,tint,EBlendMode.BLEND_Translucent,
             1,false,angle,new FVector2D(.5,.5));
+        // The small approach tell never asks for an early dodge.
+        if (frame>0 && stage.LabShowKeys && stage.LabDodgeReady)
+            ActionBadge("CTRL",viewW*.5f+181*MathF.Sin(a),viewH*.5f-181*MathF.Cos(a),
+                frame>=24 ? (red ? coral : amber) : white,-1,frame>=24 ? 34 : 27);
     }
 }

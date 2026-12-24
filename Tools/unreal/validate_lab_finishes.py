@@ -144,13 +144,19 @@ def run():
         yield from play_time(.31 if drill==2 else .41)
         down('LeftControl',True)
         try:
-            yield from stage.until(lambda:rate()<.8,.28)
+            if drill==6:
+                yield from stage.until(lambda:mode()=='STEP IN',.28)
+            else:
+                yield from stage.until(lambda:rate()<.8,.28)
         finally:
             down('LeftControl',False)
-        check(label+' perfect window',mode()=='PERFECT' and '[E]  Finish' in prop('PromptText')
-              and .19<rate()<.21,state())
-        yield from tap('E',0)
-        check(label+' E steps straight in',rate()==1 and mode()=='STEP IN'
+        if drill==6:
+            check(label+' red auto entry',mode()=='STEP IN' and not prop('PromptText') and rate()==1,state())
+        else:
+            check(label+' perfect window',mode()=='PERFECT' and '[E]  Finish' in prop('PromptText')
+                  and .19<rate()<.21,state())
+            yield from tap('E',0)
+        check(label+' steps straight in',rate()==1 and mode()=='STEP IN'
               and prop('LabSentryHealth')==48,state())
         yield from stage.until(lambda:pc.is_move_input_ignored() and mode() in ('CLASH','TAKEDOWN','THROW'),.40)
         check(label+' owns camera and victim',pc.is_look_input_ignored() and rate()==1 and

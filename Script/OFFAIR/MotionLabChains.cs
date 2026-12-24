@@ -54,7 +54,9 @@ public partial class ARegionLoopDirector
     private enum GuardContact { Miss, Hit, Slipped }
     private GuardBeat CurrentBeat => GuardChains[opponent.Chain][opponent.Beat];
     private bool LabPlainAttack => AdaptiveGuard && opponent.Chain is PlainJab or PlainCombination;
-    private double PunchContact => opponent.QuickReply ? .365 : LabPlainAttack
+    // Sample once per beat. Turning the camera never moves a committed hit.
+    private double PunchContact => (opponent.BlindStart ? .05 : 0)+BeatContact;
+    private double BeatContact => opponent.QuickReply ? .365 : LabPlainAttack
         ? opponent.Beat switch { 0=>OpeningContact, 1=>.46, _=>.58 } : CurrentBeat.Contact;
     private double DriveLead => CurrentBeat.Heavy && !HammerAttack ? .22 : PerfectSlipLead;
 

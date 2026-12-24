@@ -160,9 +160,22 @@ def run():
         rate=lambda:u.GameplayStatics.get_global_time_dilation(stage.w)
         down('LeftControl',True)
         try:
-            yield from stage.until(lambda:prop('LabStance')=='PERFECT',.25)
+            yield from stage.until(lambda:prop('LabStance')==('STEP IN' if drill==6 else 'PERFECT'),.25)
         finally:
             down('LeftControl',False)
+        if drill==6:
+            check('Red needs no follow-up button '+str(locked),rate()==1 and
+                  not prop('PromptText') and prop('LabSentryHealth')==100,status())
+            yield from stage.until(lambda:prop('LabStance')=='CLASH',.24)
+            yield from shot('auto-red')
+            yield from stage.until(lambda:not stage.pc.is_move_input_ignored() and
+                                   lead.skeletal_mesh_component.is_simulating_physics('pelvis'),2.7)
+            fallen=[g for g in team if g.skeletal_mesh_component.is_simulating_physics('pelvis')]
+            check('Red auto finish and lock transfer '+str(locked),fallen==[lead] and
+                  not stage.pc.is_move_input_ignored() and stage.pc.is_look_input_ignored()==locked,status())
+            if locked:
+                yield from tap('MiddleMouseButton',.04)
+            continue
         check('Ring perfect dodge '+str(drill),prop('LabStance')=='PERFECT' and rate()==1,status())
         check('Perfect offers heavy '+str(drill),'Heavy counter' in prop('PromptText'),prop('PromptText'))
         # Full health E is inert. A heavy must stay bound to the attacker.

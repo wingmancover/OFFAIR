@@ -30,6 +30,7 @@ public partial class ARegionLoopDirector
         internal int PunchSide;
         internal bool Closing, HammerRising;
         internal double DriveContactFrame;
+        internal bool BlindStart;
         internal double FaultAge, DamageAge, KneelScore, KneelGrace;
         internal bool RecoveredFromFault;
         internal SlipFinish FaultCounter;
@@ -447,6 +448,14 @@ public partial class ARegionLoopDirector
                     BeginLockTurn(MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),LockChest));
                 if (!labHideAttackText) PromptText=PerfectPrompt;
             }
+        }
+        // Do this once, outside GuardVisit, so a rear attacker owns the step
+        // even if a different guard was locked when Ctrl went down.
+        if (perfectSlip && counterLeft>0 && !labDodgeReturning &&
+            (slipFinish==SlipFinish.Clash || bufferedCounter && !slipExecution))
+        {
+            PromptText="";
+            StartFinishEntry();
         }
         PublishFocus();
     }

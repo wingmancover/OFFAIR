@@ -1,5 +1,17 @@
 # 双房间改图副本
 
+## 2026-12-24 · 侧后方反击、红光自动处决和按键图标
+
+本轮[操作与判定](../engineering/first-person-motion.md)取代下方红光需要按 E、侧后方和正面共享时限以及青绿色反击提示的描述。只改隔离测试场代码，地图、共享资产和正式双房间均未修改。
+
+Windows 托管编译通过，RegionLoopDirector.cs 原有 CS8604 警告仍在。按各项改动分批回归，背后来拳、跨步与擂台三组覆盖血条避让和轮盘图标。以下为 60 FPS 离屏 PIE 结果，使用模拟键鼠、受控站位和指定出招。图片为 960 × 540 实机截图。
+
+- [五人场背后来拳](../../Tools/unreal/validate_lab_rear.py) 18 项。在前方有人或已锁前方目标时，从背后出招，覆盖单按 Ctrl、向前及左右闪、临近接触才闪和提前点击。白光常速重击使出招者从 100 降至 50，红光无需按键，只有来拳者倒地。另有一轮正常分工下的身后预警。
+- [侧向、背后及跨步](../../Tools/unreal/validate_lab_counter_entry.py) 41 项。检查自由视角及锁定旁人时的红光处决、旁人血量、输入恢复、远距离瞄准、Tab 键位表与两页轮盘。处决释放移动权时立即核验，避免把下一个敌人的攻击硬直误算为处决未归还输入。
+- [五人擂台](../../Tools/unreal/validate_melee_arena.py) 79 项。无锁定及锁定下红光自动进对拳，结束释放操作。第一次跑随机对战，23 秒内没有出现满足距离条件的双人压近。保留原验收条件，重跑时通过。
+- [闪避](../../Tools/unreal/validate_lab_slip.py) 222 项、[处决轮换](../../Tools/unreal/validate_lab_finishes.py) 219 项、[受击反应](../../Tools/unreal/validate_lab_reactions.py) 76 项、[小队与锁定](../../Tools/unreal/validate_lab_squad.py) 88 项。保留白光低血慢动作 E 处决、常速重击、普通闪避和失衡起身后的规则。
+- [摄像头](../../Tools/unreal/validate_lab_pocket.py) 67 项。首次有一次遮挡后按住 E 的组合检查失败，补记受击、镜头、移动和遮挡物位置后原条件重跑通过。两项偶发失败均未确认根因。[设置](../../Tools/unreal/validate_lab_settings.py) 28 项。检查入场、来招、反击、处决、键位表、轮盘、设备交互和设置截图。未验证真人连续操作、其他帧率、打包或 macOS。
+
 ## 2026-12-23 · 完美闪避直接处决与远距离瞄准
 
 本轮更新[近战交互](../engineering/first-person-motion.md)，取代上一轮的慢动作左键重击、E 补拳再处决和 3.2 米范围。Windows 托管编译通过。以下为固定 60 FPS 离屏 PIE 的模拟按键检查，使用受控站位和出招。

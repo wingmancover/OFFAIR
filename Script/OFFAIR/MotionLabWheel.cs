@@ -171,11 +171,13 @@ public partial class ARegionHUD
         string availability=slot==3 ? (stage.HasGun ? stage.LabAmmoReadout : "AT THE RANGE")
             : "BOXING";
         if (ability) availability=slot==3 ? "FREE HAND" : !stage.LabLinked ? "SIGNAL KEY"
-            : stage.LabPuckOut ? "DEPLOYED" : "Q   /   1 OF 1";
+            : stage.LabPuckOut ? "DEPLOYED" : "1 OF 1";
         Center(!ready ? "UNAVAILABLE" : slot==equipped ? "EQUIPPED" : "SELECT",cy-53,20,accent);
         Center(name,cy-6,43,white);
         Stroke(cx-32,cy+26,cx+32,cy+26,accent,3);
-        Center(availability,cy+57,22,white);
+        if (ability && slot==2 && ready)
+            Guide("Q",availability,cx-50,cy+57,27);
+        else Center(availability,cy+57,22,white);
         for (int i=ability ? 2 : 1;i<=3;i+=ability ? 1 : 2)
         {
             float x=cx+(i==3 ? 230 : -230);
@@ -185,10 +187,10 @@ public partial class ARegionHUD
             var light=i==slot ? accent : unlocked ? mint : amber;
             if (ability) LabAbilityIcon(i,x,cy-11,ink,light);
             else LabWheelIcon(i,x,y-11,ink,light);
-            var label=i==1 ? "1   FISTS"
-                : unlocked ? "3   HUSH" : "3   LOCKED";
+            var label=i==1 ? "FISTS" : unlocked ? "HUSH" : "LOCKED";
             if (ability) label=i==2 ? "POCKET CAM" : "STOW";
-            Label(label,x,y+40,21,unlocked ? white : amber,true);
+            else InputGlyph(i==1 ? "1" : "3",x-WidthOf(label,21)/2-16,y+40,24,unlocked ? white : amber);
+            Label(label,ability ? x : x+16,y+40,21,unlocked ? white : amber,true);
             if (i==equipped) Box(x-13,y+65,26,4,mint);
         }
         if (hover!=0)
@@ -199,8 +201,9 @@ public partial class ARegionHUD
             Dot(x,y,7,white);
             Dot(x,y,4,accent);
         }
-        Center(ability ? "RMB    /    WEAPONS" : "RMB    /    ABILITIES",cy+372,24,accent);
-        Center("MOVE MOUSE TO SELECT     /     RELEASE TAB TO EQUIP",cy+410,20,white);
+        Guide("RMB",ability ? "Weapons" : "Abilities",cx-248,cy+382);
+        Guide("MOUSE","Select",cx-62,cy+382);
+        Guide("TAB","Release to equip",cx+83,cy+382);
     }
 
     private void LabAbilityIcon(int slot,float x,float y,FLinearColor ink,FLinearColor light)

@@ -74,7 +74,7 @@ public partial class ARegionLoopDirector
         {
             LabLinked = true;
             labInspect = 1.25f;
-            LabMessage("SIGNAL KEY   /   [Q] Throw cam    [E] Hack");
+            LabMessage("Signal key acquired");
             return;
         }
         if (SecurityDisabled && !HasGun && LabPickup(LabUnlock,"Take HUSH   /   suppressed pistol",interact))
@@ -275,6 +275,8 @@ public partial class ARegionHUD
         }
         bool remote = stage.RemoteActive;
         var tint = remote ? amber : mint;
+        // The gear row also remains visible after leaving combat with damage.
+        float healthY=stage.LabArena ? 134 : 225;
         bool hush = !stage.CarryingLabSentry && !remote && !stage.LabSwitching && stage.LabTool==3 && stage.HasGun;
         float shade = Math.Max(stage.LabShade,stage.LabScanning ? .34f : hush ? .24f*stage.LabAim : 0);
         if (shade>0 && stage.LabEdge is { } edge)
@@ -297,9 +299,9 @@ public partial class ARegionHUD
             if (stage.Health<100)
             {
                 float width = Math.Clamp(stage.Health,0,100)*2;
-                Box(46,134,200,6,shadow);
-                Box(46,134,width,6,stage.Health<=30 ? coral : mint);
-                Label($"{stage.Health:0} HP",258,143,19,white);
+                Box(46,healthY,200,6,shadow);
+                Box(46,healthY,width,6,stage.Health<=30 ? coral : mint);
+                Label($"{stage.Health:0} HP",258,healthY+9,19,white);
             }
             if (stage.Health is >0 and <=30 && stage.LabStagger<=0)
                 Center("LOW HEALTH",viewH*.69f,21,coral);
@@ -328,33 +330,44 @@ public partial class ARegionHUD
                 DrawLabThreat(stage);
             }
         }
-        if (stage.LabInvulnerable && !remote)
-            Label("INVULNERABLE",46,145,18,mint);
+        if (stage.LabInvulnerable && !remote && (stage.LabArena || showHealth))
+            Label("INVULNERABLE",46,healthY+11,18,mint);
         bool inFight=showHealth && stage.LabTool==1 && !stage.LabScanning && !stage.LabSwitching;
         if (stage.LabArena)
         {
             int left=stage.ArenaRemaining;
             bool cleared=left==0;
             Label("MELEE   /   05",46,49,21,mint);
-            Label(stage.FacingPracticeBag ? $"Training dummy    /    {stage.PracticeHits} hits" :
-                cleared ? "Ring clear" : stage.ArenaLive ? $"{left}    /    5    remaining" :
-                "[W]   Step forward to fight",46,88,27,white);
-            string retry="[BACKSPACE]    Reset";
-            Label(retry,viewW-46-WidthOf(retry,21),50,21,white);
-            if (stage.FacingPracticeBag)
-                Center("LMB   Strike      Hold   Heavy",viewH-62,22,white);
-            else if (!stage.ArenaLive)
+            if (stage.ArenaLive || stage.FacingPracticeBag)
+                Label(stage.FacingPracticeBag ? $"Training dummy    /    {stage.PracticeHits} hits" :
+                    cleared ? "Ring clear" : $"{left}    /    5    remaining",46,88,27,white);
+            else
             {
-                Label("[D]   Training dummy on right",46,186,20,mint);
-                Center("MMB   Lock      Wheel up / down   Switch left / right      O   Settings",viewH-100,21,mint);
-                Center("LMB   Strike      Hold   Heavy      CTRL   Dodge      E   Break / Finish",viewH-62,22,white);
+                Guide("W","Enter ring",46,88);
+                Guide("D","Training dummy",46,187);
+            }
+            Guide("BACKSPACE","Reset",viewW-258,50,24);
+            if (!stage.ArenaLive)
+            {
+                float x=viewW-258;
+                Guide("LMB","Strike",x,109);
+                Guide("CTRL","Dodge",x,152);
+                Guide("E","Break / finish",x,195);
+                Guide("MMB","Lock",x,238);
+                Guide("WHEEL","Cycle target",x,284);
+                Guide("O","Settings",x,330);
             }
         }
         else if (!inFight)
         {
             Stroke(46,36,46,110,tint,3);
             Label(remote ? (stage.LabPuckRemote ? "POCKET CAM    /    LIVE" : "CAM  01    /    LIVE") : stage.LabScanning ? "SIGNAL KEY    /    SCAN" : "STAGE  03    /    MOVEMENT",66,50,22,tint);
-            Label(remote ? "Mouse to pan    /    Q to disconnect" : stage.LabScanning ? (stage.LabPuckScan ? "Pocket camera" : "Overhead camera") : stage.LabObjective,66,90,29,white);
+            if (remote)
+            {
+                Guide("MOUSE","Pan",66,90);
+                Guide("Q","Disconnect",190,90);
+            }
+            else Label(stage.LabScanning ? (stage.LabPuckScan ? "Pocket camera" : "Overhead camera") : stage.LabObjective,66,90,29,white);
             string state = remote ? "LINKED" : $"{stage.LabStance}    {stage.LabSpeed / 100:0.0} m/s";
             Label(state,viewW-48-WidthOf(state,25),52,25,tint);
         }
@@ -365,21 +378,25 @@ public partial class ARegionHUD
         }
         else if (stage.CarryingLabSentry)
         {
-            if (stage.LabStance=="CARRY") Key("E","Put down sentry",46,viewH-56);
+            if (stage.LabStance=="CARRY") Guide("E","Put down",47,191);
         }
         else if (!stage.LabArena && !inFight)
         {
-            string rounds = stage.HasGun ? stage.LabAmmoReadout : "LOCKED";
             if (hush || stage.LabInfinite)
             {
-                string supply = (hush ? "[R]  Reload      " : "") + (stage.LabInfinite ? "[I]  Infinite ON" : "[I]  Infinite OFF");
-                Label(supply,viewW-48-WidthOf(supply,22),95,22,stage.LabInfinite ? amber : mint);
+                if (hush) Guide("R","Reload",viewW-360,98,25);
+                Guide("I",stage.LabInfinite ? "Infinite ON" : "Infinite OFF",viewW-205,98,25);
             }
-            float x = Key("1","Fists",46,viewH-56,28,stage.LabTool==1);
-            x = Key("3","HUSH  " + rounds,x,viewH-56,28,stage.LabTool==3);
-            if (stage.LabLinked) x = Key(stage.LabPuckOut ? "CAM" : "Q",stage.LabPuckAction,x,viewH-56);
-            x = Key("TAB","Hold for gear",x,viewH-56);
-            Key("O","Settings",x,viewH-56);
+            Guide("1","Fists",47,150,25);
+            Guide("3",stage.HasGun ? "HUSH   "+stage.LabAmmoReadout : "HUSH   Locked",161,150,25);
+            if (stage.LabLinked)
+            {
+                if (stage.LabPuckOut) Label(stage.LabPuckAction,452,150,20,mint);
+                else Guide("Q",stage.LabPuckAction,452,150,25);
+            }
+            Guide("TAB","Gear",viewW-322,146,25);
+            Guide("O","Settings",viewW-180,146,25);
+            if (stage.LabOffline==stage.LabDrones.Count) Guide("BACKSPACE","Replay",viewW-252,195,25);
             int seconds = stage.LabSentryCountdown;
             if (seconds>=0)
             {
@@ -411,30 +428,9 @@ public partial class ARegionHUD
             if (stage.LabPulse > 0 || stage.LabPanelInSight)
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
-        float promptY=viewH*(inFight ? .78f : .63f);
-        if (!stage.LabSignalLocked && !string.IsNullOrEmpty(stage.PromptText)) Center(stage.PromptText,promptY,27,white);
-        float progress = stage.LabCarryFraction;
-        if (progress>0)
-        {
-            Box(cx-104,promptY+35,208,4,shadow);
-            Box(cx-104,promptY+35,208*progress,4,amber);
-        }
+        DrawContextCue(stage);
         if (stage.LabToast.Length>0 && !stage.LabReloading && (!inFight || stage.LabToast!="STAGE  03   /   motion test"))
-            Center(stage.LabToast,viewH-123,24,mint);
-        if (stage.LabControls)
-        {
-            Box(cx-365,cy-246,730,492,shadow);
-            string[] lines = {"HOLD TAB   /   GEAR      RMB   /   ABILITIES","W + HOLD SHIFT   Sprint forward",
-                "C    Sneak    /    slide while sprinting","SPACE    Jump    /    vault or climb at a ledge",
-                "E    Use / finish    F    Crouched rear takedown","Q    Throw cam / disconnect    E    Hack camera",
-                "HOLD E   Recover cam     H   Attack prompts",
-                "1  Fists    LMB  Strike / Counter    Hold  Heavy",
-                "WASD + CTRL   Dodge      CTRL   Step back",
-                "Perfect dodge   LMB Heavy   /   Slow time   E only",
-                "3  HUSH   RMB  Aim     LMB  Fire",
-                "Hold E  Carry    E  Drop    MMB  Lock    Wheel  Switch",
-                "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};
-            for (int row=0;row<lines.Length;row++) Center(lines[row],cy-216+36*row,24,row==0 ? mint : white);
-        }
+            Center(stage.LabToast,viewH*.18f,23,mint);
+        if (stage.LabControls) DrawControlCard();
     }
 }

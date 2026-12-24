@@ -5,7 +5,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from validate_motion_lab import stage, check, prop, down, play_time, tap, shot, solo_drill
+from validate_motion_lab import stage, check, prop, down, play_time, tap, shot, position, face, solo_drill
 from validate_lab_sentry import sentry
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabCounterEntryPIE'
@@ -17,6 +17,24 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    yield from tap('Tab')
+    yield from shot('keys')
+    yield from tap('Tab')
+    yield from position(2070,0)
+    yield from face(prop('LabReceiver'))
+    yield from tap('E',.4)
+    check('Kit ready for ability glyph',prop('LabLinked'))
+    down('Tab',True)
+    try:
+        yield from play_time(.32)
+        check('Gear wheel holds look',stage.pc.is_look_input_ignored())
+        yield from shot('keys-wheel')
+        yield from tap('RightMouseButton',.08)
+        yield from shot('keys-abilities')
+    finally:
+        down('Tab',False)
+    yield from play_time(.12)
+    check('Closing gear returns look',not stage.pc.is_look_input_ignored())
     yield from solo_drill()
     stage.d.set_editor_property('LabAttackDrill',2)
     pc=stage.pc
@@ -46,7 +64,7 @@ def run():
               'Heavy counter' in prop('PromptText') and prop('Health')==100,[state(),distance()])
         if yaw==90:
             check('Distinct real-time perfect cue','PERFECT' in prop('PromptText'),state())
-            yield from shot('mint-perfect')
+            yield from shot('counter-pulse')
         yield from tap('LeftMouseButton',.56)
         check('Turns to the real attacker '+str(yaw),mode()=='COUNTER' and hp()==50 and
               abs(pc.get_control_rotation().yaw%360-180)<4 and rate()==1 and free(),[state(),distance()])
@@ -173,12 +191,17 @@ def run():
         finally:
             down('LeftControl',False)
             down('A',False)
-        check('Off-target rear red '+str(lock),mode()=='PERFECT' and rate()==1 and
-              'Heavy counter' in prop('PromptText') and prop('Health')==100,state())
-        yield from tap('LeftMouseButton',.57)
-        check('Return to attacker '+str(lock),hp()==50 and pc.is_look_input_ignored()==lock and
-              not pc.is_move_input_ignored() and abs((pc.get_control_rotation().yaw+180)%360-180)<7,state())
-        yield from play_time(.39)
+        yield from stage.until(lambda:mode()=='CLASH',.4)
+        check('Off-target rear red '+str(lock),rate()==1 and hp()==100 and
+              abs((pc.get_control_rotation().yaw+180)%360-180)<7 and
+              pc.is_move_input_ignored() and pc.is_look_input_ignored(),state())
+        # Sample on release. Waiting another half-second allows the fresh
+        # attacker to land a new strike, legitimately taking movement back.
+        yield from stage.until(lambda:not pc.is_move_input_ignored() and
+                               team[0].skeletal_mesh_component.is_simulating_physics('pelvis'),2.7)
+        fallen=[g for g in team if g.skeletal_mesh_component.is_simulating_physics('pelvis')]
+        check('Rear auto clash drops only attacker '+str(lock),fallen==team[:1] and
+              not pc.is_move_input_ignored() and pc.is_look_input_ignored()==lock,state())
         if lock:
             yield from tap('MiddleMouseButton',.02)
         stage.look(team[1].get_actor_location()+u.Vector(0,0,136))

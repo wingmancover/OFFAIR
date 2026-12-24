@@ -151,10 +151,10 @@ def run():
     yield from play_time(.55)
     check('An undodged punch still hits', prop('Health')==82 and rate()==1, state())
 
-    def slip():
+    def slip(auto=False):
         down('LeftControl', True)
         try:
-            yield from stage.until(lambda: mode()=='PERFECT', .28)
+            yield from stage.until(lambda: mode()==('STEP IN' if auto else 'PERFECT'), .28)
         finally:
             down('LeftControl', False)
 
@@ -368,13 +368,12 @@ def run():
     # The red fist clash does not require a free shoulder-throw landing lane.
     yield from prime(6)
     yield from play_time(.41)
-    yield from slip()
-    yield from reject_click()
+    yield from slip(auto=True)
     shutter=prop('TutorialGate')
     saved=shutter.get_actor_transform()
     try:
         shutter.set_actor_location(post+u.Vector(-105,0,195),False,True)
-        yield from tap('E',.29)
+        yield from play_time(.34)
         check('Blocked landing still allows fist clash',mode()=='CLASH' and hp()==48 and not free(),state())
         yield from play_time(2.31)
         check('Wall clash completes once and releases input',hp()==0 and rate()==1 and free(),state())
@@ -459,14 +458,15 @@ def run():
     for drill, wait in [(2,.325), (14,.44), (6,.41)]:
         yield from prime(drill)
         yield from play_time(wait)
-        yield from slip()
-        check('Timed slip '+str(drill), prop('Health')==100 and rate()<.8, state())
-        yield from reject_click()
-        yield from tap('E', 0)
+        yield from slip(auto=drill==6)
+        check('Timed slip '+str(drill), prop('Health')==100 and (rate()==1 if drill==6 else rate()<.8), state())
+        if drill!=6:
+            yield from reject_click()
+            yield from tap('E', 0)
         expected='CLASH' if drill==6 else 'TAKEDOWN'
         check('No punch before '+expected,mode()=='STEP IN' and hp()==48 and rate()==1,state())
         yield from stage.until(lambda:mode()==expected,.22)
-        check('E starts the finisher '+str(drill),
+        check('Correct finisher '+str(drill),
               mode()==expected and rate()==1 and hp()==48 and not free(), state())
         if drill!=6:
             yield from punches('white-'+str(drill),2.02)
@@ -497,9 +497,8 @@ def run():
 
     yield from prime(6)
     yield from play_time(.41)
-    yield from slip()
-    yield from reject_click()
-    yield from tap('E', 1.50)
+    yield from slip(auto=True)
+    yield from play_time(1.58)
     check('Knee follows the wrist pull', hp()==48 and mode()=='CLASH' and not free(), state())
     yield from tap('BackSpace', .21)
     yield from play_time(1.28)
@@ -526,26 +525,22 @@ def run():
     yield from play_time(.21)
     stage.pos(post.x+165,post.y)
     yield from play_time(.20)
-    yield from slip()
+    yield from slip(auto=True)
     mark=stage.p.get_actor_location()
-    down('LeftMouseButton',True)
     progress=[]
-    try:
-        for _ in range(16):
-            yield 0
-            progress.append([mode(),round((stage.p.get_actor_location()-mark).length(),1)])
-            if mode()=='COUNTER':
-                break
-    finally:
-        down('LeftMouseButton',False)
+    for _ in range(16):
+        yield 0
+        progress.append([mode(),round((stage.p.get_actor_location()-mark).length(),1)])
+        if mode()=='CLASH':
+            break
     gap=stage.p.get_actor_location()-sentry().get_actor_location()
     moved=(stage.p.get_actor_location()-mark).length()
-    check('Long red counter closes smoothly',mode()=='COUNTER' and hp()==100 and free()
+    check('Long red auto entry closes smoothly',mode()=='CLASH' and hp()==100 and not free()
           and moved>90 and abs(math.hypot(gap.x,gap.y)-114)<2
           and 4<=sum(m=='STEP IN' for m,x in progress)<=10
           and max(abs(a[1]-b[1]) for a,b in zip(progress,progress[1:]))<38,[progress,str(gap),state()])
-    yield from play_time(.88)
-    check('Long red entry releases controls',hp()==50 and free(),state())
+    yield from play_time(2.42)
+    check('Long red entry releases controls',hp()==0 and free(),state())
 
     yield from reset(2)
     yield from play_time(.325)

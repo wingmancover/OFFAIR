@@ -241,11 +241,17 @@ public partial class ARegionHUD
         Dot(x,y,3,core);
         float bx=x+radius+39, by=y-38;
         Stroke(x+radius,y,bx,y-28,signal,2);
-        float width=WidthOf(stage.PromptText,24)+48;
+        bool recover=stage.LabPuckScan && stage.PromptText.Contains("recover");
+        float width=recover ? 294 : 154;
         Box(bx,by-26,width,74,new FLinearColor(.003f,.025f,.031f,.88f));
         Box(bx,by-26,4,74,signal);
         Label(stage.LabPuckScan ? "POCKET CAM" : "CAM  01",bx+17,by-6,18,signal);
-        Label(stage.PromptText,bx+17,by+24,24,white);
+        Guide("E","Link",bx+17,by+24,25);
+        if (recover)
+        {
+            ActionBadge("E",bx+137,by+21,amber,stage.LabRecoverFraction,24);
+            Label("Hold to recover",bx+164,by+21,17,white);
+        }
         if (stage.LabRecoverFraction>0)
         {
             Box(bx,by+46,width,6,shadow);

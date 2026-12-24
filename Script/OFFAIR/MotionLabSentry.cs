@@ -237,6 +237,7 @@ public partial class ARegionLoopDirector
         int side = beat.Side;
         opponent.Contact = GuardContact.Miss;
         opponent.Closing = false;
+        opponent.BlindStart=BlindAttack;
         opponent.PunchSide = side;
         opponent.PunchTime=0;
         PlanLabStep();
@@ -285,8 +286,6 @@ public partial class ARegionLoopDirector
             if (squad.Count>1 && opponent.Slot!=attackTurn) return;
             if (!CanCommit || opponent.PunchTime<0 || (!exposed && !CanStartLabStep(toBody))) return;
             ChooseLabChain();
-            if (!facing && labStrikeSide==0 && !LookingAtLabAttack(toBody))
-                LabMessage("Sentry   /   Face the attack",.54f);
         }
 
         double previous = opponent.PunchTime;

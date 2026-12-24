@@ -89,7 +89,7 @@ public partial class ARegionLoopDirector
                 opponent.ContactRun>=2 || opponent.OpeningTime>0 || opponent.Blocked>.4);
             // Prefer a visible replacement to an unseen punch behind the player.
             // Recheck only between attacks so turning cannot cancel a committed move.
-            bool canSwitch=opponent.PunchSide==0 && leadAge>.48;
+            bool canSwitch=opponent.PunchSide==0 && leadAge>.48 && blindTell<=0;
             bool exposedBack=canSwitch && Math.Abs(GuardBearing(lead))>80;
             if (exposedBack && Math.Abs(GuardBearing(wing))>80 && outer is not null &&
                 Math.Abs(GuardBearing(outer))<=80) (wing,outer)=(outer,wing);

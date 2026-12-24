@@ -147,7 +147,10 @@ def run():
         check('A blocked tap stays on foot',body() and nodes()==[cam])
         down('E',True)
         yield from play_time(.22)
-        check('Blocked portable lens stays disconnected',body() and 'Hack pocket' not in prop('PromptText'))
+        check('Blocked portable lens stays disconnected',body() and 'Hack pocket' not in prop('PromptText'),
+              [prop('LabStance'),prop('Health'),prop('RemoteActive'),prop('PromptText'),
+               pc.is_move_input_ignored(),pc.is_look_input_ignored(),
+               round((panel.get_actor_location()-center).length()),prop('LabAlert')])
         panel.set_actor_transform(saved,False,True)
         yield from play_time(.26)
         check('Held E cannot link when cover clears',body() and 'Hack pocket' in prop('PromptText'))

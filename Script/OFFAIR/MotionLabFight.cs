@@ -329,10 +329,15 @@ public partial class ARegionLoopDirector
             AdvanceLabClash(strikeDelta,facing);
             return;
         }
+        // Accept one fresh click just before blind contact. Holding attack
+        // through the dodge never queues a hit, and a whiff spends nothing.
+        if (blindSlip && dodgeSource is { } source && usePressed &&
+            source.PunchSide!=0 && slipAge<SlipWindow)
+            bufferedCounter=true;
         if (perfectSlip)
         {
             if (!ClosingForFinish && !airborne && !labCasting &&
-                (slipExecution ? finishPressed : usePressed))
+                (slipExecution ? finishPressed : usePressed || bufferedCounter))
                 StartFinishEntry();
             if (ClosingForFinish)
             {
@@ -366,7 +371,7 @@ public partial class ARegionLoopDirector
         }
         else if (melee && slipPressed && !labCounterStrike && dodgeCooldown<=0 && slipAge>=SlipLength
             && !player!.CharacterMovement.IsFalling() && !labCasting)
-            BeginLabSlip();
+            BeginLabSlip(delta);
         else if (labStrikeSide!=0)
         {
             // Keep at most one follow-up, even if the next tap precedes contact.

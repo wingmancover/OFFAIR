@@ -71,7 +71,8 @@ public partial class ARegionHUD
         // Ease the strip back onto the head as it moves away from the reticle.
         float side=Math.Max(0,Math.Abs(cx-viewW*.5f)-w*.5f-48);
         float lift=Math.Clamp((255-side)/90,0,1)*Math.Clamp((viewH*.5f+200-y)/180,0,1);
-        y-=Math.Max(0,y-(viewH*.5f-190))*lift;
+        // Leave the outer Ctrl keycap clear of the strip and its HP digits.
+        y-=Math.Max(0,y-(viewH*.5f-230))*lift;
         if (stage.LabArena)
         {
             // Reserve room for the shield, HP number and weak-state caption.

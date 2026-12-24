@@ -12,6 +12,8 @@ public partial class ARegionLoopDirector
     private double dodgeCooldown, dodgeTravelAge, dodgeDuration;
     private bool labDodgeMoving, labDodgeReturning, forwardSlip, kneelEntry;
     private LabOpponent? dodgeSource;
+    private bool blindSlip, bufferedCounter;
+    private double CounterDuration => blindSlip ? .64 : CounterWindow;
     private FVector dodgeOrigin, dodgePath;
     private SlipMotion slipMotion;
     private int slipSide;
@@ -24,13 +26,15 @@ public partial class ARegionLoopDirector
     private bool slipExecution;
     private string PerfectPrompt => slipExecution ? "[E]  Finish" : "PERFECT    [LMB]  Heavy counter";
     private const double CounterWindow=.44;
-    internal float LabPerfectCounter => perfectSlip && !slipExecution ? (float)(counterLeft/CounterWindow) : 0;
+    internal float LabPerfectCounter => perfectSlip && !slipExecution ? (float)(counterLeft/CounterDuration) : 0;
     private bool ClosingForFinish => (perfectSlip || kneelEntry) && labDodgeReturning;
     private FRotator entryLook;
     private float normalSpeed, slipSpeed;
     private double SlipWeight => RampLab(slipAge,0,.085)-RampLab(slipAge,.20,SlipLength);
 
-    private const double FocusSeconds=.85, PerfectSlipLead=.16;
+    private const double FocusSeconds=.85, PerfectSlipLead=.16, BlindSlipLead=.22;
+    private bool BlindAttack => Math.Abs(GuardBearing(opponent))>80;
+    private double TellLead => opponent.BlindStart || BlindAttack ? BlindSlipLead : PerfectSlipLead;
     private UAudioComponent? labHeartbeat;
     internal float LabFocusFraction => (float)(slowLeft/FocusSeconds);
     private double RushDrive => RampLab(slipAge,0,.057)-RampLab(slipAge,.105,.32);
@@ -100,6 +104,7 @@ public partial class ARegionLoopDirector
         ClearRushCamera();
         labDodgeReturning=kneelEntry=forwardSlip=false;
         dodgeSource=slippedPartner=null;
+        blindSlip=bufferedCounter=false;
         slipExecution=false;
         slipFinish=SlipFinish.None;
         entryLook=default;
@@ -133,11 +138,12 @@ public partial class ARegionLoopDirector
         {
             slipFinish=SlipFinish.None;
             slipExecution=false;
+            if (dodgeSource is null) blindSlip=bufferedCounter=false;
         }
         if (labDodgeMoving) AdvanceDodgeTravel(dt);
     }
 
-    private void BeginLabSlip()
+    private void BeginLabSlip(double dt)
     {
         var intent=LabMoveIntent();
         if (intent.Length()<.01) intent=new FVector(-1,0,0);
@@ -146,12 +152,34 @@ public partial class ARegionLoopDirector
         dodgeOrigin=pawn.ActorLocation;
         var yaw=new FRotator(0,controller!.ControlRotation.Yaw,0);
         dodgeCooldown=DodgeCooldown;
-        StartDodgeTravel(yaw.ToQuaternion.RotateVector(intent)*DodgeRange,DodgeTravel);
+        var travel=yaw.ToQuaternion.RotateVector(intent)*DodgeRange;
         // One committed attacker at a time. The player may be watching or
         // locked onto a different guard. Do not rotate the view on input.
         using var source=new GuardVisit(this,attackTurn>=0 ? attackTurn : opponent.Slot);
-        bool incoming=WindingUp && LabGuardAggressive;
+        bool incoming=WindingUp;
         dodgeSource=incoming ? opponent : null;
+        blindSlip=incoming && (opponent.BlindStart || BlindAttack);
+        // A neutral retreat can otherwise pass through the attacker behind us.
+        // Stop on the near side, leaving room for the turn back into the counter.
+        if (blindSlip)
+        {
+            var offset=GuardOffset(opponent);
+            double lane=FVector.Dot(offset,travel)/DodgeRange;
+            double miss=FVector.Dot(offset,offset)-lane*lane;
+            if (lane>0 && miss<68*68)
+            {
+                double limit=lane-Math.Sqrt(68*68-miss);
+                if (limit>=18) travel*=Math.Min(1,limit/DodgeRange);
+                else travel=FVector.Normalize(FVector.Cross(new FVector(0,0,1),offset))*DodgeRange;
+            }
+        }
+        StartDodgeTravel(travel,DodgeTravel);
+        // The enemy can make contact later in this same tick. Sweep the first
+        // 13 cm now, never through cover. Subsequent ticks only move the remainder.
+        double portion=13/Math.Max(13,travel.Length());
+        double startTime=DodgeTravel*(1-Math.Sqrt(1-portion));
+        if (incoming && PunchContact-opponent.PunchTime<=dt+startTime)
+            AdvanceDodgeTravel(startTime);
         forwardSlip=intent.X>.1;
         slipSide=Math.Abs(intent.Y)>.1 ? Math.Sign(intent.Y) : 0;
         slipMotion=!incoming ? SlipMotion.Side : CurrentBeat.Move switch
@@ -331,6 +359,11 @@ public partial class ARegionLoopDirector
             return;
         }
         if (labDodgeReturning || slipAge<=0 || slipAge>=SlipLength) return;
+        double snap=LabPerfectCounter;
+        // Plant the foot and spring back at normal world speed.
+        double catchBeat=Math.Pow(snap,8);
+        bodyEye!.FieldOfView-=(float)(6*catchBeat);
+        offset.X+=3.6*catchBeat;
         double drive=RushDrive;
         double brake=RampLab(slipAge,.14,.235)-RampLab(slipAge,.235,SlipLength);
         double catchUp=drive-.42*brake;
@@ -384,29 +417,14 @@ public partial class ARegionHUD
             Box(0,0,viewW,viewH,new FLinearColor(1,.49f,.15f,.05f*focus+.22f*flash));
         }
         if (stage.LabRushRay is not { } ray) return;
-        // Two mint glints close towards the sight line, then fade with the
-        // heavy-counter window. They stay readable with text disabled.
         float counter=stage.LabPerfectCounter;
         if (counter>0)
         {
-            float flash=MathF.Pow(counter,5);
-            float opacity=Math.Min(1,counter*3);
-            float cx=CanvasWidth*.5f, cy=CanvasHeight*.5f;
-            float scale=CanvasHeight/1080f;
-            float gap=scale*(38+92*flash);
-            float length=scale*(74+98*flash);
-            for (int i=0;i<2;i++)
-            {
-                float x=cx+(i==0 ? -1 : 1)*(gap+length*.74f);
-                void Glint(float thickness,FLinearColor ink)
-                {
-                    float height=thickness*scale;
-                    DrawTexture(ray,x-length*.5f,cy-height*.5f,length,height,
-                        0,0,1,1,ink,EBlendMode.BLEND_Translucent,1,false,i*180,new FVector2D(.5,.5));
-                }
-                Glint(84+58*flash,new FLinearColor(.01f,1,.56f,.62f*opacity));
-                Glint(16,new FLinearColor(.78f,1,.92f,opacity));
-            }
+            float snap=MathF.Pow(counter,12);
+            // A brief warm rim at contact. Keep the centre and attacker's silhouette clear.
+            if (stage.LabEdge is { } rim)
+                DrawTexture(rim,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,.55f,.15f,.72f*snap));
+            Box(0,0,viewW,viewH,new FLinearColor(1,.91f,.69f,.10f*snap));
         }
         if (power<=0) return;
         if (stage.LabEdge is { } edge)
@@ -445,7 +463,7 @@ public partial class ARegionHUD
             void Trail(float length,float height,float opacity,bool mist)
             {
                 var ink=focus>0 ? new FLinearColor(1,.62f,.23f,opacity)
-                    : counter>0 ? new FLinearColor(.12f,1,.61f,opacity)
+                    : counter>0 ? new FLinearColor(1,.83f,.59f,opacity*.42f)
                     : mist ? new FLinearColor(.13f,.56f,.77f,opacity) : new FLinearColor(.72f,.97f,1,opacity);
                 DrawTexture(ray,x*CanvasWidth-length*.5f,y*CanvasHeight-height*.5f,length,height,
                     0,0,1,1,ink,EBlendMode.BLEND_Translucent,1,false,degrees,new FVector2D(.5,.5));

@@ -25,7 +25,7 @@ public partial class ARegionLoopDirector
     internal string LabObjective => !LabLinked ? "Collect the earpiece + signal key"
         : !CameraLearned ? "Look at the overhead camera" : !SecurityDisabled ? "Use the camera to trigger the relay"
         : !HasGun ? "Collect the HUSH pistol at the range"
-        : LabOffline == LabDrones.Count ? "All drones offline   /   Backspace to replay"
+        : LabOffline == LabDrones.Count ? "All drones offline"
         : LabReloading ? "HUSH   /   reloading"
         : Ammo == 0 && LabSupply ? "Select HUSH to reload"
         : Ammo == 0 && LabCells.All(cell => cell.ActorHiddenInGame) ? "No ammo   /   sneak behind drones or restart"

@@ -58,7 +58,7 @@ public partial class ARegionLoopDirector
             if (Ammo >= LabCellCapacity) return;
             if (!LabSupply)
             {
-                if (manual) LabMessage("No reserve   /   [I] Infinite ammo");
+                if (manual) LabMessage("No reserve ammo");
                 return;
             }
             labAction = labPistolFeedback = 0;

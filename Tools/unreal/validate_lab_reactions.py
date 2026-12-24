@@ -368,9 +368,11 @@ def run():
     yield from tap('BackSpace',.24)
     down('LeftMouseButton',True)
     try:
-        yield from play_time(.57)
-        check('A half-second hold cannot repeat the slap',prop('LabStance')=='CHARGING',state())
-        yield from play_time(.20)
+        started=clock()
+        yield from play_time(.52)
+        check('Palm still winds after half a second',prop('LabStance')=='CHARGING',state())
+        yield from stage.until(lambda:prop('LabStance')=='CHARGED',.17)
+        check('Shortened charge takes six tenths',.59<=clock()-started<=.65,clock()-started)
         stage.pos(post.x+112,post.y)
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
         yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
@@ -411,6 +413,8 @@ def run():
     recoil=sentry().get_actor_location()-before_slap
     check('Slap makes guard take a diagonal catch step',recoil.x < -15 and recoil.y > 13 and
           22<recoil.length()<26,str(recoil))
+    check('Recovery still active after the old return',prop('LabStance')=='HEAVY',state())
+    yield from stage.until(lambda:prop('LabStance')!='HEAVY',.18)
     check('No automatic second hit or counter',hp()==68 and prop('LabStance') not in ('COUNTER','HEAVY'),state())
 
     yield from reset()
@@ -460,17 +464,17 @@ def run():
                     down('LeftMouseButton',False)
                 yield from stage.until(lambda:prop('Health')<100,.80)
                 case=phase+' / '+str(drill)
-                check('Damage without interrupt '+case,prop('Health')==100-damage and
-                      prop('LabStance')==phase and not pc.is_move_input_ignored() and hp()==100
-                      and not stage.p.character_movement.is_falling(),state())
-                if phase!='HEAVY':
-                    yield from stage.until(lambda:prop('LabStance')=='CHARGED',.64)
-                    check('Charge holds ground '+case,(stage.p.get_actor_location()-origin).length()<3,state())
+                check('Interrupted '+case,prop('Health')==100-damage and hp()==100 and
+                      prop('LabStance') not in ('CHARGING','CHARGED','HEAVY') and
+                      pc.is_move_input_ignored()==(drill==6),state())
+                yield from play_time(.12)
+                check('Hold cannot resume on its own '+case,
+                      prop('LabStance') not in ('CHARGING','CHARGED','HEAVY') and hp()==100,state())
             finally:
                 down('LeftMouseButton',False)
-            yield from play_time(.23)
-            check('Armoured slap lands once '+case,hp()==68 and prop('LabStance')=='HEAVY'
-                  and prop('Health')==100-damage,state())
+            yield from play_time(.34)
+            check('No ghost punch on release '+case,hp()==100 and not pc.is_move_input_ignored()
+                  and prop('LabStance') not in ('HEAVY','L JAB','CHARGING','CHARGED'),state())
 
     # A full charge plus release takes longer than the new red opener.
     # Begin charging before entering reach, then release into the live warning.
@@ -498,9 +502,10 @@ def run():
     check('Release drives heavy forward',hp()==68 and prop('LabStance')=='HEAVY' and
           hit[0]>loaded[0]+4 and hit[1]<loaded[1]-3,[loaded,hit,state()])
     yield from shot('charge-hit')
-    yield from play_time(.35)
-    check('Slap cancels red before the blow lands',hp()==68 and prop('Health')==100 and
-          not red_warning(),state())
+    check('Contact cannot extinguish red',red_warning() and prop('Health')==100,state())
+    yield from stage.until(lambda:prop('Health')<100,.48)
+    check('Red strikes through a 32 damage slap',hp()==68 and prop('Health')==72 and
+          pc.is_move_input_ignored() and prop('LabStance')=='STAGGER',state())
     yield from reset()
     down('LeftMouseButton',True)
     try:

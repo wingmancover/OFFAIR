@@ -117,7 +117,8 @@ public partial class ARegionLoopDirector
         labTouch=ProjectFist(spot,blocked);
         double stop=blocked ? .025 : SlapStrike ? .115 : labCounterStrike ? .10 : powerFist ? .09 :
             !FormStrike ? .055 : PowerCross ? .100 : fistBeat==2 ? .072 : fistBeat==1 ? .058 : .038;
-        bool armour=HammerWinding && !SlapStrike;
+        bool armour=HammerWinding;
+        slapLink=chargedSlap && powerFist && !blocked && !armour;
         contactStop=Math.Max(0,stop-(labStrikeAge-LabStrikeContact));
         labStrikeAge=LabStrikeContact;
         if (!blocked && !armour && stringLeft>0) nextHitBeat=(hitBeat+1)%4;

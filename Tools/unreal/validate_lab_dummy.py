@@ -93,17 +93,24 @@ def run():
           set(punches[1::4])=={'R CROSS','R HOOK','R SWING'} and
           set(punches[2::4])=={'L JAB','L HOOK','L SWING'} and
           all(a[2:]!=b[2:] for a,b in zip(punches[1::4],punches[2::4])),punches)
+    clock=lambda:u.GameplayStatics.get_time_seconds(stage.w)
+    started=clock()
     down('LeftMouseButton',True)
     try:
         yield from play_time(.24)
         yield from shot('slap-open')
-        yield from play_time(.32)
-        check('Old repeat cadence is not charged',prop('LabStance')=='CHARGING',prop('LabStance'))
+        yield from stage.until(lambda:clock()-started>=.46,.30)
+        check('Hand is still winding up',prop('LabStance')=='CHARGING',prop('LabStance'))
         def palm_height():
             return (arms.get_bone_location_by_name('hand_r',u.BoneSpaces.WORLD_SPACE)
                     -lens.get_world_location()).dot(lens.get_up_vector())
-        yield from play_time(.10)
-        dip=palm_height()
+        # Sample the dip around 87.5% of the hold. Screenshot latency
+        # must not dictate which frame of the snap we measure.
+        heights=[]
+        while clock()-started<.57:
+            heights.append(palm_height())
+            yield 0
+        dip=min(heights)
         yield from shot('slap-gather')
         yield from play_time(.18)
         check('Visible snap up marks full charge',palm_height()-dip>1.1,[dip,palm_height()])
@@ -134,6 +141,53 @@ def run():
           all((g.get_actor_location()-mark).length()<1 for g,mark in team.items()) and
           prop('LabAlert')!='Chase' and prop('Health')==100 and prop('LabSentryHealth')==100,str(here()))
     yield from shot('after')
+    # Recovery starts at contact. Both actors freeze for .115 s on a solid hit.
+    stance=lambda:prop('LabStance')
+    def release_palm():
+        down('LeftMouseButton',True)
+        try:
+            yield from stage.until(lambda:stance()=='CHARGED',.74)
+        finally:
+            down('LeftMouseButton',False)
+        yield from stage.until(lambda:stance()=='HEAVY',.08)
+
+    yield from release_palm()
+    released=clock()
+    yield from stage.until(lambda:stance()!='HEAVY',.83)
+    check('Unchained contact plus pause and full recovery',.67<=clock()-released<=.74,clock()-released)
+
+    # Begin the next hold while the jab is still retracting. A fresh tap
+    # during palm hit-stop must queue one jab, not a second palm.
+    yield from tap('LeftMouseButton',.08)
+    check('Lead jab hits before a buffered charge',flash.intensity>0 and stance()=='L JAB',stance())
+    down('LeftMouseButton',True)
+    try:
+        yield from stage.until(lambda:stance()=='CHARGED',.95)
+        check('Light chains into held heavy',fixed() and flash.intensity==0,stance())
+    finally:
+        down('LeftMouseButton',False)
+    yield from stage.until(lambda:flash.intensity>0,.22)
+    at=clock()
+    yield from tap('LeftMouseButton',0)
+    yield from stage.until(lambda:stance()=='L JAB',.41)
+    check('Early jab only on contact',.31<clock()-at<.43,clock()-at)
+    yield from stage.until(lambda:flash.intensity>0,.16)
+    check('Jab connects before normal palm recovery ends',clock()-at<.54,clock()-at)
+    yield from shot('slap-link')
+    yield from play_time(.39)
+    check('Single click ends after one jab',stance()=='READY' and flash.intensity==0,stance())
+
+    look(-90)
+    yield from release_palm()
+    released=clock()
+    yield from play_time(.22)
+    yield from tap('LeftMouseButton',0)
+    yield from stage.until(lambda:stance()!='HEAVY',.72)
+    check('Miss pays full recovery even when tapped',.86<clock()-released<.93 and
+          stance()!='L JAB' and flash.intensity==0,[clock()-released,stance()])
+    yield from play_time(.15)
+    check('No stored jab after a miss',stance()!='L JAB',stance())
+
     yield from tap('BackSpace',.32)
     check('Retry replaces the target once',not u.SystemLibrary.is_valid(bag) and
           len(bags())==1 and len(guards())==5,[len(bags()),len(guards())])

@@ -146,17 +146,22 @@ public partial class ARegionLoopDirector
         opponent.Contact=GuardContact.Hit;
         ClearLabSlip();
         bool heavy=CurrentBeat.Heavy;
-        // LaunchCharacter enters Falling even for a horizontal launch. Do not
-        // let an incoming hit turn a held heavy into a cancelled airborne jab.
-        bool braced=labStrikeSide!=0 && (windingFist || powerFist && labStrikeAge<LabStrikeContact);
-        if (heavy && !braced)
+        // The occupied-hand cross keeps its old protection. A free-hand
+        // windup must be cancelled here, before launch can turn it into a jab.
+        bool preparing=labStrikeSide!=0 && (windingFist || powerFist && labStrikeAge<LabStrikeContact);
+        bool braced=preparing && !chargedSlap && (fistHold>=SlapWindStart || LabLeftOccupied);
+        if (!braced && (heavy || preparing))
         {
+            labJabButton.ConsumeHold();
             ResetFistString();
             labStrikeSide=0;
             labCounterStrike=false;
             labReadyTime=0;
-            SetLabGuardStun(GuardStunTime);
-            bodyMotion?.Impulse(1.1);
+            if (heavy)
+            {
+                SetLabGuardStun(GuardStunTime);
+                bodyMotion?.Impulse(1.1);
+            }
         }
         if (!braced)
             player!.LaunchCharacter(FVector.Normalize(toBody)*(heavy ? 530 : 260),true,false);

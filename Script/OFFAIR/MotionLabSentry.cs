@@ -117,13 +117,12 @@ public partial class ARegionLoopDirector
             LabMessage("Sentry offline");
             return;
         }
-        // Ordinary punches still bounce off a winding red attack.
-        if (HammerWinding && !(melee && SlapStrike))
+        // Apply damage, but keep a live red attack moving through contact.
+        if (HammerWinding)
         {
             StartLabSparks(LabLockPoint-forward*10,forward);
             return;
         }
-        if (HammerWinding) StopHammerWarning();
         // Include the join between two punches and the sentry's quick reply.
         bool interrupt=opponent.PunchSide!=0;
         opponent.Contact=GuardContact.Miss;

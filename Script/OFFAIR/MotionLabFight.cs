@@ -11,8 +11,9 @@ public partial class ARegionLoopDirector
     private const int PowerDamage=32;
     // Horizontal punch ranges in cm. Grabs and executions still require close contact.
     private const double FistReach=186, InterceptReach=202;
-    private const double PowerContact=.145, PowerLength=.455;
-    private double FistChargeTime => chargedSlap ? .80 : .42;
+    private const double PowerContact=.145;
+    private double PowerRecovery => !chargedSlap ? .31 : connected ? .45 : .75;
+    private double FistChargeTime => chargedSlap ? .60 : .42;
     private bool windingFist, powerFist;
     private double fistHold;
     private bool FistLoaded => fistHold>=FistChargeTime;
@@ -26,7 +27,7 @@ public partial class ARegionLoopDirector
         {
             if (powerFist) return labStrikeAge<PowerContact
                 ? .05+(JabContact-.05)*labStrikeAge/PowerContact
-                : JabContact+(JabLength-JabContact)*(labStrikeAge-PowerContact)/(PowerLength-PowerContact);
+                : JabContact+(JabLength-JabContact)*(labStrikeAge-PowerContact)/PowerRecovery;
             if (!FormStrike || labStrikeAge<=.05) return labStrikeAge;
             return labStrikeAge<LabStrikeContact
                 ? .05+(JabContact-.05)*(labStrikeAge-.05)/(LabStrikeContact-.05)
@@ -38,7 +39,7 @@ public partial class ARegionLoopDirector
 
     private void ClearFistWind()
     {
-        windingFist=powerFist=chargedSlap=false;
+        windingFist=powerFist=chargedSlap=slapLink=false;
         fistHold=0;
     }
 
@@ -46,7 +47,7 @@ public partial class ARegionLoopDirector
     private bool labCounterStrike, labRebounded, labWaitForAimUp;
     private double LabStrikeContact => SlapCounter ? SlapContact : powerFist ? PowerContact
         : !FormStrike ? JabContact : PowerCross ? .260 : fistBeat==2 ? .155 : fistBeat==1 ? .140 : .100;
-    private double LabStrikeLength => SlapCounter ? SlapLength : powerFist ? PowerLength
+    private double LabStrikeLength => SlapCounter ? SlapLength : powerFist ? PowerContact+PowerRecovery
         : !FormStrike ? JabLength : PowerCross ? .465 : fistBeat==2 ? .285 : fistBeat==1 ? .270 : .240;
 
     // UE can report both mouse buttons up for a single sample as one is released.
@@ -342,11 +343,18 @@ public partial class ARegionLoopDirector
             BeginLabSlip(delta);
         else if (labStrikeSide!=0)
         {
-            // Keep at most one follow-up, even if the next tap precedes contact.
-            if (usePressed && melee && !labCounterStrike && !powerFist)
+            // A light can buffer a tap or a hold. A palm only opens the
+            // input buffer on a clean impact, including a broken guard.
+            if (usePressed && melee && !labCounterStrike && (!powerFist || slapLink))
                 followUp=true;
             if (!windingFist || !WindLabFist(strikeDelta,airborne))
-                AdvanceLabStrike(strikeDelta,inPunchRange,ref toBody);
+            {
+                // Finish the sweep before accelerating the return to guard.
+                // Holding for another heavy always pays the full recovery.
+                bool quickReturn=slapLink && followUp && !labJabButton.Held &&
+                    labStrikeAge>=PowerContact+SlapCarry;
+                AdvanceLabStrike(quickReturn ? strikeDelta*2.35 : strikeDelta,inPunchRange,ref toBody);
+            }
             if (labStrikeSide==0 && followUp)
             {
                 followUp=false;

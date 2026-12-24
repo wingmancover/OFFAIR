@@ -1,5 +1,15 @@
 # 双房间改图副本
 
+## 2026-12-24 · 掌击可被打断、收招与轻重拳衔接
+
+仅隔离场。本次[近战规则](../engineering/first-person-motion.md)取代下方旧版掌击霸体、0.80 秒蓄力、掌击打断红光和固定收招。保留 32 点伤害、破防、原吸附、擂台无敌和白光闪避反击。没有改动地图、蓝图、音效或主工程。
+
+- [受击与掌击](../../Tools/unreal/validate_lab_reactions.py) 124 项。蓄力改为 0.60 秒。可受伤场中，普通拳和红光分别在蓄力、满蓄及出手未接触三种时机命中。玩家剩 82 或 72 血，守卫仍为 100，继续按住或松开均无额外攻击。抢先打中红光时，守卫剩 68 血，红光继续打中玩家并造成硬直。
+- [沙袋](../../Tools/unreal/validate_lab_dummy.py) 49 项。以进入出掌状态为起点，普通命中含停顿约 0.70 秒收完，挥空约 0.88 秒。命中后立即点按，约 0.35 秒后开始左刺拳，约 0.47 秒后再次打中。轻拳收招可接按住蓄力。挥空连点不缓存补拳。核对蓄力回弹采样与接拳截图。
+- [近战和闪避](../../Tools/unreal/validate_lab_slip.py) 216 项。普通及精英架防均可被破，提前点按接一记左刺拳，守卫血量依次为 68、36、22。[吸附与近身](../../Tools/unreal/validate_lab_punch_assist.py) 40 项、[世界模型](../../Tools/unreal/validate_lab_world.py) 46 项。
+
+Windows 托管构建成功，固定 60 帧 PIE 五组共 475 项通过。世界模型采用无渲染模式，其余为离屏渲染。使用模拟输入、指定站位和来招，未做真人键鼠、打包、macOS 或双房间通关回归。一次独立沙袋进程在引擎启动时触发 InheritedContext 断言，重启后运行。原定时取样错过缩短后的蓄力回弹，改为连续取样后重测通过。仍有既存的 CS8604 警告及每次启动两条 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-24 · 转身续跑、八秒眩晕和蓄力扇掌
 
 仅隔离工程。测试场与擂台使用同一套近战逻辑，擂台保留无敌。用 [动作生成脚本](../../Tools/unreal/build_lab_reactions.py) 的 `-LabCombatPoses` 在引擎中生成 `AS_LabReactDizzySway` 和 `AS_LabReactSlapStep`，保留旧动画，未改地图、蓝图、声音或主工程。[操作和重置规则](../engineering/first-person-motion.md)已同步。

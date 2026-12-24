@@ -12,7 +12,8 @@ public partial class ARegionLoopDirector
     // The hold borrows only the counter's pose. The normal heavy still owns
     // its reach, guard break, damage and recovery, with no focus or auto-entry.
     private const double SlapWindStart=.10;
-    private bool chargedSlap;
+    private const double SlapCarry=.083;
+    private bool chargedSlap, slapLink;
     private bool SlapCounter => labCounterStrike && labStrikeSide!=0 && counterStyle==SlipFinish.Chain
         && !LabClashActive && !labHammerCombo;
     private bool SlapStrike => SlapCounter || (chargedSlap && powerFist);
@@ -26,7 +27,13 @@ public partial class ARegionLoopDirector
             if (!powerFist) return SlapRelease*(fistHold-SlapWindStart)/(FistChargeTime-SlapWindStart);
             if (labStrikeAge<PowerContact)
                 return SlapRelease+(SlapContact-SlapRelease)*labStrikeAge/PowerContact;
-            return SlapContact+(SlapLength-SlapContact)*(labStrikeAge-PowerContact)/(PowerLength-PowerContact);
+            // The palm crosses the cheek at the same speed on hits and
+            // misses. Put the extra weight into the return, not contact.
+            const double across=.396;
+            double elapsed=labStrikeAge-PowerContact;
+            return elapsed<SlapCarry
+                ? SlapContact+(across-SlapContact)*elapsed/SlapCarry
+                : across+(SlapLength-across)*(elapsed-SlapCarry)/(PowerRecovery-SlapCarry);
         }
     }
     private double SlapGather => RampLab(SlapClock,0,.134)-RampLab(SlapClock,SlapRelease,.26);
@@ -36,7 +43,7 @@ public partial class ARegionLoopDirector
     // Only the held heavy raises the hand. The dodge counter stays compact.
     // Cock the palm down and in, then visibly snap it back open on full
     // charge. Fade this cue on the same clock as the release, even on a tap.
-    private double SlapSet => chargedSlap ? (RampLab(fistHold,.52,.70)-RampLab(fistHold,.70,FistChargeTime))
+    private double SlapSet => chargedSlap ? (RampLab(LabHeavyCharge,.65,.875)-RampLab(LabHeavyCharge,.875,1))
         *SlapGather : 0;
     private double SlapLift => chargedSlap ? SlapGather-.36*SlapSet : 0;
     private double SlapTurn => .52*SlapGather-.46*SlapDrive-.48*SlapThrough;

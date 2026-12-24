@@ -533,9 +533,12 @@ def run():
         check('Power strike opens guard '+label,mode()=='HEAVY' and hp()==36 and
               prop('LabTactic') not in ('Guard','Catch','Brace') and prop('Health')==100,state())
         yield from shot('heavy-break-'+label)
-        yield from play_time(.38)
-        yield from tap('LeftMouseButton',.16)
-        check('Fresh jab after guard break '+label,hp()==22 and prop('Health')==100,state())
+        # Buffer a light during the hit pause. It should beat the guard's recovery.
+        before=clock()
+        yield from tap('LeftMouseButton',0)
+        yield from stage.until(lambda:hp()<36,.48)
+        check('Buffered jab after guard break '+label,hp()==22 and prop('Health')==100 and
+              clock()-before<.48,[clock()-before,state()])
 
     yield from seek_guard(112,'stop')
     yield from play_time(.52)

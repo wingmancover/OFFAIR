@@ -348,17 +348,28 @@ def run():
     down('LeftMouseButton',True)
     try:
         yield from play_time(.46)
-        loaded=wrist('r')
-        check('Second beat chambers the right fist',hp()==86 and prop('LabStance')=='CHARGED',
-              [loaded,state()])
+        loaded=[wrist(side) for side in 'lr']
+        palms=[palm_sample(side) for side in 'lr']
+        check('Hold after a jab opens both hands without damage',hp()==86 and prop('LabStance')=='CHARGED'
+              and loaded[0][1]<-14 and loaded[1][1]>14 and all(n>.76 and fingers>.90 for n,fingers,_ in palms),
+              [loaded,palms,state()])
     finally:
         down('LeftMouseButton',False)
     yield from play_time(.035)
-    start=wrist('r')
-    check('Release keeps the right wrist on its arc',max(abs(x-y) for x,y in zip(loaded,start))<4,
-          [loaded,start,state()])
+    start=[wrist(side) for side in 'lr']
+    check('Release continues from both loaded wrists',
+          all(max(abs(x-y) for x,y in zip(a,b))<4 for a,b in zip(loaded,start)),[loaded,start,state()])
     yield from play_time(.16)
-    check('Charged follow-up hits once',hp()==54 and prop('Health')==100,[wrist('r'),state()])
+    contact=[wrist(side) for side in 'lr']
+    palms=[palm_sample(side) for side in 'lr']
+    check('Both palms converge on the first heavy contact',
+          contact[0][1]<0<contact[1][1] and all(b[0]>a[0]+4 and abs(b[1])<abs(a[1])-3
+          for a,b in zip(loaded,contact)) and all(n>.88 and fingers>.90 and axis>.76 for n,fingers,axis in palms),
+          [loaded,contact,palms,state()])
+    check('Active twin uses one heavy hit at full speed',hp()==54 and prop('Health')==100
+          and rate()==1 and prop('LabStance')=='HEAVY',state())
+    yield from play_time(.39)
+    check('No automatic second hit or counter',hp()==54 and prop('LabStance') not in ('COUNTER','HEAVY'),state())
 
     yield from reset()
     yield from tap('LeftMouseButton',.63)

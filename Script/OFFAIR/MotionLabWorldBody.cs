@@ -206,16 +206,18 @@ public partial class ARegionLoopDirector
         double surge=InchSurge;
         // Shift over the planted lead foot. Never add a gameplay lunge or
         // override the locomotion footfalls when moving, jumping or sliding.
+        double palms=TwinBlend;
         double stance=(FormStrike || (powerFist && BoxingPose)) && !RemoteActive && !labClimbing && !LabSliding
-            && !pawn.CharacterMovement.IsFalling() ? (1-crouch)*(1-FistCoil) : 0;
+            && !pawn.CharacterMovement.IsFalling() ? (1-crouch)*(1-FistCoil)*(1-palms) : 0;
         double transfer=stance*(powerFist ? JabReach(FistPoseTime) : FormWeight);
         double sink=stance*FormGather;
-        if (crouch>0 || slide>0 || (vault>0 && !labStepOver) || surge>0 || transfer>0 || sink>0)
+        double crouchLoad=twinHeavy ? (1-crouch)*palms*TwinGather : 0;
+        if (crouch>0 || slide>0 || (vault>0 && !labStepOver) || surge>0 || transfer>0 || sink>0 || crouchLoad>0)
         {
             // Sink the pelvis, leave the animated footfalls on the floor and bend the knees.
             mesh.SetBoneLocationByName("pelvis",Joint("pelvis")-forward*(13*crouch+5*slide)
-                -up*(49*crouch+7*slide+12*vault+2*surge+4.5*sink+transfer*(PowerCross ? 1.8 : .55))
-                +forward*(10*surge+transfer*(powerFist ? 9 : BoxTravel*.62)-3*sink)
+                -up*(49*crouch+7*slide+12*vault+2*surge+4.5*(sink+crouchLoad)+transfer*(PowerCross ? 1.8 : .55))
+                +forward*(10*surge+transfer*(powerFist ? 9 : BoxTravel*.62)-3*(sink+crouchLoad))
                 +right*(labStrikeSide*(1.5*sink-(WideSwing ? 4.7 : RisingHook ? 3.4 : PowerCross ? 3.0 : RearCross ? 2.25 : 1.3)*transfer)),space);
             if (transfer>0)
                 Rotate("pelvis",FQuat.CreateFromAxisAngle(up,-labStrikeSide*(WideSwing ? .30 : RisingHook ? .24 : PowerCross ? .22 : RearCross ? .18 : .09)*transfer)*Rotation("pelvis"));
@@ -256,14 +258,14 @@ public partial class ARegionLoopDirector
             var leanSide=FQuat.CreateFromAxisAngle(forward,-slipSide*.16*dodge);
             Rotate("spine_01",leanSide*twist*Rotation("spine_01"));
         }
-        if (TwinStrike) Tilt("spine_01",13*TwinDrive-5*TwinGather);
-        if (labStrikeSide!=0 && !LabAirStrike && !labCounterStrike)
+        if (palms>0) Tilt("spine_01",palms*(13*TwinDrive-5*TwinGather));
+        if (labStrikeSide!=0 && !LabAirStrike && !labCounterStrike && palms<1)
         {
             double drive=FormStrike ? FormDrive : JabReach(FistPoseTime);
             double gather=FormGather;
-            Tilt("spine_01",(powerFist ? 10 : PowerCross ? 14 : RearCross ? 10 : WideSwing ? 8 : RisingHook ? -2 : FormStrike ? 6 : 7)*drive
-                +3*gather-4*FistCoil-(FormStrike ? .55 : 2)*JabLoad);
-            var twist=FQuat.CreateFromAxisAngle(up,(.29*FistCoil+labStrikeSide*(.13*JabLoad+.18*gather-FormTwist*drive)));
+            Tilt("spine_01",(1-palms)*((powerFist ? 10 : PowerCross ? 14 : RearCross ? 10 : WideSwing ? 8 : RisingHook ? -2 : FormStrike ? 6 : 7)*drive
+                +3*gather-4*FistCoil-(FormStrike ? .55 : 2)*JabLoad));
+            var twist=FQuat.CreateFromAxisAngle(up,(1-palms)*(.29*FistCoil+labStrikeSide*(.13*JabLoad+.18*gather-FormTwist*drive)));
             Rotate("spine_01",twist*Rotation("spine_01"));
         }
         if (LabAirStrike)
@@ -328,8 +330,8 @@ public partial class ARegionLoopDirector
                     wrist += (UGameplayStatics.TransformWorldToFirstPerson(camera,wrist,false)-wrist)*seated;
                 }
             }
-            double tuck=FormStrike && labStrikeSide==side ? (WideSwing ? -1.5 : RisingHook ? .13 : .5)*JabLine(FistPoseTime) : 0;
-            if (TwinStrike)
+            double tuck=FormStrike && labStrikeSide==side ? (1-palms)*(WideSwing ? -1.5 : RisingHook ? .13 : .5)*JabLine(FistPoseTime) : 0;
+            if (TwinStrike && TwinDrive>0)
             {
                 var knuckle=arms.GetBoneLocationByName(side<0 ? "middle_01_l" : "middle_01_r",space);
                 var palm=(knuckle-wrist)*.58-right*(side*1.5);

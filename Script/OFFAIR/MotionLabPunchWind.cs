@@ -19,20 +19,29 @@ public partial class ARegionLoopDirector
         public float Length, Width, Opacity, Drift;
         public bool Started, Released;
     }
-    private PunchWake punchWind;
+    private PunchWake punchWind, leftPalmWind;
     internal PunchWake LabWind => punchWind;
+    internal PunchWake LeftPalmWind => leftPalmWind;
 
     private void TickPunchWind(double delta)
     {
-        ref var wind=ref punchWind;
         if (labStrikeSide==0 || LabAirStrike || labCounterStrike || LabFinishing || LabClashActive
             || LabSwitching || LabDazed || RemoteActive || LabWheelOpen || LabSettingsOpen
             || !posingArms || movingArms is null || bodyEye is null || controller is null)
         {
-            wind=default;
+            punchWind=leftPalmWind=default;
             return;
         }
 
+        // The palms may approach an off-centre target. Trace each wrist
+        // independently rather than mirroring a trail about the crosshair.
+        TracePunchWind(ref punchWind,labStrikeSide,delta);
+        if (TwinStrike) TracePunchWind(ref leftPalmWind,-1,delta);
+        else leftPalmWind=default;
+    }
+
+    private void TracePunchWind(ref PunchWake wind,int side,double delta)
+    {
         bool heavy=PowerCross || powerFist;
         if (wind.Released)
         {
@@ -40,12 +49,13 @@ public partial class ARegionLoopDirector
             return;
         }
 
-        bool left=labStrikeSide<0;
+        bool left=side<0;
         const EBoneSpaces space=EBoneSpaces.WorldSpace;
-        var curl=movingArms.GetBoneLocationByName(left ? "middle_03_l" : "middle_03_r",space);
+        var curl=movingArms!.GetBoneLocationByName(TwinStrike
+            ? (left ? "hand_l" : "hand_r") : (left ? "middle_03_l" : "middle_03_r"),space);
         var joint=movingArms.GetBoneLocationByName(left ? "middle_01_l" : "middle_01_r",space);
-        var view=controller.ControlRotation;
-        var ray=(curl+joint)*.5-bodyEye.GetSocketLocation(default);
+        var view=controller!.ControlRotation;
+        var ray=(curl+joint)*.5-bodyEye!.GetSocketLocation(default);
         double depth=FVector.Dot(ray,MathLibrary.GetForwardVector(view));
         if (depth<10) { wind=default; return; }
         double scale=.5/(depth*Math.Tan(bodyEye.FirstPersonFieldOfView*Math.PI/360));
@@ -61,13 +71,13 @@ public partial class ARegionLoopDirector
         if (windingFist || time<=start) return;
 
         // Bias very short traces towards the authored punch axis (low FPS).
-        var axis=V2.Normalize(new V2(-labStrikeSide,WideSwing ? .07f : RisingHook ? -1.78f : -.72f));
+        var axis=V2.Normalize(new V2(-side,TwinStrike ? -.1f : WideSwing ? .07f : RisingHook ? -1.78f : -.72f));
         var travel=wind.Tip-wind.Start;
         wind.Direction=V2.Dot(travel,axis)>.015f ? V2.Normalize(travel+axis*.09f) : axis;
         float surge=(float)RampLab(time,start,.106);
         wind.Length=(WideSwing ? .345f : heavy ? .32f : RisingHook ? .265f : .235f)*(.57f+.43f*surge);
         wind.Width=(heavy ? .266f : .223f)*(1.18f-.18f*surge);
-        wind.Opacity=surge*(heavy ? 1 : .82f);
+        wind.Opacity=surge*(TwinStrike ? .69f : heavy ? 1 : .82f);
         wind.Released=labStrikeAge>=LabStrikeContact;
     }
 
@@ -113,7 +123,12 @@ public partial class ARegionHUD
 {
     private void DrawPunchWind(ARegionLoopDirector stage)
     {
-        var wind=stage.LabWind;
+        DrawWake(stage,stage.LabWind);
+        DrawWake(stage,stage.LeftPalmWind);
+    }
+
+    private void DrawWake(ARegionLoopDirector stage,ARegionLoopDirector.PunchWake wind)
+    {
         float t=wind.Drift;
         if (wind.Opacity<=0 || t>=1 || stage.LabWindSheet is not { } sheet) return;
         float width=wind.Length*CanvasWidth*(1-.38f*t);

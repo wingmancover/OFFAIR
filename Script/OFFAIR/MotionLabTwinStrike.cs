@@ -10,14 +10,32 @@ public partial class ARegionLoopDirector
     // Both arms share one strike and one damage event. Local contact stop
     // freezes this clock together with the guard, without a second slow-mo.
     private const double TwinRelease=.169, TwinContact=.283, TwinLength=.705;
-    private bool TwinStrike => labCounterStrike && labStrikeSide!=0 && counterStyle==SlipFinish.Chain
+    // The hold borrows only the counter's pose. The normal heavy still owns
+    // its reach, guard break, damage and recovery, with no focus or auto-entry.
+    private const double TwinWindStart=.10;
+    private bool twinHeavy;
+    private bool TwinCounter => labCounterStrike && labStrikeSide!=0 && counterStyle==SlipFinish.Chain
         && !LabClashActive && !labHammerCombo;
-    private double TwinGather => RampLab(labStrikeAge,0,.134)-RampLab(labStrikeAge,TwinRelease,.26);
-    private double TwinDrive => RampLab(labStrikeAge,TwinRelease,TwinContact)-RampLab(labStrikeAge,.318,.526);
-    private double TwinRecoil => RampLab(labStrikeAge,.303,.389)-RampLab(labStrikeAge,.389,.592);
+    private bool TwinStrike => TwinCounter || (twinHeavy && powerFist);
+    private double TwinBlend => TwinStrike ? 1 : !twinHeavy ? 0 :
+        RampLab(fistHold,TwinWindStart,.30)*(windingFist ? 1 : 1-RampLab(labStrikeAge,.05,LabStrikeContact));
+    private double TwinClock
+    {
+        get
+        {
+            if (!twinHeavy) return labStrikeAge;
+            if (!powerFist) return TwinRelease*(fistHold-TwinWindStart)/(FistChargeTime-TwinWindStart);
+            if (labStrikeAge<PowerContact)
+                return TwinRelease+(TwinContact-TwinRelease)*labStrikeAge/PowerContact;
+            return TwinContact+(TwinLength-TwinContact)*(labStrikeAge-PowerContact)/(PowerLength-PowerContact);
+        }
+    }
+    private double TwinGather => RampLab(TwinClock,0,.134)-RampLab(TwinClock,TwinRelease,.26);
+    private double TwinDrive => RampLab(TwinClock,TwinRelease,TwinContact)-RampLab(TwinClock,.318,.526);
+    private double TwinRecoil => RampLab(TwinClock,.303,.389)-RampLab(TwinClock,.389,.592);
 
     // Stay open through contact. Curl into the boxing guard only on recovery.
-    private double TwinOpen => 1-RampLab(labStrikeAge,.483,.668);
+    private double TwinOpen => 1-RampLab(TwinClock,.483,.668);
     private LabHand PoseTwinStrike(int side)
     {
         double load=TwinGather, hit=TwinDrive;
@@ -42,9 +60,14 @@ public partial class ARegionLoopDirector
     private FVector TwinEar(int side)
     {
         var view=controller!.ControlRotation;
-        var head=Alive(labSentry) && labManny is not null && SystemLibrary.IsValid(labManny)
-            ? LabGuardHead : bodyEye!.GetSocketLocation(default)+MathLibrary.GetForwardVector(view)*95;
-        return head+new FVector(0,0,.8)+MathLibrary.GetRightVector(view)*(side*10.4);
+        // A whiff closes in front of the player, never on a distant guard.
+        var target=PunchTarget;
+        bool track=TwinCounter || connected || punchAssist.Target==target;
+        // At normal heavy range the ear sits lower than in the close counter.
+        var head=track && Alive(target.Actor) && target.Mesh is { } mesh && SystemLibrary.IsValid(mesh)
+            ? mesh.GetSocketLocation("head")+new FVector(0,0,twinHeavy ? -.2 : 5.8)
+            : bodyEye!.GetSocketLocation(default)+MathLibrary.GetForwardVector(view)*95;
+        return head+MathLibrary.GetRightVector(view)*(side*10.4);
     }
 
     private void SeatTwinStrike(UPoseableMeshComponent arms)
@@ -52,7 +75,8 @@ public partial class ARegionLoopDirector
         const EBoneSpaces space=EBoneSpaces.WorldSpace;
         var view=controller!.ControlRotation.ToQuaternion;
         var eye=bodyEye!.GetSocketLocation(default);
-        double seat=RampLab(labStrikeAge,0,.095)-RampLab(labStrikeAge,.461,TwinLength);
+        double time=TwinClock, blend=TwinBlend;
+        double seat=blend*(RampLab(time,0,.095)-RampLab(time,.461,TwinLength));
         double depth=35+12*TwinDrive-2*TwinGather-3*TwinRecoil;
         double half=depth*Math.Tan(bodyEye.FirstPersonFieldOfView*Math.PI/360);
         FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
@@ -68,19 +92,22 @@ public partial class ARegionLoopDirector
         void Place(int side,FName top,FName elbow,FName wrist,FName knuckle)
         {
             bool left=side<0;
-            double open=RampLab(labStrikeAge,left ? 0 : .030,left ? .131 : .163)
-                -RampLab(labStrikeAge,TwinRelease,TwinContact);
-            double close=RampLab(labStrikeAge,TwinRelease,TwinContact)-
-                RampLab(labStrikeAge,left ? .346 : .310,left ? .535 : .495);
-            var scale=arms.GetBoneScaleByName(wrist,space);
-            arms.SetBoneScaleByName(wrist,scale*.82,space);
+            double open=RampLab(time,left ? 0 : .030,left ? .131 : .163)
+                -RampLab(time,TwinRelease,TwinContact);
+            double close=RampLab(time,TwinRelease,TwinContact)-
+                RampLab(time,left ? .346 : .310,left ? .535 : .495);
+            // During the blend the boxing solver already scaled both hands.
+            if (blend>=1) arms.SetBoneScaleByName(wrist,arms.GetBoneScaleByName(wrist,space)*.82,space);
             if (seat<=0) return;
 
             // Swing from the elbow. At contact the fingers point up and past
             // the ear, while each palm faces directly toward the other.
             var fore=new FVector(.61+.39*close,-side*(.18+.38*close),.92-.36*close);
             Aim(elbow,wrist,fore,seat);
-            var along=FVector.Normalize(new FVector(.44+.44*close,side*(.31-.18*close),1-.44*close));
+            // During a long hold the fingertips incline inward, leaving the
+            // corner prompts clear and the wrists in line with the forearms.
+            double cant=twinHeavy ? .44*open : 0;
+            var along=FVector.Normalize(new FVector(.44+.44*close,side*(.31-.18*close-cant),1-.44*close));
             var edge=FVector.Normalize(new FVector(-along.Z,-side*(.57-.44*close),along.X));
             var inward=FVector.Normalize(FVector.Cross(along,edge))*side;
             AlignKnuckles(arms,side,wrist,along,edge,seat);
@@ -99,15 +126,21 @@ public partial class ARegionLoopDirector
 
             // The surface of the palm, not the fingertips, is the contact point.
             var palm=Joint(wrist)+(Joint(knuckle)-Joint(wrist))*.58+view.RotateVector(inward)*1.25;
-            var target=LabRipostePoint(TwinEar(side),depth);
-            target.Y=Math.Clamp(target.Y,-half*.38,half*.38);
-            target.Z=Math.Clamp(target.Z,-half*.23,half*.20);
-            var chamber=new FVector(depth,side*half*(.395+.275*open+.13*TwinRecoil),
-                half*(-.235+(left ? .24 : .16)*open-.05*TwinRecoil));
-            var arc=chamber+(target-chamber)*close;
-            double sweep=4*close*(1-close);
-            arc.Y+=side*half*.165*sweep;
-            arc.Z+=half*(labStrikeAge<TwinContact ? .068 : -.061)*sweep;
+            // Deliberate hold sits below the counter's quick high guard so the
+            // fighter and the upper corners stay visible while waiting.
+            double rise=twinHeavy ? (left ? .14 : .045) : (left ? .24 : .16);
+            var arc=new FVector(depth,side*half*(.395+(twinHeavy ? .215 : .275)*open+.13*TwinRecoil),
+                half*(-.235+rise*open-.05*TwinRecoil));
+            if (close>0)
+            {
+                var target=LabRipostePoint(TwinEar(side),depth);
+                target.Y=Math.Clamp(target.Y,-half*.38,half*.38);
+                target.Z=Math.Clamp(target.Z,-half*.23,half*.20);
+                arc+=(target-arc)*close;
+                double sweep=4*close*(1-close);
+                arc.Y+=side*half*.165*sweep;
+                arc.Z+=half*(time<TwinContact ? .068 : -.061)*sweep;
+            }
             var delta=eye+view.RotateVector(arc)-palm;
             arms.SetBoneLocationByName(top,Joint(top)+delta*seat,space);
         }

@@ -46,7 +46,7 @@ public partial class ARegionLoopDirector
     {
         StopPunchSleeve();
         ClearFistWind();
-        punchWind=default;
+        punchWind=leftPalmWind=default;
         punchAssist=default;
         counterStyle=SlipFinish.None;
         nextBeat=fistBeat=nextHitBeat=hitBeat=0;

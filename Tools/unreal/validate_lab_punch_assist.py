@@ -192,9 +192,17 @@ def run():
             finally:
                 down('LeftControl',False)
             impact=clock()-start_time
-            check('Punch into red then perfect dodge on the same beat',
-                  .49<impact<.57 and prop('LabStance')=='PERFECT' and prop('LabSentryHealth')==86,
+            check('Punch into red then automatic entry on perfect dodge',
+                  .49<impact<.57 and prop('LabStance')=='STEP IN' and prop('LabSentryHealth')==86
+                  and u.GameplayStatics.get_global_time_dilation(stage.w)==1,
                   [impact,prop('LabStance'),prop('LabSentryHealth'),prop('PromptText')])
+            yield from stage.until(lambda:prop('LabStance')=='CLASH',.30)
+            check('Red keeps the clash even above half health',
+                  prop('LabSentryHealth')==86 and pc.is_move_input_ignored(),prop('LabStance'))
+            yield from play_time(2.42)
+            check('Original red attacker falls without another click',
+                  team[0].skeletal_mesh_component.is_simulating_physics('pelvis') and free(),
+                  [prop('LabStance'),free()])
 
 
 if __name__=='__main__':

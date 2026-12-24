@@ -117,16 +117,17 @@ def run():
     try:
         yield from play_time(.5)
         loaded=snapshot()
-        check('Shadow follows loaded fist',prop('LabStance')=='CHARGED' and
-              (loaded[2]-arms.get_bone_location_by_name('hand_r',u.BoneSpaces.WORLD_SPACE)).length()<8,
-              [str(loaded[2]),prop('LabStance')])
+        gaps=[(loaded[i]-arms.get_bone_location_by_name('hand_'+side,u.BoneSpaces.WORLD_SPACE)).length()
+              for i,side in enumerate('lr',1)]
+        check('Shadow follows both open hands',prop('LabStance')=='CHARGED' and max(gaps)<8,
+              [gaps,prop('LabStance')])
         yield from shot('shadow-wind')
     finally:
         down('LeftMouseButton',False)
     yield from play_time(.16)
     drive=displacement(loaded)
-    check('Heavy release drives torso and fist',prop('LabStance')=='HEAVY' and
-          drive[0]>3 and drive[2]>10,drive)
+    check('Heavy release drives torso and both arms',prop('LabStance')=='HEAVY' and
+          drive[0]>3 and min(drive[1:3])>10,drive)
     yield from shot('shadow-drive')
     yield from play_time(.64)
     yield from position(2070,0)
@@ -143,6 +144,19 @@ def run():
     yield from face(target)
     yield from play_time(.48)
     check('Scanning with empty right hand',gear()==[False,True],gear())
+    down('LeftMouseButton',True)
+    try:
+        yield from play_time(.50)
+        check('Reader remains in the left hand while charging',
+              prop('LabStance')=='CHARGED' and gear()==[False,True],[prop('LabStance'),gear()])
+        single=snapshot()
+    finally:
+        down('LeftMouseButton',False)
+    yield from play_time(.15)
+    drive=displacement(single)
+    check('Occupied left hand keeps the right cross',gear()==[False,True] and
+          prop('LabStance')=='HEAVY' and drive[2]>drive[1]+6,[gear(),prop('LabStance'),drive])
+    yield from play_time(.65)
     upright = snapshot()
     yield from tap('C',.36)
     yield from face(target)

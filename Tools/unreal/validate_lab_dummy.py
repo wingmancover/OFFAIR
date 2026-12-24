@@ -95,11 +95,17 @@ def run():
           all(a[2:]!=b[2:] for a,b in zip(punches[1::4],punches[2::4])),punches)
     down('LeftMouseButton',True)
     try:
-        yield from play_time(.52)
+        yield from play_time(.24)
+        yield from shot('twin-open')
+        yield from play_time(.34)
+        check('Both hands can wait in the loaded stance',prop('LabStance')=='CHARGED'
+              and fixed() and flash.intensity==0,prop('LabStance'))
+        yield from shot('twin-loaded')
     finally:
         down('LeftMouseButton',False)
     yield from stage.until(lambda:flash.intensity>0,.3)
     check('Heavy connects without displacement',fixed() and prop('LabStance')=='HEAVY',prop('LabStance'))
+    yield from shot('twin-contact')
     yield from play_time(1.1)
     check('No pursuit, retaliation, knockdown or activation',fixed() and flash.intensity==0 and
           all((g.get_actor_location()-mark).length()<1 for g,mark in team.items()) and

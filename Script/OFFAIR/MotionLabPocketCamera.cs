@@ -25,7 +25,7 @@ public partial class ARegionLoopDirector
         (LabAbilities && LabWheelSlot!=0 ? LabWheelSlot==2 : LabCameraEquipped);
     private bool LabLeftOccupied => labCasting || LabHoldingCamera || LabScanning || labInspect>0 || labRaise>.12;
     private bool LabNeedsBothHands => slipAge<SlipLength || HammerHands || LabClashActive || labCounterStrike && labStrikeSide!=0
-        || LabReloading || labStrikeSide<0 && LabMeleeEquipped;
+        || LabReloading || TwinBlend>0 || labStrikeSide<0 && LabMeleeEquipped;
 
     // Shell + recessed optical stack, in centimetres. Local +X is the surface normal.
     private void BuildLabPuck(AActor owner,USceneComponent anchor,bool first)

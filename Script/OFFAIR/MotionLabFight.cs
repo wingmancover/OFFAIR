@@ -281,7 +281,7 @@ public partial class ARegionLoopDirector
             // not extend the sentry's reach or the player's execution range.
             inPunchRange=LabAirStrike
                 ? distance is >1 and <JumpReach && height is >35 and <205 && ClearLabSight(chest,player.ActorLocation)
-                : clear && (distance<FistReach || UnlitWindup);
+                : clear && distance<GroundPunchReach;
         }
         bool exposed=LabGuardAggressive && front && distance<StrikeReach;
         if (!ClosingForFinish) TickLabLock(delta,toggleLock,melee,present,distance,chest);
@@ -371,6 +371,11 @@ public partial class ARegionLoopDirector
         if (!present || labSentryDown || labHammerCombo) return;
         int attempt=AttemptId;
         double opponentStep=HammerWinding ? delta : contactStop>0 ? 0 : strikeDelta;
+        // A step into the red punch can cross its hit boundary on this frame.
+        if (HammerWinding && opponent.PunchTime+opponentStep>=PunchContact)
+            exposed=LabGuardAggressive && toBody.Length() is >1 and <StrikeReach && InGuardArc(toBody)
+                && player!.ActorLocation.Z-labSentry!.ActorLocation.Z is >35 and <145
+                && ClearLabSight(chest,player.ActorLocation);
         TickLabSentry(opponentStep,exposed,facing && !striking,toBody);
         if (attempt!=AttemptId || labDodgeReturning || (LabScanning && !perfectSlip) || LabDazed || labCasting || labHideAttackText) return;
         if (counterLeft>0) PromptText=perfectSlip ? "[E]  Finish" : "[LMB]  Counter";

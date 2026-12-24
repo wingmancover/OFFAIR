@@ -27,6 +27,8 @@ public partial class ARegionLoopDirector
         internal double Join => Heavy ? .16 : .125;
     }
 
+    // One opening beat for the live jab, combo opener and charged right.
+    private const double OpeningContact=.54;
     private static readonly GuardBeat[][] GuardChains =
     {
         new GuardBeat[] { new(GuardMove.Lift,.58,.46), new(GuardMove.Cross,.58,.32) },
@@ -35,7 +37,7 @@ public partial class ARegionLoopDirector
         new GuardBeat[] { new(GuardMove.Jab,.46,.18), new(GuardMove.Cross,.43,.22), new(GuardMove.Lift,.62,.44) },
         new GuardBeat[] { new(GuardMove.Jab,.49,.24), new(GuardMove.Hammer,.94,.57) },
         new GuardBeat[] { new(GuardMove.Lift,.54,.29), new(GuardMove.PlantedHeel,.76,.56) },
-        new GuardBeat[] { new(GuardMove.Hammer,.90,.59) },
+        new GuardBeat[] { new(GuardMove.Hammer,OpeningContact,.59) },
         new GuardBeat[] { new(GuardMove.Reel,.54,.24), new(GuardMove.Brush,.48,.22), new(GuardMove.Press,.82,.54) },
         new GuardBeat[] { new(GuardMove.Whip,.49,.23), new(GuardMove.Reel,.57,.27), new(GuardMove.PlantedHeel,.76,.56) },
         new GuardBeat[] { new(GuardMove.Whip,.58,.27), new(GuardMove.Press,.71,.48) },
@@ -53,8 +55,8 @@ public partial class ARegionLoopDirector
     private GuardBeat CurrentBeat => GuardChains[opponent.Chain][opponent.Beat];
     private bool LabPlainAttack => AdaptiveGuard && opponent.Chain is PlainJab or PlainCombination;
     private double PunchContact => opponent.QuickReply ? .365 : LabPlainAttack
-        ? opponent.Beat switch { 0=>.54, 1=>.46, _=>.58 } : CurrentBeat.Contact;
-    private double DriveLead => CurrentBeat.Heavy ? .22 : .16;
+        ? opponent.Beat switch { 0=>OpeningContact, 1=>.46, _=>.58 } : CurrentBeat.Contact;
+    private double DriveLead => CurrentBeat.Heavy && !HammerAttack ? .22 : PerfectSlipLead;
 
     private void ChooseLabChain()
     {

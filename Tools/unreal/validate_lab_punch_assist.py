@@ -147,6 +147,55 @@ def run():
     yield from play_time(.43)
     check('Wheel takes effect after contact',pc.is_look_input_ignored() and abs(yaw()-90)>15,yaw())
 
+    stage.d.set_editor_property('LabAttackDrill',6)
+    clock=lambda:u.GameplayStatics.get_time_seconds(stage.w)
+    for fixed in (True,False):
+        yield from tap('BackSpace',.24)
+        team=guards()
+        stage.pos(400,0)
+        place(264)
+        red,=[light for light in team[0].get_components_by_class(u.PointLightComponent)
+              if light.get_editor_property('light_color').r>light.get_editor_property('light_color').b]
+        yield from stage.until(lambda:red.intensity>0,1)
+        start_time=clock()
+        pc.set_control_rotation(u.Rotator(yaw=74,pitch=-8))
+        before=here()
+        # Hold the starting mark in the first run. Measure the actual gap on
+        # contact after both sweeps. Let both step freely on the second run.
+        down('LeftMouseButton',True)
+        try:
+            for tick in range(11):
+                if tick==4:
+                    down('LeftMouseButton',False)
+                if fixed:
+                    team[0].set_actor_location(u.Vector(400,264,0),False,True)
+                yield 0
+                if prop('LabSentryHealth')<100:
+                    break
+        finally:
+            down('LeftMouseButton',False)
+        distance=(team[0].get_actor_location()-here()).y
+        travel=here().y-before.y
+        detail=[round(distance,2),round(travel,2),yaw(),prop('LabSentryHealth'),red.intensity]
+        check('Red approach hits without interrupting '+('at mark' if fixed else 'in motion'),
+              0<travel<69 and 81<yaw()<85 and prop('LabSentryHealth')==86 and red.intensity>0,detail)
+        if fixed:
+            check('Bounded step reaches the red outer lane',186<distance<202 and 65<travel<69,detail)
+        else:
+            yield from stage.until(lambda:red.intensity>39,.38)
+            flash=clock()-start_time
+            check('Full red at the jab release beat',.34<flash<.42,flash)
+            yield from play_time(.033)
+            down('LeftControl',True)
+            try:
+                yield from stage.until(lambda:red.intensity<=0,.22)
+            finally:
+                down('LeftControl',False)
+            impact=clock()-start_time
+            check('Punch into red then perfect dodge on the same beat',
+                  .49<impact<.57 and prop('LabStance')=='PERFECT' and prop('LabSentryHealth')==86,
+                  [impact,prop('LabStance'),prop('LabSentryHealth'),prop('PromptText')])
+
 
 if __name__=='__main__':
     stage.run=run

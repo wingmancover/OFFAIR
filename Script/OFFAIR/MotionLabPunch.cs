@@ -8,7 +8,6 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     private bool WindingUp => opponent.PunchSide!=0 && opponent.PunchTime<PunchContact && !labSentryDown;
-    private bool UnlitWindup => WindingUp && !HammerAttack;
     private bool HammerWinding => WindingUp && HammerAttack;
     private double LabCharge => RampLab(opponent.PunchTime,0,PunchContact-PerfectSlipLead);
     private double LabFlare => RampLab(opponent.PunchTime,PunchContact-PerfectSlipLead-.085,PunchContact-PerfectSlipLead);

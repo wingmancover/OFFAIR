@@ -299,10 +299,16 @@ def run():
     yield from play_time(.80)
     check('No free parry on red after a straight',prop('Health')==72,state())
 
-    yield from reset()
+    # A full charge plus release takes longer than the new red opener.
+    # Begin charging before entering reach, then release into the live warning.
+    yield from tap('BackSpace',.24)
     down('LeftMouseButton',True)
     try:
-        yield from play_time(.49)
+        yield from play_time(.29)
+        stage.pos(post.x+112,post.y)
+        pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
+        yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
+        yield from play_time(.20)
         loaded=wrist('r')
         check('Full hold never autofires',hp()==100 and prop('LabStance')=='CHARGED',[loaded,state()])
         yield from shot('charge-ready')

@@ -214,10 +214,14 @@ def run():
 
     yield from reset(6)
     yield from tap('SpaceBar',0)
-    yield from tap('LeftMouseButton',.38)
+    yield from tap('LeftMouseButton',0)
+    yield from stage.until(lambda:hp()<100,.36)
     check('Red survives overhand', hp()==64 and warning()>0, state())
-    yield from play_time(.48)
-    check('Red still lands after overhand',prop('Health')==72 and warning()==0,state())
+    # At the new contact beat the jumper can still be above the guard's reach.
+    yield from stage.until(lambda:warning()==0,.22)
+    height=stage.p.get_actor_location().z-sentry().get_actor_location().z
+    check('Red resolves after overhand at the actual jump height',
+          prop('Health')==(72 if 35<height<145 else 100) and hp()==64,[height,state()])
 
     # A later press has less time to charge. The same reach check still applies.
     yield from reset(14)
@@ -268,7 +272,7 @@ def run():
     check('Hammer connects and light goes out',warning()==0 and prop('Health')==72,state())
 
     # Check both direct contact and the swept return, including the charged straight.
-    for drill, wait, forward in [(2,.194,False), (2,.194,True), (6,.664,False)]:
+    for drill, wait, forward in [(2,.194,False), (2,.194,True), (6,.304,False)]:
         label=('forward ' if forward else 'back ')+str(drill)
         yield from reset(drill)
         yield from play_time(wait)
@@ -320,8 +324,12 @@ def run():
     finally:
         down('W',False)
     yield from play_time(.19)
-    yield from tap('LeftMouseButton',.14)
+    yield from tap('LeftMouseButton',0)
+    yield from stage.until(lambda:hp()<100,.14)
     check('Early forward dodge only allows a jab',hp()==86 and free() and rate()==1,state())
+    yield from stage.until(lambda:prop('Health')<100,.22)
+    check('Early dodge and jab leave the red strike live',
+          hp()==86 and prop('Health')==72 and mode()=='STAGGER',state())
 
     yield from reset(2)
     yield from play_time(.325)
@@ -345,7 +353,7 @@ def run():
 
     # The red fist clash does not require a free shoulder-throw landing lane.
     yield from reset(6)
-    yield from play_time(.77)
+    yield from play_time(.41)
     yield from slip()
     shutter=prop('TutorialGate')
     saved=shutter.get_actor_transform()
@@ -433,7 +441,7 @@ def run():
         check('Stable focus '+label, max(pitch)-min(pitch)<5, [min(pitch),max(pitch)])
         check('One lethal hit '+label, hits==[100 if label.startswith('white') else 20], hits)
 
-    for drill, wait in [(2,.325), (14,.44), (6,.77)]:
+    for drill, wait in [(2,.325), (14,.44), (6,.41)]:
         yield from reset(drill)
         yield from play_time(wait)
         yield from slip()
@@ -471,7 +479,7 @@ def run():
         check('Finish and return '+str(drill), hp()==0 and free() and prop('Health')==100, state())
 
     yield from reset(6)
-    yield from play_time(.77)
+    yield from play_time(.41)
     yield from slip()
     yield from tap('E', 1.40)
     check('Knee follows the wrist pull', hp()==100 and mode()=='CLASH' and not free(), state())
@@ -499,7 +507,7 @@ def run():
 
     # A late retreat can put the player inside enemy reach but outside grab range.
     yield from reset(6,118)
-    yield from play_time(.57)
+    yield from play_time(.21)
     stage.pos(post.x+165,post.y)
     yield from play_time(.20)
     yield from slip()

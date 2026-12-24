@@ -9,6 +9,11 @@ public partial class ARegionLoopDirector
 {
     private const double PunchAssistReach=242, PunchStepLimit=68, PunchSpacing=139;
 
+    // A red opener can start beyond our usual acquisition radius. Keep the same
+    // step budget and contact test as a jab. Armour is resolved after damage.
+    private double GuardAssistReach => HammerWinding ? HeavyStepReach : PunchAssistReach;
+    private double GroundPunchReach => arenaBag is null && WindingUp ? InterceptReach : FistReach;
+
     // One budget per released punch. Never acquire a second target mid-swing.
     private struct PunchAssist
     {
@@ -40,7 +45,7 @@ public partial class ARegionLoopDirector
         if (-gap.Z is <=35 or >=145) return;
         gap.Z=0;
         double distance=gap.Length();
-        if (distance is <1 or >PunchAssistReach) return;
+        if (distance<1 || distance>(arenaBag is null ? GuardAssistReach : PunchAssistReach)) return;
         var chest=arenaBag is null ? LockChest : guard.ActorLocation+new FVector(0,0,146);
         var eye=bodyEye!.GetSocketLocation(default);
         var aim=MathLibrary.FindLookAtRotation(eye,chest);
@@ -80,7 +85,7 @@ public partial class ARegionLoopDirector
             offset.Z=0;
             double actual=offset.Length();
             if (arenaBag is null) toBody=offset;
-            reachable=actual>1 && (actual<FistReach || arenaBag is null && UnlitWindup && actual<InterceptReach)
+            reachable=actual>1 && actual<GroundPunchReach
                 && ClearLabSight(chest,pawn.ActorLocation,target);
         }
         if (!LabTargetLocked && Math.Abs(yaw)>1 && step.Turn*yaw>0)

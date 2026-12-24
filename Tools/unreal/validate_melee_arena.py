@@ -143,7 +143,7 @@ def run():
 
     # Force a single move type in this PIE session only. The other four
     # remain live while the player dodges and counters the middle attacker.
-    for drill,wait,locked in ((2,.31,False),(6,.78,False),(2,.31,True),(6,.78,True)):
+    for drill,wait,locked in ((2,.31,False),(6,.42,False),(2,.31,True),(6,.42,True)):
         stage.d.set_editor_property('LabAttackDrill',drill)
         yield from tap('BackSpace',.24)
         team=at_posts()
@@ -252,7 +252,7 @@ def run():
     stage.pc.set_control_rotation(u.Rotator(yaw=0,pitch=-5))
     # This fixture measures wheel order on a whiff. Keep the centre guard
     # outside punch assist but in lock range. Test real lunges separately.
-    points=[(555,0),(692,-131),(602,101),(618,-235),(719,310)]
+    points=[(575,0),(692,-131),(602,101),(618,-235),(719,310)]
     def place():
         for actor,(x,y) in zip(team,points):
             actor.set_actor_location(u.Vector(x,y,marks[0].z),False,True)

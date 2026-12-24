@@ -316,7 +316,7 @@ public partial class ARegionLoopDirector
             if (gap<1 || !ClearLabSight(eye,point)) continue;
             double dot=FVector.Dot(ray,aim)/gap;
             // Aimed-at targets win across the room. A reachable one beats a distant one in melee.
-            bool near=attacking && !dodging ? gap<PunchAssistReach+3 && dot>.85 : gap<InterceptReach+3 && dot>.77;
+            bool near=attacking && !dodging ? gap<GuardAssistReach+3 && dot>.85 : gap<InterceptReach+3 && dot>.77;
             double score=dot+(LabMeleeEquipped && near ? .34 : 0)
                 + (Focused ? .008 : 0) - .00012*Math.Min(1500,gap);
             if (dodging && WindingUp && dot>.76) score+=2;

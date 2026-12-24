@@ -1,5 +1,16 @@
 # 双房间改图副本
 
+## 2026-12-24 · 站立眩晕、蓄力掌击与点按奔跑
+
+仅改隔离场，未改地图或双房间玩法。详见[操作与重置规则](../engineering/first-person-motion.md)。Windows UE 5.8 离屏 PIE 使用固定站位、模拟按键及 60 FPS 游戏时钟。下列记录取各组本次最后一次通过的结果，随机选招可使个别检查数浮动。
+
+- [移动与世界模型](../../Tools/unreal/validate_lab_world.py) 46 项，[跑步](../../Tools/unreal/validate_lab_sprint.py) 50 项。点按左右 Shift 起跑，连按不取消，闪避后单按住 W 续跑，停步或斜走降到步速后须重新起跑。蹲伏禁闪，起跑站起，低顶仍受碰撞限制。
+- [拳击与眩晕](../../Tools/unreal/validate_lab_reactions.py) 99 项，[沙袋](../../Tools/unreal/validate_lab_dummy.py) 41 项，[近战吸附](../../Tools/unreal/validate_lab_punch_assist.py) 40 项。初测某次摆拳的肩关节超过镜头约 1.1 cm。限制前伸后检查命中时的肩、腕、手指和握拳方向。检查蓄力半秒不足、回收再举掌、松手命中一次，红光已亮时蓄满的掌击打断，普通拳保留来招。[音效](../../Tools/unreal/validate_lab_foley.py) 7 项，单独输出至 Saved/LabSlapMixPIE。提前蓄力后进场，核实挥手声与一次掌击音。
+- [闪避与战斗](../../Tools/unreal/validate_lab_slip.py) 207 项，[处决入场](../../Tools/unreal/validate_lab_counter_entry.py) 48 项。空中出普通刺拳。首次触发眩晕后有 25 临时血，击中一拳降到 11，再补拳可以直接击杀。另测一次 E 跨步处决、未击杀恢复至 25、再次打至零直接倒地。
+- [多人补位](../../Tools/unreal/validate_lab_squad.py) 88 项，切换目标后原守卫保持站立摇晃、让位，恢复后可以重新补位。[处决轮换](../../Tools/unreal/validate_lab_finishes.py) 206 项，两个白光招式退出轮换，保留过肩摔的收尾扫踢、红光对拳和背后处决。眩晕小鸟和蓄满手势另核对了截图。
+
+托管构建成功，编辑器日志记录热重载成功。仍有 RegionLoopDirector.cs 第 823 行已有的 CS8604 警告和启动时两条 LogAutomationTest 条件错误，未发现其他测试错误。未实测实体键鼠、所有镜头角度、完整双房间、打包版本或 macOS。
+
 ## 2026-12-24 · 低血量抓取一次处决与掌击横扫
 
 在隔离场连续打中四拳，守卫剩 20 血并举手架防。修改前在 112 cm 处点按一次 E，提示为破防，玩家接膝击，守卫剩 1 血，需要再按一次 E。[修改后](../engineering/first-person-motion.md)原本会触发首次失衡的正面抓取直接走处决。仍要求近战、正对架防和在抓取距离内。既有失衡跨步、恢复起身和红光规则不变，没有新增跨局状态。

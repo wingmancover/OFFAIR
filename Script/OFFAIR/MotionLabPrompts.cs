@@ -10,7 +10,7 @@ public partial class ARegionLoopDirector
     internal float LabCounterAngle => (float)GuardBearing(opponent);
     internal bool LabDodgeReady => LabMeleeEquipped && !LabDazed && !labCounterStrike &&
         !labDodgeMoving && dodgeCooldown<=0 && slipAge>=SlipLength && !labCasting &&
-        !LabSwitching && !LabSliding && !labClimbing && !player!.CharacterMovement.IsFalling();
+        !LabSwitching && !LabSliding && !labClimbing && !labLow && !player!.IsCrouched && !player.CharacterMovement.IsFalling();
 }
 
 public partial class ARegionHUD
@@ -178,7 +178,7 @@ public partial class ARegionHUD
             Guide(c,title,x+625,line);
         }
         Row(0,"WASD","Move","LMB","Strike / counter","TAB","Hold for gear");
-        Row(1,"SHIFT","Sprint","LMB","Hold for heavy","RMB","Switch wheel");
+        Row(1,"SHIFT","Tap to sprint","LMB","Hold for heavy","RMB","Switch wheel");
         Row(2,"C","Sneak / slide","CTRL","Dodge","1","Fists");
         Row(3,"SPACE","Jump / vault","E","Break / finish","3","HUSH");
         Row(4,"Q","Throw / disconnect","F","Rear takedown","R","Reload");

@@ -30,7 +30,7 @@ public partial class ARegionLoopDirector
 
     private void StepIntoPunch(double previous,ref bool reachable,ref FVector toBody)
     {
-        if (previous>=LabStrikeContact || labCounterStrike || LabAirStrike) return;
+        if (previous>=LabStrikeContact || labCounterStrike) return;
         ref var step=ref punchAssist;
         bool acquire=!step.Tried;
         step.Tried=true;

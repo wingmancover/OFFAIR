@@ -89,7 +89,8 @@ public partial class ARegionLoopDirector
         ApplyLabLook(0);
         ClearLabFight();
         dodgeCooldown=0;
-        labAirSpent=false;
+        ResetLabSprint();
+        labSprintKey=ShiftDown;
         ResetJumpPose();
         labGuardHeld = controller!.IsInputKeyDown(new FKey("RightMouseButton"));
         labLockHeld = controller.IsInputKeyDown(new FKey("MiddleMouseButton"));
@@ -171,18 +172,64 @@ public partial class ARegionLoopDirector
         return stick.Length()>.22 ? FVector.Normalize(stick) : default;
     }
 
-    // Only straight forward input can sprint. No impulse on either Shift edge.
-    private bool LabSprintHeld => ShiftDown && !LabDazed && !labDodgeMoving && !LabCarryBusy && !LabSettingsOpen
-        && !LabWheelOpen && !RemoteActive && labTakeTarget is null && !labClimbing && !LabSliding
-        && !labLow && !player!.IsCrouched && labImpact!=LabImpact.Hurt
-        && !(labCounterStrike && labStrikeSide!=0) && LabMoveIntent().X>.985
-        && (!player.CharacterMovement.IsFalling() || SprintEnabled);
+    // The key starts a run. Only locomotion can end it, never a repeat press.
+    private bool labSprintKey, labWantsRun, labReachedRun;
+    private double runGrace;
+    private bool LabSprintHeld => labWantsRun && !labLow && !player!.IsCrouched &&
+        !labDodgeMoving && LabMoveIntent().X>.985;
+
+    private void ResetLabSprint()
+    {
+        labReachedRun=labWantsRun=false;
+        runGrace=0;
+    }
+
+    private void TickLabSprint(double dt,bool blocked,bool duck)
+    {
+        bool down=ShiftDown;
+        bool start=!labSprintKey && (down || LabPress("LeftShift") || LabPress("RightShift"));
+        labSprintKey=down;
+        var body=player!;
+        var move=body.CharacterMovement;
+        if (blocked || LabDazed || LabCarryBusy || RemoteActive || labTakeTarget is not null ||
+            labClimbing || LabSliding || LabFinishing || labImpact==LabImpact.Hurt || duck)
+        {
+            ResetLabSprint();
+            return;
+        }
+        if (start && !labWantsRun && !move.IsFalling())
+        {
+            if (labLow || body.IsCrouched || move.WantsToCrouch)
+            {
+                body.UnCrouch();
+                labLow=false;
+            }
+            labWantsRun=true;
+            runGrace=.26; // allow the initial acceleration and uncrouch
+        }
+        if (!labWantsRun) return;
+        // A dodge deliberately zeroes CharacterMovement velocity. Give it a
+        // fresh acceleration window, including time to restore movement input.
+        if (labDodgeMoving || slipAge<SlipLength)
+        {
+            labReachedRun=false;
+            runGrace=.24;
+            return;
+        }
+        if (move.IsFalling()) return;
+        var v=move.Velocity;
+        double speed=Math.Sqrt(v.X*v.X+v.Y*v.Y);
+        runGrace=Math.Max(0,runGrace-dt);
+        if (speed>LabProfile.CruiseSpeed+1) labReachedRun=true;
+        else if (labReachedRun || runGrace<=0) ResetLabSprint();
+    }
 
     private void StepMotionLab(float delta)
     {
         if (!Initialized) StartLab();
         if (!Initialized || !Alive(controller) || !Alive(player))
         {
+            ResetLabSprint();
             StopSquadWarnings();
             ClearLabInjury();
             SetLabGuardStun(0);
@@ -241,6 +288,7 @@ public partial class ARegionLoopDirector
             LabMessage(labHideAttackText ? "Attack prompts off" : "Attack prompts on",.8f);
         }
         bool selecting = menu || LabDazed || (!LabArena && !labHammerCombo && !clashFinish && TickLabWheel(delta,alternatePressed));
+        TickLabSprint(delta,selecting,duck);
         TickContactClock(delta);
         TickLabInjury(delta);
         UpdateLabGroup(delta);
@@ -307,7 +355,7 @@ public partial class ARegionLoopDirector
         UpdateLabPatrols(delta);
         slipPressed = labDodgeButton.Sample(labControl || labOtherControl,slipPressed);
         int attempt = AttemptId;
-        TickLabFight(delta,slipPressed,usePressed,selecting || LabCarryBusy);
+        TickLabFight(delta,slipPressed && !duck && !labLow && !player.IsCrouched && !player.CharacterMovement.WantsToCrouch,usePressed,selecting || LabCarryBusy);
         if (attempt!=AttemptId) return;
         TickLabPartners(delta);
         if (attempt!=AttemptId) return;
@@ -407,7 +455,7 @@ public partial class ARegionLoopDirector
             }
             else
             {
-                LabSliding = !LabCarryBusy && movement.Velocity.Length() > 550 && SprintEnabled && ShiftDown;
+                LabSliding = !LabCarryBusy && movement.Velocity.Length() > 550 && SprintEnabled;
                 if (LabSliding) labSlideAxis = FVector.Normalize(new FVector(movement.Velocity.X,movement.Velocity.Y,0));
                 labSlideTime = 0;
                 body.Crouch();

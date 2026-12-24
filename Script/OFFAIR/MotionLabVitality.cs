@@ -7,7 +7,7 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     internal const int LabMaxIntegrity = 100, LabFinishThreshold = 10;
-    private const int RecoveryHealth = 25;
+    internal const int RecoveryHealth = 25;
     internal const int PerfectFinishHealth = LabMaxIntegrity / 2;
     private const double FaultDrop=.5, FaultHold=3, FaultRise=FaultDrop+FaultHold, FaultEnd=FaultRise+FaultDrop;
     private bool LabWeak => opponent.InFault;
@@ -16,7 +16,7 @@ public partial class ARegionLoopDirector
     private void ResetLabIntegrity()
     {
         opponent.Health=opponent.HealthBeforeHit=LabMaxIntegrity;
-        opponent.RecoveredFromFault=false;
+        opponent.InFault=opponent.RecoveredFromFault=false;
         opponent.KneelScore=opponent.KneelGrace=0;
         opponent.FaultCounter=SlipFinish.None;
         opponent.DamageAge=3;
@@ -26,25 +26,35 @@ public partial class ARegionLoopDirector
     {
         int previous=opponent.Health;
         int trail=(int)Math.Ceiling(LabTrailHealth);
-        // A first melee knockout requires an explicit finish. A recovered
-        // guard, firearm damage and the existing direct kills bypass this floor.
-        if (previous<=0 || melee && LabWeak) return;
-        opponent.Health=Math.Max(melee && !opponent.RecoveredFromFault ? 1 : 0,previous-damage);
-        if (opponent.Health==previous) return;
+        if (previous<=0) return;
+        int remaining=Math.Max(0,previous-damage);
+        // The triggering blow starts a new, finite pool. Only later hits
+        // spend that pool, and neither hitstun nor target changes refill it.
+        if (!opponent.InFault && !opponent.RecoveredFromFault &&
+            remaining<=LabFinishThreshold && (melee || remaining>0))
+        {
+            opponent.InFault=true;
+            opponent.Health=opponent.HealthBeforeHit=RecoveryHealth;
+            opponent.DamageAge=0;
+            return;
+        }
+        opponent.Health=remaining;
         opponent.HealthBeforeHit=Math.Max(previous,trail);
         opponent.DamageAge=0;
     }
 
     internal double LabTrailHealth => opponent.Health+
         (opponent.HealthBeforeHit-opponent.Health)*(1-RampLab(opponent.DamageAge,.13,.54));
-    internal bool LabNeedsFinish => !opponent.RecoveredFromFault;
+    internal bool LabNeedsFinish => !LabWeak && !opponent.RecoveredFromFault;
+    internal bool LabDizzy => LabWeak && !HammerWinding && !LabFinishing;
+    internal float LabDizzyTime => (float)opponent.FaultAge;
     internal bool LabGuardFinishable => LabWeak && opponent.FaultAge<FaultRise && !HammerWinding && !opponent.HammerRising && !labHammerCombo && !LabClashActive;
     internal bool LabHealthAnchor(out FVector anchor)
     {
         anchor=default;
         if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || ExecutingSentry
             || RemoteActive || !Alive(controller) || labManny is null
-            || (!LabGuardAggressive && opponent.DamageAge>2.6)) return false;
+            || (!LabGuardAggressive && !LabDizzy && opponent.DamageAge>2.6)) return false;
         controller!.GetPlayerViewPoint(out var eye,out var view);
         var head=LabGuardHead;
         var chest=labManny.GetSocketLocation("spine_04");
@@ -60,6 +70,39 @@ public partial class ARegionLoopDirector
 public partial class ARegionHUD
 {
     private readonly List<(float X,float Y)> arenaBars=new(5);
+
+    // Draw a back and front pass on a shallow ellipse above the visible
+    // head. Phase comes from this opponent's stun clock, not wall time.
+    private void DrawDizzyBirds(float cx,float cy,float time)
+    {
+        var outline=new FLinearColor(.054f,.027f,.008f,.94f);
+        var gold=new FLinearColor(1,.61f,.04f,1);
+        var wing=new FLinearColor(1,.94f,.53f,1);
+        var beak=new FLinearColor(1,.25f,.02f,1);
+        for (int layer=0;layer<2;layer++)
+        for (int i=0;i<3;i++)
+        {
+            float a=time*4.7f+i*(MathF.Tau/3);
+            float z=MathF.Sin(a);
+            if ((z>=0)!=(layer==1)) continue;
+            float x=cx+57*MathF.Cos(a), y=cy+10*z+2*MathF.Sin(13*time+i);
+            float s=1.24f+.24f*z, d=-Math.Clamp(z*4,-1,1);
+            float flap=5+5*MathF.Sin(time*28+i*2);
+            void Line(float ax,float ay,float bx,float by,float w,FLinearColor ink) =>
+                Stroke(x+ax*d*s,y+ay*s,x+bx*d*s,y+by*s,ink,w*s);
+            Line(-12,0,-3,3,5,outline);
+            Dot(x,y+2*s,7*s,outline);
+            Dot(x+5*d*s,y-2*s,6*s,outline);
+            Line(7,-2,13,-1,4,outline);
+            Line(7,-2,12,-1,2.5f,beak);
+            Line(-11,0,-3,3,2.5f,gold);
+            Dot(x,y+2*s,5.4f*s,gold);
+            Dot(x+5*d*s,y-2*s,4.6f*s,gold);
+            Dot(x+6*d*s,y-3*s,1.4f*s,outline);
+            Stroke(x-2*d*s,y+2*s,x-(4*d+3)*s,y+(2-flap)*s,outline,6*s);
+            Stroke(x-2*d*s,y+2*s,x-(4*d+3)*s,y+(2-flap)*s,wing,3.7f*s);
+        }
+    }
 
     private bool DrawLabHealth(ARegionLoopDirector stage)
     {
@@ -82,9 +125,9 @@ public partial class ARegionHUD
             {
                 bool overlap=false;
                 foreach (var bar in arenaBars)
-                    if (Math.Abs(cx-bar.X)<w+78 && Math.Abs(y-bar.Y)<48)
+                    if (Math.Abs(cx-bar.X)<w+78 && Math.Abs(y-bar.Y)<(stage.LabDizzy ? 74 : 48))
                     {
-                        y=bar.Y-48;
+                        y=bar.Y-(stage.LabDizzy ? 74 : 48);
                         overlap=true;
                         break;
                     }
@@ -93,11 +136,13 @@ public partial class ARegionHUD
             if (y<3) return false;
             arenaBars.Add((cx,y));
         }
+        if (stage.LabDizzy && y>38)
+            DrawDizzyBirds(cx,Math.Max(24,y-48),stage.LabDizzyTime);
         float left=cx-w*.5f;
-        const float max=ARegionLoopDirector.LabMaxIntegrity;
+        float max=stage.LabDizzy ? ARegionLoopDirector.RecoveryHealth : ARegionLoopDirector.LabMaxIntegrity;
         float notch=w*ARegionLoopDirector.LabFinishThreshold/max;
         int hp=stage.CurrentGuardHealth;
-        bool weak=stage.LabNeedsFinish && hp<=ARegionLoopDirector.LabFinishThreshold;
+        bool weak=stage.LabDizzy;
         bool inRange=hp<=ARegionLoopDirector.PerfectFinishHealth;
         var ink=stage.LabGuardFinishable ? amber : weak ? coral : inRange ? counterGold : white;
         var dark=new FLinearColor(.008f,.014f,.021f,.88f);
@@ -115,8 +160,8 @@ public partial class ARegionHUD
             Box(left+notch-1,y-3,2,15,coral);
         }
         Label(hp.ToString(),left+w+10,y+10,18,ink);
-        if (weak && y>30)
-            Label(stage.LabGuardFinishable ? "EXPOSED" : "WEAK",cx,y-11,17,ink,true);
+        if (weak && y>70)
+            Label(stage.LabGuardFinishable ? "STUN" : "RECOVER",cx,y-10,14,ink,true);
         if (stage.LabSentryGuarding)
         {
             float shield=left-20;

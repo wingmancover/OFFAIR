@@ -24,7 +24,7 @@ public partial class ARegionLoopDirector
 
     private void TickPunchWind(double delta)
     {
-        if (labStrikeSide==0 || LabAirStrike || (labCounterStrike && !SlapCounter) || LabFinishing || LabClashActive
+        if (labStrikeSide==0 || (labCounterStrike && !SlapCounter) || LabFinishing || LabClashActive
             || LabSwitching || LabDazed || RemoteActive || LabWheelOpen || LabSettingsOpen
             || !posingArms || movingArms is null || bodyEye is null || controller is null)
         {

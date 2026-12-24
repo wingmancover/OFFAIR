@@ -7,7 +7,7 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    private enum LabReaction { Left, Right, Body, Lift, Stumble, Heavy, Slam, Open, Fault,
+    private enum LabReaction { Left, Right, Body, Lift, Stumble, Heavy, Slam, Open, Dizzy,
         SnapJab, SnapCross, SnapHookL, SnapHookR, SnapSwingL, SnapSwingR, SnapDrive, Slap }
     private readonly Dictionary<LabReaction,TStrongObjectPtr<UAnimSequence>> labReactions=new();
 
@@ -73,18 +73,14 @@ public partial class ARegionLoopDirector
         {
             ClearDuel();
             opponent.Closing=false;
-            labManny!.PlayAnimation(labReactions[LabReaction.Fault].Value!,false);
+            labManny!.PlayAnimation(labReactions[LabReaction.Dizzy].Value!,false);
             labManny.Stop();
-        }
-        if (opponent.FaultAge==0 || (int)(opponent.FaultAge/1.7)!=(int)((opponent.FaultAge+dt)/1.7))
-        {
-            StartLabSparks(labManny!.GetSocketLocation("upperarm_l"),
-                MathLibrary.GetRightVector(labSentry!.ActorRotation));
         }
         opponent.FaultAge+=dt;
         if (opponent.FaultAge>=FaultEnd)
         {
-            // Only respawning or restarting can arm a second kneel.
+            // Only respawning or restarting can arm a second stun.
+            opponent.InFault=false;
             opponent.RecoveredFromFault=true;
             opponent.FaultCounter=SlipFinish.None;
             opponent.Health=opponent.HealthBeforeHit=RecoveryHealth;
@@ -97,20 +93,20 @@ public partial class ARegionLoopDirector
             else IdleLabSentry();
             return;
         }
-        double cursor=opponent.FaultAge>=FaultDrop && opponent.FaultAge<FaultRise
-            ? FaultDrop+(opponent.FaultAge-FaultDrop)%1 : opponent.FaultPose;
+        double cursor=opponent.FaultAge;
         // Recoil is cosmetic here. Extra punches must not restart the timer.
         if (opponent.Flinch>0)
         {
             opponent.Flinch=Math.Max(0,opponent.Flinch-dt);
-            cursor=opponent.FaultPose*(1-.48*Math.Sin(Math.PI*opponent.Flinch/opponent.FlinchDuration));
+            cursor+=.09*Math.Sin(Math.PI*opponent.Flinch/opponent.FlinchDuration)*(1-RampLab(opponent.FaultAge,FaultRise,FaultEnd));
         }
+        if (opponent.FaultAge>=FaultRise) cursor=opponent.FaultPose;
+        else if (cursor>=FaultDrop) cursor=FaultDrop+(cursor-FaultDrop)%1;
         labManny!.SetPosition((float)cursor,false);
     }
 
     private SlipFinish counterStyle;
     private int StrikePower => labCounterStrike ? SlapCounterDamage
-        : LabAirStrike ? AirDamage
         : powerFist ? PowerDamage : !FormStrike ? 18 : hitBeat switch { 1=>18, 2=>20, 3=>28, _=>14 };
 
     private void FistContact(FVector forward,bool blocked)
@@ -119,10 +115,9 @@ public partial class ARegionLoopDirector
         var spot=ContactPoint();
         if (blocked) spot=labManny!.GetSocketLocation(labStrikeSide>0 ? "lowerarm_l" : "lowerarm_r");
         labTouch=ProjectFist(spot,blocked);
-        double stop=blocked ? .025 : LabAirStrike ? .083 : labCounterStrike ? .10 : powerFist ? .09 :
+        double stop=blocked ? .025 : labCounterStrike ? .10 : powerFist ? .09 :
             !FormStrike ? .055 : PowerCross ? .100 : fistBeat==2 ? .072 : fistBeat==1 ? .058 : .038;
-        // A red attack never borrows a pause from the player's punch.
-        bool armour=HammerWinding;
+        bool armour=HammerWinding && !SlapStrike;
         contactStop=Math.Max(0,stop-(labStrikeAge-LabStrikeContact));
         labStrikeAge=LabStrikeContact;
         if (!blocked && !armour && stringLeft>0) nextHitBeat=(hitBeat+1)%4;
@@ -152,8 +147,7 @@ public partial class ARegionLoopDirector
         double distance=Math.Max(36,FVector.Dot(ray,ahead));
         // Depth changes the foreshortening. Preserve the knuckle's projected
         // contact while the shoulder reaches further on a distant straight.
-        double x=LabAirStrike ? Math.Clamp(20+distance*.065,23,31) :
-            Math.Clamp(26+distance*.10,32,43);
+        double x=Math.Clamp(26+distance*.10,32,43);
         if (blocked) x-=4;
         if (FormStrike)
         {
@@ -164,7 +158,7 @@ public partial class ARegionLoopDirector
             local.Z=Math.Clamp(local.Z+(PowerCross ? -.45 : WideSwing ? 3.0 : RisingHook ? -2.0 : 1.15),-13,3);
             return local;
         }
-        double edge=LabAirStrike ? 5 : 5.8;
+        const double edge=5.8;
         double y=Math.Clamp(FVector.Dot(ray,right)*labStrikeSide*x/distance+edge,2,10);
         double z=Math.Clamp(FVector.Dot(ray,FVector.Cross(ahead,right))*x/distance-3.5,-10,1.2);
         return new FVector(x,y,z);
@@ -183,9 +177,9 @@ public partial class ARegionLoopDirector
         return fallback+(ProjectFist(spot,false)-fallback)*blend;
     }
 
-    // Orthodox guard. Air attacks, counters and the occupied left hand
+    // Orthodox guard. Counters and the occupied left hand
     // keep their independent poses. The hands share a guard at every link.
-    private bool FormStrike => labStrikeSide!=0 && !labCounterStrike && !LabAirStrike
+    private bool FormStrike => labStrikeSide!=0 && !labCounterStrike
         && !powerFist && !LabLeftOccupied && !labHammerCombo;
     // Draw once per combination. A group of three covers every middle punch
     // on both sides, without two rising hooks or two swings back to back.
@@ -234,7 +228,7 @@ public partial class ARegionLoopDirector
         ? RampLab(stringLeft,0,.14) : 0;
     private bool BoxingPose => LabMeleeEquipped && !LabLeftOccupied && !LabDazed && !LabFinishing
         && !LabCarryBusy && !labClimbing && !labDodgeReturning && !RemoteActive && !LabSliding
-        && !LabAirStrike && !labCounterStrike && !LabSwitching && !LabClashActive && !labHammerCombo;
+        && !labCounterStrike && !LabSwitching && !LabClashActive && !labHammerCombo;
 
     // Camera space in cm, Y points outwards on each side. Keep the rear
     // knuckles close to the cheek and the lead a little further forward.
@@ -373,6 +367,9 @@ public partial class ARegionLoopDirector
         if (FormStrike)
         {
             var form=FormPath(t,target);
+            // Cap exceptional oblique extensions without shifting the
+            // projected point of contact or shortening melee reach.
+            if (form.X>43) form*=43/form.X;
             return form+(chamber-form)*FistCoil;
         }
         var load=powerFist ? chamber : new FVector(16.5,16.5,-9.5);

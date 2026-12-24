@@ -64,17 +64,24 @@ def run():
         check('Left shift held forward',mode()=='SPRINT' and speed()>720,stats())
         down('LeftShift',False)
         yield from play_time(.38)
-        check('Release returns to walk',mode()=='WALK' and abs(speed()-420)<6,stats())
+        check('Release keeps sprint',mode()=='SPRINT' and speed()>720,stats())
+        down('A',True)
+        yield from play_time(.38)
+        check('Diagonal slows to walk',mode()=='WALK' and abs(speed()-420)<6,stats())
+        down('A',False)
+        yield from play_time(.38)
+        check('Returning to W needs a fresh Shift',mode()=='WALK' and abs(speed()-420)<6,stats())
     finally:
-        keys(['W','LeftShift'],False)
+        keys(['W','A','LeftShift'],False)
     yield from mark(y=420)
     keys(['W','LeftShift'],True)
     try:
         yield from play_time(.45)
+        down('LeftShift',False)
         yield from tap('LeftControl',.04)
         check('Ctrl dodges forward from sprint',mode()=='DODGE' and not pawn.is_crouched,stats())
         yield from play_time(.38)
-        check('Held W and Shift resume sprint',mode()=='SPRINT' and speed()>650,stats())
+        check('W alone resumes sprint',mode()=='SPRINT' and speed()>650,stats())
     finally:
         keys(['W','LeftShift'],False)
 

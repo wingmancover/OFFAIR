@@ -546,8 +546,7 @@ def run():
     down('W',True)
     try:
         yield from tap('LeftShift',.46)
-        check('Quick Shift tap does not latch sprint',abs(pawn.get_velocity().x-420)<5
-              and movement.max_walk_speed==420 and lens.field_of_view<95.2,state())
+        check('Quick Shift tap starts sprint',pawn.get_velocity().x>720 and lens.field_of_view>100,state())
         down('RightShift',True)
         yield from play_time(.48)
         check('Right Shift held while moving starts sprint',pawn.get_velocity().x>720,state())
@@ -558,10 +557,7 @@ def run():
         check('One Shift still held keeps sprinting',pawn.get_velocity().x>720,state())
         down('LeftShift',False)
         yield from play_time(.57)
-        check('Last Shift released restores walk while W stays down',
-              abs(pawn.get_velocity().x-420)<5 and movement.max_walk_speed==420
-              and prop('LabStance')=='WALK' and abs(lens.field_of_view-95)<.2,state())
-        check('Releasing Shift opens both hands',min(curls())>1,curls())
+        check('Repeated Shift keeps sprinting while W stays down',pawn.get_velocity().x>720,state())
     finally:
         down('LeftShift',False)
         down('RightShift',False)

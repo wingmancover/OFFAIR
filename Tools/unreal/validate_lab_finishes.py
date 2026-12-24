@@ -292,7 +292,7 @@ def run():
             yield from shot('kick-flight')
 
     team=fresh()
-    for i,(drill,name) in enumerate(((2,'Chain'),(2,'Throw'),(2,'ShortPunch'),(2,'FrontKick'),(6,'Clash'))):
+    for i,(drill,name) in enumerate(((2,'Chain'),(2,'Throw'),(2,'ShortPunch'),(2,'Elbow'),(6,'Clash'))):
         yield from counter(i,drill,name)
         victim=team[i]
         if name=='Throw':
@@ -328,10 +328,10 @@ def run():
                   and drift[0]>32 and drift[1]>22,[drift,body.get_position()])
             yield from shot('inch-recoil')
             yield from flight(victim,origin)
-        elif name=='FrontKick':
-            yield from sample(victim,name,15,'middle_01_r','hand_l')
-            yield from sample(victim,name,35,'calf_r')
-            yield from sample(victim,name,43,'foot_r','spine_03')
+        elif name=='Elbow':
+            yield from sample(victim,name,13,'middle_01_l','hand_r')
+            yield from sample(victim,name,30,'lowerarm_r')
+            yield from sample(victim,name,41,'lowerarm_r','spine_04')
         yield from finish(i,name)
     yield from tap('BackSpace',.25)
     team=fresh()
@@ -409,25 +409,13 @@ def run():
     yield from sample(team[1],'ShortPunch',41,'middle_01_r','spine_04','-wall')
     yield from flight(team[1],mesh(team[1]).get_socket_location('pelvis'),wall=True)
     yield from finish(1,'Blocked throw')
-    yield from counter(2,2,'Front kick setup')
-    yield from finish(2,'Front kick setup')
-    yield from counter(3,2,'Elbow')
-    yield from sample(team[3],'Elbow',13,'middle_01_l','hand_r')
-    yield from sample(team[3],'Elbow',30,'lowerarm_r')
-    yield from sample(team[3],'Elbow',41,'lowerarm_r','spine_04')
+    yield from counter(2,2,'Elbow')
+    yield from sample(team[2],'Elbow',41,'lowerarm_r','spine_04')
     check('Elbow knockout',prop('LabSentryHealth')==0,state())
-    yield from finish(3,'Elbow')
-    yield from counter(4,2,'Double palm')
-    yield from sample(team[4],'DoublePalm',15,'middle_01_r','hand_l')
-    yield from sample(team[4],'DoublePalm',30,'hand_l')
-    yield from sample(team[4],'DoublePalm',43,'hand_r','spine_04')
-    wrists=[arms.get_bone_location_by_name('hand_'+s,u.BoneSpaces.WORLD_SPACE) for s in 'lr']
-    check('High and low palm heels arrive together',prop('LabSentryHealth')==0
-          and min((v-lens.get_world_location()).dot(lens.get_forward_vector()) for v in wrists)>46
-          and (wrists[1]-wrists[0]).dot(lens.get_right_vector())>6
-          and (wrists[1]-wrists[0]).dot(lens.get_up_vector())>6,
-          [state(),[round((wrists[1]-wrists[0]).dot(a),2) for a in (lens.get_right_vector(),lens.get_up_vector())]])
-    yield from finish(4,'Double palm')
+    yield from finish(2,'Elbow')
+    yield from counter(3,2,'Chain')
+    check('Wraps immediately to chain',mode()=='TAKEDOWN',state())
+    yield from finish(3,'Chain')
 
     # Cancel the delayed physics hand-off before a new team spawns.
     yield from tap('BackSpace',.25)
@@ -460,7 +448,7 @@ def run():
         mark=victim.get_actor_location()
         stage.pos(mark.x-94,mark.y)
         yield from play_time(.05)
-        check('Weak guard '+str(i),prop('LabSentryHealth')==6 and 'Finish' in prop('PromptText'),state())
+        check('Weak guard '+str(i),prop('LabSentryHealth')==25 and 'Finish' in prop('PromptText'),state())
         yield from tap('E',.06)
         yield from throw(victim,'close'+str(i))
         yield from finish(i,'Close '+str(i))

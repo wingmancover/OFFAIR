@@ -1,4 +1,4 @@
-"""PIE input tests for off-axis counters and a swept step toward a kneeling guard."""
+"""PIE input tests for off-axis counters and a swept step toward a dizzy guard."""
 from pathlib import Path
 import math
 import sys
@@ -117,7 +117,7 @@ def run():
         check('Turns to the real attacker '+str(yaw),mode()=='COUNTER' and hp()==60 and
               abs(pc.get_control_rotation().yaw%360-180)<4 and rate()==1 and free(),[state(),distance()])
 
-    def kneel():
+    def stun():
         yield from reset()
         for _ in range(4):
             yield from tap('LeftMouseButton',.31)
@@ -126,10 +126,17 @@ def run():
         stage.pos(point.x+112,point.y)
         yield from play_time(.05)
         yield from tap('LeftMouseButton',.98)
-        check('Kneel setup',hp()==6 and 'Finish' in prop('PromptText'),state())
+        check('Standing stun setup',hp()==25 and 'Finish' in prop('PromptText'),state())
         return sentry().get_actor_location()
 
-    mark=yield from kneel()
+    yield from stun()
+    yield from tap('LeftMouseButton',.27)
+    check('Punches can damage a stunned guard',hp()==11 and 'Finish' in prop('PromptText'),state())
+    yield from tap('LeftMouseButton',.50)
+    check('Finish by depleting the temporary pool',hp()==0 and
+          sentry().skeletal_mesh_component.is_simulating_physics('pelvis') and free(),state())
+
+    mark=yield from stun()
     def stand(gap):
         stage.pos(mark.x+gap,mark.y)
         stage.look(mark+u.Vector(0,0,106))
@@ -144,30 +151,30 @@ def run():
     check('Aim required at a distance',free() and 'finish' not in prop('PromptText').lower() and distance()>290,state())
     yield from stand(295)
     check('Step prompt on the torso','Step in' in prop('PromptText'),state())
-    yield from shot('kneel-target')
+    yield from shot('dizzy-target')
     yield from tap('E',0)
     check('A swept step, not a teleport',mode()=='STEP IN' and 125<distance()<290 and
           pc.is_move_input_ignored(),[state(),distance()])
     yield from play_time(.18)
-    check('Execution waits for arrival',mode()=='TAKEDOWN' and 95<distance()<125 and hp()==6,[state(),distance()])
+    check('Execution waits for arrival',mode()=='TAKEDOWN' and 95<distance()<125 and hp()==25,[state(),distance()])
     yield from play_time(2)
     check('Step finish releases inputs',hp()==0 and free(),state())
 
-    mark=yield from kneel()
+    mark=yield from stun()
     yield from stand(285)
     gate=prop('TutorialGate')
     original=gate.get_actor_transform()
     try:
         gate.set_actor_location(mark+u.Vector(175,0,195),False,True)
         yield from tap('E',.23)
-        check('Cover blocks activation',hp()==6 and free() and distance()>270 and 'finish' not in prop('PromptText').lower(),state())
+        check('Cover blocks activation',hp()==25 and free() and distance()>270 and 'finish' not in prop('PromptText').lower(),state())
         gate.set_actor_transform(original,False,True)
         yield from play_time(.05)
         yield from tap('E',0)
         check('Closing on the same guard',mode()=='STEP IN',state())
         gate.set_actor_location(mark+u.Vector(125,0,195),False,True)
         yield from play_time(.26)
-        check('New cover aborts without damage',hp()==6 and free() and distance()>125,[state(),distance()])
+        check('New cover aborts without damage',hp()==25 and free() and distance()>125,[state(),distance()])
     finally:
         gate.set_actor_transform(original,False,True)
     yield from stand(390)
@@ -187,7 +194,7 @@ def run():
     yield from tap('BackSpace',.55)
     check('No stale hit or frozen movement',hp()==100 and free() and rate()==1 and mode()=='STAND',state())
 
-    mark=yield from kneel()
+    mark=yield from stun()
     yield from stand(395)
     stage.look(mark+u.Vector(0,-41,56))
     yield from play_time(.04)
@@ -196,12 +203,13 @@ def run():
     down('E',False)
     yield from play_time(.27)
     check('Single frame press at 3.95m starts execution',mode()=='TAKEDOWN' and
-          96<distance()<120 and hp()==6,[state(),distance()])
+          96<distance()<120 and hp()==25,[state(),distance()])
     yield from play_time(2)
     check('Wide step finish releases inputs',hp()==0 and free(),state())
 
-    yield from kneel()
-    yield from stage.until(lambda:hp()==25,4.)
+    yield from stun()
+    yield from stage.until(lambda:'Finish' not in prop('PromptText'),4.)
+    yield from play_time(.50)
     yield from play_time(.325)
     yield from tap('LeftControl',.075)
     yield from stage.until(lambda:mode() in ('TAKEDOWN','THROW'),.36)

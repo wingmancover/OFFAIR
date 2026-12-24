@@ -83,15 +83,25 @@ def run():
           len(hits) == 5 and hits[0] == 'Jab' and hits[1] == 'Hook'
           and hits[2] in ('Hook', 'Jab') and hits[3:] == ['Body', 'Skid'], combo)
     check('Combo damage unchanged', prop('LabSentryHealth') == 20, prop('LabSentryHealth'))
-    # Open with a jab so the opponent cannot interrupt the wind-up.
-    yield from reset(0)
-    mixer.start_recording_output(stage.w, 2.)
-    charged = yield from collect(82, (0, 21), (5, 49))
+    # Start outside striking range so the longer charge is not cut short.
+    yield from tap('BackSpace', .24)
+    down('LeftMouseButton', True)
+    try:
+        yield from play_time(.76)
+        stage.pos(post.x + 112, post.y)
+        stage.pc.set_control_rotation(u.Rotator(yaw=180, pitch=-10))
+        yield from stage.until(lambda: prop('LabAlert') == 'Chase', 2)
+        yield from play_time(.09)
+        check('Slap fully charged before recording',prop('LabStance')=='CHARGED')
+        mixer.start_recording_output(stage.w, 2.)
+        charged = yield from collect(56, (), (1,))
+    finally:
+        down('LeftMouseButton', False)
     mixer.stop_recording_output(stage.w, u.AudioRecordingExportType.WAV_FILE, 'Slap', str(stage.OUT))
     yield from play_time(.30)
     check('One loaded slap and no extra punch layer',
-          sounds(charged) == ['SleeveA', 'JabA', 'SleeveB', 'S_LabSlap']
-          and prop('LabSentryHealth') == 54, [charged, prop('LabSentryHealth'), prop('Health')])
+          sounds(charged) == ['SleeveA', 'S_LabSlap']
+          and prop('LabSentryHealth') == 68, [charged, prop('LabSentryHealth'), prop('Health')])
     check('No motor or metallic layers on contact, stagger or wind-up', not mechanical, mechanical)
 
 

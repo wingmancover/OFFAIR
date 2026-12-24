@@ -187,64 +187,13 @@ def run():
         yield from stage.until(lambda: movement.is_falling(),.2)
     finally:
         down('SpaceBar',False)
-    yield from tap('LeftMouseButton',.10)
-    raised=joint('hand_r')
-    check('Jump loads right hand', mode()=='JUMP STRIKE' and raised[2]>0 and raised[1]>10, [raised,state()])
-    yield from shot('air-windup')
-    deadline=clock()+.28
-    while hp()==100 and clock()<deadline:
-        yield 0
-    contact=joint('hand_r')
-    check('Overhand interrupts once', hp()==64 and prop('Health')==100 and contact[0]>raised[0],
-          [raised,contact,str(stage.p.get_actor_location()-post),state()])
-    yield from shot('air-hit')
-    yield from play_time(.15)
-    follow=joint('hand_r')
-    check('Fist drives across and down', follow[1]<0 and follow[2]<contact[2], [contact,follow])
-    yield from shot('air-through')
-    # Press again after recovery but before touching down.
-    yield from stage.until(lambda: mode()!='JUMP STRIKE',.4)
-    check('Recovered before landing', movement.is_falling() and mode()!='JUMP STRIKE',state())
-    yield from tap('LeftMouseButton',.38)
-    check('Jump recovers without a second hit', hp()==64 and prop('Health')==100 and
-          mode()!='JUMP STRIKE' and free(),state())
-    yield from tap('SpaceBar',0)
-    yield from tap('LeftMouseButton',.08)
-    check('Next jump rearms overhand', mode()=='JUMP STRIKE' and hp()==64,state())
-
-    yield from reset(6)
-    yield from tap('SpaceBar',0)
-    yield from tap('LeftMouseButton',0)
-    yield from stage.until(lambda:hp()<100,.36)
-    check('Red survives overhand', hp()==64 and warning()>0, state())
-    # At the new contact beat the jumper can still be above the guard's reach.
-    yield from stage.until(lambda:warning()==0,.22)
-    height=stage.p.get_actor_location().z-sentry().get_actor_location().z
-    check('Red resolves after overhand at the actual jump height',
-          prop('Health')==(72 if 35<height<145 else 100) and hp()==64,[height,state()])
-
-    # A later press has less time to charge. The same reach check still applies.
-    yield from reset(14)
-    yield from tap('SpaceBar',.414)
-    yield from tap('LeftMouseButton',.17)
-    check('Late downward attack connects', mode()=='JUMP STRIKE' and hp()==64 and prop('Health')==100,state())
-
-    yield from reset(14)
-    yield from tap('SpaceBar',.34)
-    shutter=prop('TutorialGate')
-    saved=shutter.get_actor_transform()
-    try:
-        shutter.set_actor_location(post+u.Vector(56,0,195),False,True)
-        yield from tap('LeftMouseButton',.40)
-        check('Shutter stops downward strike',hp()==100,state())
-    finally:
-        shutter.set_actor_transform(saved,False,True)
-
-    yield from reset(14)
-    yield from tap('SpaceBar',0)
-    yield from tap('LeftMouseButton',.04)
+    yield from tap('LeftMouseButton',.035)
+    check('Air uses normal jab',mode()=='L JAB' and movement.is_falling(),state())
+    yield from shot('air-jab')
+    yield from play_time(.18)
+    check('No extra aerial damage',hp() in (100,86),state())
     yield from tap('BackSpace',.56)
-    check('Reset clears jump attack',hp()==100 and mode()=='STAND' and free() and rate()==1,state())
+    check('Reset clears air punch',hp()==100 and mode()=='STAND' and free() and rate()==1,state())
 
     # Test the step-in before the opponent reaches the normal contact distance.
     yield from reset(3,141)
@@ -598,7 +547,7 @@ def run():
         before=hp()
         down('LeftMouseButton',True)
         try:
-            yield from play_time(.47)
+            yield from play_time(.84)
             check('No early dodge or hit during charge '+label,
                   mode()=='CHARGED' and prop('LabTactic')=='Guard' and hp()==before,state())
         finally:
@@ -609,7 +558,8 @@ def run():
         yield from shot('heavy-break-'+label)
         yield from play_time(.38)
         yield from tap('LeftMouseButton',.16)
-        check('New straight lands after guard break '+label,hp()==max(0,before-46) and prop('Health')==100,state())
+        check('New straight lands after guard break '+label,hp()==(25 if before-46<=10 else before-46)
+              and ('Finish' in prop('PromptText'))==(before-46<=10) and prop('Health')==100,state())
 
     yield from seek_guard(112,'SLIP')
     before=hp()
@@ -653,22 +603,22 @@ def run():
     yield from play_time(.6)
     yield from tap('MiddleMouseButton',.30)
     head=lambda:mesh().get_socket_location('head').z-post.z
-    check('Kneeling guard still exposed',hp()==6 and head()<139 and '[E]  Finish' in prop('PromptText'),
+    check('Standing dizzy guard still exposed',hp()==25 and head()>145 and '[E]  Finish' in prop('PromptText'),
           [head(),mesh().get_position(),str(sentry().get_actor_location()),state()])
-    yield from shot('kneel')
+    yield from shot('dizzy')
     yield from play_time(2.10)
-    check('Three second opening maintained',hp()==6 and head()<139 and 'Finish' in prop('PromptText')
+    check('Three second opening maintained',hp()==25 and head()>145 and 'Finish' in prop('PromptText')
           and prop('Health')==100,[head(),state()])
     yield from stage.until(lambda:'Finish' not in prop('PromptText'),1)
     low=pc.get_control_rotation().pitch
     heights=[]
-    # Capture all 30 rise frames at 60 Hz plus the first upright updates.
+    # Watch head height and lock pitch through recovery.
     for _ in range(33):
         heights.append(round(head(),1))
         yield 0
-    check('Rise closes finish and restores 25',hp()==25 and heights[-1]>150 and heights[-1]-heights[0]>25
+    check('Recovery closes finish and restores 25',hp()==25 and min(heights)>145
           and max(abs(b-a) for a,b in zip(heights,heights[1:]))<6 and 'Finish' not in prop('PromptText')
-          and (pc.get_control_rotation().pitch-low+180)%360-180>8,[heights,low,pc.get_control_rotation().pitch,state()])
+          and abs((pc.get_control_rotation().pitch-low+180)%360-180)<6,[heights,low,pc.get_control_rotation().pitch,state()])
     yield from shot('stood-up')
     yield from stage.until(lambda:prop('Health')<100,1.8)
     check('Recovered guard can land the next attack',hp()==25 and prop('Health')==82
@@ -676,16 +626,16 @@ def run():
 
     yield from reset(2)
     yield from follow_drive(112)
-    check('Weak at 6 without counter', hp()==6 and 'Finish' in prop('PromptText'), state())
+    check('Stunned at 25 without counter', hp()==25 and 'Finish' in prop('PromptText'), state())
     yield from tap('E', .18)
-    check('Front finisher begins', not free() and hp()==6, state())
+    check('Front finisher begins', not free() and hp()==25, state())
     yield from punches('standing',1.82)
     check('Front finisher releases input', hp()==0 and free(), state())
 
     yield from reset(2)
     yield from follow_drive(94)
     yield from tap('E', .06)
-    check('Close weak E loads shoulder',mode()=='THROW' and hp()==6 and not free(),state())
+    check('Close weak E loads shoulder',mode()=='THROW' and hp()==25 and not free(),state())
     start=clock()
     heights=[]
     yaws=[]
@@ -702,7 +652,7 @@ def run():
         yield from shot('shoulder-'+name)
     check('Hips pass above head, both boots follow',
           any(hip>head+36 and min(l,r)>hip+17 for head,hip,l,r in heights),heights)
-    check('Back reaches mat before punches',heights[-1][1]<38 and hp()==6,heights)
+    check('Back reaches mat before punches',heights[-1][1]<38 and hp()==25,heights)
     check('Hips and both feet pass from behind the shoulder to the front',
           max(depths[2])<-24 and min(depths[-1])>90 and
           all(a[0]<b[0] for a,b in zip(depths[2:6],depths[3:7])),depths)

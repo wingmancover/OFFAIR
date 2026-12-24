@@ -108,26 +108,22 @@ public partial class ARegionLoopDirector
         if (labSentryDown) return;
         bool counter=melee && labCounterStrike;
         opponent.HammerRising=false;
-        if (melee && LabWeak)
-        {
-            if (opponent.FaultAge is >0 and <FaultRise)
-                opponent.Flinch=opponent.FlinchDuration=.21;
-            return;
-        }
+        bool alreadyDizzy=LabWeak;
         DamageLabSentry(melee ? StrikePower : 34,melee);
-        if (counter && LabWeak) opponent.FaultCounter=counterStyle;
+        if (counter && LabWeak && !alreadyDizzy) opponent.FaultCounter=counterStyle;
         if (opponent.Health<=0)
         {
             DropLabSentry(forward+across*.38,hold:melee);
             LabMessage("Sentry offline");
             return;
         }
-        // Only a live red tell grants armour. Lethal shots have already resolved.
-        if (HammerWinding)
+        // Ordinary punches still bounce off a winding red attack.
+        if (HammerWinding && !(melee && SlapStrike))
         {
             StartLabSparks(LabLockPoint-forward*10,forward);
             return;
         }
+        if (HammerWinding) StopHammerWarning();
         // Include the join between two punches and the sentry's quick reply.
         bool interrupt=opponent.PunchSide!=0;
         opponent.Contact=GuardContact.Miss;
@@ -137,17 +133,15 @@ public partial class ARegionLoopDirector
         opponent.PunchSide = 0;
         opponent.PunchTime = -.15;
         opponent.Closing = false;
-        // Once the guard has folded, recoil within that pose. A standing
-        // hit clip here would pop the guard and the locked view back up.
-        if (opponent.FaultAge>0)
+        if (alreadyDizzy)
         {
-            opponent.Flinch=opponent.FlinchDuration=.21;
+            if (opponent.FaultAge>0) opponent.Flinch=opponent.FlinchDuration=.21;
             return;
         }
         opponent.Flinch = opponent.FlinchDuration = .31;
         bool power=melee && powerFist;
         GuardWasHit(melee && !counter && !power);
-        var reaction=!melee ? LabReaction.Body : LabAirStrike ? LabReaction.Slam
+        var reaction=!melee ? LabReaction.Body
             : SlapStrike ? LabReaction.Slap
             : brokeGuard ? LabReaction.Open
             : counter || power ? LabReaction.Heavy
@@ -381,6 +375,7 @@ public partial class ARegionLoopDirector
         if (labSentryDown || !Alive(labSentry)) return;
         ClearDuel();
         if (Focused && LabFinishing) RecordFinish();
+        opponent.InFault=false;
         opponent.Down = true;
         opponent.HammerRising=false;
         opponent.PunchSide=0;

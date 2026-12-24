@@ -68,7 +68,7 @@ def run():
     before=here()
     down('LeftMouseButton',True)
     try:
-        yield from play_time(.52)
+        yield from play_time(.90)
         check('Charged in place',(here()-before).length()<1 and prop('LabStance')=='CHARGED',sample())
     finally:
         down('LeftMouseButton',False)
@@ -81,7 +81,7 @@ def run():
         before=here()
         down('LeftMouseButton',True)
         try:
-            yield from play_time(.53)
+            yield from play_time(.91)
             check('No pull on hold '+str(gap),(here()-before).length()<1 and abs(yaw()-angle)<1,sample())
         finally:
             down('LeftMouseButton',False)
@@ -182,9 +182,9 @@ def run():
     before=here()
     down('LeftMouseButton',True)
     try:
-        for frame in range(32):
+        for frame in range(56):
             pair()
-            if frame>22: pc.set_control_rotation(u.Rotator(yaw=0,pitch=-8))
+            if frame>46: pc.set_control_rotation(u.Rotator(yaw=0,pitch=-8))
             yield 0
     finally:
         down('LeftMouseButton',False)

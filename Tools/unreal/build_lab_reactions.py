@@ -22,7 +22,7 @@ REACTIONS = {
     'Stumble':((3,-10,-10),.44,.12,-.17,.18,-.12,0),
     'Slam':  ((-5,-6,-26),-.46,-.24,.27,-.27,.16,12),
     'Open':  (( 3,-11,-7),.28,.11,-.22,.19,-.08,17),
-    'Fault': (( 6,-5,-39),-.39,.11,-.15,-.43,.12,30),
+    'Dizzy': ((0,0,-5),-.16,.0,.0,-.24,.0,0),
 }
 
 
@@ -52,7 +52,7 @@ def bake(clip,ready,bones,kind):
     drive=kind=='BoxDrive'
     hook=kind.startswith('BoxHook')
     swing=slap or kind.startswith('BoxSwing')
-    fault=kind=='Fault'
+    fault=kind=='Dizzy'
     base={b:ready.get_bone_pose(b) for b in bones}
     model={b:world(ready,b) for b in bones}
     tracks={b:([],[],[]) for b in bones}
@@ -92,6 +92,16 @@ def bake(clip,ready,bones,kind):
             late=ramp(f,18,31)*(1-ramp(f,33,52))
         drift=math.sin(math.tau*(f-30)/60)*ramp(f,16,30) if fault else 0
         shift=V(*offset)*hips+V(1.4*drift,0,.85*drift)
+        if fault:
+            # Frame 30 and 90 share a planted, looping sway. The head lags
+            # behind the rib cage and shakes twice per weight transfer.
+            phase=math.tau*(f-30)/60
+            shift=V(4.5*drift,0,-.5*hips-.3*drift*drift)
+            pitch=-.055+.05*math.cos(phase)
+            lean=.136*drift
+            yaw=-.116*drift
+            turn=.39*math.sin(2*phase-.52)
+            nod=-.15+.15*math.cos(2*phase+.15)
         if kind=='Lift':
             # Release the folded torso first, then let the chin lead the lift.
             head=wave(3,13,20)
@@ -149,7 +159,7 @@ def bake(clip,ready,bones,kind):
                 'Heavy':V(44*d,17,126+9*d),
                 'Open':V(55*d,9,145-7*d),
                 'Slam':V(39*d,36,93+9*d),
-                'Fault':V(28*d,30,82+9*d+drift)
+                'Dizzy':V(33*d+6*drift,15+5*d*drift,92+3*d+4*d*drift)
             }.get(kind,V(28*d,24,134+35*d*lean))
             if boxing:
                 push=1 if lean>0 else -1
@@ -174,8 +184,18 @@ def bake(clip,ready,bones,kind):
     ref=world(ready,'head').translation
     hit=pose(anim,.45)
     delta=world(hit,'head').translation-ref
-    assert delta.length()>5 and world(hit,'root').translation.length()<1,kind
+    assert world(hit,'root').translation.length()<1,kind
+    if not fault: assert delta.length()>5,kind
     assert abs(world(hit,'foot_l').translation.z-world(ready,'foot_l').translation.z)<2,kind
+    if fault:
+        samples=[pose(anim,.5+i/12) for i in range(13)]
+        heads=[world(p,'head').translation for p in samples]
+        assert (heads[0]-heads[-1]).length()<1 and min(h.z for h in heads)>145,heads
+        assert max(h.x for h in heads)-min(h.x for h in heads)>16,heads
+        for p in samples:
+            for foot in ('foot_l','foot_r'):
+                assert (world(p,foot).translation-world(ready,foot).translation).length()<2
+        u.log('LAB_DIZZY '+str(heads))
     if not fault:
         assert (world(pose(anim,1.),'head').translation-ref).length()<1,kind
     if boxing:
@@ -238,6 +258,9 @@ def build():
     ready=pose(clip,0)
     bones=[str(b) for b in ready.get_bone_names() if not str(b).startswith(
         ('ik_','VB ','weapon_','interaction','center_of_mass'))]
+    if '-labdizzyonly' in u.SystemLibrary.get_command_line().lower().split():
+        bake(clip,ready,bones,'Dizzy')
+        return
     if '-labslaponly' in u.SystemLibrary.get_command_line().lower().split():
         bake(clip,ready,bones,'Slap')
         source=Path(__file__).resolve().parents[1]/'audio/MotionLab/S_LabSlap.wav'

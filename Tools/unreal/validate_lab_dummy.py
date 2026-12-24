@@ -97,7 +97,16 @@ def run():
     try:
         yield from play_time(.24)
         yield from shot('slap-open')
-        yield from play_time(.34)
+        yield from play_time(.32)
+        check('Old repeat cadence is not charged',prop('LabStance')=='CHARGING',prop('LabStance'))
+        def palm_height():
+            return (arms.get_bone_location_by_name('hand_r',u.BoneSpaces.WORLD_SPACE)
+                    -lens.get_world_location()).dot(lens.get_up_vector())
+        yield from play_time(.10)
+        dip=palm_height()
+        yield from shot('slap-gather')
+        yield from play_time(.18)
+        check('Visible snap up marks full charge',palm_height()-dip>1.1,[dip,palm_height()])
         check('Slap can wait in the loaded stance',prop('LabStance')=='CHARGED'
               and fixed() and flash.intensity==0,prop('LabStance'))
         yield from shot('slap-loaded')

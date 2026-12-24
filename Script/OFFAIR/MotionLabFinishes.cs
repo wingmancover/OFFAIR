@@ -18,7 +18,7 @@ public partial class ARegionLoopDirector
     {
         foreach (var move in Enum.GetValues<FinishMove>())
         {
-            if (move==FinishMove.Classic) continue;
+            if (move is FinishMove.Classic or FinishMove.FrontKick or FinishMove.DoublePalm) continue;
             string name=move==FinishMove.ShortPunch ? "AS_LabFinishInchStrike" : "AS_LabFinish"+move;
             finishClips[move]=new(StaticLoadObject<UAnimSequence>($"/Game/OFFAIR/MotionLab/{name}.{name}"));
         }
@@ -41,9 +41,7 @@ public partial class ARegionLoopDirector
         nextFront=currentFinish switch
         {
             FinishMove.Classic=>FinishMove.ShortPunch,
-            FinishMove.ShortPunch=>FinishMove.FrontKick,
-            FinishMove.FrontKick=>FinishMove.Elbow,
-            FinishMove.Elbow=>FinishMove.DoublePalm,
+            FinishMove.ShortPunch=>FinishMove.Elbow,
             _=>FinishMove.Classic
         };
     }

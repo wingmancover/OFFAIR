@@ -163,7 +163,7 @@ public partial class ARegionLoopDirector
     private bool TryGuardSlip(FVector forward,FVector flank,double gap)
     {
         if (!Focused || BasicGuard || !opponent.EvadeNext || !HoldingGuard || !LabSentryGuarding || gap>InterceptReach-2 ||
-            labCounterStrike || LabAirStrike || windingFist || powerFist ||
+            labCounterStrike || windingFist || powerFist ||
             labStrikeSide==0 || labStrikeAge<=0 || labStrikeAge>=LabStrikeContact ||
             !InGuardArc(forward) || !LookingAtLabAttack(forward)) return false;
         // The last fist can be queued with its entire 260 ms wind-up left.
@@ -263,7 +263,7 @@ public partial class ARegionLoopDirector
                 ShowStep(opponent.Tactic==Duel.Guard ? Footwork.Brace : Footwork.Catch,opponent.DuelAge/.26);
                 // Give an incoming wind-up time to arrive, but don't let a held fist pin the guard.
                 if (opponent.RecentHit>0 || Focused && labStrikeSide!=0 && labStrikeAge<LabStrikeContact &&
-                    (!windingFist || opponent.DuelAge<.88)) break;
+                    (!windingFist || opponent.DuelAge<(chargedSlap ? 1.14 : .88))) break;
                 Tactic(Duel.Reply);
                 break;
             case Duel.Recover:

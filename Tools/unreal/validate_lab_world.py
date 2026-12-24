@@ -89,6 +89,37 @@ def run():
     finally:
         down('W',False)
         down('LeftShift',False)
+    yield from position(255,820)
+    yield from tap('C',.18)
+    yield from tap('LeftControl',.035)
+    check('Crouch rejects dodge',pawn.is_crouched and prop('LabStance')=='SNEAK' and
+          not pc.is_move_input_ignored(),prop('LabStance'))
+    speed=lambda: pawn.get_velocity().length()
+    down('W',True)
+    try:
+        yield from tap('LeftShift',.42)
+        check('One tap uncrouches and runs',not pawn.is_crouched and speed()>650 and
+              prop('LabStance')=='SPRINT',[speed(),prop('LabStance')])
+        yield from tap('LeftShift',.07)
+        check('Repeated tap keeps sprint',speed()>650,speed())
+        yield from tap('LeftControl',.04)
+        check('Standing dodge after rejected crouch input',prop('LabStance')=='DODGE',prop('LabStance'))
+        yield from play_time(.59)
+        check('Sprint resumes after dodge without Shift',speed()>650 and prop('LabStance')=='SPRINT',
+              [speed(),prop('LabStance')])
+    finally:
+        down('W',False)
+    yield from play_time(.42)
+    yield from position(255,820)
+    down('W',True)
+    try:
+        yield from play_time(.45)
+        check('Walking after a stop requires a fresh tap',395<speed()<440,speed())
+        yield from tap('RightShift',.36)
+        check('Right Shift starts a new sprint',speed()>640,speed())
+    finally:
+        down('W',False)
+    yield from play_time(.35)
     yield from position(1890,-410)
     check('Single visible full body, first person arms cast no shadow',body.is_visible()
           and not pawn.mesh.is_visible() and arms.is_visible() and not arms.get_editor_property('cast_shadow'))
@@ -115,7 +146,7 @@ def run():
     yield from play_time(.7)
     down('LeftMouseButton',True)
     try:
-        yield from play_time(.5)
+        yield from play_time(.88)
         loaded=snapshot()
         gaps=[(loaded[i]-arms.get_bone_location_by_name('hand_'+side,u.BoneSpaces.WORLD_SPACE)).length()
               for i,side in enumerate('lr',1)]

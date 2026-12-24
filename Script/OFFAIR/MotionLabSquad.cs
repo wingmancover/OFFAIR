@@ -34,9 +34,8 @@ public partial class ARegionLoopDirector
         internal double FaultAge, DamageAge, KneelScore, KneelGrace;
         internal bool RecoveredFromFault;
         internal SlipFinish FaultCounter;
-        internal bool InFault => Health is >0 and <=LabFinishThreshold && !RecoveredFromFault;
-        // The first half-second of the fault clip lowers the body. Reverse
-        // that section on recovery, including the lock and targeting height.
+        internal bool InFault;
+        // Play the planted sway's lead-in backwards as focus returns.
         internal double FaultPose => Math.Clamp(Math.Min(FaultAge,FaultEnd-FaultAge),0,FaultDrop);
         internal int HealthBeforeHit;
         internal UPointLightComponent? PunchLight;
@@ -166,7 +165,7 @@ public partial class ARegionLoopDirector
     // Include both waiting positions. Initial acquisition still uses DuelRange.
     private double LockReach => LabArena ? 660 : 520;
     private FVector LockChest => labSentry!.ActorLocation+
-        new FVector(0,0,146-39*RampLab(opponent.FaultPose,0,FaultDrop));
+        new FVector(0,0,146-5*RampLab(opponent.FaultPose,0,FaultDrop));
 
     private void ResetLockGesture()
     {
@@ -293,7 +292,7 @@ public partial class ARegionLoopDirector
             ReadLockSwitch(dt);
             // Resolve all deferred detents once, against the live ring at contact.
             if ((queuedWheelSteps!=0 || queuedFlick!=0) && (labStrikeSide==0 ||
-                !labCounterStrike && !LabAirStrike && labStrikeAge>=LabStrikeContact && contactStop<=0))
+                !labCounterStrike && labStrikeAge>=LabStrikeContact && contactStop<=0))
             {
                 TransferLock(queuedFlick,queuedWheelSteps);
                 queuedFlick=queuedWheelSteps=0;

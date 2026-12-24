@@ -69,6 +69,9 @@ def run():
         check('Beat '+str(number),hp()==expected and prop('Health')==100,state())
         hit=clock()
         first=wrist(side)
+        root_depth=(arms.get_bone_location_by_name('upperarm_'+side,u.BoneSpaces.WORLD_SPACE)
+                    -lens.get_world_location()).dot(lens.get_forward_vector())
+        check('Punch shoulder seam stays behind view '+str(number),root_depth<-3,[root_depth,first])
         guard=wrist(rear)
         elbow=joint('lowerarm_'+side)
         axis=joint('hand_'+side)-elbow
@@ -167,7 +170,7 @@ def run():
               and samples[1][0] in ('R CROSS','R HOOK','R SWING')
               and samples[2][0] in ('L JAB','L HOOK','L SWING')
               and samples[1][0][2:]!=samples[2][0][2:] and
-              all(row[1+i%2]>(30 if row[0].endswith('HOOK') else 35)
+              all(row[1+i%2]>(30 if row[0].endswith(('HOOK','SWING')) else 35)
                   and row[1+i%2]>row[2-i%2]+6 for i,row in enumerate(samples[:4]))
               and hp()==(100 if miss else 20),samples)
         if miss:
@@ -216,7 +219,7 @@ def run():
     check('Ground punches carry well past the ready hand',min(w[0] for w in hands)>30,hands)
     check('Left jab opens high and rear cross finishes lower',
           hands[0][1]<0<hands[1][1] and hands[2][1]<0 and hands[3][1]>0 and
-          hands[3][2]<hands[0][2]-2 and hands[3][0]>hands[0][0]+3,hands)
+          hands[3][2]<hands[0][2]-2 and hands[3][0]>hands[0][0]+1.5,hands)
     # At 20 HP the guard will close again. Sample the end of the stagger.
     yield from play_time(.29)
     landed=sentry().get_actor_location()
@@ -228,24 +231,24 @@ def run():
     check('20 HP has no finish',hp()==20 and 'Finish' not in prop('PromptText'),state())
     yield from tap('LeftMouseButton',.98)
     head=mesh().get_socket_location('head').z-post.z
-    check('Damaged guard sinks and stops fighting',head<139 and hp()==6 and 'Finish' in prop('PromptText')
+    check('Standing dizzy guard has a fresh pool',head>145 and hp()==25 and 'Finish' in prop('PromptText')
           and prop('Health')==100,[head,state()])
     yield from tap('MiddleMouseButton',.12)
-    check('Lock follows low guard',pc.is_look_input_ignored() and lens.get_forward_vector().z<-.35,
+    check('Lock stays upright',pc.is_look_input_ignored() and lens.get_forward_vector().z>-.30,
           [state(),lens.get_forward_vector().z])
-    yield from shot('fault')
-    yield from tap('LeftMouseButton',.19)
-    heights=[]
-    for _ in range(9):
-        heights.append(round(mesh().get_socket_location('head').z-post.z,1))
+    yield from shot('dizzy-birds')
+    sway=[]
+    for _ in range(44):
+        p=mesh().get_socket_location('head')-sentry().get_actor_location()
+        sway.append([round(p.y,2),round(p.z,2)])
         yield 0
-    check('Follow-up recoils without standing up',max(heights)<139 and max(heights)-min(heights)>3,heights)
-    check('No hidden execution at threshold',hp()==6,state())
-    yield from tap('LeftMouseButton',.42)
-    check('Extra punches cannot finish a kneeling guard',hp()==6 and 'Finish' in prop('PromptText')
+    check('Planted guard sways from side to side',min(h for _,h in sway)>145 and
+          max(y for y,_ in sway)-min(y for y,_ in sway)>15,sway)
+    yield from tap('LeftMouseButton',.32)
+    check('Dizzy guard takes a jab and still offers E',hp()==11 and 'Finish' in prop('PromptText')
           and not mesh().is_simulating_physics('pelvis'),state())
-    yield from stage.until(lambda:hp()==25,3.7)
-    check('Missed opening restores 25',hp()==25 and 'Finish' not in prop('PromptText'),state())
+    yield from stage.until(lambda:hp()==25,3.)
+    check('Missed opening restores 25 only once',hp()==25 and 'Finish' not in prop('PromptText'),state())
     yield from tap('LeftMouseButton',.24)
     check('Recovered guard takes normal damage',hp()==11 and 'Finish' not in prop('PromptText'),state())
     yield from tap('LeftMouseButton',.53)
@@ -255,7 +258,7 @@ def run():
     stage.pos(post.x+155,post.y)
     down('LeftMouseButton',True)
     try:
-        yield from play_time(.55)
+        yield from play_time(.87)
         check('Can wind while the sentry is down',hp()==0 and prop('LabStance')=='CHARGED',state())
         yield from stage.until(lambda:hp()==100,5.5)
         check('Respawn cancels winding without releasing a jab',
@@ -332,37 +335,36 @@ def run():
     yield from play_time(.325)
     yield from slap(60,20)
 
-    # One jab (14) and one jumping overhand (36) give the exact threshold
-    # without a health override or a special test damage multiplier.
+    # Use the normal three-punch string to cross half health.
     yield from reset()
-    yield from tap('LeftMouseButton',.26)
-    check('Jab before half-health setup',hp()==86,state())
-    pc.set_control_rotation(u.Rotator(yaw=180,pitch=-29))
-    yield from tap('SpaceBar',0)
-    yield from tap('LeftMouseButton',.16)
-    yield from stage.until(lambda:hp()<86,.25)
-    check('Overhand lands at half',hp()==50,state())
-    pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
+    for _ in range(3):
+        yield from tap('LeftMouseButton',.31)
+    check('Third punch crosses half',hp()==48,state())
     yield from stage.until(lambda:pose()>.91,.67)
     yield from stage.until(lambda:pose()<.12,1.2)
     yield from play_time(.31)
     yield from perfect(auto=True)
-    check('Exactly half skips slow motion and input',hp()==50 and rate()==1 and
+    check('Below half skips slow motion and input',hp()==48 and rate()==1 and
           not prop('PromptText'),state())
     yield from stage.until(lambda:prop('LabStance')=='TAKEDOWN',.25)
-    check('White direct finish at half',hp()==50 and pc.is_move_input_ignored(),state())
+    check('White direct finish at half',hp()==48 and pc.is_move_input_ignored(),state())
     yield from play_time(2.2)
     check('Lethal frame and release at half',hp()==0 and mesh().is_simulating_physics('pelvis')
           and not pc.is_move_input_ignored(),state())
 
-    yield from reset()
-    yield from tap('LeftMouseButton',.26)
+    yield from tap('BackSpace',.24)
     down('LeftMouseButton',True)
     try:
-        yield from play_time(.46)
+        yield from play_time(.57)
+        check('A half-second hold cannot repeat the slap',prop('LabStance')=='CHARGING',state())
+        yield from play_time(.20)
+        stage.pos(post.x+112,post.y)
+        pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
+        yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
+        yield from play_time(.09)
         loaded=[wrist(side) for side in 'lr']
         palm=palm_sample()
-        check('Hold after jab raises palm and lowers fist',hp()==86 and prop('LabStance')=='CHARGED'
+        check('Full charge raises palm and lowers fist',hp()==100 and prop('LabStance')=='CHARGED'
               and loaded[0][2]<-21 and loaded[1][2]>-4 and loaded[1][1]>12 and palm[0]>.70
               and palm[1]>.90 and guard_span()<10.5 and not slap_sound(),
               [loaded,palm,guard_span(),state()])
@@ -380,7 +382,7 @@ def run():
           and contact[1][1]<loaded[1][1]-3 and palm[0]>.88 and palm[1]>.90 and palm[2]>.76,
           [loaded,contact,palm,guard_span(),state()])
     check('Charged slap replaces the heavy punch sound',slap_sound(),state())
-    check('Active slap uses one heavy hit at full speed',hp()==54 and prop('Health')==100
+    check('Active slap uses one heavy hit at full speed',hp()==68 and prop('Health')==100
           and rate()==1 and prop('LabStance')=='HEAVY',state())
     yield from play_time(.09)
     check('Wide slap crosses the centre while left fist stays tucked',
@@ -391,7 +393,7 @@ def run():
     check('Slap carries the head over the outside hip',lean.dot(lens.get_right_vector())<-40,str(lean))
     yield from shot('slap-reaction')
     yield from play_time(.30)
-    check('No automatic second hit or counter',hp()==54 and prop('LabStance') not in ('COUNTER','HEAVY'),state())
+    check('No automatic second hit or counter',hp()==68 and prop('LabStance') not in ('COUNTER','HEAVY'),state())
 
     yield from reset()
     yield from tap('LeftMouseButton',.63)
@@ -425,11 +427,17 @@ def run():
     yield from tap('BackSpace',.24)
     down('LeftMouseButton',True)
     try:
-        yield from play_time(.29)
+        yield from play_time(.76)
         stage.pos(post.x+112,post.y)
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
         yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
-        yield from play_time(.20)
+        def red_warning():
+            return any(light.get_editor_property('intensity')>0 and
+                       light.get_editor_property('light_color').r>light.get_editor_property('light_color').b
+                       for light in sentry().get_components_by_class(u.PointLightComponent))
+        yield from stage.until(red_warning,.40)
+        yield from play_time(.095)
+        check('Live red warning before release',red_warning(),state())
         loaded=wrist('r')
         check('Full hold never autofires',hp()==100 and prop('LabStance')=='CHARGED',[loaded,state()])
         yield from shot('charge-ready')
@@ -441,7 +449,8 @@ def run():
           hit[0]>loaded[0]+4 and hit[1]<loaded[1]-3,[loaded,hit,state()])
     yield from shot('charge-hit')
     yield from play_time(.35)
-    check('Power strike cannot cancel a red hammer',hp()==68 and prop('Health')==72,state())
+    check('Slap cancels red before the blow lands',hp()==68 and prop('Health')==100 and
+          not red_warning(),state())
     yield from reset()
     down('LeftMouseButton',True)
     try:

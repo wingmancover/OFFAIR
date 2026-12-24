@@ -263,20 +263,13 @@ public partial class ARegionLoopDirector
             Tilt("spine_01",slapWeight*(10*SlapDrive-4*SlapGather));
             Rotate("spine_01",FQuat.CreateFromAxisAngle(up,slapWeight*SlapTurn)*Rotation("spine_01"));
         }
-        if (labStrikeSide!=0 && !LabAirStrike && !labCounterStrike && slapWeight<1)
+        if (labStrikeSide!=0 && !labCounterStrike && slapWeight<1)
         {
             double drive=FormStrike ? FormDrive : JabReach(FistPoseTime);
             double gather=FormGather;
             Tilt("spine_01",(1-slapWeight)*((powerFist ? 10 : PowerCross ? 14 : RearCross ? 10 : WideSwing ? 8 : RisingHook ? -2 : FormStrike ? 6 : 7)*drive
                 +3*gather-4*FistCoil-(FormStrike ? .55 : 2)*JabLoad));
             var twist=FQuat.CreateFromAxisAngle(up,(1-slapWeight)*(.29*FistCoil+labStrikeSide*(.13*JabLoad+.18*gather-FormTwist*drive)));
-            Rotate("spine_01",twist*Rotation("spine_01"));
-        }
-        if (LabAirStrike)
-        {
-            double coil=AirLoad-AirDrive, press=AirDrive-AirReset;
-            Tilt("spine_01",15*press-6*coil);
-            var twist=FQuat.CreateFromAxisAngle(up,.28*coil-.32*press);
             Rotate("spine_01",twist*Rotation("spine_01"));
         }
         Tilt("neck_01",-.54*pitch-.22*(pitch-spinePitch)-lean*.88);

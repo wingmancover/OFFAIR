@@ -34,7 +34,11 @@ public partial class ARegionLoopDirector
     private double SlapOpen => 1-RampLab(SlapClock,.456,.646);
     private double SlapThrough => RampLab(SlapClock,SlapContact,.396)-RampLab(SlapClock,.425,.599);
     // Only the held heavy raises the hand. The dodge counter stays compact.
-    private double SlapLift => chargedSlap ? SlapGather : 0;
+    // Cock the palm down and in, then visibly snap it back open on full
+    // charge. Fade this cue on the same clock as the release, even on a tap.
+    private double SlapSet => chargedSlap ? (RampLab(fistHold,.52,.70)-RampLab(fistHold,.70,FistChargeTime))
+        *SlapGather : 0;
+    private double SlapLift => chargedSlap ? SlapGather-.36*SlapSet : 0;
     private double SlapTurn => .41*SlapGather-.37*SlapDrive-.42*SlapThrough;
 
     private LabHand PoseSlap(int side)
@@ -112,7 +116,7 @@ public partial class ARegionLoopDirector
         var fore=new FVector(.57+.46*sweep,-.13-.42*sweep-.57*pass,.91-.44*sweep-.38*pass);
         Aim("lowerarm_r","hand_r",fore,seat);
         var along=FVector.Normalize(new FVector(.48+.53*sweep-.64*pass,
-            -.08+.02*load-.06*sweep-1.03*pass+.031*shake,1-.65*sweep-.28*pass+.025*flex));
+            -.08+.02*load-.19*SlapSet-.06*sweep-1.03*pass+.031*shake,1-.65*sweep-.28*pass+.025*flex));
         var edge=FVector.Normalize(new FVector(-along.Z,-.17-.57*load+.20*pass,along.X+.58*pass));
         var inward=FVector.Normalize(FVector.Cross(along,edge));
         AlignKnuckles(arms,1,"hand_r",along,edge,seat);
@@ -120,7 +124,7 @@ public partial class ARegionLoopDirector
         for (int i=0;i<rightDigits.Count;i++)
         {
             var (baseJoint,mid,tip)=rightDigits[i];
-            var line=along+edge*((1.5-i)*(-.014+.036*load));
+            var line=along+edge*((1.5-i)*(-.014+.036*load+.027*SlapSet));
             Aim(baseJoint,mid,line+inward*.045,spread);
             Aim(mid,tip,line+inward*(.10+.08*load),spread);
         }
@@ -128,7 +132,7 @@ public partial class ARegionLoopDirector
         Aim("thumb_02_r","thumb_03_r",along-edge*.13+inward*.12,spread);
 
         var palm=Joint("hand_r")+(Joint("middle_01_r")-Joint("hand_r"))*.58+view.RotateVector(inward)*1.25;
-        var arc=new FVector(depth+.19*flex,half*(.405+.305*load-.082*lift)+.36*flex,
+        var arc=new FVector(depth+.19*flex,half*(.405+.305*load-.082*lift-.15*SlapSet)+.36*flex,
             half*(-.24+.079*load+.241*lift)+.48*shake);
         if (approach>0)
         {

@@ -399,6 +399,7 @@ public partial class ARegionLoopDirector
     {
         labAirContact=0;
         ClearFistWind();
+        punchWind=default;
         if (counter || airborne || LabLeftOccupied) ResetFistString();
         windingFist=!counter && !airborne && labJabButton.Held;
         double link=LinkedGuard;

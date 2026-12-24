@@ -118,13 +118,14 @@ def run():
         if move.endswith(('HOOK','SWING')):
             check('Fist follows the curve after impact '+str(number),furthest>2,[move,first,furthest])
         # Manny faces local +Y. Use the common ready frame as the origin.
-        ready=u.load_asset('/Game/OFFAIR/MotionLab/AS_LabReactBoxJab').get_anim_pose_at_time(
+        ready=u.load_asset('/Game/OFFAIR/MotionLab/AS_LabReactSnapJab').get_anim_pose_at_time(
             0.,u.AnimPoseEvaluationOptions()).get_bone_pose('head',u.AnimPoseSpaces.WORLD).translation
         head=mesh().get_socket_location('head')-mesh().get_world_location()
         sideways=(head.dot(mesh().get_forward_vector())-ready.x)*(1 if side=='l' else -1)
         back=ready.y-head.dot(mesh().get_right_vector())
-        reaction=sideways>16 if move.endswith('SWING') else (
-            sideways>8 and back>12 if move.endswith('HOOK') else back>(21 if number==4 else 9))
+        reaction=sideways>28 if move.endswith('SWING') else (
+            sideways>15 and back>24 if move.endswith('HOOK') else
+            back>(40 if number==4 else 27 if move.endswith('CROSS') else 17))
         check('Directional reaction '+str(number),reaction,[move,sideways,back,pose()])
         if save:
             yield from shot('beat-'+str(number))
@@ -171,6 +172,13 @@ def run():
               and hp()==(100 if miss else 20),samples)
         if miss:
             check('Rear guard stays back on a miss',samples[0][2]<26,samples[0])
+            yield from shot('wind-miss')
+            # Rapid input may have buffered another jab. Wait for the guard
+            # instead of treating that next swing as a lingering trail.
+            yield from stage.until(lambda:prop('LabStance') in ('READY','STAND'),.85)
+            yield from play_time(.08)
+            check('Queued miss returns to rest',prop('LabStance') in ('READY','STAND') and hp()==100,state())
+            yield from shot('wind-clear')
 
     # Let the alert transition settle before measuring the boxing guard.
     yield from reset()

@@ -291,6 +291,7 @@ public partial class ARegionHUD
         }
         if (!remote)
         {
+            DrawPunchWind(stage);
             DrawDodgeRush(stage);
             DrawLabInjury(stage);
             if (stage.Health<100)

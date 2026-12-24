@@ -29,13 +29,13 @@ REACTIONS = {
 # Local +X is screen right when the sentry faces the player. A left punch
 # throws the chin to that side. The boot placement follows the game clock.
 BOXING = {
-    'BoxJab':    (( 2,-6,-3), .23, .10,-.14, .22,-.21,0),
-    'BoxCross':  ((-4,-9,-6), .32,-.15, .25, .25, .31,0),
-    'BoxHookL':  (( 5,-8,-2), .38, .22,-.29, .32,-.31,0),
-    'BoxHookR':  ((-5,-8,-2), .38,-.22, .29, .32, .31,0),
-    'BoxSwingL': (( 8,-4,-8), .13, .35,-.58, .10,-.48,0),
-    'BoxSwingR': ((-8,-4,-8), .13,-.35, .58, .10, .48,0),
-    'BoxDrive':  ((-2,-13,-12), .55,-.14,.21, .21,.10,0),
+    'BoxJab':    (( 3,-8,-4), .31, .14,-.21, .27,-.26,0),
+    'BoxCross':  ((-6,-13,-8),.43,-.23, .36, .30, .38,0),
+    'BoxHookL':  (( 6,-10,-3),.49, .30,-.40, .41,-.38,0),
+    'BoxHookR':  ((-6,-10,-3),.49,-.30, .40, .41, .38,0),
+    'BoxSwingL': ((13,-6,-11),.17, .48,-.74, .14,-.56,0),
+    'BoxSwingR': ((-13,-6,-11),.17,-.48,.74, .14, .56,0),
+    'BoxDrive':  ((-3,-18,-15),.72,-.20,.31, .29,.16,0),
 }
 
 
@@ -68,10 +68,13 @@ def bake(clip,ready,bones,kind):
         if boxing:
             # At contact (.11) the neck has snapped, while the trailing arms
             # still have to clear the line. The shoulder follows, then the knees.
-            head=wave(0,8,14)-.13*wave(18,30,35)
-            torso=wave(2,16 if drive else 13,23)-.12*wave(26,39,42)
-            hips=wave(5,21,30)
-            hands=wave(6,21,26)
+            # Keep the contact pose near the fist at frame 6.6. Accelerate
+            # the neck first, then let the shoulders and hips overtake it.
+            head=wave(1,9,15)-.42*ramp(f,16,30)*(1-ramp(f,30,51))
+            torso=wave(5,17 if drive else 13,25)-.29*ramp(f,27,41)*(1-ramp(f,41,57))
+            hips=wave(6,20,32)
+            hands=wave(8,23,32)
+            late=ramp(f,18,31)*(1-ramp(f,31,49))
         drift=math.sin(math.tau*(f-30)/60)*ramp(f,16,30) if fault else 0
         shift=V(*offset)*hips+V(1.4*drift,0,.85*drift)
         if kind=='Lift':
@@ -82,9 +85,14 @@ def bake(clip,ready,bones,kind):
             shift+=V(0,-4,-6)*release
             shift.z+=2.6*wave(10,22,25)-4.5*wave(26,36,39)
         if boxing:
-            shift.z-= (7 if drive else 4)*wave(19,32,35)
+            # Knees give after the head snap. Roll into the outside hip on
+            # a swing. For the hook, extend the legs before settling.
+            shift.z-=(11 if drive else 8 if swing or hook else 6)*late
+            if swing:
+                shift.x+=math.copysign(3.5,lean)*late
             if hook:
-                shift.z+=2.2*wave(3,11,15)
+                shift.z+=4.2*ramp(f,3,11)*(1-ramp(f,14,24))
+                shift.y-=4.5*late
         if kind=='Stumble' or drive:
             shift.x+=5*wave(10,22,24)-6*wave(27,41,42)
             shift.z-=4*wave(34,43,44)
@@ -94,7 +102,7 @@ def bake(clip,ready,bones,kind):
         chest=axis(0,1,0,lean*torso)*axis(1,0,0,pitch*torso)*axis(0,0,1,yaw*torso)
         if drive:
             # Fold on the chest hit and then fling both shoulders back.
-            chest=axis(1,0,0,-.30*wave(0,6,7)*(1-ramp(f,7,15)))*chest
+            chest=axis(1,0,0,-.38*wave(0,6,7)*(1-ramp(f,7,15)))*chest
         if kind=='Lift':
             chest=axis(1,0,0,-.36*release)*chest
         prev=hip
@@ -109,7 +117,7 @@ def bake(clip,ready,bones,kind):
         tracks['neck_01'][1][-1]=(q.inversed()*neck*q*base['neck_01'].rotation).normalized()
         for side,d in [('l',1),('r',-1)]:
             foot=model['foot_'+side]
-            weight=wave(0,9,45)
+            weight=wave(0,7,56) if boxing else wave(0,9,45)
             travel=wave(5,24,34) if d<0 and step else 0
             boot=foot.translation+V(0,-step*travel,6*math.sin(math.pi*travel))
             if kind=='Stumble' or drive:
@@ -132,16 +140,19 @@ def bake(clip,ready,bones,kind):
                 push=1 if lean>0 else -1
                 trailing=d!=push
                 if swing:
-                    target=V(48*d-10*push,19,106 if trailing else 132)
+                    target=V(53*d-14*push,14,91 if trailing else 140)
                 elif hook:
-                    target=V(39*d-6*push,22,111 if trailing else 124)
+                    target=V(46*d-9*push,16,99 if trailing else 120)
                 elif drive:
-                    target=V(58*d,5,117+11*d)
+                    target=V(64*d,-1,124+18*d)
                 else:
-                    target=V(31*d,23,125 if trailing else 136)
+                    target=V((42 if kind=='BoxCross' else 34)*d,19,114 if trailing else 140)
+                # Hands trail the turning rib cage, then drop as the legs absorb the blow.
+                target+=V(6*push*late,9*late,-(23 if drive else 15)*late)
             chain=BONES+[part+'_'+side for part in ('clavicle','upperarm','lowerarm','hand')]
             plant(tracks,chain,target+shift,V(.9*d,.10,-1),hands)
-    name='AS_LabReact'+kind
+    # Separate packages keep the previous seven clips available to a running PIE.
+    name='AS_LabReact'+('Snap'+kind[3:] if boxing else kind)
     anim=write_clip(name,clip,tracks,frames)
     ref=world(ready,'head').translation
     hit=pose(anim,.45)
@@ -154,9 +165,16 @@ def bake(clip,ready,bones,kind):
         peak=world(pose(anim,.26),'head').translation-ref
         u.log('BOX_PEAK '+kind+' '+str(peak))
         if swing or hook:
-            assert peak.x*(1 if lean>0 else -1)>9,(kind,peak)
-        if drive or kind in ('BoxJab','BoxCross'):
-            assert peak.y < -8,(kind,peak)
+            assert peak.x*(1 if lean>0 else -1)>(31 if swing else 18),(kind,peak)
+        if not swing:
+            limit=42 if drive else 20 if kind=='BoxJab' else 29
+            assert peak.y < -limit,(kind,peak)
+        for t in (.11,.26,.42,.67,.85):
+            frame=pose(anim,t)
+            assert world(frame,'root').translation.length()<1,(kind,t)
+            for foot in ('foot_l','foot_r'):
+                dz=world(frame,foot).translation.z-world(ready,foot).translation.z
+                assert -2<dz<(12 if drive else 3),(kind,t,foot,dz)
     assert u.EditorAssetLibrary.save_loaded_asset(anim,False)
     u.log('LAB_REACT '+name+' head delta '+str(delta))
 

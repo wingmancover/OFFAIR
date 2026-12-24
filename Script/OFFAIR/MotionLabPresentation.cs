@@ -38,6 +38,7 @@ public partial class ARegionLoopDirector
     {
         labEdge = new TStrongObjectPtr<UTexture2D>(MakeLabEdge());
         labRushRay = new(MakeRushRay());
+        labWindSheet = new(MakePunchWind());
         LoadLabContacts();
         LoadLabGuardClips();
         if (LabArena)

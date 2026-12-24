@@ -8,7 +8,7 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     private enum LabReaction { Left, Right, Body, Lift, Stumble, Heavy, Slam, Open, Fault,
-        BoxJab, BoxCross, BoxHookL, BoxHookR, BoxSwingL, BoxSwingR, BoxDrive }
+        SnapJab, SnapCross, SnapHookL, SnapHookR, SnapSwingL, SnapSwingR, SnapDrive }
     private enum LabShell { Head, Body, Lift, Palm, Heavy, Block, Fault }
     private readonly Dictionary<LabReaction,TStrongObjectPtr<UAnimSequence>> labReactions=new();
     private readonly Dictionary<LabShell,TStrongObjectPtr<USoundBase>> labShellSounds=new();
@@ -51,6 +51,7 @@ public partial class ARegionLoopDirector
     private void ResetFistString()
     {
         ClearFistWind();
+        punchWind=default;
         nextBeat=fistBeat=nextHitBeat=hitBeat=0;
         stringLeft=0;
         connected=followUp=false;
@@ -225,11 +226,11 @@ public partial class ARegionLoopDirector
     private bool PowerCross => FormStrike && fistBeat==3;
     private LabReaction BoxingReaction => BoxingPunch switch
     {
-        BoxPunch.Hook=>labStrikeSide<0 ? LabReaction.BoxHookL : LabReaction.BoxHookR,
-        BoxPunch.Swing=>labStrikeSide<0 ? LabReaction.BoxSwingL : LabReaction.BoxSwingR,
-        BoxPunch.Drive=>LabReaction.BoxDrive,
-        BoxPunch.Cross=>LabReaction.BoxCross,
-        _=>LabReaction.BoxJab
+        BoxPunch.Hook=>labStrikeSide<0 ? LabReaction.SnapHookL : LabReaction.SnapHookR,
+        BoxPunch.Swing=>labStrikeSide<0 ? LabReaction.SnapSwingL : LabReaction.SnapSwingR,
+        BoxPunch.Drive=>LabReaction.SnapDrive,
+        BoxPunch.Cross=>LabReaction.SnapCross,
+        _=>LabReaction.SnapJab
     };
     private double LinkedGuard => nextBeat>0 && !LabLeftOccupied && !labDodgeReturning
         ? RampLab(stringLeft,0,.14) : 0;

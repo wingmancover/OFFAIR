@@ -325,6 +325,7 @@ public partial class ARegionLoopDirector
         }
         if (ExecutingSentry && posingArms) SeatLabFinish();
         FinishLabBoxingPose();
+        TickPunchWind(delta);
         if (LabClashActive && posingArms) SeatLabClash();
         if (HammerHands && posingArms) SeatHammerArms();
         SeatLabPuckGrip();

@@ -161,12 +161,12 @@ public partial class ARegionLoopDirector
         {
             // Guard windows depend on the beat, not the randomly drawn pose.
             _ when melee && FormStrike && fistBeat==2=>HoldingGuard ? .153 : .48,
-            LabReaction.BoxDrive=>.43,
+            LabReaction.SnapDrive=>.43,
             LabReaction.Open=>.56, LabReaction.Slam=>.38, LabReaction.Heavy=>counter ? .46 : power ? .39 : .34,
             _=>interrupt ? .28 : opponent.FlinchDuration
         };
         ReactLab(reaction,duration);
-        if (reaction==LabReaction.BoxDrive)
+        if (reaction==LabReaction.SnapDrive)
         {
             // Keep the travel on the struck guard even if the player changes targets.
             var away=labSentry!.ActorLocation-player!.ActorLocation;

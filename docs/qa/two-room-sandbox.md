@@ -1,5 +1,13 @@
 # 双房间改图副本
 
+## 2026-12-23 · 拳风和七段机器人受击
+
+只改隔离工程的 [Motion Lab](../engineering/first-person-motion.md)。保留旧片段，用 UE [重新生成受击动画](../../Tools/unreal/build_lab_reactions.py)（`-LabBoxOnly`），不改地图、共享骨架、音频或正式打包配置。首轮发现收尾右重直拳的受击片段在进度 85% 时右脚比准备姿势低约 2.7 cm，延长贴地时间。最终七段在 11%、26%、42%、67%、85% 的根骨和双脚高度采样通过，另检查头部方向和恢复帧。
+
+- Windows 托管构建通过，开启渲染的离屏 PIE 通过 [普攻](../../Tools/unreal/validate_lab_reactions.py) 66 项、[固定沙袋](../../Tools/unreal/validate_lab_dummy.py) 37 项、[五人擂台](../../Tools/unreal/validate_melee_arena.py) 81 项和[闪避与反击](../../Tools/unreal/validate_lab_slip.py) 205 项。两轮普攻抽样中右摆使头部侧移约 39.8 cm，右直使头部后移约 36 cm，左勾使头部后移约 35.5 cm，右重直使头部后移约 52 cm，均相对备战姿势、扣除角色位移。拳风用截图检查，固定延迟曾拍到下一记缓存刺拳，改为等待站架后复查。挥空时可见拳风，回到 READY 后无残留。
+- 另在擂台控制站位、模拟左键，检查三组连拳共 6 项。216 帧覆盖右勾接左摆、右直接左勾、右摆接左刺。每组从 0 计第 15、25、36、50 帧分别剩 86、68、48、20 血，收尾空地击退均为 60 cm。抽看手部气流、敌人的头肩和收拳。演示用项目内既有拳声另行对齐画面。
+- 仍有 `RegionLoopDirector.cs` 的原有 CS8604 和 UE 在关卡加载前的两条 `Condition failed`，同样出现在早先日志中。没有真人键鼠盲测、正式双房间全流程、打包或 macOS 验证。
+
 ## 2026-12-23 · 拳击前送、随机组合和分方向受击
 
 隔离工程保留左手在前的站架、出拳节奏、伤害与距离。只在 [Motion Lab](../engineering/first-person-motion.md) 使用新动作。[作者脚本](../../Tools/unreal/build_lab_reactions.py) 传 `-LabBoxOnly`，通过 UE 生成七段独立的 AS_LabReactBox 动画。校验了关键帧头部偏移、回到备战、支撑脚与根骨。没有保存地图，未修改共享骨架、模板动画、音频或正式打包配置。

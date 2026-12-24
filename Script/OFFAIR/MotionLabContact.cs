@@ -46,7 +46,7 @@ public partial class ARegionLoopDirector
     {
         StopPunchSleeve();
         ClearFistWind();
-        punchWind=leftPalmWind=default;
+        punchWind=default;
         punchAssist=default;
         counterStyle=SlipFinish.None;
         nextBeat=fistBeat=nextHitBeat=hitBeat=0;
@@ -109,7 +109,7 @@ public partial class ARegionLoopDirector
     }
 
     private SlipFinish counterStyle;
-    private int StrikePower => labCounterStrike ? TwinDamage
+    private int StrikePower => labCounterStrike ? SlapCounterDamage
         : LabAirStrike ? AirDamage
         : powerFist ? PowerDamage : !FormStrike ? 18 : hitBeat switch { 1=>18, 2=>20, 3=>28, _=>14 };
 
@@ -127,11 +127,7 @@ public partial class ARegionLoopDirector
         labStrikeAge=LabStrikeContact;
         if (!blocked && !armour && stringLeft>0) nextHitBeat=(hitBeat+1)%4;
         if (blocked || armour) return;
-        if (TwinStrike)
-        {
-            var ears=(TwinEar(-1)+TwinEar(1))*.5;
-            StartLabSparks(PunchTarget,ears-forward*4,forward,10);
-        }
+        if (SlapStrike) StartLabSparks(PunchTarget,SlapCheek(),forward,10);
         else StartLabSparks(PunchTarget,spot-forward*8,forward);
     }
 
@@ -274,14 +270,14 @@ public partial class ARegionLoopDirector
         arms.SetBoneRotationByName(wrist,new FRotator(q*old),space);
     }
 
-    private void AlignFormHands(UPoseableMeshComponent arms,double close)
+    private void AlignFormHands(UPoseableMeshComponent arms,double close,bool guardOnly=false)
     {
         const EBoneSpaces space=EBoneSpaces.WorldSpace;
         var view=controller!.ControlRotation.ToQuaternion;
         FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
         void Align(int side,FName elbow,FName wrist)
         {
-            bool strike=side==labStrikeSide;
+            bool strike=!guardOnly && side==labStrikeSide;
             double t=FistPoseTime;
             double weight=close;
             var original=Joint(wrist);
@@ -316,7 +312,7 @@ public partial class ARegionLoopDirector
             AlignKnuckles(arms,side,wrist,fist,edge+(flat-edge)*turnOver,weight);
         }
         Align(-1,"lowerarm_l","hand_l");
-        Align(1,"lowerarm_r","hand_r");
+        if (!guardOnly) Align(1,"lowerarm_r","hand_r");
     }
 
     private double FormTwist => !FormStrike ? .30 : PowerCross ? .59 : WideSwing ? .82 :

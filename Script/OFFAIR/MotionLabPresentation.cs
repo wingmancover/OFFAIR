@@ -297,7 +297,7 @@ public partial class ARegionLoopDirector
         var pose = LabBaseArmPose(motion,side);
         if (HammerHands) return PoseHammerArm(side);
         if (LabClashActive) return PoseLabClash(side);
-        if (TwinBlend>=1) return PoseTwinStrike(side);
+        if (SlapBlend>=1) return PoseSlap(side);
         if (side<0)
         {
             if (labCasting) return PoseLabCast(pose);

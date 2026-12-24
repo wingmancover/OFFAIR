@@ -323,7 +323,7 @@ def run():
     yield from tap('E',.04)
     check('Expired dodge does not pull back',hp()==100 and free()
           and mode() not in ('STEP IN','COUNTER','TAKEDOWN','THROW','CLASH') and
-          'Twin strike' not in prop('PromptText'),state())
+          'Slap' not in prop('PromptText'),state())
 
     yield from reset(6,190)
     down('W',True)
@@ -347,8 +347,8 @@ def run():
     finally:
         down('W', False)
     gap=stage.p.get_actor_location()-sentry().get_actor_location()
-    check('Forward stops at the sentry and earns a twin strike',64<math.hypot(gap.x,gap.y)<102
-          and prop('Health')==100 and 'Twin strike' in prop('PromptText'),[str(gap),state()])
+    check('Forward stops at the sentry and earns a slap',64<math.hypot(gap.x,gap.y)<102
+          and prop('Health')==100 and 'Slap' in prop('PromptText'),[str(gap),state()])
     mark=stage.p.get_actor_location()
     yield from tap('E',.01)
     check('Perfect E at full health cannot kill',mode()=='PERFECT' and hp()==100 and .19<rate()<.21,state())
@@ -415,7 +415,7 @@ def run():
     try:
         yield from slip()
         yield from play_time(.085)
-        check('Held LMB cannot spend the twin strike',hp()==100 and mode()=='PERFECT',state())
+        check('Held LMB cannot spend the slap',hp()==100 and mode()=='PERFECT',state())
     finally:
         down('LeftMouseButton', False)
 
@@ -538,7 +538,7 @@ def run():
     yield from reset(2)
     yield from play_time(.325)
     yield from slip()
-    check('Twin strike offered in focus', .19<rate()<.21 and 'Twin strike' in prop('PromptText'), state())
+    check('Slap offered in focus', .19<rate()<.21 and 'Slap' in prop('PromptText'), state())
     down('LeftMouseButton',True)
     try:
         yield from stage.until(lambda:mode()=='STEP IN',.07)

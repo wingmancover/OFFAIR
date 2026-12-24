@@ -19,39 +19,30 @@ public partial class ARegionLoopDirector
         public float Length, Width, Opacity, Drift;
         public bool Started, Released;
     }
-    private PunchWake punchWind, leftPalmWind;
+    private PunchWake punchWind;
     internal PunchWake LabWind => punchWind;
-    internal PunchWake LeftPalmWind => leftPalmWind;
 
     private void TickPunchWind(double delta)
     {
-        if (labStrikeSide==0 || LabAirStrike || labCounterStrike || LabFinishing || LabClashActive
+        if (labStrikeSide==0 || LabAirStrike || (labCounterStrike && !SlapCounter) || LabFinishing || LabClashActive
             || LabSwitching || LabDazed || RemoteActive || LabWheelOpen || LabSettingsOpen
             || !posingArms || movingArms is null || bodyEye is null || controller is null)
         {
-            punchWind=leftPalmWind=default;
+            punchWind=default;
             return;
         }
 
-        // The palms may approach an off-centre target. Trace each wrist
-        // independently rather than mirroring a trail about the crosshair.
-        TracePunchWind(ref punchWind,labStrikeSide,delta);
-        if (TwinStrike) TracePunchWind(ref leftPalmWind,-1,delta);
-        else leftPalmWind=default;
-    }
-
-    private void TracePunchWind(ref PunchWake wind,int side,double delta)
-    {
-        bool heavy=PowerCross || powerFist;
+        ref var wind=ref punchWind;
+        bool heavy=PowerCross || powerFist || SlapCounter;
         if (wind.Released)
         {
             wind.Drift=Math.Min(1,wind.Drift+(float)delta/(heavy ? .148f : .112f));
             return;
         }
 
-        bool left=side<0;
+        bool left=labStrikeSide<0;
         const EBoneSpaces space=EBoneSpaces.WorldSpace;
-        var curl=movingArms!.GetBoneLocationByName(TwinStrike
+        var curl=movingArms!.GetBoneLocationByName(SlapStrike
             ? (left ? "hand_l" : "hand_r") : (left ? "middle_03_l" : "middle_03_r"),space);
         var joint=movingArms.GetBoneLocationByName(left ? "middle_01_l" : "middle_01_r",space);
         var view=controller!.ControlRotation;
@@ -61,7 +52,7 @@ public partial class ARegionLoopDirector
         double scale=.5/(depth*Math.Tan(bodyEye.FirstPersonFieldOfView*Math.PI/360));
         wind.Tip=new V2((float)(FVector.Dot(ray,MathLibrary.GetRightVector(view))*scale),
             -(float)(FVector.Dot(ray,MathLibrary.GetUpVector(view))*scale));
-        double time=FistPoseTime;
+        double time=SlapStrike ? .05+.065*Math.Clamp((SlapClock-SlapRelease)/(SlapContact-SlapRelease),0,1) : FistPoseTime;
         double start=PowerCross ? .082 : CurvedPunch ? .069 : .055;
         if (!wind.Started || time<=start)
         {
@@ -71,13 +62,13 @@ public partial class ARegionLoopDirector
         if (windingFist || time<=start) return;
 
         // Bias very short traces towards the authored punch axis (low FPS).
-        var axis=V2.Normalize(new V2(-side,TwinStrike ? -.1f : WideSwing ? .07f : RisingHook ? -1.78f : -.72f));
+        var axis=V2.Normalize(new V2(-labStrikeSide,SlapStrike ? -.1f : WideSwing ? .07f : RisingHook ? -1.78f : -.72f));
         var travel=wind.Tip-wind.Start;
         wind.Direction=V2.Dot(travel,axis)>.015f ? V2.Normalize(travel+axis*.09f) : axis;
         float surge=(float)RampLab(time,start,.106);
         wind.Length=(WideSwing ? .345f : heavy ? .32f : RisingHook ? .265f : .235f)*(.57f+.43f*surge);
         wind.Width=(heavy ? .266f : .223f)*(1.18f-.18f*surge);
-        wind.Opacity=surge*(TwinStrike ? .69f : heavy ? 1 : .82f);
+        wind.Opacity=surge*(SlapStrike ? .69f : heavy ? 1 : .82f);
         wind.Released=labStrikeAge>=LabStrikeContact;
     }
 
@@ -123,12 +114,7 @@ public partial class ARegionHUD
 {
     private void DrawPunchWind(ARegionLoopDirector stage)
     {
-        DrawWake(stage,stage.LabWind);
-        DrawWake(stage,stage.LeftPalmWind);
-    }
-
-    private void DrawWake(ARegionLoopDirector stage,ARegionLoopDirector.PunchWake wind)
-    {
+        var wind=stage.LabWind;
         float t=wind.Drift;
         if (wind.Opacity<=0 || t>=1 || stage.LabWindSheet is not { } sheet) return;
         float width=wind.Length*CanvasWidth*(1-.38f*t);

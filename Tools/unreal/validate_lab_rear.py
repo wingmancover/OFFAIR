@@ -77,7 +77,7 @@ def run():
         else:
             if not early:
                 check('Blind perfect '+case,after[0]=='PERFECT' and after[2]==.2 and
-                      'Twin strike' in after[4],records[-1])
+                      'Slap' in after[4],records[-1])
             check('Only rear guard punched '+case,hp()==60 and abs(abs(state()[3])-180)<8 and
                   rate()==1 and pc.is_look_input_ignored()==lock,records[-1])
 

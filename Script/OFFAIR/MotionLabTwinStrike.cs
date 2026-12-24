@@ -7,77 +7,81 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    // Both arms share one strike and one damage event. Local contact stop
-    // freezes this clock together with the guard, without a second slow-mo.
-    private const double TwinRelease=.169, TwinContact=.283, TwinLength=.705;
+    // One right-hand slap. Local hit stop freezes the sweep at cheek contact.
+    private const double SlapRelease=.169, SlapContact=.283, SlapLength=.705;
     // The hold borrows only the counter's pose. The normal heavy still owns
     // its reach, guard break, damage and recovery, with no focus or auto-entry.
-    private const double TwinWindStart=.10;
-    private bool twinHeavy;
-    private bool TwinCounter => labCounterStrike && labStrikeSide!=0 && counterStyle==SlipFinish.Chain
+    private const double SlapWindStart=.10;
+    private bool chargedSlap;
+    private bool SlapCounter => labCounterStrike && labStrikeSide!=0 && counterStyle==SlipFinish.Chain
         && !LabClashActive && !labHammerCombo;
-    private bool TwinStrike => TwinCounter || (twinHeavy && powerFist);
-    private double TwinBlend => TwinStrike ? 1 : !twinHeavy ? 0 :
-        RampLab(fistHold,TwinWindStart,.30)*(windingFist ? 1 : 1-RampLab(labStrikeAge,.05,LabStrikeContact));
-    private double TwinClock
+    private bool SlapStrike => SlapCounter || (chargedSlap && powerFist);
+    private double SlapBlend => SlapStrike ? 1 : !chargedSlap ? 0 :
+        RampLab(fistHold,SlapWindStart,.30)*(windingFist ? 1 : 1-RampLab(labStrikeAge,.05,LabStrikeContact));
+    private double SlapClock
     {
         get
         {
-            if (!twinHeavy) return labStrikeAge;
-            if (!powerFist) return TwinRelease*(fistHold-TwinWindStart)/(FistChargeTime-TwinWindStart);
+            if (!chargedSlap) return labStrikeAge;
+            if (!powerFist) return SlapRelease*(fistHold-SlapWindStart)/(FistChargeTime-SlapWindStart);
             if (labStrikeAge<PowerContact)
-                return TwinRelease+(TwinContact-TwinRelease)*labStrikeAge/PowerContact;
-            return TwinContact+(TwinLength-TwinContact)*(labStrikeAge-PowerContact)/(PowerLength-PowerContact);
+                return SlapRelease+(SlapContact-SlapRelease)*labStrikeAge/PowerContact;
+            return SlapContact+(SlapLength-SlapContact)*(labStrikeAge-PowerContact)/(PowerLength-PowerContact);
         }
     }
-    private double TwinGather => RampLab(TwinClock,0,.134)-RampLab(TwinClock,TwinRelease,.26);
-    private double TwinDrive => RampLab(TwinClock,TwinRelease,TwinContact)-RampLab(TwinClock,.318,.526);
-    private double TwinRecoil => RampLab(TwinClock,.303,.389)-RampLab(TwinClock,.389,.592);
+    private double SlapGather => RampLab(SlapClock,0,.134)-RampLab(SlapClock,SlapRelease,.26);
+    private double SlapDrive => RampLab(SlapClock,SlapRelease,SlapContact)-RampLab(SlapClock,.318,.526);
+    private double SlapOpen => 1-RampLab(SlapClock,.456,.646);
+    private double SlapThrough => RampLab(SlapClock,SlapContact,.396)-RampLab(SlapClock,.425,.599);
+    private double SlapTurn => .32*SlapGather-.37*SlapDrive-.29*SlapThrough;
 
-    // Stay open through contact. Curl into the boxing guard only on recovery.
-    private double TwinOpen => 1-RampLab(TwinClock,.483,.668);
-    private LabHand PoseTwinStrike(int side)
+    private LabHand PoseSlap(int side)
     {
-        double load=TwinGather, hit=TwinDrive;
-        var wrist=new FVector(21+(side<0 ? 2 : 0)-3*load+12*hit,14+10*load-2*hit,
-            -12+(7-side*3)*load+8*hit);
-        double open=TwinOpen;
-        wrist+=(BoxGuard(side)-wrist)*(1-open);
-        return new LabHand(wrist,.08,open,-1.30+.72*load+.9*hit,1-open,0,0);
+        double load=SlapGather, hit=SlapDrive, pass=SlapThrough;
+        // Tuck the left fist under the cheek while the right shoulder crosses.
+        if (side<0)
+        {
+            var guard=BoxGuard(-1)+new FVector(-3*load-4*hit,1.1*load+.55*hit,2*load+.55*hit-2.2*pass);
+            return new LabHand(guard,.08,0,-1.38,1,0,0);
+        }
+        var wrist=BoxGuard(1)+new FVector(-3*load+13*hit,10*load-8*hit-13*pass,7*load+8*hit-4*pass);
+        return new LabHand(wrist,.08,SlapOpen,-1.38+.78*load+.86*hit,1-SlapOpen,0,0);
     }
 
-    private void TwinStrikeView(ref FVector offset,FVector forward)
+    private void SlapView(ref FVector offset,FVector forward)
     {
-        // Drop on the rear leg, drive both shoulders, let the head follow
-        // through the impact. The recoil settles before the hands reset.
-        double load=TwinGather, hit=TwinDrive, recoil=TwinRecoil;
-        offset+=forward*(13*hit-4*load-2.8*recoil);
-        offset+=MathLibrary.GetRightVector(controller!.ControlRotation)*(2.4*load-1.3*hit);
-        offset.Z+=1.4*hit-6*load-2.2*recoil;
-        bodyEye!.FieldOfView+=(float)(3.3*load-5.3*hit+1.6*recoil);
+        double load=SlapGather, hit=SlapDrive, pass=SlapThrough;
+        offset+=forward*(11*hit-4*load-2*pass);
+        offset+=MathLibrary.GetRightVector(controller!.ControlRotation)*(3.5*load-2.8*hit-3.1*pass);
+        offset.Z+=1.2*hit-4.3*load-2.5*pass;
+        bodyEye!.FieldOfView+=(float)(2.6*load-4.3*hit+1.5*pass);
     }
 
-    private FVector TwinEar(int side)
+    private FVector SlapCheek()
     {
         var view=controller!.ControlRotation;
-        // A whiff closes in front of the player, never on a distant guard.
         var target=PunchTarget;
-        bool track=TwinCounter || connected || punchAssist.Target==target;
-        // At normal heavy range the ear sits lower than in the close counter.
-        var head=track && Alive(target.Actor) && target.Mesh is { } mesh && SystemLibrary.IsValid(mesh)
-            ? mesh.GetSocketLocation("head")+new FVector(0,0,twinHeavy ? -.2 : 5.8)
-            : bodyEye!.GetSocketLocation(default)+MathLibrary.GetForwardVector(view)*95;
-        return head+MathLibrary.GetRightVector(view)*(side*10.4);
+        var forward=MathLibrary.GetForwardVector(view);
+        // The cheek is on the player's right. Aim across the face, never
+        // snap to a distant opponent or a second target during recovery.
+        if ((SlapCounter || connected || punchAssist.Target==target) && Alive(target.Actor)
+            && target.Mesh is { } mesh && SystemLibrary.IsValid(mesh))
+            return mesh.GetSocketLocation("head")+MathLibrary.GetRightVector(view)*8-forward*5;
+        return bodyEye!.GetSocketLocation(default)+forward*95;
     }
 
-    private void SeatTwinStrike(UPoseableMeshComponent arms)
+    private void SeatSlap(UPoseableMeshComponent arms)
     {
         const EBoneSpaces space=EBoneSpaces.WorldSpace;
         var view=controller!.ControlRotation.ToQuaternion;
         var eye=bodyEye!.GetSocketLocation(default);
-        double time=TwinClock, blend=TwinBlend;
-        double seat=blend*(RampLab(time,0,.095)-RampLab(time,.461,TwinLength));
-        double depth=35+12*TwinDrive-2*TwinGather-3*TwinRecoil;
+        double time=SlapClock, blend=SlapBlend;
+        double seat=blend*(RampLab(time,0,.095)-RampLab(time,.475,SlapLength));
+        // The regular fist solver has already applied this scale on blended frames.
+        if (blend>=1) arms.SetBoneScaleByName("hand_r",arms.GetBoneScaleByName("hand_r",space)*.82,space);
+        if (seat<=0) return;
+        double load=SlapGather, pass=SlapThrough;
+        double depth=35-2*load+11*SlapDrive-5*pass;
         double half=depth*Math.Tan(bodyEye.FirstPersonFieldOfView*Math.PI/360);
         FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
         void Aim(FName bone,FName child,FVector direction,double amount)
@@ -89,62 +93,49 @@ public partial class ARegionLoopDirector
             var old=new FQuat(arms.GetBoneRotationByName(bone,space));
             arms.SetBoneRotationByName(bone,new FRotator(FQuat.Slerp(old,FQuat.Normalize(turn)*old,amount)),space);
         }
-        void Place(int side,FName top,FName elbow,FName wrist,FName knuckle)
+
+        // Drive the elbow first. The open palm catches up on the cheek and
+        // the fingertips lead the follow-through across the centre line.
+        double u=Math.Clamp((time-SlapRelease)/(SlapContact-SlapRelease),0,1);
+        double approach=u*u;
+        double sweep=approach*(1-RampLab(time,.39,.57));
+        var fore=new FVector(.57+.46*sweep,-.13-.42*sweep-.57*pass,.91-.44*sweep-.38*pass);
+        Aim("lowerarm_r","hand_r",fore,seat);
+        var along=FVector.Normalize(new FVector(.48+.53*sweep-.64*pass,
+            -.08+.02*load-.06*sweep-1.03*pass,1-.65*sweep-.28*pass));
+        var edge=FVector.Normalize(new FVector(-along.Z,-.17-.57*load+.20*pass,along.X+.58*pass));
+        var inward=FVector.Normalize(FVector.Cross(along,edge));
+        AlignKnuckles(arms,1,"hand_r",along,edge,seat);
+        double spread=seat*SlapOpen;
+        for (int i=0;i<rightDigits.Count;i++)
         {
-            bool left=side<0;
-            double open=RampLab(time,left ? 0 : .030,left ? .131 : .163)
-                -RampLab(time,TwinRelease,TwinContact);
-            double close=RampLab(time,TwinRelease,TwinContact)-
-                RampLab(time,left ? .346 : .310,left ? .535 : .495);
-            // During the blend the boxing solver already scaled both hands.
-            if (blend>=1) arms.SetBoneScaleByName(wrist,arms.GetBoneScaleByName(wrist,space)*.82,space);
-            if (seat<=0) return;
-
-            // Swing from the elbow. At contact the fingers point up and past
-            // the ear, while each palm faces directly toward the other.
-            var fore=new FVector(.61+.39*close,-side*(.18+.38*close),.92-.36*close);
-            Aim(elbow,wrist,fore,seat);
-            // During a long hold the fingertips incline inward, leaving the
-            // corner prompts clear and the wrists in line with the forearms.
-            double cant=twinHeavy ? .44*open : 0;
-            var along=FVector.Normalize(new FVector(.44+.44*close,side*(.31-.18*close-cant),1-.44*close));
-            var edge=FVector.Normalize(new FVector(-along.Z,-side*(.57-.44*close),along.X));
-            var inward=FVector.Normalize(FVector.Cross(along,edge))*side;
-            AlignKnuckles(arms,side,wrist,along,edge,seat);
-            double spread=seat*TwinOpen;
-            var fingers=left ? leftDigits : rightDigits;
-            for (int i=0;i<fingers.Count;i++)
-            {
-                var (baseJoint,mid,tip)=fingers[i];
-                var line=along+edge*((i-1.5)*(.014*close-.015*(1-close)));
-                Aim(baseJoint,mid,line+inward*(.04+.03*close),spread);
-                Aim(mid,tip,line+inward*(.16+.04*close),spread);
-            }
-            FName thumb=left ? "thumb_02_l" : "thumb_02_r";
-            Aim(left ? "thumb_01_l" : "thumb_01_r",thumb,along+edge*.42+inward*.19,spread);
-            Aim(thumb,left ? "thumb_03_l" : "thumb_03_r",along-edge*.14+inward*.09,spread);
-
-            // The surface of the palm, not the fingertips, is the contact point.
-            var palm=Joint(wrist)+(Joint(knuckle)-Joint(wrist))*.58+view.RotateVector(inward)*1.25;
-            // Deliberate hold sits below the counter's quick high guard so the
-            // fighter and the upper corners stay visible while waiting.
-            double rise=twinHeavy ? (left ? .14 : .045) : (left ? .24 : .16);
-            var arc=new FVector(depth,side*half*(.395+(twinHeavy ? .215 : .275)*open+.13*TwinRecoil),
-                half*(-.235+rise*open-.05*TwinRecoil));
-            if (close>0)
-            {
-                var target=LabRipostePoint(TwinEar(side),depth);
-                target.Y=Math.Clamp(target.Y,-half*.38,half*.38);
-                target.Z=Math.Clamp(target.Z,-half*.23,half*.20);
-                arc+=(target-arc)*close;
-                double sweep=4*close*(1-close);
-                arc.Y+=side*half*.165*sweep;
-                arc.Z+=half*(time<TwinContact ? .068 : -.061)*sweep;
-            }
-            var delta=eye+view.RotateVector(arc)-palm;
-            arms.SetBoneLocationByName(top,Joint(top)+delta*seat,space);
+            var (baseJoint,mid,tip)=rightDigits[i];
+            var line=along+edge*((1.5-i)*(-.014+.036*load));
+            Aim(baseJoint,mid,line+inward*.045,spread);
+            Aim(mid,tip,line+inward*(.10+.08*load),spread);
         }
-        Place(-1,"upperarm_l","lowerarm_l","hand_l","middle_01_l");
-        Place(1,"upperarm_r","lowerarm_r","hand_r","middle_01_r");
+        Aim("thumb_01_r","thumb_02_r",along+edge*.56+inward*.24,spread);
+        Aim("thumb_02_r","thumb_03_r",along-edge*.13+inward*.12,spread);
+
+        var palm=Joint("hand_r")+(Joint("middle_01_r")-Joint("hand_r"))*.58+view.RotateVector(inward)*1.25;
+        var arc=new FVector(depth,half*(.405+.195*load),half*(-.24+.079*load));
+        if (approach>0)
+        {
+            var target=LabRipostePoint(SlapCheek(),depth);
+            target.Y=Math.Clamp(target.Y,-half*.34,half*.38);
+            target.Z=Math.Clamp(target.Z,-half*.22,half*.20);
+            // Shoulder-height arc into contact, then a single low return to guard.
+            double carry=Math.Clamp((time-SlapContact)/.115,0,1);
+            var finish=new FVector(depth,-.29*half,-.108*half);
+            target+=(finish-target)*(carry*(2-carry));
+            arc+=(target-arc)*approach;
+            arc.Y+=half*.115*Math.Sin(Math.PI*u);
+            arc.Z+=half*.108*Math.Sin(Math.PI*u);
+            double back=RampLab(time,.398,.594);
+            arc+=(new FVector(depth,.40*half,-.235*half)-arc)*back;
+            arc.Z-=half*.165*4*back*(1-back);
+        }
+        var delta=eye+view.RotateVector(arc)-palm;
+        arms.SetBoneLocationByName("upperarm_r",Joint("upperarm_r")+delta*seat,space);
     }
 }

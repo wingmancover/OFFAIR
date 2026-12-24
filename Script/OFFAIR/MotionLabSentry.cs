@@ -149,6 +149,7 @@ public partial class ARegionLoopDirector
         GuardWasHit(melee && !counter && !power);
         var reaction=!melee ? LabReaction.Body : LabAirStrike ? LabReaction.Slam
             : brokeGuard ? LabReaction.Open
+            : SlapStrike ? LabReaction.SnapSwingR
             : counter || power ? LabReaction.Heavy
             : FormStrike ? BoxingReaction
             : FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0
@@ -168,6 +169,7 @@ public partial class ARegionLoopDirector
         {
             // Guard windows depend on the beat, not the randomly drawn pose.
             _ when melee && FormStrike && fistBeat==2=>HoldingGuard ? .153 : .48,
+            LabReaction.SnapSwingR when SlapStrike=>counter ? .46 : .39,
             LabReaction.SnapDrive=>.43,
             LabReaction.Open=>.56, LabReaction.Slam=>.38, LabReaction.Heavy=>counter ? .46 : power ? .39 : .34,
             _=>interrupt ? .28 : opponent.FlinchDuration

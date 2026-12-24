@@ -96,17 +96,19 @@ def run():
     down('LeftMouseButton',True)
     try:
         yield from play_time(.24)
-        yield from shot('twin-open')
+        yield from shot('slap-open')
         yield from play_time(.34)
-        check('Both hands can wait in the loaded stance',prop('LabStance')=='CHARGED'
+        check('Slap can wait in the loaded stance',prop('LabStance')=='CHARGED'
               and fixed() and flash.intensity==0,prop('LabStance'))
-        yield from shot('twin-loaded')
+        yield from shot('slap-loaded')
     finally:
         down('LeftMouseButton',False)
     yield from stage.until(lambda:flash.intensity>0,.3)
     check('Heavy connects without displacement',fixed() and prop('LabStance')=='HEAVY',prop('LabStance'))
-    yield from shot('twin-contact')
-    yield from play_time(1.1)
+    yield from shot('slap-contact')
+    yield from play_time(.14)
+    yield from shot('slap-through')
+    yield from play_time(.96)
     check('No pursuit, retaliation, knockdown or activation',fixed() and flash.intensity==0 and
           all((g.get_actor_location()-mark).length()<1 for g,mark in team.items()) and
           prop('LabAlert')!='Chase' and prop('Health')==100 and prop('LabSentryHealth')==100,str(here()))

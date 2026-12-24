@@ -61,9 +61,9 @@ def run():
         yield from play_time(.325)
         yield from tap('LeftControl',.075)
         check('Perfect all around '+str(yaw),mode()=='PERFECT' and .19<rate()<.21 and hp()==100 and
-              'Twin strike' in prop('PromptText') and prop('Health')==100,[state(),distance()])
+              'Slap' in prop('PromptText') and prop('Health')==100,[state(),distance()])
         if yaw==90:
-            check('Slow twin strike cue','PERFECT' in prop('PromptText'),state())
+            check('Slow slap cue','PERFECT' in prop('PromptText'),state())
             yield from shot('counter-pulse')
         down('LeftMouseButton',True)
         try:
@@ -72,14 +72,14 @@ def run():
             down('LeftMouseButton',False)
         if yaw==90:
             yield from play_time(.136)
-            yield from shot('twin-load')
+            yield from shot('slap-load')
             yield from play_time(.042)
-            yield from shot('twin-drive')
+            yield from shot('slap-drive')
         yield from stage.until(lambda:hp()<100,.36)
         if yaw==90:
-            yield from shot('twin-contact')
+            yield from shot('slap-contact')
             yield from play_time(.18)
-            yield from shot('twin-return')
+            yield from shot('slap-return')
         check('Turns to the real attacker '+str(yaw),mode()=='COUNTER' and hp()==60 and
               abs(pc.get_control_rotation().yaw%360-180)<4 and rate()==1 and free(),[state(),distance()])
 

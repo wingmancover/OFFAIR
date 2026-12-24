@@ -399,7 +399,7 @@ def verify():
     yield from tap('E',.01)
     check('Perfect dodge cannot bypass health',hp()==100 and .19<rate()<.21,state())
     yield from tap('LeftMouseButton',.58)
-    check('Only the dodged guard receives the twin strike',hp()==60 and not any(downed(a) for a in trio)
+    check('Only the dodged guard receives the slap',hp()==60 and not any(downed(a) for a in trio)
           and rate()==1 and not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),state())
     # Place the other guard during contact stop. Both can then move,
     # so check the actual closest approach and not a static obstacle.

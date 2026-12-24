@@ -11,7 +11,7 @@ public partial class ARegionLoopDirector
     internal const int PerfectFinishHealth = LabMaxIntegrity / 2;
     private const double FaultDrop=.5, FaultHold=3, FaultRise=FaultDrop+FaultHold, FaultEnd=FaultRise+FaultDrop;
     private bool LabWeak => opponent.InFault;
-    private const int TwinDamage = 40;
+    private const int SlapCounterDamage = 40;
 
     private void ResetLabIntegrity()
     {

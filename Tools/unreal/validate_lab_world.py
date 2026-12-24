@@ -119,15 +119,15 @@ def run():
         loaded=snapshot()
         gaps=[(loaded[i]-arms.get_bone_location_by_name('hand_'+side,u.BoneSpaces.WORLD_SPACE)).length()
               for i,side in enumerate('lr',1)]
-        check('Shadow follows both open hands',prop('LabStance')=='CHARGED' and max(gaps)<8,
+        check('Shadow follows the guard and raised palm',prop('LabStance')=='CHARGED' and max(gaps)<8,
               [gaps,prop('LabStance')])
         yield from shot('shadow-wind')
     finally:
         down('LeftMouseButton',False)
     yield from play_time(.16)
     drive=displacement(loaded)
-    check('Heavy release drives torso and both arms',prop('LabStance')=='HEAVY' and
-          drive[0]>3 and min(drive[1:3])>10,drive)
+    check('Heavy release drives the torso and leads with the right palm',prop('LabStance')=='HEAVY' and
+          drive[0]>3 and drive[2]>drive[1]+8,drive)
     yield from shot('shadow-drive')
     yield from play_time(.64)
     yield from position(2070,0)

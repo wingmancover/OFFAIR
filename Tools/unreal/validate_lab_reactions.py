@@ -274,26 +274,29 @@ def run():
         finally:
             down('LeftControl',False)
 
-    def palm_sample(side):
+    def guard_span():
+        return (arms.get_bone_location_by_name('middle_03_l',u.BoneSpaces.WORLD_SPACE)-
+                arms.get_bone_location_by_name('hand_l',u.BoneSpaces.WORLD_SPACE)).length()
+
+    def palm_sample():
         def joint(name):
-            return arms.get_bone_location_by_name(name+'_'+side,u.BoneSpaces.WORLD_SPACE)
+            return arms.get_bone_location_by_name(name+'_r',u.BoneSpaces.WORLD_SPACE)
         def unit(v):
             return v/max(.001,v.length())
         wrist=joint('hand')
         long_axis=unit(joint('middle_01')-wrist)
         edge=joint('index_01')-joint('pinky_01')
-        # Both palms face the opponent's ears. Mirrored rigs reverse the
-        # normal as well as the desired direction towards the centre.
+        # The right palm faces across the cheek towards the player's left.
         inward=-unit(long_axis.cross(edge)).dot(lens.get_right_vector())
         fingers=[unit(joint(f+'_03')-joint(f+'_01')).dot(long_axis)
                  for f in ('index','middle','ring','pinky')]
         straight=long_axis.dot(unit(wrist-joint('lowerarm')))
         return [round(n,3) for n in (inward,min(fingers),straight)]
 
-    def twin(before,after):
+    def slap(before,after):
         yield from perfect()
         check('Focus at '+str(before),hp()==before and .19<rate()<.21 and
-              'Twin strike' in prop('PromptText'),state())
+              'Slap' in prop('PromptText'),state())
         down('LeftMouseButton',True)
         try:
             yield from stage.until(lambda:prop('LabStance')=='COUNTER',.30)
@@ -304,21 +307,22 @@ def run():
         wide=[wrist(side) for side in 'lr']
         yield from stage.until(lambda:hp()<before,.28)
         contact=[wrist(side) for side in 'lr']
-        palms=[palm_sample(side) for side in 'lr']
-        check('Both palms open and facing in '+str(after),
-              all(n>.88 and fingers>.90 and wrist>.76 for n,fingers,wrist in palms),palms)
-        check('Bilateral reach '+str(after),all(b[0]>a[0] and abs(b[1])<abs(a[1]) for a,b in zip(wide,contact))
-              and contact[0][1]<0<contact[1][1],[wide,contact])
-        yield from play_time(.14)
-        check('One twin strike '+str(after),hp()==after and rate()==1 and prop('LabStance')=='COUNTER',state())
+        palm=palm_sample()
+        check('Open right hand and closed left guard '+str(after),
+              palm[0]>.88 and palm[1]>.90 and palm[2]>.76 and guard_span()<10.5,[palm,guard_span()])
+        check('Right hand reaches across the cheek '+str(after),contact[1][0]>wide[1][0]+4 and
+              contact[1][1]<wide[1][1]-3 and contact[0][1]<-10 and contact[0][0]<30,[wide,contact])
+        yield from play_time(.215)
+        check('Right hand passes through to the left '+str(after),wrist('r')[1]<0,wrist('r'))
+        check('One slap '+str(after),hp()==after and rate()==1 and prop('LabStance')=='COUNTER',state())
 
     yield from reset()
     yield from play_time(.325)
-    yield from twin(100,60)
+    yield from slap(100,60)
     yield from stage.until(lambda:pose()>.91,.9)
     yield from stage.until(lambda:pose()<.12,1.05)
     yield from play_time(.325)
-    yield from twin(60,20)
+    yield from slap(60,20)
 
     # One jab (14) and one jumping overhand (36) give the exact threshold
     # without a health override or a special test damage multiplier.
@@ -349,10 +353,10 @@ def run():
     try:
         yield from play_time(.46)
         loaded=[wrist(side) for side in 'lr']
-        palms=[palm_sample(side) for side in 'lr']
-        check('Hold after a jab opens both hands without damage',hp()==86 and prop('LabStance')=='CHARGED'
-              and loaded[0][1]<-14 and loaded[1][1]>14 and all(n>.76 and fingers>.90 for n,fingers,_ in palms),
-              [loaded,palms,state()])
+        palm=palm_sample()
+        check('Hold after jab opens right hand and keeps left fist tucked',hp()==86 and prop('LabStance')=='CHARGED'
+              and loaded[0][1]<-10 and loaded[1][1]>12 and palm[0]>.70 and palm[1]>.90 and guard_span()<10.5,
+              [loaded,palm,guard_span(),state()])
     finally:
         down('LeftMouseButton',False)
     yield from play_time(.035)
@@ -361,14 +365,17 @@ def run():
           all(max(abs(x-y) for x,y in zip(a,b))<4 for a,b in zip(loaded,start)),[loaded,start,state()])
     yield from play_time(.16)
     contact=[wrist(side) for side in 'lr']
-    palms=[palm_sample(side) for side in 'lr']
-    check('Both palms converge on the first heavy contact',
-          contact[0][1]<0<contact[1][1] and all(b[0]>a[0]+4 and abs(b[1])<abs(a[1])-3
-          for a,b in zip(loaded,contact)) and all(n>.88 and fingers>.90 and axis>.76 for n,fingers,axis in palms),
-          [loaded,contact,palms,state()])
-    check('Active twin uses one heavy hit at full speed',hp()==54 and prop('Health')==100
+    palm=palm_sample()
+    check('Heavy contact from the right with the left still guarding',
+          contact[0][1]<-10 and contact[0][0]<30 and guard_span()<10.5 and contact[1][0]>loaded[1][0]+4
+          and contact[1][1]<loaded[1][1]-3 and palm[0]>.88 and palm[1]>.90 and palm[2]>.76,
+          [loaded,contact,palm,guard_span(),state()])
+    check('Active slap uses one heavy hit at full speed',hp()==54 and prop('Health')==100
           and rate()==1 and prop('LabStance')=='HEAVY',state())
-    yield from play_time(.39)
+    yield from play_time(.09)
+    check('Slap crosses the centre while left fist stays tucked',wrist('r')[1]<0 and guard_span()<10.5,
+          [wrist('r'),guard_span()])
+    yield from play_time(.30)
     check('No automatic second hit or counter',hp()==54 and prop('LabStance') not in ('COUNTER','HEAVY'),state())
 
     yield from reset()

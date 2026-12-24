@@ -23,7 +23,7 @@ public partial class ARegionLoopDirector
     // Snapshot the outcome at contact. Crossing half health with the counter
     // does not also buy an execution on that same dodge.
     private bool slipExecution;
-    private const string PerfectPrompt="PERFECT    [LMB]  Twin strike";
+    private const string PerfectPrompt="PERFECT    [LMB]  Slap";
     private bool ClosingForFinish => (perfectSlip || kneelEntry) && labDodgeReturning;
     private FRotator entryLook;
     private float normalSpeed, slipSpeed;

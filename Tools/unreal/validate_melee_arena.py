@@ -177,8 +177,8 @@ def run():
                 yield from tap('MiddleMouseButton',.04)
             continue
         check('Ring perfect dodge '+str(drill),prop('LabStance')=='PERFECT' and .19<rate()<.21,status())
-        check('Twin strike offered '+str(drill),'Twin strike' in prop('PromptText'),prop('PromptText'))
-        # Full health E is inert. The two fists must stay bound to the attacker.
+        check('Slap offered '+str(drill),'Slap' in prop('PromptText'),prop('PromptText'))
+        # Full health E is inert. The slap must stay bound to the attacker.
         stage.look(team[2].get_actor_location()+u.Vector(0,0,136))
         yield from tap('E',.01)
         check('No E at full health '+str(drill),
@@ -204,11 +204,11 @@ def run():
               all(row[2]==1 for row in approach) and len({row[1] for row in approach})>=4 and
               max(abs(b[1]-a[1]) for a,b in zip(frames,frames[1:]))<38 and
               max(abs((b[3]-a[3]+180)%360-180) for a,b in zip(frames,frames[1:]))<29,frames)
-        check('Twin strike reaches original attacker '+str(drill),prop('LabStance')==expected
+        check('Slap reaches original attacker '+str(drill),prop('LabStance')==expected
               and abs(gap.length()-mark)<2 and gap.dot(lead.get_actor_right_vector())>mark-2,
               [str(gap),status(),frames])
         yield from play_time(.45)
-        check('One twin strike to the original attacker '+str(drill),
+        check('One slap to the original attacker '+str(drill),
               prop('LabSentryHealth')==60 and stage.pc.is_look_input_ignored()==locked
               and not stage.pc.is_move_input_ignored() and rate()==1 and 'Finish' not in prop('PromptText'),status())
         # Leave the other four live. Keep the finishing target in front while

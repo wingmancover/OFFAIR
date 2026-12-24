@@ -206,12 +206,12 @@ public partial class ARegionLoopDirector
         double surge=InchSurge;
         // Shift over the planted lead foot. Never add a gameplay lunge or
         // override the locomotion footfalls when moving, jumping or sliding.
-        double palms=TwinBlend;
+        double slapWeight=SlapBlend;
         double stance=(FormStrike || (powerFist && BoxingPose)) && !RemoteActive && !labClimbing && !LabSliding
-            && !pawn.CharacterMovement.IsFalling() ? (1-crouch)*(1-FistCoil)*(1-palms) : 0;
+            && !pawn.CharacterMovement.IsFalling() ? (1-crouch)*(1-FistCoil)*(1-slapWeight) : 0;
         double transfer=stance*(powerFist ? JabReach(FistPoseTime) : FormWeight);
         double sink=stance*FormGather;
-        double crouchLoad=twinHeavy ? (1-crouch)*palms*TwinGather : 0;
+        double crouchLoad=chargedSlap ? (1-crouch)*slapWeight*SlapGather : 0;
         if (crouch>0 || slide>0 || (vault>0 && !labStepOver) || surge>0 || transfer>0 || sink>0 || crouchLoad>0)
         {
             // Sink the pelvis, leave the animated footfalls on the floor and bend the knees.
@@ -258,14 +258,18 @@ public partial class ARegionLoopDirector
             var leanSide=FQuat.CreateFromAxisAngle(forward,-slipSide*.16*dodge);
             Rotate("spine_01",leanSide*twist*Rotation("spine_01"));
         }
-        if (palms>0) Tilt("spine_01",palms*(13*TwinDrive-5*TwinGather));
-        if (labStrikeSide!=0 && !LabAirStrike && !labCounterStrike && palms<1)
+        if (slapWeight>0)
+        {
+            Tilt("spine_01",slapWeight*(10*SlapDrive-4*SlapGather));
+            Rotate("spine_01",FQuat.CreateFromAxisAngle(up,slapWeight*SlapTurn)*Rotation("spine_01"));
+        }
+        if (labStrikeSide!=0 && !LabAirStrike && !labCounterStrike && slapWeight<1)
         {
             double drive=FormStrike ? FormDrive : JabReach(FistPoseTime);
             double gather=FormGather;
-            Tilt("spine_01",(1-palms)*((powerFist ? 10 : PowerCross ? 14 : RearCross ? 10 : WideSwing ? 8 : RisingHook ? -2 : FormStrike ? 6 : 7)*drive
+            Tilt("spine_01",(1-slapWeight)*((powerFist ? 10 : PowerCross ? 14 : RearCross ? 10 : WideSwing ? 8 : RisingHook ? -2 : FormStrike ? 6 : 7)*drive
                 +3*gather-4*FistCoil-(FormStrike ? .55 : 2)*JabLoad));
-            var twist=FQuat.CreateFromAxisAngle(up,(1-palms)*(.29*FistCoil+labStrikeSide*(.13*JabLoad+.18*gather-FormTwist*drive)));
+            var twist=FQuat.CreateFromAxisAngle(up,(1-slapWeight)*(.29*FistCoil+labStrikeSide*(.13*JabLoad+.18*gather-FormTwist*drive)));
             Rotate("spine_01",twist*Rotation("spine_01"));
         }
         if (LabAirStrike)
@@ -330,14 +334,15 @@ public partial class ARegionLoopDirector
                     wrist += (UGameplayStatics.TransformWorldToFirstPerson(camera,wrist,false)-wrist)*seated;
                 }
             }
-            double tuck=FormStrike && labStrikeSide==side ? (1-palms)*(WideSwing ? -1.5 : RisingHook ? .13 : .5)*JabLine(FistPoseTime) : 0;
-            if (TwinStrike && TwinDrive>0)
+            double tuck=FormStrike && labStrikeSide==side ? (1-slapWeight)*(WideSwing ? -1.5 : RisingHook ? .13 : .5)*JabLine(FistPoseTime) : 0;
+            double slap=side>0 && SlapStrike ? SlapDrive : 0;
+            if (slap>0)
             {
-                var knuckle=arms.GetBoneLocationByName(side<0 ? "middle_01_l" : "middle_01_r",space);
-                var palm=(knuckle-wrist)*.58-right*(side*1.5);
-                wrist+=(TwinEar(side)-palm-wrist)*TwinDrive;
+                var knuckle=arms.GetBoneLocationByName("middle_01_r",space);
+                var palm=(knuckle-wrist)*.58-right*1.5;
+                wrist+=(SlapCheek()-palm-wrist)*slap*(1-SlapThrough);
             }
-            Limb(top,mid,hand,wrist,right*(side*(.7-tuck))-up*(TwinStrike ? 1-.67*TwinDrive : 1),orientation);
+            Limb(top,mid,hand,wrist,right*(side*(.7-tuck))-up*(1-.67*slap),orientation);
         }
         Arm(-1,"upperarm_l","lowerarm_l","hand_l");
         Arm(1,"upperarm_r","lowerarm_r","hand_r");

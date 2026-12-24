@@ -52,6 +52,7 @@ public partial class ARegionLoopDirector
     {
         ClearFistWind();
         punchWind=default;
+        punchAssist=default;
         nextBeat=fistBeat=nextHitBeat=hitBeat=0;
         stringLeft=0;
         connected=followUp=false;
@@ -125,11 +126,7 @@ public partial class ARegionLoopDirector
         contactStop=Math.Max(0,stop-(labStrikeAge-LabStrikeContact));
         labStrikeAge=LabStrikeContact;
         if (!blocked && !armour && stringLeft>0) nextHitBeat=(hitBeat+1)%4;
-        bool hard=LabAirStrike || labCounterStrike || powerFist || PowerCross;
-        // Palm is the existing chest-plate layer, independent of striking hand.
-        var shell=blocked || armour ? LabShell.Block : PowerCross ? LabShell.Palm :
-            hard ? LabShell.Heavy : LabShell.Head;
-        PlayShell(shell,blocked ? .48f : hard ? .94f : .77f,powerFist ? .83f : .98f-.034f*fistBeat);
+        if (armour && !blocked) PlayShell(LabShell.Block,.22f);
         if (!blocked && !armour) StartLabSparks(PunchTarget,spot-forward*8,forward);
     }
 

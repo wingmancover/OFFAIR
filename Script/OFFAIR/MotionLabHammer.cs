@@ -284,24 +284,19 @@ public partial class ARegionLoopDirector
             if (last)
             {
                 GroundImpact(1.45,.68f);
+                PlayLabFoley(LabFoley.Heavy,1f,.94f);
                 LabPulse=.18f;
                 if (!standing)
                 {
                     contactStop=.052;
-                    PlayShell(LabShell.Heavy,.78f,.92f);
                     continue;
                 }
-                if (labUpperCue?.Value is { } hit) UGameplayStatics.SpawnSound2D(hit,.92f,.86f);
                 contactStop=.117;
-                PlayShell(LabShell.Heavy,1,.81f);
                 DropLabSentry(axis,hold:true);
             }
             else
             {
-                if (labJabCrack?.Value is { } snap)
-                    UGameplayStatics.SpawnSound2D(snap,.55f+.07f*(n%3),.92f+.044f*((n*3)%7));
-                if (labJabCue?.Value is { } punch)
-                    UGameplayStatics.SpawnSound2D(punch,.52f,1.02f+sign*.075f);
+                PlayLabFoley(LabFoley.Jab,.61f+.04f*(n%3),1.12f+sign*.06f);
                 bodyMotion?.Impulse(.16);
             }
         }

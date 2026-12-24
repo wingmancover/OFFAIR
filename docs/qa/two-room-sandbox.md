@@ -1,5 +1,14 @@
 # 双房间改图副本
 
+## 2026-12-23 · 港式拳声和出拳吸附
+
+隔离工程 [Motion Lab](../engineering/first-person-motion.md) 新增七段独立拳击拟音和地面短步。旧声音保留供受伤等动作使用。没有改地图、共享骨架或正式工程。Windows 托管编译通过，使用渲染开启的离屏 PIE、受控站位和模拟输入。
+
+- [出拳吸附](../../Tools/unreal/validate_lab_punch_assist.py) 26 项。沙袋最初会挡住自己的可见性检测，改用每个目标独立的忽略列表。以水平间距 231 cm、偏角 21° 轻击，实测分四帧前移 68 cm，水平转向 9°。距 110 cm 时打实且不前移。检查蓄力、后退、转身、越界、隔墙、重试和近战五人换锁。普通对手实测一拳后剩 86 血。
+- [擂台](../../Tools/unreal/validate_melee_arena.py) 81 项。原滚轮测试把对手固定在 220 cm，出拳后进入红光重击范围，受击硬直干扰接下来的反向滚轮。把测试中的挥空间距改为 255 cm，仍在中键锁定范围。另在吸附测试中固定起手站位，验证近身出拳过程中滚轮不能抢走原目标，接触后再换人。保留原来的受击和换锁规则。
+- [闪避反击](../../Tools/unreal/validate_lab_slip.py) 206 项、[普攻](../../Tools/unreal/validate_lab_reactions.py) 66 项和[沙袋](../../Tools/unreal/validate_lab_dummy.py) 37 项。额外做了 1 项临时混音检查，记录到四连击和蓄力重拳先后触发 JabA、HookA、HookB、HeavyA、HeavyB。初次离屏录制因后台静音没有波形，在独立进程中临时开启后台离线混音后，回听到破风和命中声。未改变用户音量和工程设置。
+- 仍有原有的 RegionLoopDirector.cs 空引用警告 CS8604 和 UE 加载关卡前的两条 Condition failed。未做真人键鼠手感测试、正式双房间全流程、打包或 macOS 验证。
+
 ## 2026-12-23 · 拳风和七段机器人受击
 
 只改隔离工程的 [Motion Lab](../engineering/first-person-motion.md)。保留旧片段，用 UE [重新生成受击动画](../../Tools/unreal/build_lab_reactions.py)（`-LabBoxOnly`），不改地图、共享骨架、音频或正式打包配置。首轮发现收尾右重直拳的受击片段在进度 85% 时右脚比准备姿势低约 2.7 cm，延长贴地时间。最终七段在 11%、26%、42%、67%、85% 的根骨和双脚高度采样通过，另检查头部方向和恢复帧。

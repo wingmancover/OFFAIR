@@ -37,9 +37,9 @@ public partial class ARegionLoopDirector
         Watch(WatchMode.Patrol);
     }
 
-    private bool ClearLabSight(FVector from,FVector to) =>
+    private bool ClearLabSight(FVector from,FVector to,LabOpponent? target=null) =>
         !SystemLibrary.LineTraceByChannel(from,to,ETraceTypeQuery.TraceTypeQuery1,
-            false,opponent.SightIgnore,EDrawDebugTrace.None,out _,true);
+            false,(target ?? opponent).SightIgnore,EDrawDebugTrace.None,out _,true);
 
     private FVector LabGuardHead => labManny!.GetSocketLocation("head")+new FVector(0,0,5);
 

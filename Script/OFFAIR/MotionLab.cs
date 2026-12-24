@@ -244,7 +244,7 @@ public partial class ARegionLoopDirector
         TickContactClock(delta);
         TickLabInjury(delta);
         UpdateLabGroup(delta);
-        SelectLabTarget(slipPressed,delta);
+        SelectLabTarget(slipPressed,delta,usePressed && !selecting);
         TickShotFeedback(delta);
         TickLabEquipment(delta);
         AdvanceLabPuck(delta,labHammerCombo || clashFinish || selecting || RemoteActive || labClimbing || LabSliding || labTakeTarget is not null || CarryingLabSentry);

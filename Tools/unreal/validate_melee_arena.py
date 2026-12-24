@@ -250,7 +250,9 @@ def run():
     team=at_posts()
     stage.pos(300,0)
     stage.pc.set_control_rotation(u.Rotator(yaw=0,pitch=-5))
-    points=[(520,0),(692,-131),(602,101),(618,-235),(719,310)]
+    # This fixture measures wheel order on a whiff. Keep the centre guard
+    # outside punch assist but in lock range. Test real lunges separately.
+    points=[(555,0),(692,-131),(602,101),(618,-235),(719,310)]
     def place():
         for actor,(x,y) in zip(team,points):
             actor.set_actor_location(u.Vector(x,y,marks[0].z),False,True)

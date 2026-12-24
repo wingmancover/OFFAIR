@@ -263,7 +263,7 @@ public partial class ARegionLoopDirector
         return true;
     }
 
-    private void SelectLabTarget(bool dodging,double dt)
+    private void SelectLabTarget(bool dodging,double dt,bool attacking)
     {
         if (LabCarryBusy || LabFinishing || LabClashActive || labTakeTarget is not null ||
             RemoteActive || labDodgeReturning || counterLeft>0 || slipAge<SlipLength || pendingFall is not null)
@@ -316,7 +316,8 @@ public partial class ARegionLoopDirector
             if (gap<1 || !ClearLabSight(eye,point)) continue;
             double dot=FVector.Dot(ray,aim)/gap;
             // Aimed-at targets win across the room. A reachable one beats a distant one in melee.
-            double score=dot+(LabMeleeEquipped && gap<InterceptReach+3 && dot>.77 ? .34 : 0)
+            bool near=attacking && !dodging ? gap<PunchAssistReach+3 && dot>.85 : gap<InterceptReach+3 && dot>.77;
+            double score=dot+(LabMeleeEquipped && near ? .34 : 0)
                 + (Focused ? .008 : 0) - .00012*Math.Min(1500,gap);
             if (dodging && WindingUp && dot>.76) score+=2;
             if (score>high) { high=score; best=opponent; }

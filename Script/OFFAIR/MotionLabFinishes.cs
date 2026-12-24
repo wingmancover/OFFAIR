@@ -170,10 +170,8 @@ public partial class ARegionLoopDirector
                     _=>("spine_03",finishAxis*1.05+side*.21-up*.22,.092,.78f)
                 };
                 contactStop=stop;
-                PlayShell(labRearFinish ? LabShell.Fault : LabShell.Heavy,labRearFinish ? .61f : 1f,pitch);
-                if (!labRearFinish && labUpperCue?.Value is { } hit) UGameplayStatics.SpawnSound2D(hit,.83f,pitch);
-                if (currentFinish==FinishMove.ShortPunch && labJabCrack?.Value is { } crack)
-                    UGameplayStatics.SpawnSound2D(crack,.86f,.95f);
+                if (labRearFinish) PlayShell(LabShell.Fault,.61f,pitch);
+                else PlayLabFoley(LabFoley.Heavy,1f,.86f+pitch*.13f);
                 StartLabSparks(labManny!.GetSocketLocation(target)-finishAxis*9,finishAxis);
                 bodyMotion?.Impulse(labRearFinish ? .88 : currentFinish==FinishMove.ShortPunch ? 1.62 : 1.34);
                 DropLabSentry(force,hold:true);

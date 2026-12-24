@@ -119,6 +119,7 @@ public partial class ARegionLoopDirector
         labCounterStrike=labRebounded=false;
         ResetFistString();
         comboRow=rowsLeft=rowStep=0;
+        foleyAlternates=0;
         swapLead=false;
     }
 
@@ -349,7 +350,7 @@ public partial class ARegionLoopDirector
             if (usePressed && melee && !labCounterStrike && !LabAirStrike && !powerFist)
                 followUp=true;
             if (!windingFist || !WindLabFist(strikeDelta,airborne,toBody))
-                AdvanceLabStrike(strikeDelta,inPunchRange,toBody);
+                AdvanceLabStrike(strikeDelta,inPunchRange,ref toBody);
             if (labStrikeSide==0 && followUp)
             {
                 followUp=false;
@@ -400,6 +401,7 @@ public partial class ARegionLoopDirector
         labAirContact=0;
         ClearFistWind();
         punchWind=default;
+        punchAssist=default;
         if (counter || airborne || LabLeftOccupied) ResetFistString();
         windingFist=!counter && !airborne && labJabButton.Held;
         double link=LinkedGuard;
@@ -487,10 +489,11 @@ public partial class ARegionLoopDirector
         return false;
     }
 
-    private void AdvanceLabStrike(double delta,bool reachable,FVector toBody)
+    private void AdvanceLabStrike(double delta,bool reachable,ref FVector toBody)
     {
         double previous=labStrikeAge;
         labStrikeAge+=delta;
+        StepIntoPunch(previous,ref reachable,ref toBody);
         // The last cross releases after the weight shift.
         if (PowerCross && previous<.167 && labStrikeAge>=.167) PlayLabSwing();
         if (LabAirStrike && previous<labAirContact*.56 && labStrikeAge>=labAirContact*.56

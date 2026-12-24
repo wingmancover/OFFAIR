@@ -38,6 +38,8 @@ public partial class ARegionLoopDirector
         arenaBag=new LabOpponent(-1,post) { SparkAge=-1 };
         SpawnLabMannequin(arenaBag,new FRotator(0,rotation.Yaw+180,0));
         arenaBag.Actor!.Tags.Add("OFFAIR_PRACTICE_BAG");
+        arenaBag.SightIgnore.Add(arenaBag.Actor);
+        arenaBag.SightIgnore.Add(player!);
         var mesh=arenaBag.Mesh!;
         mesh.PlayAnimation(labSteps[Footwork.Ready].Value!,false);
         mesh.Stop();

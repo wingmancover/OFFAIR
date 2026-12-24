@@ -133,7 +133,7 @@ public partial class ARegionLoopDirector
         {
             StartLabSparks(finishHead,finishAxis);
             bodyMotion?.Impulse(1.1);
-            if (labUpperCue?.Value is { } hit) UGameplayStatics.SpawnSound2D(hit,.92f,.86f);
+            PlayLabFoley(LabFoley.Heavy,.94f,.94f);
             DropLabSentry(finishAxis);
         }
         if (t>=ExecuteSeconds) EndLabTakedown();

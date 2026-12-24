@@ -50,11 +50,10 @@ public partial class ARegionLoopDirector
         internal Duel Tactic;
         internal Footwork? GuardPose;
         internal double DuelAge, DuelDuration, GuardTravel, GunTime, OpeningTime;
-        internal int CircleSide, Exchange, ChainLimit;
+        internal int CircleSide, ChainLimit;
         internal double RecentHit;
         internal int ContactRun;
-        internal bool EvadeNext, HammerPlanned;
-        internal FVector SlipStep;
+        internal bool HammerPlanned;
         internal GuardContact Contact;
         internal int Chain, Beat, LastChain;
         internal bool QuickReply;

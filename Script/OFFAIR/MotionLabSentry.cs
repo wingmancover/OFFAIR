@@ -162,7 +162,8 @@ public partial class ARegionLoopDirector
         double duration=reaction switch
         {
             // Guard windows depend on the beat, not the randomly drawn pose.
-            _ when melee && FormStrike && fistBeat==2=>HoldingGuard ? .153 : .48,
+            _ when melee && HoldingGuard=>.13,
+            _ when melee && FormStrike && fistBeat==2=>.48,
             LabReaction.Slap=>brokeGuard ? .56 : counter ? .46 : .39,
             LabReaction.SnapDrive=>.43,
             LabReaction.Open=>.56, LabReaction.Slam=>.38, LabReaction.Heavy=>counter ? .46 : power ? .39 : .34,

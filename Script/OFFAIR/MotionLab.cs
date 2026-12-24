@@ -344,7 +344,7 @@ public partial class ARegionLoopDirector
             else if (counterBusy) CancelLabSignal();
             else if (LabArena)
             {
-                if (!TryLabLift(delta,interact) && !(interact && TryLabGrapple())) TryLabExecution();
+                if (!TryLabLift(delta,interact) && !(interact && TryLabStunFinish())) TryLabExecution();
             }
             else
             {

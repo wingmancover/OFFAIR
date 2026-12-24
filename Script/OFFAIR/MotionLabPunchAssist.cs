@@ -42,7 +42,6 @@ public partial class ARegionLoopDirector
         step.Target=null;
         if (!Alive(guard) || guard!.ActorHiddenInGame || target.Down || pawn.CharacterMovement.IsFalling()
             || LabMoveIntent().X<-.15 || labDodgeMoving || LabDazed || lockTurnLeft>0
-            || (arenaBag is null && opponent.Tactic==Duel.Slip)
             || (!acquire && Math.Abs(Math.IEEERemainder(view.Yaw-step.LastYaw,360))>3.5 && !LabTargetLocked))
             return;
 

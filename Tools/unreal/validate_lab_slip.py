@@ -497,96 +497,51 @@ def run():
     yield from tap('BackSpace', .28)
     check('Reset restores time and control', hp()==100 and free() and rate()==1, state())
 
-    # Guard selection is probabilistic. Retry if the first three swings go unblocked.
     def seek_guard(gap,label):
-        for attempt in range(16):
-            yield from reset(0,gap=gap)
-            yield from tap('MiddleMouseButton',.03)
-            for i in range(3):
-                yield from tap('LeftMouseButton',.31)
-                if i==0:
-                    assert hp()==86 and prop('LabTactic')!='Guard',state()
-                if i==2:
-                    yield from play_time(.06)
-                if 'Break guard' in prop('PromptText'):
-                    check('First hit stays open then guard '+label,hp() in (68,48),state())
-                    return
-        raise AssertionError(('No guard in 16 exchanges',label,state()))
-
-    for gap, kind in [(112, 'KNEE'), (94, 'ELBOW')]:
-        yield from seek_guard(gap,kind)
-        check('Optional hard lock '+kind, pc.is_look_input_ignored() and not pc.is_move_input_ignored())
-        before = hp()
-        yield from tap('E', .24)
-        check('Grapple starts '+kind, mode()==kind, state())
-        yield from play_time(.13)
-        yield from shot('guard-break-'+kind)
-        yield from play_time(.47)
-        check('Break opens guard '+kind, hp()==before-20 and 'Break guard' not in prop('PromptText'), state())
-        yield from tap('LeftMouseButton', .16)
-        check('Follow-up lands '+kind, hp()==before-34, state())
+        yield from reset(0,gap=gap)
+        yield from tap('MiddleMouseButton',.03)
+        yield from tap('LeftMouseButton',.31)
+        check('First clean hit stays open '+label,hp()==86 and prop('LabTactic')!='Guard',state())
+        yield from tap('LeftMouseButton',.31)
+        check('Second hit raises guard '+label,hp()==68 and prop('LabTactic')=='Guard' and
+              prop('PromptText').startswith('[Hold LMB]'),state())
 
     check('Lab defaults to elite guard',not prop('LabStandardGuard'),state())
-    stage.d.set_editor_property('LabStandardGuard',True)
-    yield from seek_guard(112,'STANDARD')
-    before=hp()
-    for _ in range(3):
-        yield from tap('LeftMouseButton',.31)
-        check('Standard blocks repeated jabs without slipping',
-              hp()==before and prop('LabTactic')=='Catch' and prop('Health')==100,state())
-    # A buffered straight can start late behind the longer final cross. Measure
-    # from the last actual block, not from the buffered button press.
-    yield from stage.until(lambda:mode()=='READY',.46)
-    yield from play_time(.74)
-    check('Guard stays raised for a deliberate heavy',prop('LabTactic')=='Catch' and hp()==before,state())
-    yield from stage.until(lambda:prop('LabTactic')!='Catch',.80)
-    check('Standard drops guard after a pause',prop('LabTactic') in ('Reply','Attack') and hp()==before,state())
-
-    for basic in (True,False):
+    for basic,gap in ((True,112),(False,94)):
         stage.d.set_editor_property('LabStandardGuard',basic)
         label='standard' if basic else 'elite'
-        yield from seek_guard(112,'HEAVY '+label)
-        before=hp()
+        yield from seek_guard(gap,label)
+        yield from tap('E',.10)
+        check('E cannot break guard '+label,hp()==68 and prop('LabTactic')=='Guard' and
+              not pc.is_move_input_ignored() and prop('PromptText').startswith('[Hold LMB]'),state())
+        for i in range(9):
+            yield from tap('LeftMouseButton',.25)
+            check('No chip, sidestep or reply '+label+' '+str(i),hp()==68 and
+                  prop('LabTactic')=='Catch' and prop('Health')==100,state())
         yield from play_time(.51)
-        check('Readable guard before charging '+label,prop('LabTactic')=='Guard' and 'Break guard' in prop('PromptText'),state())
+        check('Guard stays raised for a deliberate heavy '+label,prop('LabTactic')=='Catch' and
+              prop('PromptText').startswith('[Hold LMB]'),state())
+        yield from shot('hold-heavy-'+label)
         down('LeftMouseButton',True)
         try:
             yield from play_time(.84)
-            check('No early dodge or hit during charge '+label,
-                  mode()=='CHARGED' and prop('LabTactic')=='Guard' and hp()==before,state())
+            check('Guard tracks charge '+label,mode()=='CHARGED' and prop('LabTactic')=='Catch' and
+                  prop('PromptText').startswith('[Release LMB]') and hp()==68,state())
         finally:
             down('LeftMouseButton',False)
         yield from play_time(.21)
-        check('Power strike opens guard '+label,mode()=='HEAVY' and hp()==before-32 and
-              prop('LabTactic') not in ('Guard','Catch','Slip') and prop('Health')==100,state())
+        check('Power strike opens guard '+label,mode()=='HEAVY' and hp()==36 and
+              prop('LabTactic') not in ('Guard','Catch','Brace') and prop('Health')==100,state())
         yield from shot('heavy-break-'+label)
         yield from play_time(.38)
         yield from tap('LeftMouseButton',.16)
-        check('New straight lands after guard break '+label,hp()==(25 if before-46<=10 else before-46)
-              and ('Finish' in prop('PromptText'))==(before-46<=10) and prop('Health')==100,state())
+        check('Fresh jab after guard break '+label,hp()==22 and prop('Health')==100,state())
 
-    yield from seek_guard(112,'SLIP')
-    before=hp()
-    origin=sentry().get_actor_location()
-    for i in range(4):
-        # An input queued behind the final cross may start later. Sample each
-        # frame so we never send another punch after the sidestep begins.
-        yield from tap('LeftMouseButton',0)
-        until=clock()+.30
-        while prop('LabTactic')!='Slip' and clock()<until:
-            yield 0
-        if prop('LabTactic')=='Slip':
-            break
-        check('Guard absorbs contact',hp()==before,state())
-    check('Guard steps past repeated swings', prop('LabTactic')=='Slip' and hp()==before,state())
-    yield from stage.until(lambda:prop('LabTactic')=='Attack',.32)
-    shift=sentry().get_actor_location()-origin
-    check('Elite sidesteps into a counter',abs(shift.y)>14 and prop('LabTactic')=='Attack'
-          and hp()==before and prop('Health')==100,[str(shift),state()])
-    yield from tap('LeftMouseButton', .25)
-    if hp()==before:
-        yield from stage.until(lambda:hp()<before,.17)
-    check('Next punch interrupts the reply', hp()==before-14 and prop('Health')==100, [before,state()])
+    yield from seek_guard(112,'stop')
+    yield from play_time(.52)
+    check('Short pause keeps guard',hp()==68 and prop('LabTactic')=='Guard',state())
+    yield from stage.until(lambda: prop('LabTactic') in ('Reply','Attack'),1.1)
+    check('Stopping frees the opponent',hp()==68 and prop('LabTactic') in ('Reply','Attack'),state())
 
     def follow_drive(gap):
         for i in range(4):

@@ -16,6 +16,7 @@ public partial class ARegionLoopDirector
     private bool windingFist, powerFist;
     private double fistHold;
     private bool FistLoaded => fistHold>=FistChargeTime;
+    internal float LabHeavyCharge => windingFist ? (float)Math.Clamp(fistHold/FistChargeTime,0,1) : 0;
     // The same winding pose feeds both outcomes. Only release commits the attack.
     // Share the arm solver while timing each contact and recovery separately.
     // Retain the five-hundredths charging pose shared by light/heavy input.
@@ -73,7 +74,7 @@ public partial class ARegionLoopDirector
     private int labStrikeSide;
     private double labStrikeAge;
     private string? LabFightStance => LabDazed ? "STAGGER" : labHammerCombo ? "THROW"
-        : LabClashActive ? ClashStance : labStrikeSide!=0
+        : LabClashActive ? "CLASH" : labStrikeSide!=0
         ? windingFist && fistHold>.1 ? FistLoaded ? "CHARGED" : "CHARGING" : powerFist ? "HEAVY"
         : labCounterStrike ? "COUNTER" : !FormStrike ? "R JAB" : BoxingPunch switch
             {
@@ -312,11 +313,6 @@ public partial class ARegionLoopDirector
         if (perfectSlip && (!melee || !present || distance<=1 || airborne ||
             !ClearLabSight(bodyEye!.GetSocketLocation(default),chest)))
             ClearLabSlip();
-        if (LabClashActive)
-        {
-            AdvanceLabClash(strikeDelta,facing);
-            return;
-        }
         // Accept one fresh click just before blind contact. Holding attack
         // through the dodge never queues a hit, and a whiff spends nothing.
         if (blindSlip && dodgeSource is { } source && usePressed &&
@@ -349,7 +345,7 @@ public partial class ARegionLoopDirector
             // Keep at most one follow-up, even if the next tap precedes contact.
             if (usePressed && melee && !labCounterStrike && !powerFist)
                 followUp=true;
-            if (!windingFist || !WindLabFist(strikeDelta,airborne,toBody))
+            if (!windingFist || !WindLabFist(strikeDelta,airborne))
                 AdvanceLabStrike(strikeDelta,inPunchRange,ref toBody);
             if (labStrikeSide==0 && followUp)
             {
@@ -378,10 +374,10 @@ public partial class ARegionLoopDirector
         TickLabSentry(opponentStep,exposed,facing && !striking,toBody);
         if (attempt!=AttemptId || labDodgeReturning || (LabScanning && !perfectSlip) || LabDazed || labCasting || labHideAttackText) return;
         if (perfectSlip) PromptText=PerfectPrompt;
-        else if (LabGuardFinishable && CanReachLabGuard(allowStep:true))
+        else if (CanFinishStunnedGuard())
             PromptText=distance>FinishReach ? "[E]  Step in & finish" : "[E]  Finish";
-        else if (facing && LabSentryGuarding && CanReachLabGuard())
-            PromptText=BreakWouldExpose ? "[E]  Finish" : "[E]  Break guard     [Hold LMB]  Heavy";
+        else if (facing && inPunchRange && LabSentryGuarding && !airborne && (windingFist || labStrikeSide==0))
+            PromptText=windingFist && FistLoaded ? "[Release LMB]  Heavy strike" : "[Hold LMB]  Heavy";
         else if (boxing && HammerWinding && InGuardArc(toBody) && PromptText.Length==0) PromptText="[CTRL]  Dodge";
         else if (windingFist && FistLoaded) PromptText="[Release LMB]  Heavy strike";
         else if (boxing && !FacingPracticeBag && !airborne && !striking && PromptText.Length==0) PromptText="[LMB]  Strike    [Hold LMB]  Heavy    [CTRL]  Dodge";
@@ -442,7 +438,7 @@ public partial class ARegionLoopDirector
             WideSwing ? .86f : RisingHook ? .91f : 1.06f);
     }
 
-    private bool WindLabFist(double dt,bool airborne,FVector toBody)
+    private bool WindLabFist(double dt,bool airborne)
     {
         if (airborne)
         {
@@ -477,13 +473,6 @@ public partial class ARegionLoopDirector
         labStrikeAge=powerFist ? 0 : fistHold>.10 ? .05 : Math.Min(FormStrike ? .055 : .08,fistHold);
         HearLabNoise(200);
         if (!PowerCross) PlayLabSwing();
-        // At low frame rates this tick can also land the punch. Give the guard
-        // its one visible follow-up decision before resolving that contact.
-        if (opponent.HasSight && toBody.Length()>1 && !powerFist)
-        {
-            var axis=FVector.Normalize(toBody);
-            TryGuardSlip(axis,FVector.Cross(new FVector(0,0,1),axis),toBody.Length());
-        }
         return false;
     }
 
@@ -506,7 +495,7 @@ public partial class ARegionLoopDirector
                 nextBeat=(fistBeat+1)%4;
                 stringLeft=.56;
             }
-            if (!reachable || !CanLandLabMelee(forward) || opponent.Tactic==Duel.Slip && InGuardArc(toBody))
+            if (!reachable || !CanLandLabMelee(forward))
                 NoteMissedSwing();
             else if (!labCounterStrike && !powerFist && GuardCatches(forward,toBody))
             {

@@ -53,9 +53,9 @@ public partial class ARegionLoopDirector
         opponent.KneelScore=2-(across+outside)/80;
     }
 
-    private bool CanReachLabGuard(bool allowStep=false)
+    private bool CanFinishStunnedGuard()
     {
-        if (labHammerCombo || opponent.HammerRising || LabClashActive || !Alive(labSentry) ||
+        if (!LabGuardFinishable || !Alive(labSentry) ||
             labSentry!.ActorHiddenInGame || labSentryDown || labTakeTarget is not null ||
             RemoteActive || LabScanning || LabSwitching || LabReloading || labCasting ||
             labClimbing || LabSliding || labInspect>0 || labAction>0 || LabControls ||
@@ -65,7 +65,7 @@ public partial class ARegionLoopDirector
         if (to.Z is < -165 or > -30) return false;
         to.Z=0;
         double gap=to.Length();
-        if (gap<1 || gap>(allowStep ? KneelStepReach : FinishReach)) return false;
+        if (gap<1 || gap>KneelStepReach) return false;
         var eye=bodyEye!.GetSocketLocation(default);
         if (gap>FinishReach)
             return opponent.KneelScore>0 && ClearLabSight(eye,LockChest);
@@ -74,45 +74,18 @@ public partial class ARegionLoopDirector
             && ClearLabSight(eye,chest);
     }
 
-    private bool TryLabGrapple()
+    private bool TryLabStunFinish()
     {
-        if (!CanReachLabGuard(allowStep:LabGuardFinishable)) return false;
-        if (LabGuardFinishable)
+        if (!CanFinishStunnedGuard()) return false;
+        if (GuardOffset(opponent).Length()>FinishReach)
         {
-            if (GuardOffset(opponent).Length()>FinishReach)
-            {
-                ClearLabSlip();
-                ResetFistString();
-                labStrikeSide=0;
-                labCounterStrike=false;
-                StartFinishEntry(kneeling:true);
-            }
-            else FinishWeakGuard();
-            return true;
-        }
-        if (LabWeak) return false;
-        if (!LabMeleeEquipped || !LabGuardAggressive || labCounterStrike || opponent.Flinch>0) return false;
-        var delta=player!.ActorLocation-labSentry!.ActorLocation;
-        delta.Z=0;
-        if (!InGuardArc(delta)) return false;
-        if (LabSentryGuarding)
-        {
-            if (BreakWouldExpose) FinishWeakGuard();
-            else BeginLabBreak(delta.Length());
-        }
-        else
-        {
-            // A bad grab leaves the player open. Never cancel a committed enemy blow.
+            ClearLabSlip();
             ResetFistString();
             labStrikeSide=0;
-            labReadyTime=0;
-            ClearLabSlip();
-            SetLabGuardStun(.28);
-            StartLabImpact(LabImpact.Rebound,-1);
-            player.LaunchCharacter(FVector.Normalize(delta)*245,true,false);
-            if (opponent.PunchSide==0 && AdaptiveGuard) Tactic(Duel.Reply);
-            LabMessage("Grab evaded",.35f);
+            labCounterStrike=false;
+            StartFinishEntry(kneeling:true);
         }
+        else FinishWeakGuard();
         return true;
     }
 

@@ -95,9 +95,9 @@ def verify():
     start=clock()
     prev=False
     # Seven hits can include combos by just two guards. Wait for all three
-    # to take point before moving to the target and recovery checks.
+    # to take point and form up, including delays from a proactive guard.
     leads=set()
-    while clock()-start<20 and (len(hits)<7 or len(leads)<3):
+    while clock()-start<30 and (len(hits)<7 or len(leads)<3 or not spread):
         jobs=roles()
         assert len(set(j for j in jobs if j>=0))==sum(j>=0 for j in jobs),jobs
         gaps=ranges()
@@ -337,7 +337,8 @@ def verify():
             down('W',0<hp()<=20 and ranges()[0]>115)
             yield from tap('LeftMouseButton',.29)
             impacts.append([hp(),ranges(),pc.is_look_input_ignored(),prop('LabStance')])
-            if 0<hp()<=10:
+            # First stun replenishes a temporary 25 HP pool before the E prompt.
+            if hp()==25:
                 down('W',False)
                 victim=trio[0].get_actor_location()
                 stage.pos(victim.x+112,victim.y)

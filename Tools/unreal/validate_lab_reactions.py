@@ -324,7 +324,7 @@ def run():
               contact[1][1]<wide[1][1]-3 and contact[0][1]<-10 and contact[0][0]<30,[wide,contact])
         yield from play_time(.215)
         check('Right hand passes through to the left '+str(after),wrist('r')[1]<-6 and
-              wide[1][1]-wrist('r')[1]>22,[wide[1],wrist('r')])
+              wide[1][1]-wrist('r')[1]>25,[wide[1],wrist('r')])
         check('One slap '+str(after),hp()==after and rate()==1 and prop('LabStance')=='COUNTER',state())
 
     yield from reset()
@@ -386,7 +386,7 @@ def run():
           and rate()==1 and prop('LabStance')=='HEAVY',state())
     yield from play_time(.09)
     check('Wide slap crosses the centre while left fist stays tucked',
-          wrist('r')[1]<-6 and loaded[1][1]-wrist('r')[1]>22 and guard_span()<10.5,
+          wrist('r')[1]<-6 and loaded[1][1]-wrist('r')[1]>25 and guard_span()<10.5,
           [wrist('r'),guard_span()])
     # Sample after the local contact freeze, before the torso recovers.
     lean=mesh().get_socket_location('head')-sentry().get_actor_location()

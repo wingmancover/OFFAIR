@@ -55,37 +55,28 @@ def run():
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
         yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
 
-    # Each full string leaves 20 HP. A front E on the raised guard used to
-    # play a break, stop at 1 HP and require a second E. Use real hits, even
-    # if the guard blocks an early punch and we have to start over.
-    stage.d.set_editor_property('LabAttackDrill',0)
+    # Stage the first two contacts in a fixed drill, then enable live defence.
+    # The last two hits leave 20 HP, above the real 10 HP stun boundary.
     stage.d.set_editor_property('LabStandardGuard',True)
-    for gap,finish in ((112,'TAKEDOWN'),(94,'THROW')):
-        for attempt in range(18):
-            yield from reset()
-            for expected in (86,68,48,20):
-                yield from tap('LeftMouseButton',.31)
-                if hp()!=expected:
-                    break
-            if hp()!=20 or prop('LabTactic')!='Guard':
-                continue
-            for _ in range(42):
-                point=sentry().get_actor_location()
-                stage.pos(point.x+gap,point.y)
-                yield 0
-                if prop('PromptText').startswith('[E]'):
-                    break
-            if prop('PromptText').startswith('[E]'):
+    for gap in (112,94):
+        stage.d.set_editor_property('LabAttackDrill',2)
+        yield from reset()
+        for _ in range(2):
+            yield from tap('LeftMouseButton',.31)
+        stage.d.set_editor_property('LabAttackDrill',0)
+        for _ in range(2):
+            yield from tap('LeftMouseButton',.31)
+        for _ in range(42):
+            point=sentry().get_actor_location()
+            stage.pos(point.x+gap,point.y)
+            yield 0
+            if prop('PromptText').startswith('[Hold LMB]'):
                 break
-        check('Standing 20 HP guard offers E '+finish,hp()==20 and prop('LabTactic')=='Guard'
-              and prop('PromptText').startswith('[E]'),[state(),prop('LabTactic'),attempt])
-        offered=prop('PromptText')
-        yield from tap('E',.21)
-        start=state()
-        yield from play_time(4.1 if finish=='THROW' else 2.)
-        check('One E finishes a low guard without a second opening '+finish,hp()==0 and free()
-              and sentry().skeletal_mesh_component.is_simulating_physics('pelvis')
-              and 'Finish' in offered and start[0]==finish,[offered,start,state()])
+        check('20 HP guarding still offers heavy '+str(gap),hp()==20 and prop('LabTactic')=='Guard'
+              and prop('PromptText').startswith('[Hold LMB]'),[state(),prop('LabTactic')])
+        yield from tap('E',.16)
+        check('E cannot execute a low guard '+str(gap),hp()==20 and free() and prop('LabTactic')=='Guard'
+              and prop('PromptText').startswith('[Hold LMB]'),[state(),prop('LabTactic')])
     stage.d.set_editor_property('LabStandardGuard',False)
     stage.d.set_editor_property('LabAttackDrill',2)
 

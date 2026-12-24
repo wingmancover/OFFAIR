@@ -341,7 +341,7 @@ public partial class ARegionLoopDirector
         Arm(1,"upperarm_r","lowerarm_r","hand_r");
         foreach (var finger in labGripBones)
             mesh.SetBoneRotationByName(finger,arms.GetBoneRotationByName(finger,space),space);
-        if ((LabClashCombo || PairedFinish || MatLeg>0) && bodyEye is not null)
+        if ((LabClashActive || PairedFinish || MatLeg>0) && bodyEye is not null)
         {
             double kick = PairedFinish ? FinishLeg : labHammerCombo ? MatLeg : ClashKnee;
             if (kick>0)

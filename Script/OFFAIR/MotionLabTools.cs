@@ -69,7 +69,7 @@ public partial class ARegionLoopDirector
     {
         if (LabArena) return; // A short carry tap has no gear pickup fallback here.
         SelectLabTool(slot);
-        if (interact && TryLabGrapple()) return;
+        if (interact && TryLabStunFinish()) return;
         if (!LabLinked && LabPickup(LabReceiver,"Take earpiece + signal key",interact))
         {
             LabLinked = true;
@@ -350,9 +350,9 @@ public partial class ARegionHUD
             if (!stage.ArenaLive)
             {
                 float x=viewW-258;
-                Guide("LMB","Strike",x,109);
+                Guide("LMB","Strike / hold heavy",x,109);
                 Guide("CTRL","Dodge",x,152);
-                Guide("E","Break / finish",x,195);
+                Guide("E","Finish stunned",x,195);
                 Guide("MMB","Lock",x,238);
                 Guide("WHEEL","Cycle target",x,284);
                 Guide("O","Settings",x,330);

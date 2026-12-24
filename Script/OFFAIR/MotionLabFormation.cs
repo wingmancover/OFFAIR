@@ -147,7 +147,8 @@ public partial class ARegionLoopDirector
     // or a player walking into the group cannot stall the fight indefinitely.
     private bool YieldApproach()
     {
-        if (!changingLead || leadAge>=.85 || opponent!=leadGuard) return false;
+        // A promoted guard must keep playing the block while finishing its hold.
+        if (!changingLead || leadAge>=.85 || opponent!=leadGuard || HoldingGuard || opponent.Tactic==Duel.Brace) return false;
         if (leadAge<.20) return true;
         foreach (var other in squad)
             if (other!=opponent && ReadyForFormation(other) && GuardOffset(other).Length()<198) return true;
@@ -171,7 +172,7 @@ public partial class ARegionLoopDirector
         int reserve=LabArena ? arenaReserves.IndexOf(opponent) : -1;
         if ((!wing && opponent!=outerGuard && reserve<0) || leadGuard is null || !Alive(leadGuard.Actor)) return false;
         double radius=reserve>=0 ? 550 : wing ? (wingPress>0 ? 205 : WingRadius) : OuterRadius;
-        if (HoldingGuard || opponent.Tactic==Duel.Slip) return false;
+        if (HoldingGuard || opponent.Tactic==Duel.Brace) return false;
         // The ring opens with a single advance. Others take their marks in beats.
         if (LabArena && gap>=radius-25 && arenaAge<(wing ? .32 : reserve<0 ? .58 : .88+reserve*.16))
         {

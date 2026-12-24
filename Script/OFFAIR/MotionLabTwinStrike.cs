@@ -51,7 +51,7 @@ public partial class ARegionLoopDirector
             var guard=BoxGuard(-1)+new FVector(-3*load-4*hit,1.1*load+.55*hit,2*load-17*drop+.55*hit-5*pass);
             return new LabHand(guard,.08,0,-1.38,1,0,0);
         }
-        var wrist=BoxGuard(1)+new FVector(-3*load+13*hit,13*load-8*hit-18*pass,7*load+6*SlapLift+8*hit-4*pass);
+        var wrist=BoxGuard(1)+new FVector(-3*load+13*hit,16*load-8*hit-22*pass,7*load+6*SlapLift+8*hit-4*pass);
         return new LabHand(wrist,.08,SlapOpen,-1.38+.78*load+.86*hit,1-SlapOpen,0,0);
     }
 
@@ -59,7 +59,7 @@ public partial class ARegionLoopDirector
     {
         double load=SlapGather, hit=SlapDrive, pass=SlapThrough;
         offset+=forward*(11*hit-4*load-2*pass);
-        offset+=MathLibrary.GetRightVector(controller!.ControlRotation)*(3.5*load-2.8*hit-3.1*pass);
+        offset+=MathLibrary.GetRightVector(controller!.ControlRotation)*(4.2*load-2.8*hit-3.9*pass);
         offset.Z+=1.2*hit-4.3*load-2.5*pass;
         bodyEye!.FieldOfView+=(float)(2.6*load-4.3*hit+1.5*pass);
     }
@@ -132,7 +132,7 @@ public partial class ARegionLoopDirector
         Aim("thumb_02_r","thumb_03_r",along-edge*.13+inward*.12,spread);
 
         var palm=Joint("hand_r")+(Joint("middle_01_r")-Joint("hand_r"))*.58+view.RotateVector(inward)*1.25;
-        var arc=new FVector(depth+.19*flex,half*(.405+.305*load-.082*lift-.15*SlapSet)+.36*flex,
+        var arc=new FVector(depth+.19*flex,half*(.405+.372*load-.082*lift-.15*SlapSet)+.36*flex,
             half*(-.24+.079*load+.241*lift)+.48*shake);
         if (approach>0)
         {
@@ -141,11 +141,11 @@ public partial class ARegionLoopDirector
             target.Z=Math.Clamp(target.Z,-half*.22,half*.20);
             // Shoulder-height arc into contact, then a single low return to guard.
             double carry=Math.Clamp((time-SlapContact)/.115,0,1);
-            var finish=new FVector(depth,-.47*half,-.079*half);
+            var finish=new FVector(depth,-.575*half,-.09*half);
             target+=(finish-target)*(carry*(2-carry));
             arc+=(target-arc)*approach;
-            arc.Y+=half*.155*Math.Sin(Math.PI*u);
-            arc.Z+=half*.108*Math.Sin(Math.PI*u);
+            arc.Y+=half*.175*Math.Sin(Math.PI*u);
+            arc.Z+=half*.122*Math.Sin(Math.PI*u);
             double back=RampLab(time,.398,.594);
             arc+=(new FVector(depth,.40*half,-.235*half)-arc)*back;
             arc.Z-=half*.165*4*back*(1-back);

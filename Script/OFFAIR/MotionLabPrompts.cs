@@ -148,11 +148,7 @@ public partial class ARegionHUD
         if (text.StartsWith("[CTRL]") || text.StartsWith("[LMB]  Strike")) return;
         if (text.StartsWith("[HOLD E]"))
             ActionBadge("E",x,y,amber,stage.LabCarryFraction);
-        else if (text.StartsWith("[E]  Break"))
-        {
-            ActionBadge("E",x,y,amber);
-            ActionBadge("LMB",x+68,y,white,0,33);
-        }
+        else if (text.StartsWith("[Hold LMB]")) ActionBadge("LMB",x,y,amber,stage.LabHeavyCharge);
         else if (text.StartsWith("[Release LMB]")) ActionBadge("LMB",x,y,amber,1);
         else if (text.StartsWith("[LMB]")) ActionBadge("LMB",x,y,white);
         else if (text.StartsWith("[SPACE]")) ActionBadge("SPACE",x+25,y,white,-1,31);
@@ -180,7 +176,7 @@ public partial class ARegionHUD
         Row(0,"WASD","Move","LMB","Strike / counter","TAB","Hold for gear");
         Row(1,"SHIFT","Tap to sprint","LMB","Hold for heavy","RMB","Switch wheel");
         Row(2,"C","Sneak / slide","CTRL","Dodge","1","Fists");
-        Row(3,"SPACE","Jump / vault","E","Break / finish","3","HUSH");
+        Row(3,"SPACE","Jump / vault","E","Finish stunned","3","HUSH");
         Row(4,"Q","Throw / disconnect","F","Rear takedown","R","Reload");
         Row(5,"E","Use / hack","MMB","Lock on","I","Infinite reserve");
         Row(6,"E","Hold to carry / recover","WHEEL","Cycle target","O","Settings");

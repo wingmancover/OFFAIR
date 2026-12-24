@@ -274,6 +274,22 @@ def run():
         finally:
             down('LeftControl',False)
 
+    def palm_sample(side):
+        def joint(name):
+            return arms.get_bone_location_by_name(name+'_'+side,u.BoneSpaces.WORLD_SPACE)
+        def unit(v):
+            return v/max(.001,v.length())
+        wrist=joint('hand')
+        long_axis=unit(joint('middle_01')-wrist)
+        edge=joint('index_01')-joint('pinky_01')
+        # Both palms face the opponent's ears. Mirrored rigs reverse the
+        # normal as well as the desired direction towards the centre.
+        inward=-unit(long_axis.cross(edge)).dot(lens.get_right_vector())
+        fingers=[unit(joint(f+'_03')-joint(f+'_01')).dot(long_axis)
+                 for f in ('index','middle','ring','pinky')]
+        straight=long_axis.dot(unit(wrist-joint('lowerarm')))
+        return [round(n,3) for n in (inward,min(fingers),straight)]
+
     def twin(before,after):
         yield from perfect()
         check('Focus at '+str(before),hp()==before and .19<rate()<.21 and
@@ -288,6 +304,9 @@ def run():
         wide=[wrist(side) for side in 'lr']
         yield from stage.until(lambda:hp()<before,.28)
         contact=[wrist(side) for side in 'lr']
+        palms=[palm_sample(side) for side in 'lr']
+        check('Both palms open and facing in '+str(after),
+              all(n>.88 and fingers>.90 and wrist>.76 for n,fingers,wrist in palms),palms)
         check('Bilateral reach '+str(after),all(b[0]>a[0] and abs(b[1])<abs(a[1]) for a,b in zip(wide,contact))
               and contact[0][1]<0<contact[1][1],[wide,contact])
         yield from play_time(.14)

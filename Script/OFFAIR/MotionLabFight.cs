@@ -656,6 +656,8 @@ public partial class ARegionLoopDirector
             var turn = FQuat.CreateFromAxisAngle(axis,angle*close);
             arms.SetBoneRotationByName(bone,new FRotator(turn*q),space);
         }
+        // The ear slap solves open fingers and the thumb before seating each palm.
+        if (TwinStrike) { SeatTwinStrike(arms); return; }
         void Fist(int side,FName hand,FName thumb)
         {
             if (PairedFinish && OpenFinishHand(side)>.1) return;
@@ -668,7 +670,7 @@ public partial class ARegionLoopDirector
                 : LabAirStrike ? (side>0 ? .85 : .35)
                 : HammerHands || LabClashActive ? 0
                 : BoxingPose ? .66+(labStrikeSide==side ? .34*JabLine(FistPoseTime) : 0)
-                : TwinStrike ? .88 : labStrikeSide==side ? JabLine(FistPoseTime) : 0;
+                : labStrikeSide==side ? JabLine(FistPoseTime) : 0;
             for (int i=0;i<digits.Count;i++)
             {
                 Turn(digits[i].Base,hinge,.215+.07*squeeze);
@@ -685,7 +687,7 @@ public partial class ARegionLoopDirector
             var scale = arms.GetBoneScaleByName(hand,space);
             double extension=labStrikeSide==side && !labCounterStrike
                 ? (LabAirStrike ? AirDrive-AirReset : JabLine(FistPoseTime)) : 0;
-            double reduction=ChainFists || PairedFinish || TwinStrike ? .17 : BoxingPose ? .18 : .10+.08*extension;
+            double reduction=ChainFists || PairedFinish ? .17 : BoxingPose ? .18 : .10+.08*extension;
             arms.SetBoneScaleByName(hand,scale*(1-reduction*close),space);
         }
         if (HammerHands)
@@ -702,7 +704,6 @@ public partial class ARegionLoopDirector
         }
         if (PairedFinish || StandingChain || !LabLeftOccupied || LabNeedsBothHands) Fist(-1,"hand_l","thumb_01_l");
         Fist(1,"hand_r","thumb_01_r");
-        if (TwinStrike) { SeatTwinStrike(arms); return; }
         if (BoxingPose && !PairedFinish && !StandingChain)
             AlignFormHands(arms,close);
         if (labStrikeSide==0 || LabAirStrike) return;

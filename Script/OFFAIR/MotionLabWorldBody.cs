@@ -330,7 +330,11 @@ public partial class ARegionLoopDirector
             }
             double tuck=FormStrike && labStrikeSide==side ? (WideSwing ? -1.5 : RisingHook ? .13 : .5)*JabLine(FistPoseTime) : 0;
             if (TwinStrike)
-                wrist+=(TwinTemple(side)-wrist)*TwinDrive;
+            {
+                var knuckle=arms.GetBoneLocationByName(side<0 ? "middle_01_l" : "middle_01_r",space);
+                var palm=(knuckle-wrist)*.58-right*(side*1.5);
+                wrist+=(TwinEar(side)-palm-wrist)*TwinDrive;
+            }
             Limb(top,mid,hand,wrist,right*(side*(.7-tuck))-up*(TwinStrike ? 1-.67*TwinDrive : 1),orientation);
         }
         Arm(-1,"upperarm_l","lowerarm_l","hand_l");

@@ -129,8 +129,8 @@ public partial class ARegionLoopDirector
         if (blocked || armour) return;
         if (TwinStrike)
         {
-            var temples=(TwinTemple(-1)+TwinTemple(1))*.5;
-            StartLabSparks(PunchTarget,temples-forward*4,forward,10);
+            var ears=(TwinEar(-1)+TwinEar(1))*.5;
+            StartLabSparks(PunchTarget,ears-forward*4,forward,10);
         }
         else StartLabSparks(PunchTarget,spot-forward*8,forward);
     }

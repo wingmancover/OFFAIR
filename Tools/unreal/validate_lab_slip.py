@@ -154,7 +154,7 @@ def run():
     def slip():
         down('LeftControl', True)
         try:
-            yield from stage.until(lambda: rate()<.8, .28)
+            yield from stage.until(lambda: mode()=='PERFECT', .28)
         finally:
             down('LeftControl', False)
 
@@ -296,7 +296,22 @@ def run():
         check('Counter deals 40 without a finisher '+label,hp()==60 and free() and prop('Health')==100
               and mode() not in ('TAKEDOWN','THROW','CLASH') and rate()==1,state())
 
-    yield from reset(2)
+    # Three real hits leave 48 HP. Wait for the next animation to start.
+    def prime(drill):
+        yield from reset(2)
+        for _ in range(3):
+            yield from tap('LeftMouseButton',.31)
+        check('Before counter '+str(drill),hp()==48 and 'Finish' not in prop('PromptText'),state())
+        stage.d.set_editor_property('LabAttackDrill',drill)
+        yield from stage.until(lambda:mesh().get_position()>.91,.67)
+        yield from stage.until(lambda:mesh().get_position()<.12,.55)
+
+    def counter_to_kneel():
+        yield from tap('LeftMouseButton',0)
+        yield from stage.until(lambda:hp()<48,.56)
+        check('Overkill stops at 1 for E',hp()==1 and rate()==1 and 'Finish' in prop('PromptText'),state())
+
+    yield from prime(2)
     yield from play_time(.325)
     original_grade=lens.get_editor_property('post_process_settings').get_editor_property('vignette_intensity')
     yield from slip()
@@ -311,10 +326,10 @@ def run():
     check('No input restores speed and grade', .15<interval<.22 and free() and abs(grade-original_grade)<.001,
           [interval,grade,original_grade,state()])
 
-    check('Heavy counter outlasts the visual effect', '[LMB]  Heavy counter' in prop('PromptText'), state())
+    check('Finish outlasts the visual effect', '[E]  Finish' in prop('PromptText'), state())
     yield from play_time(.36)
     yield from tap('E',.16)
-    check('Expired dodge never pulls the player back in',hp()==100 and free()
+    check('Expired dodge never pulls the player back in',hp()==48 and free()
           and mode() not in ('TAKEDOWN','THROW','CLASH') and '[E]  Finish' not in prop('PromptText'),state())
 
     yield from reset(6,190)
@@ -343,27 +358,12 @@ def run():
           and prop('Health')==100 and 'Heavy counter' in prop('PromptText'),[str(gap),state()])
     mark=stage.p.get_actor_location()
     yield from tap('E',.01)
-    check('Perfect E at full health cannot kill',mode()=='PERFECT' and hp()==100 and rate()<.21,state())
+    check('Perfect E at full health cannot kill',mode()=='PERFECT' and hp()==100 and rate()==1,state())
     yield from tap('LeftMouseButton',.08)
     delta=stage.p.get_actor_location()-mark
     check('Forward counter stays in place',mode()=='COUNTER' and rate()==1 and delta.length()<4,[str(delta),state()])
     yield from play_time(.44)
     check('Full health perfect counter leaves 50',hp()==50 and 'Finish' not in prop('PromptText'),state())
-
-    # Three real hits leave 48 HP. Wait for the next animation to start.
-    def prime(drill):
-        yield from reset(2)
-        for _ in range(3):
-            yield from tap('LeftMouseButton',.31)
-        check('Before counter '+str(drill),hp()==48 and 'Finish' not in prop('PromptText'),state())
-        stage.d.set_editor_property('LabAttackDrill',drill)
-        yield from stage.until(lambda:mesh().get_position()>.91,.67)
-        yield from stage.until(lambda:mesh().get_position()<.12,.55)
-
-    def counter_to_kneel():
-        yield from tap('LeftMouseButton',0)
-        yield from stage.until(lambda:hp()<48,.56)
-        check('Overkill stops at 1 for E',hp()==1 and rate()==1 and 'Finish' in prop('PromptText'),state())
 
     # The red fist clash does not require a free shoulder-throw landing lane.
     yield from prime(6)
@@ -389,7 +389,7 @@ def run():
         down('E', True)
         try:
             check('E held before perfect contact',rate()==1 and mode()=='DODGE',state())
-            yield from stage.until(lambda:rate()<.8,.18)
+            yield from stage.until(lambda:mode()=='PERFECT',.18)
             yield from play_time(.05)
             check('Held E cannot spend perfect dodge',hp()==100 and mode()=='PERFECT',state())
         finally:
@@ -398,7 +398,7 @@ def run():
         down('LeftControl', False)
     yield from play_time(.02)
     yield from tap('E',.01)
-    check('Fresh E also respects the HP gate',mode()=='PERFECT' and rate()<.21 and hp()==100,state())
+    check('Fresh E also respects the HP gate',mode()=='PERFECT' and rate()==1 and hp()==100,state())
 
     # Cover appearing after contact cannot be crossed by the step.
     yield from reset(2)
@@ -548,7 +548,7 @@ def run():
     yield from reset(2)
     yield from play_time(.325)
     yield from slip()
-    check('Dodge counter window', rate()<1, state())
+    check('Heavy counter in real time', rate()==1 and 'Heavy counter' in prop('PromptText'), state())
     down('LeftMouseButton',True)
     try:
         yield from stage.until(lambda:mode()=='STEP IN',.07)

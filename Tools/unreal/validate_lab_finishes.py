@@ -147,15 +147,12 @@ def run():
             yield from stage.until(lambda:rate()<.8,.28)
         finally:
             down('LeftControl',False)
-        check(label+' perfect window',mode()=='PERFECT' and 'Heavy counter' in prop('PromptText'),state())
-        yield from tap('LeftMouseButton',0)
+        check(label+' perfect window',mode()=='PERFECT' and '[E]  Finish' in prop('PromptText')
+              and .19<rate()<.21,state())
+        yield from tap('E',0)
         yield from stage.until(lambda:prop('LabSentryHealth')==1,.58)
-        check(label+' counter opens E','[E]  Finish' in prop('PromptText'),state())
-        down('E',True)
-        try:
-            yield from stage.until(lambda:pc.is_move_input_ignored() and mode() in ('CLASH','TAKEDOWN','THROW'),.40)
-        finally:
-            down('E',False)
+        check(label+' E lands the heavy before finishing',rate()==1 and mode()=='COUNTER',state())
+        yield from stage.until(lambda:pc.is_move_input_ignored() and mode() in ('CLASH','TAKEDOWN','THROW'),.40)
         check(label+' owns camera and victim',pc.is_look_input_ignored() and rate()==1 and
               prop('LabSentryHealth')==1 and not fallen(victim),state())
         if drill==6:

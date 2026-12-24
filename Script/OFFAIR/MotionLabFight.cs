@@ -86,7 +86,7 @@ public partial class ARegionLoopDirector
                 BoxPunch.Swing=>labStrikeSide<0 ? "L SWING" : "R SWING",
                 _=>"L JAB"
             }
-        : slowLeft>0 ? "PERFECT" : labDodgeReturning ? "STEP IN" : slipAge<SlipLength ? "DODGE" : labGuard>.5 ? "READY" : null;
+        : labDodgeReturning ? "STEP IN" : perfectSlip ? "PERFECT" : slipAge<SlipLength ? "DODGE" : labGuard>.5 ? "READY" : null;
 
     public override void EndPlay(EEndPlayReason endPlayReason)
     {
@@ -232,12 +232,15 @@ public partial class ARegionLoopDirector
         // One up frame suffices during a flurry. Keep the two-frame filter
         // for a held button carried across reset, menus and equipment changes.
         usePressed=labJabButton.Sample(labUseHeld,usePressed,rapid:labStrikeSide!=0 || usePressed);
-        bool melee=!LabDazed && LabMeleeEquipped && !LabSwitching && !LabControls && !selecting
+        bool available=!LabDazed && !LabSwitching && !LabControls && !selecting
             && (labAction<=0 || labInspect>0) && !RemoteActive && !labClimbing
             && !LabSliding && labTakeTarget is null && bodyEye is not null;
+        bool melee=available && LabMeleeEquipped;
         if (ExecutingSentry) return;
-        if (!melee && !LabDazed) ClearLabFight(keepHurt: !RemoteActive && !selecting && !LabSwitching
-            && labTakeTarget is null && !labClimbing && !LabSliding);
+        // A direct E finish can start with the pistol equipped, too.
+        if (!melee && !LabDazed && !(kneelEntry && available && !LabReloading))
+            ClearLabFight(keepHurt: !RemoteActive && !selecting && !LabSwitching
+                && labTakeTarget is null && !labClimbing && !LabSliding);
         if (LabSettingsOpen) return;
         TickLabSlip(delta);
         bool airborne=player!.CharacterMovement.IsFalling();
@@ -299,8 +302,21 @@ public partial class ARegionLoopDirector
                 ? gap<JumpReach && height<205 : gap<FistReach && height<145);
         }
         bool facing=melee && front && LookingAtLabAttack(toBody);
-        // SelectLabTarget pins the actual attacker throughout counterLeft. Looking
-        // elsewhere after contact must neither cancel nor redirect a perfect E.
+        if (kneelEntry)
+        {
+            if (!present || !LabGuardFinishable || airborne || distance>KneelStepReach ||
+                !ClearLabSight(bodyEye!.GetSocketLocation(default),chest))
+            {
+                ClearLabSlip();
+                return;
+            }
+            FaceFinishTarget();
+            if (labDodgeMoving) return;
+            ClearLabSlip();
+            if (reachable) FinishWeakGuard();
+            return;
+        }
+        // Looking elsewhere after contact cannot redirect a perfect counter.
         bool counterTarget=melee && present && distance>1 && (perfectSlip ||
             distance<StrikeReach+DodgeRange+10 &&
             FVector.Dot(MathLibrary.GetForwardVector(controller!.ControlRotation),-toBody)>distance*.43) &&
@@ -313,16 +329,23 @@ public partial class ARegionLoopDirector
         }
         if (perfectSlip)
         {
-            // Only an already exposed opponent accepts E. Otherwise the
-            // same swept return delivers a non-execution counter on LMB.
-            if (!ClosingForFinish && (LabGuardFinishable ? finishPressed : usePressed) &&
-                !airborne && !labCasting) StartFinishEntry();
+            if (!ClosingForFinish && !airborne && !labCasting &&
+                (CanChainFinish && finishPressed || !LabWeak && usePressed))
+            {
+                finishAfterCounter=CanChainFinish && finishPressed;
+                StartFinishEntry();
+            }
             if (ClosingForFinish)
             {
                 FaceFinishTarget();
                 if (labDodgeMoving) return;
                 if (!reachable || airborne) ClearLabSlip();
-                else if (!LabGuardFinishable) BeginLabStrike(true);
+                else if (!LabGuardFinishable)
+                {
+                    bool follow=finishAfterCounter;
+                    BeginLabStrike(true);
+                    finishAfterCounter=follow;
+                }
                 else if (slipFinish==SlipFinish.Clash) BeginClashFinish();
                 else
                 {
@@ -366,6 +389,7 @@ public partial class ARegionLoopDirector
         else if (melee && usePressed && slipAge>=.26 && (!airborne || !labAirSpent))
             BeginLabStrike(false,airborne);
 
+        if (LabFinishing) return;
         bool striking=labStrikeSide!=0 || labDodgeReturning;
         labReadyTime=!melee ? 0 : striking ? .22 : Math.Max(0,labReadyTime-delta);
         labGuard=Math.Clamp(labGuard+(boxing || striking || labReadyTime>0
@@ -382,9 +406,9 @@ public partial class ARegionLoopDirector
                 && ClearLabSight(chest,player.ActorLocation);
         TickLabSentry(opponentStep,exposed,facing && !striking,toBody);
         if (attempt!=AttemptId || labDodgeReturning || (LabScanning && !perfectSlip) || LabDazed || labCasting || labHideAttackText) return;
-        if (counterLeft>0) PromptText=!perfectSlip ? "[LMB]  Counter"
-            : LabGuardFinishable ? "[E]  Finish" : "[LMB]  Heavy counter";
-        else if (LabGuardFinishable && CanReachLabGuard()) PromptText="[E]  Finish";
+        if (counterLeft>0) PromptText=perfectSlip ? PerfectPrompt : "[LMB]  Counter";
+        else if (LabGuardFinishable && CanReachLabGuard(allowStep:true))
+            PromptText=distance>FinishReach ? "[E]  Step in & finish" : "[E]  Finish";
         else if (facing && LabSentryGuarding && CanReachLabGuard()) PromptText="[E]  Break guard     [Hold LMB]  Heavy";
         else if (boxing && HammerWinding && InGuardArc(toBody) && PromptText.Length==0) PromptText="[CTRL]  Dodge";
         else if (windingFist && FistLoaded) PromptText="[Release LMB]  Heavy strike";
@@ -542,6 +566,15 @@ public partial class ARegionLoopDirector
                 bodyMotion?.Impulse(LabAirStrike ? .95 : labCounterStrike || powerFist ? 1.15 :
                     PowerCross ? 1.34 : CurvedPunch ? 1.06 : RearCross ? .95 : FormStrike ? .62 : .54);
                 LabPulse=labCounterStrike || LabAirStrike || powerFist ? .18f : .095f;
+            }
+        }
+        if (finishAfterCounter && labCounterStrike && labStrikeAge>=LabStrikeContact+.09)
+        {
+            finishAfterCounter=false;
+            if (connected && LabGuardFinishable && CanReachLabGuard(LockChest))
+            {
+                FinishWeakGuard();
+                return;
             }
         }
         if (labStrikeAge<LabStrikeLength) return;

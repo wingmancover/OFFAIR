@@ -1,0 +1,164 @@
+"""PIE input tests for off-axis counters and a swept step toward a kneeling guard."""
+from pathlib import Path
+import math
+import sys
+import unreal as u
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from validate_motion_lab import stage, check, prop, down, play_time, tap, shot, solo_drill
+from validate_lab_sentry import sentry
+
+stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabCounterEntryPIE'
+stage.report['input']='Controlled marks, normal key edges and melee contacts in PIE.'
+
+
+def run():
+    assert stage.L.load_level('/Game/OFFAIR/Levels/Lvl_3C_Test')
+    stage.L.editor_request_begin_play()
+    yield 3
+    stage.setup()
+    yield from solo_drill()
+    stage.d.set_editor_property('LabAttackDrill',2)
+    pc=stage.pc
+    post=sentry().get_actor_location()
+    hp=lambda:prop('LabSentryHealth')
+    mode=lambda:prop('LabStance')
+    rate=lambda:u.GameplayStatics.get_global_time_dilation(stage.w)
+    state=lambda:[mode(),hp(),prop('PromptText'),prop('Health'),round(rate(),2),round(pc.get_control_rotation().yaw,1)]
+    free=lambda:not pc.is_move_input_ignored() and not pc.is_look_input_ignored()
+
+    def distance():
+        v=stage.p.get_actor_location()-sentry().get_actor_location()
+        return math.hypot(v.x,v.y)
+
+    def reset():
+        yield from tap('BackSpace',.2)
+        stage.pos(post.x+112,post.y)
+        pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
+        yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
+
+    for yaw in (90,-90,0):
+        yield from reset()
+        pc.set_control_rotation(u.Rotator(yaw=yaw))
+        yield from play_time(.325)
+        yield from tap('LeftControl',.075)
+        check('Perfect all around '+str(yaw),mode()=='PERFECT' and rate()==1 and hp()==100 and
+              'Heavy counter' in prop('PromptText') and prop('Health')==100,[state(),distance()])
+        yield from tap('LeftMouseButton',.56)
+        check('Turns to the real attacker '+str(yaw),mode()=='COUNTER' and hp()==50 and
+              abs(pc.get_control_rotation().yaw%360-180)<4 and rate()==1 and free(),[state(),distance()])
+
+    def kneel():
+        yield from reset()
+        for _ in range(4):
+            yield from tap('LeftMouseButton',.31)
+        yield from play_time(.5)
+        point=sentry().get_actor_location()
+        stage.pos(point.x+112,point.y)
+        yield from play_time(.05)
+        yield from tap('LeftMouseButton',.98)
+        check('Kneel setup',hp()==6 and 'Finish' in prop('PromptText'),state())
+        return sentry().get_actor_location()
+
+    mark=yield from kneel()
+    def stand(gap):
+        stage.pos(mark.x+gap,mark.y)
+        stage.look(mark+u.Vector(0,0,106))
+        yield from play_time(.06)
+
+    yield from stand(345)
+    yield from tap('E',.05)
+    check('Too far to finish',free() and 'finish' not in prop('PromptText').lower() and distance()>340,state())
+    yield from stand(295)
+    pc.set_control_rotation(u.Rotator(yaw=150,pitch=-10))
+    yield from tap('E',.05)
+    check('Aim required at a distance',free() and 'finish' not in prop('PromptText').lower() and distance()>290,state())
+    yield from stand(295)
+    check('Step prompt on the torso','Step in' in prop('PromptText'),state())
+    yield from shot('kneel-target')
+    yield from tap('E',0)
+    check('A swept step, not a teleport',mode()=='STEP IN' and 125<distance()<290 and
+          pc.is_move_input_ignored(),[state(),distance()])
+    yield from play_time(.18)
+    check('Execution waits for arrival',mode()=='TAKEDOWN' and 95<distance()<125 and hp()==6,[state(),distance()])
+    yield from play_time(2)
+    check('Step finish releases inputs',hp()==0 and free(),state())
+
+    mark=yield from kneel()
+    yield from stand(285)
+    gate=prop('TutorialGate')
+    original=gate.get_actor_transform()
+    try:
+        gate.set_actor_location(mark+u.Vector(175,0,195),False,True)
+        yield from tap('E',.23)
+        check('Cover blocks activation',hp()==6 and free() and distance()>270 and 'finish' not in prop('PromptText').lower(),state())
+        gate.set_actor_transform(original,False,True)
+        yield from play_time(.05)
+        yield from tap('E',0)
+        check('Closing on the same guard',mode()=='STEP IN',state())
+        gate.set_actor_location(mark+u.Vector(125,0,195),False,True)
+        yield from play_time(.26)
+        check('New cover aborts without damage',hp()==6 and free() and distance()>125,[state(),distance()])
+    finally:
+        gate.set_actor_transform(original,False,True)
+    yield from stand(300)
+    yield from tap('E',0)
+    check('Retry during step',mode()=='STEP IN',state())
+    yield from tap('BackSpace',.55)
+    check('No stale hit or frozen movement',hp()==100 and free() and rate()==1 and mode()=='STAND',state())
+
+    yield from kneel()
+    yield from stage.until(lambda:hp()==25,4.)
+    yield from play_time(.325)
+    yield from tap('LeftControl',.075)
+    check('Recovered 25 HP is not another execution',mode()=='PERFECT' and rate()==1 and
+          hp()==25 and 'Heavy counter' in prop('PromptText'),state())
+    yield from tap('LeftMouseButton',.85)
+    check('Recovered guard can fall to the heavy',hp()==0 and free(),state())
+
+    # The nearest attacker is behind the player. Guard one is initially in
+    # the reticle. The earlier implementation could only slip guard one.
+    stage.d.set_editor_property('LabSoloDrill',False)
+    stage.d.set_editor_property('LabAttackDrill',6)
+    for lock in (False,True):
+        yield from tap('BackSpace',.25)
+        team=sorted((a for a in u.GameplayStatics.get_all_actors_of_class(stage.w,u.SkeletalMeshActor)
+                     if a.get_owner()==stage.d),key=lambda a:a.get_actor_location().x)
+        stage.pos(3100,-775)
+        pc.set_control_rotation(u.Rotator(yaw=180,pitch=-9))
+        for actor,(x,y) in zip(team,[(118,0),(-180,0),(-640,-335)]):
+            mark=u.Vector(3100+x,-775+y,post.z)
+            yaw=u.MathLibrary.find_look_at_rotation(mark,stage.p.get_actor_location()).yaw-90
+            actor.set_actor_location_and_rotation(mark,u.Rotator(yaw=yaw),False,True)
+        red,=[c for c in team[0].get_components_by_class(u.PointLightComponent)
+              if c.get_editor_property('light_color').r>c.get_editor_property('light_color').b]
+        yield from stage.until(lambda:red.intensity>0,1.4)
+        yield from play_time(.20)
+        if lock:
+            yield from tap('MiddleMouseButton',.02)
+        check('Facing a bystander before the dodge '+str(lock),pc.is_look_input_ignored()==lock and
+              abs(pc.get_control_rotation().yaw%360-180)<4 and hp()==100,state())
+        yield from stage.until(lambda:red.intensity>39,.27)
+        down('A',True)
+        down('LeftControl',True)
+        try:
+            yield from stage.until(lambda:red.intensity<=0,.26)
+        finally:
+            down('LeftControl',False)
+            down('A',False)
+        check('Off-target rear red '+str(lock),mode()=='PERFECT' and rate()==1 and
+              'Heavy counter' in prop('PromptText') and prop('Health')==100,state())
+        yield from tap('LeftMouseButton',.57)
+        check('Return to attacker '+str(lock),hp()==50 and pc.is_look_input_ignored()==lock and
+              not pc.is_move_input_ignored() and abs((pc.get_control_rotation().yaw+180)%360-180)<7,state())
+        yield from play_time(.39)
+        if lock:
+            yield from tap('MiddleMouseButton',.02)
+        stage.look(team[1].get_actor_location()+u.Vector(0,0,136))
+        yield from play_time(.06)
+        check('Bystander unhurt '+str(lock),hp()==100 and free(),state())
+
+
+if __name__=='__main__':
+    stage.run=run
+    stage.start()

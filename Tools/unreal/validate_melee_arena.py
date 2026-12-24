@@ -160,16 +160,16 @@ def run():
         rate=lambda:u.GameplayStatics.get_global_time_dilation(stage.w)
         down('LeftControl',True)
         try:
-            yield from stage.until(lambda:rate()<.8,.25)
+            yield from stage.until(lambda:prop('LabStance')=='PERFECT',.25)
         finally:
             down('LeftControl',False)
-        check('Ring perfect dodge '+str(drill),prop('LabStance')=='PERFECT' and .19<rate()<.21,status())
+        check('Ring perfect dodge '+str(drill),prop('LabStance')=='PERFECT' and rate()==1,status())
         check('Perfect offers heavy '+str(drill),'Heavy counter' in prop('PromptText'),prop('PromptText'))
         # Full health E is inert. A heavy must stay bound to the attacker.
         stage.look(team[2].get_actor_location()+u.Vector(0,0,136))
         yield from tap('E',.01)
         check('No E at full health '+str(drill),
-              prop('LabStance')=='PERFECT' and rate()<.21 and prop('LabSentryHealth')==100,status())
+              prop('LabStance')=='PERFECT' and rate()==1 and prop('LabSentryHealth')==100,status())
         expected='COUNTER'
         down('LeftMouseButton',True)
         frames=[]

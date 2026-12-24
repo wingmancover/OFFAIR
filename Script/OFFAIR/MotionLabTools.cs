@@ -430,7 +430,7 @@ public partial class ARegionHUD
                 "HOLD E   Recover cam     H   Attack prompts",
                 "1  Fists    LMB  Strike / Counter    Hold  Heavy",
                 "WASD + CTRL   Dodge      CTRL   Step back",
-                "Perfect dodge + LMB   Heavy     E   Finish at 10 HP",
+                "Perfect dodge   LMB Heavy   /   Slow time   E Finish",
                 "3  HUSH   RMB  Aim     LMB  Fire",
                 "Hold E  Carry    E  Drop    MMB  Lock    Wheel  Switch",
                 "R    Reload    /    I    Toggle infinite reserve","O    Settings       BACKSPACE    Reset stage"};

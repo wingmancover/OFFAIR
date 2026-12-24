@@ -1,5 +1,16 @@
 # 双房间改图副本
 
+## 2026-12-23 · 完美闪避分流和跨步处决
+
+[近战规则](../engineering/first-person-motion.md)在隔离测试场验证。沿用 50 点反击和 10 血处决门槛，按反击能否让目标失衡预判子弹时间。Windows 托管编译成功，离屏 PIE 固定 60 FPS，使用受控站位和模拟按键。
+
+- [侧后方与跨步](../../Tools/unreal/validate_lab_counter_entry.py) 30 项。左右各 90° 和正后方均可完美闪避。锁定前方或自由观察时，身后红光来拳都能触发常速重击。反击后实际出招者剩 50 血，旁人仍有 100 血。起身过的 25 血守卫不会再触发慢动作，重击可直接击倒。
+- 在 295 cm 对准 6 血跪地守卫，按 E 后采样间距约 241 cm，到 106 cm 才开始处决。345 cm、瞄偏、挡门和途中出现遮挡均未造成隔空伤害。跨步中重开恢复输入。
+- [受击与恢复](../../Tools/unreal/validate_lab_reactions.py) 73 项，60 血可触发慢动作，单独点左键后恰好剩 10 血。[闪避](../../Tools/unreal/validate_lab_slip.py) 222 项，[处决](../../Tools/unreal/validate_lab_finishes.py) 219 项。48 血按一次 E 先重击到 1 血，再衔接原白光或红光处决，核对动作、输入释放和重开。
+- [三人](../../Tools/unreal/validate_lab_squad.py) 88 项，[五人擂台](../../Tools/unreal/validate_melee_arena.py) 101 项，覆盖锁定转移、常速反击与多人交战。
+
+引擎初始化前仍有既有 Condition failed 日志，编译保留原有 CS8604 警告。未测真人键鼠手感、正式双房间全流程、打包或 macOS。无地图及资产改动。
+
 ## 2026-12-23 · 正面近战处决与一次恢复
 
 [隔离场规则](../engineering/first-person-motion.md)只调整正面近战。Windows 托管构建成功。以下 PIE 测试使用 60 FPS 固定步长、受控站位和模拟按键。

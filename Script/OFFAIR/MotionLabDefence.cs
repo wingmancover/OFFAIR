@@ -10,16 +10,22 @@ public partial class ARegionLoopDirector
     private enum SlipMotion { Side, Duck, Lean, Recoil, Pivot }
     private const double SlipWindow=.245, SlipLength=.39, DodgeTravel=.215, DodgeRange=125, DodgeCooldown=.68;
     private double dodgeCooldown, dodgeTravelAge, dodgeDuration;
-    private bool labDodgeMoving, labDodgeReturning, dodgeThreat, forwardSlip;
+    private bool labDodgeMoving, labDodgeReturning, forwardSlip, kneelEntry;
+    private LabOpponent? dodgeSource;
     private FVector dodgeOrigin, dodgePath;
     private SlipMotion slipMotion;
     private int slipSide;
     private double slipAge=1, counterLeft, slowLeft;
-    // The perfect dodge verdict survives the slow-motion effect until E or timeout.
+    // Counter timing is independent of the optional slow-motion cue.
     private enum SlipFinish { None, Chain, Clash }
     private SlipFinish slipFinish;
     private bool perfectSlip => slipFinish!=SlipFinish.None;
-    private bool ClosingForFinish => perfectSlip && labDodgeReturning;
+    // E can queue the finish only when the approaching counter can actually
+    // expose this guard. Damage is still resolved at the fist, never on input.
+    private bool CanChainFinish => LabNeedsFinish && opponent.Health is >0 and <=LabFinishThreshold+PerfectCounterDamage;
+    private string PerfectPrompt => CanChainFinish ? "[E]  Finish" : "[LMB]  Heavy counter";
+    private bool finishAfterCounter;
+    private bool ClosingForFinish => (perfectSlip || kneelEntry) && labDodgeReturning;
     private FRotator entryLook;
     private float normalSpeed, slipSpeed;
     private double SlipWeight => RampLab(slipAge,0,.085)-RampLab(slipAge,.20,SlipLength);
@@ -92,7 +98,9 @@ public partial class ARegionLoopDirector
     {
         StopDodgeTravel();
         ClearRushCamera();
-        labDodgeReturning=dodgeThreat=forwardSlip=false;
+        labDodgeReturning=kneelEntry=forwardSlip=false;
+        dodgeSource=slippedPartner=null;
+        finishAfterCounter=false;
         slipFinish=SlipFinish.None;
         entryLook=default;
         RestoreSlipSpeed();
@@ -115,7 +123,11 @@ public partial class ARegionLoopDirector
             bodyMotion?.Impulse(.37);
             UGameplayStatics.PlaySound2D(MovementCues[4],.31f,1.15f);
         }
-        if (before<SlipLength && slipAge>=SlipLength) ClearRushCamera();
+        if (before<SlipLength && slipAge>=SlipLength)
+        {
+            dodgeSource=null;
+            ClearRushCamera();
+        }
         counterLeft=Math.Max(0,counterLeft-dt);
         if (counterLeft<=0 && !labDodgeReturning) slipFinish=SlipFinish.None;
         if (labDodgeMoving) AdvanceDodgeTravel(dt);
@@ -131,8 +143,11 @@ public partial class ARegionLoopDirector
         var yaw=new FRotator(0,controller!.ControlRotation.Yaw,0);
         dodgeCooldown=DodgeCooldown;
         StartDodgeTravel(yaw.ToQuaternion.RotateVector(intent)*DodgeRange,DodgeTravel);
-        bool incoming=opponent.PunchSide!=0 && opponent.PunchTime<PunchContact;
-        dodgeThreat=incoming && LabGuardAggressive && DodgeFacesSentry();
+        // One committed attacker at a time. The player may be watching or
+        // locked onto a different guard. Do not rotate the view on input.
+        using var source=new GuardVisit(this,attackTurn>=0 ? attackTurn : opponent.Slot);
+        bool incoming=WindingUp && LabGuardAggressive;
+        dodgeSource=incoming ? opponent : null;
         forwardSlip=intent.X>.1;
         slipSide=Math.Abs(intent.Y)>.1 ? Math.Sign(intent.Y) : 0;
         slipMotion=!incoming ? SlipMotion.Side : CurrentBeat.Move switch
@@ -150,13 +165,6 @@ public partial class ARegionLoopDirector
         bodyMotion?.Impulse(.54);
         if (labStepCue?.Value is { } step) UGameplayStatics.SpawnSound2D(step,.58f,.89f);
         if (labJabAir?.Value is { } cue) UGameplayStatics.SpawnSound2D(cue,.46f,1.14f);
-    }
-
-    private bool DodgeFacesSentry()
-    {
-        var offset=dodgeOrigin-labSentry!.ActorLocation;
-        offset.Z=0;
-        return LookingAtLabAttack(offset);
     }
 
     // Commit to the original world heading even when the hard lock rotates the camera.
@@ -213,7 +221,7 @@ public partial class ARegionLoopDirector
     // start point against this same swing and require real travel, even at a wall.
     private bool DodgedLabPunch()
     {
-        if (!Focused || !dodgeThreat || slipAge>=SlipWindow || labDodgeReturning) return false;
+        if (opponent!=dodgeSource || slipAge>=SlipWindow || labDodgeReturning) return false;
         var origin=dodgeOrigin-labSentry!.ActorLocation;
         var moved=player!.ActorLocation-dodgeOrigin;
         if (origin.Z is <=35 or >=145 || Math.Abs(moved.Z)>18) return false;
@@ -222,13 +230,18 @@ public partial class ARegionLoopDirector
             && ClearLabSight(labSentry.ActorLocation+new FVector(0,0,146),dodgeOrigin);
     }
 
-    private void StartFinishEntry()
+    private void StartFinishEntry(bool kneeling=false)
     {
         var guard=labSentry!;
         var face=MathLibrary.GetRightVector(guard.ActorRotation);
         var offset=player!.ActorLocation-guard.ActorLocation;
         offset.Z=0;
-        var path=face*(slipFinish==SlipFinish.Clash ? 114 : 102)-offset;
+        kneelEntry=kneeling;
+        // Approach a stationary target from the near side. Crossing through
+        // his capsule to reach an authored front mark is never allowed.
+        var path=kneeling
+            ? FVector.Normalize(offset)*(opponent.FaultCounter==SlipFinish.Clash ? 114 : 106)-offset
+            : face*(slipFinish==SlipFinish.Clash ? 114 : 102)-offset;
         // A forward dodge may have already put the player at arm's length.
         if (slipFinish==SlipFinish.Chain && offset.Length()<=106 &&
             FVector.Dot(face,offset)>=offset.Length()*.985) path=default;
@@ -238,13 +251,16 @@ public partial class ARegionLoopDirector
         counterLeft=0;
         entryLook=controller!.ControlRotation;
         labDodgeReturning=true;
-        StartDodgeTravel(path,Math.Clamp(.073+path.Length()*.00042,.075,.145));
+        lockTurnLeft=0;
+        previousLock=null;
+        StartDodgeTravel(path,kneeling ? Math.Clamp(.085+path.Length()*.00055,.11,.21)
+            : Math.Clamp(.073+path.Length()*.00042,.075,.145));
     }
 
     private void FaceFinishTarget()
     {
         var aim=MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),
-            labSentry!.ActorLocation+new FVector(0,0,slipFinish==SlipFinish.Clash ? 146 : 155));
+            kneelEntry ? LockChest : labSentry!.ActorLocation+new FVector(0,0,slipFinish==SlipFinish.Clash ? 146 : 155));
         double weight=SmoothLab(dodgeTravelAge/dodgeDuration);
         controller!.ControlRotation=new FRotator(
             entryLook.Pitch+Math.IEEERemainder(aim.Pitch-entryLook.Pitch,360)*weight,

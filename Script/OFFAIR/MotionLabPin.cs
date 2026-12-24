@@ -19,8 +19,20 @@ public partial class ARegionLoopDirector
     private double FinishDrive => RampLab(labTakeTime,.39,FinishContact)-RampLab(labTakeTime,.63,.94);
 
     // A tap only belongs to melee when a real, unobstructed opponent is in reach.
-    private const double FinishReach=142;
-    private bool CanReachLabGuard(FVector? stableChest=null)
+    private const double FinishReach=142, KneelStepReach=320;
+
+    private bool AimedAtKneel(FVector eye,FVector aim)
+    {
+        if (GuardOffset(opponent).Length()>KneelStepReach) return false;
+        var ray=LockChest-eye;
+        double depth=FVector.Dot(ray,aim);
+        if (depth<1) return false;
+        // Allow the head and torso along the same vertical line.
+        var error=ray-aim*depth;
+        return Math.Abs(error.Z)<=37 && error.X*error.X+error.Y*error.Y<=28*28;
+    }
+
+    private bool CanReachLabGuard(FVector? stableChest=null,bool allowStep=false)
     {
         if (labHammerCombo || opponent.HammerRising || LabClashActive || !Alive(labSentry) ||
             labSentry!.ActorHiddenInGame || labSentryDown || labTakeTarget is not null ||
@@ -31,8 +43,12 @@ public partial class ARegionLoopDirector
         var to=labSentry.ActorLocation-player.ActorLocation;
         if (to.Z is < -165 or > -30) return false;
         to.Z=0;
-        if (to.Length() is < 1 or > FinishReach) return false;
+        double gap=to.Length();
+        if (gap<1 || gap>(allowStep ? KneelStepReach : FinishReach)) return false;
         var eye=bodyEye!.GetSocketLocation(default);
+        if (gap>FinishReach)
+            return AimedAtKneel(eye,MathLibrary.GetForwardVector(controller!.ControlRotation)) &&
+                ClearLabSight(eye,LockChest);
         // At point blank the attacking spine may pass under the lens. Use the lock anchor for a dodge finish.
         var chest=stableChest ?? labManny!.GetSocketLocation("spine_04");
         return FVector.Dot(FVector.Normalize(chest-eye),MathLibrary.GetForwardVector(controller!.ControlRotation))>.81
@@ -41,14 +57,18 @@ public partial class ARegionLoopDirector
 
     private bool TryLabGrapple()
     {
-        if (!CanReachLabGuard()) return false;
+        if (!CanReachLabGuard(allowStep:LabGuardFinishable)) return false;
         if (LabGuardFinishable)
         {
-            var gap=player!.ActorLocation-labSentry!.ActorLocation;
-            gap.Z=0;
-            if (opponent.FaultCounter==SlipFinish.Clash && InGuardArc(gap)) BeginClashFinish();
-            else BeginFrontFinish(throwFirst:gap.Length()<104 && InGuardArc(gap) &&
-                (opponent.FaultCounter==SlipFinish.None || throwDue));
+            if (GuardOffset(opponent).Length()>FinishReach)
+            {
+                ClearLabSlip();
+                ResetFistString();
+                labStrikeSide=0;
+                labCounterStrike=false;
+                StartFinishEntry(kneeling:true);
+            }
+            else FinishWeakGuard();
             return true;
         }
         if (LabWeak) return false;
@@ -71,6 +91,14 @@ public partial class ARegionLoopDirector
             LabMessage("Grab evaded",.35f);
         }
         return true;
+    }
+
+    private void FinishWeakGuard()
+    {
+        var gap=-GuardOffset(opponent);
+        if (opponent.FaultCounter==SlipFinish.Clash && InGuardArc(gap)) BeginClashFinish();
+        else BeginFrontFinish(throwFirst:gap.Length()<104 && InGuardArc(gap) &&
+            (opponent.FaultCounter==SlipFinish.None || throwDue));
     }
 
     private void BeginLabFinish(bool rear)

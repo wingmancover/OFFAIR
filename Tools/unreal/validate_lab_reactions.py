@@ -283,7 +283,7 @@ def run():
         yield from stage.until(lambda:rate()<.21,.25)
     finally:
         down('LeftControl',False)
-    check('60 HP only offers a heavy counter',hp()==60 and 'Heavy counter' in prop('PromptText'),state())
+    check('60 HP opens slow E',hp()==60 and '[E]  Finish' in prop('PromptText') and .19<rate()<.21,state())
     yield from tap('LeftMouseButton',0)
     yield from stage.until(lambda:hp()==10,.58)
     check('Exactly 10 HP opens E',hp()==10 and 'Finish' in prop('PromptText'),state())

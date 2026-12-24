@@ -48,6 +48,7 @@ public partial class ARegionLoopDirector
         ClearFistWind();
         punchWind=default;
         punchAssist=default;
+        finishAfterCounter=false;
         counterStyle=SlipFinish.None;
         nextBeat=fistBeat=nextHitBeat=hitBeat=0;
         stringLeft=0;

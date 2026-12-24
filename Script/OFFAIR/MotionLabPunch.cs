@@ -125,11 +125,17 @@ public partial class ARegionLoopDirector
             opponent.ChainLimit=opponent.Beat+1;
             // Contact is consumed once. Follow-ups require a fresh button press.
             counterLeft=.44;
-            dodgeThreat=false;
+            // A partner may be ticking inside GuardVisit. Commit focus after
+            // the entire group has ticked so neither actor advances twice.
+            dodgeSource=null;
+            // A regular sidestep out of view evades the blow but should not
+            // grant a counter against an unrelated, selected bystander.
+            if (!Focused && slipAge>PerfectSlipLead) { counterLeft=0; return; }
+            if (!Focused) slippedPartner=opponent;
             // Keep the incoming attack type even if that animation ends before E.
             slipFinish=slipAge>PerfectSlipLead ? SlipFinish.None :
                 HammerAttack ? SlipFinish.Clash : SlipFinish.Chain;
-            if (perfectSlip) BeginDodgeFocus();
+            if (perfectSlip && CanChainFinish) BeginDodgeFocus();
             if (labStepCue?.Value is { } cue) UGameplayStatics.SpawnSound2D(cue,.55f,1.17f);
             return;
         }

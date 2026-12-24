@@ -390,14 +390,14 @@ def verify():
     rate=lambda:u.GameplayStatics.get_global_time_dilation(stage.w)
     down('LeftControl',True)
     try:
-        yield from stage.until(lambda:rate()<.8,.28)
+        yield from stage.until(lambda:prop('LabStance')=='PERFECT',.28)
     finally:
         down('LeftControl',False)
-    check('Side guard earns perfect dodge',prop('LabStance')=='PERFECT' and .19<rate()<.21,state())
+    check('Side guard earns perfect dodge',prop('LabStance')=='PERFECT' and rate()==1,state())
     aim(trio[0])
     yield from play_time(.025)
     yield from tap('E',.01)
-    check('Perfect dodge cannot bypass health',hp()==100 and rate()<.21,state())
+    check('Perfect dodge cannot bypass health',hp()==100 and rate()==1,state())
     yield from tap('LeftMouseButton',.58)
     check('Only the dodged guard receives the heavy',hp()==50 and not any(downed(a) for a in trio)
           and rate()==1 and not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),state())

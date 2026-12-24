@@ -121,6 +121,7 @@ public partial class ARegionLoopDirector
         StopSquadWarnings();
         foreach (var member in squad)
             if (Alive(member.Actor)) member.Actor!.DestroyActor();
+        slippedPartner=null;
         squad.Clear();
         ResetFormation();
         attackTurn=lastAttacker=-1;
@@ -267,7 +268,7 @@ public partial class ARegionLoopDirector
     private void SelectLabTarget(bool dodging,double dt,bool attacking)
     {
         if (LabCarryBusy || LabFinishing || LabClashActive || labTakeTarget is not null ||
-            RemoteActive || labDodgeReturning || counterLeft>0 || slipAge<SlipLength || pendingFall is not null)
+            RemoteActive || labDodgeReturning || finishAfterCounter || counterLeft>0 || slipAge<SlipLength || pendingFall is not null)
         {
             if (LabTargetLocked) ResetLockGesture();
             return;
@@ -321,6 +322,8 @@ public partial class ARegionLoopDirector
             double score=dot+(LabMeleeEquipped && near ? .34 : 0)
                 + (Focused ? .008 : 0) - .00012*Math.Min(1500,gap);
             if (dodging && WindingUp && dot>.76) score+=2;
+            // A centred kneeling guard beats a closer bystander at the edge.
+            if (!attacking && !dodging && LabGuardFinishable && AimedAtKneel(eye,aim)) score+=1;
             if (score>high) { high=score; best=opponent; }
         }
         if (best is not null) opponent=focus=best;
@@ -405,6 +408,8 @@ public partial class ARegionLoopDirector
         blindTell=0;
     }
 
+    private LabOpponent? slippedPartner;
+
     private void TickLabPartners(double dt)
     {
         // The focused opponent already ran in TickLabFight, in player-contact order.
@@ -427,6 +432,19 @@ public partial class ARegionLoopDirector
                 if (attempt!=AttemptId) return;
             }
             UpdateHammerWarning();
+        }
+        if (slippedPartner is { } attacker)
+        {
+            slippedPartner=null;
+            if (perfectSlip && counterLeft>0 && !attacker.Down && Alive(attacker.Actor))
+            {
+                if (LabTargetLocked) previousLock=focus;
+                opponent=focus=attacker;
+                ResetLockGesture();
+                if (LabTargetLocked)
+                    BeginLockTurn(MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),LockChest));
+                if (!labHideAttackText) PromptText=PerfectPrompt;
+            }
         }
         PublishFocus();
     }

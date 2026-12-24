@@ -76,7 +76,7 @@ def run():
     check('Slap closes once to cheek range',103<here().y-before.y<106 and flash.intensity>0,sample())
     # Check the wider charged arc separately from a quick jab. The held pose
     # stays put, and assistants never supply damage without real contact.
-    for gap,angle,lands in ((262,58,True),(275,90,False),(228,49,False)):
+    for gap,angle,lands in ((262,58,True),(268,90,True),(269,90,False),(228,49,False)):
         yield from mark(gap,angle)
         before=here()
         down('LeftMouseButton',True)
@@ -91,7 +91,7 @@ def run():
             steps.append(sample())
         moved=here().y-before.y
         if lands:
-            check('Slap assists off-axis without snapping',103<moved<106 and 74<yaw()<76 and free()
+            check('Slap assists off-axis without snapping',103<moved<106 and abs(yaw()-(75 if angle==58 else 90))<1 and free()
                   and max(s[3] for s in steps)>0 and len(set(s[0] for s in steps))>=6,steps)
         else:
             check('No slap outside range or arc '+str(gap),abs(moved)<1 and abs(yaw()-angle)<1
@@ -182,9 +182,9 @@ def run():
     before=here()
     down('LeftMouseButton',True)
     try:
-        for frame in range(56):
+        for frame in range(76):
             pair()
-            if frame>46: pc.set_control_rotation(u.Rotator(yaw=0,pitch=-8))
+            if frame>=10: pc.set_control_rotation(u.Rotator(yaw=max(0,90-1.5*(frame-9)),pitch=-8))
             yield 0
     finally:
         down('LeftMouseButton',False)

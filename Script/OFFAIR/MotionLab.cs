@@ -86,8 +86,8 @@ public partial class ARegionLoopDirector
     {
         SetLabGuardStun(0);
         CloseLabSettings(false);
-        ApplyLabLook(0);
         ClearLabFight();
+        ApplyLabLook(0);
         dodgeCooldown=0;
         ResetLabSprint();
         labSprintKey=ShiftDown;
@@ -197,7 +197,7 @@ public partial class ARegionLoopDirector
             ResetLabSprint();
             return;
         }
-        if (start && !labWantsRun && !move.IsFalling())
+        if (start && !labWantsRun && !move.IsFalling() && !chargedSlap)
         {
             if (labLow || body.IsCrouched || move.WantsToCrouch)
             {
@@ -294,6 +294,7 @@ public partial class ARegionLoopDirector
         TickLabSprint(delta,selecting,duck);
         TickContactClock(delta);
         TickLabInjury(delta);
+        LimitSlapTurn(delta);
         UpdateLabGroup(delta);
         SelectLabTarget(slipPressed,delta,usePressed && !selecting);
         TickShotFeedback(delta);
@@ -301,7 +302,6 @@ public partial class ARegionLoopDirector
         AdvanceLabPuck(delta,labHammerCombo || clashFinish || selecting || RemoteActive || labClimbing || LabSliding || labTakeTarget is not null || CarryingLabSentry);
         // A near-wall cast can stick before the left hand has finished its follow-through.
         if (interact && labCasting && labCastTime>=PuckRelease && AimAtLabPuck(LabSignalRange)) labCasting = false;
-        ApplyLabLook(LabAim);
         labToastTime -= delta;
         labAction = Math.Max(0,labAction - delta);
         labRecharge = Math.Max(0,labRecharge - delta);
@@ -369,6 +369,7 @@ public partial class ARegionLoopDirector
         PoseLabCells();
         if (RemoteActive) ResetJumpPose();
         TickBodyMotion(delta);
+        ApplySlapControls();
         ShowLabHandProps();
         if (CarryingLabSentry)
         {
@@ -377,6 +378,7 @@ public partial class ARegionLoopDirector
         }
         if (ExecutingSentry && posingArms) SeatLabFinish();
         FinishLabBoxingPose();
+        LowerSlapHand(delta);
         TickPunchWind(delta);
         if (LabClashActive && posingArms) SeatLabClash();
         if (HammerHands && posingArms) SeatHammerArms();

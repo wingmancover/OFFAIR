@@ -49,9 +49,9 @@ public partial class ARegionLoopDirector
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Keep defaults. */ }
     }
 
-    private void ApplyLabLook(float focus)
+    private void ApplyLabLook(float focus,float sensitivity=1)
     {
-        float aim = 1+(lookValues[2]*.01f-1)*focus;
+        float aim = (1+(lookValues[2]*.01f-1)*focus)*sensitivity;
         SetLabLook(baseYaw*(lookValues[0]*.01f)*aim,basePitch*(lookValues[1]*.01f)*aim);
     }
 

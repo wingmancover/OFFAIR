@@ -308,7 +308,8 @@ def run():
         fingers=[unit(joint(f+'_03')-joint(f+'_01')).dot(long_axis)
                  for f in ('index','middle','ring','pinky')]
         straight=long_axis.dot(unit(wrist-joint('lowerarm')))
-        return [round(n,3) for n in (inward,min(fingers),straight)]
+        facing=unit(long_axis.cross(edge)).dot(unit(wrist-lens.get_world_location()))
+        return [round(n,3) for n in (inward,min(fingers),straight,facing)]
 
     def slap(before,after):
         yield from perfect()
@@ -366,6 +367,7 @@ def run():
           and not pc.is_move_input_ignored(),state())
 
     yield from tap('BackSpace',.24)
+    pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
     down('LeftMouseButton',True)
     try:
         started=clock()
@@ -381,7 +383,7 @@ def run():
         loaded=[wrist(side) for side in 'lr']
         palm=palm_sample()
         check('Full charge raises palm and lowers fist',hp()==100 and prop('LabStance')=='CHARGED'
-              and loaded[0][2]<-21 and loaded[1][2]>-4 and loaded[1][1]>12 and palm[0]>.70
+              and loaded[0][2]<-21 and loaded[1][2]>-4 and loaded[1][1]>18 and palm[3]>.36 and palm[2]>.86
               and palm[1]>.90 and guard_span()<10.5 and not slap_sound(),
               [loaded,palm,guard_span(),state()])
     finally:
@@ -393,8 +395,8 @@ def run():
     yield from play_time(.16)
     contact=[wrist(side) for side in 'lr']
     palm=palm_sample()
-    check('Heavy contact from the right with the left still guarding',
-          contact[0][1]<-10 and contact[0][0]<30 and guard_span()<10.5 and contact[1][0]>loaded[1][0]+4
+    check('Heavy contact from the right with the left below the lens',
+          contact[0][1]<-10 and contact[0][2]<-22 and guard_span()<10.5 and contact[1][0]>loaded[1][0]+4
           and contact[1][1]<loaded[1][1]-3 and palm[0]>.88 and palm[1]>.90 and palm[2]>.76,
           [loaded,contact,palm,guard_span(),state()])
     check('Charged slap replaces the heavy punch sound',slap_sound(),state())
@@ -405,8 +407,11 @@ def run():
     check('Wide slap crosses the centre while left fist stays tucked',
           follow[1]<-6 and loaded[1][1]-follow[1]>25 and guard_span()<10.5,[follow,guard_span()])
     check('Palm drops below the face on follow-through',follow[2]<contact[1][2]-4,[contact[1],follow])
-    # Sample after the local contact freeze, before the torso recovers.
-    lean=mesh().get_socket_location('head')-sentry().get_actor_location()
+    # Locate the peak just after contact freeze, independent of the input sample phase.
+    def recoil_offset():
+        return mesh().get_socket_location('head')-sentry().get_actor_location()
+    yield from stage.until(lambda:recoil_offset().dot(lens.get_right_vector())<-40,.085)
+    lean=recoil_offset()
     check('Slap carries the head over the outside hip',lean.dot(lens.get_right_vector())<-40,str(lean))
     yield from shot('slap-reaction')
     yield from play_time(.30)
@@ -451,6 +456,7 @@ def run():
             yield from tap('BackSpace',.24)
             try:
                 if phase!='CHARGING':
+                    pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
                     down('LeftMouseButton',True)
                     yield from play_time(.87)
                 stage.pos(post.x+112,post.y)
@@ -464,6 +470,16 @@ def run():
                     down('LeftMouseButton',False)
                 yield from stage.until(lambda:prop('Health')<100,.80)
                 case=phase+' / '+str(drill)
+                if drill==2:
+                    check('White deals damage without launching or cancelling '+case,
+                          prop('Health')==82 and hp()==100 and prop('LabStance')==phase
+                          and not pc.is_move_input_ignored() and not stage.p.character_movement.is_falling(),state())
+                    if phase!='HEAVY':
+                        yield from stage.until(lambda:prop('LabStance')=='CHARGED',.35)
+                        down('LeftMouseButton',False)
+                    yield from stage.until(lambda:hp()<100,.30)
+                    check('White allows one full palm '+case,hp()==68 and prop('LabStance')=='HEAVY',state())
+                    continue
                 check('Interrupted '+case,prop('Health')==100-damage and hp()==100 and
                       prop('LabStance') not in ('CHARGING','CHARGED','HEAVY') and
                       pc.is_move_input_ignored()==(drill==6),state())
@@ -476,9 +492,28 @@ def run():
             check('No ghost punch on release '+case,hp()==100 and not pc.is_move_input_ignored()
                   and prop('LabStance') not in ('HEAVY','L JAB','CHARGING','CHARGED'),state())
 
+    # Chain 17 ends in a heavy white front kick. It does heavy damage but
+    # must not punch through the same armour that covered the opener.
+    stage.d.set_editor_property('LabAttackDrill',17)
+    yield from reset()
+    down('LeftMouseButton',True)
+    try:
+        yield from stage.until(lambda:prop('Health')<100,.84)
+        check('White combo opener keeps the windup',prop('Health')==82 and
+              prop('LabStance') in ('CHARGING','CHARGED'),state())
+        yield from stage.until(lambda:prop('Health')<82,1.25)
+        check('Heavy white kick is still white',prop('Health')==54 and prop('LabStance')=='CHARGED'
+              and not pc.is_move_input_ignored() and not stage.p.character_movement.is_falling(),state())
+    finally:
+        down('LeftMouseButton',False)
+    yield from stage.until(lambda:hp()<100,.30)
+    check('One charged palm after both hits',hp()==68 and prop('LabStance')=='HEAVY',state())
+    stage.d.set_editor_property('LabAttackDrill',6)
+
     # A full charge plus release takes longer than the new red opener.
     # Begin charging before entering reach, then release into the live warning.
     yield from tap('BackSpace',.24)
+    pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
     down('LeftMouseButton',True)
     try:
         yield from play_time(.76)

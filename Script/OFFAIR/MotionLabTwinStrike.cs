@@ -48,17 +48,95 @@ public partial class ARegionLoopDirector
     private double SlapLift => chargedSlap ? SlapGather-.36*SlapSet : 0;
     private double SlapTurn => .52*SlapGather-.46*SlapDrive-.48*SlapThrough;
 
+    // Only a free-hand charged attack plants the feet. Keep the assist step
+    // independent from locomotion, and cap both standing and crouched speed.
+    private double SlapPlant => !chargedSlap ? 0 : windingFist ? RampLab(fistHold,SlapWindStart,.25)
+        : powerFist ? 1-RampLab(labStrikeAge,PowerContact,PowerContact+.20) : 0;
+    private double slapYaw, slapTurnAge, slapLag, slapLower;
+    private bool trackSlapLook;
+    private void ClearSlapTurn()
+    {
+        trackSlapLook=false;
+        slapTurnAge=slapLag=0;
+    }
+
+    // Sample the player's turn before target selection. The previous sample
+    // was taken after assist, so we never fight a lock, a step or a reset.
+    private void LimitSlapTurn(double dt)
+    {
+        if (!trackSlapLook || LabTargetLocked || dt<=0) return;
+        var view=controller!.ControlRotation;
+        double yaw=Math.IEEERemainder(view.Yaw-slapYaw,360);
+        double plant=SlapPlant;
+        if (Math.Abs(yaw)<.0001) slapTurnAge=0;
+        else
+        {
+            if (yaw*slapTurnAge<0) slapTurnAge=0;
+            slapTurnAge=Math.CopySign(Math.Min(.08,Math.Abs(slapTurnAge)+dt),yaw);
+            double ramp=.32+.68*RampLab(Math.Abs(slapTurnAge),0,.08);
+            double drag=Math.Clamp(yaw,-100*dt,100*dt)*ramp;
+            yaw+=(drag-yaw)*plant;
+            controller.ControlRotation=new FRotator(view.Pitch,Math.IEEERemainder(slapYaw+yaw,360),view.Roll);
+        }
+        // Only the arm coasts. Discard excess input rather than replaying it.
+        double target=Math.Clamp(yaw/(100*dt),-1,1);
+        slapLag+=(target-slapLag)*(1-Math.Exp(-dt/.055));
+    }
+
+    private void ApplySlapControls()
+    {
+        double plant=SlapPlant;
+        var move=player!.CharacterMovement;
+        if (!LabSliding) move.MaxWalkSpeedCrouched=LabSneakSpeed;
+        if (plant<=0 || bodyMotion is null)
+        {
+            ClearSlapTurn();
+            ApplyLabLook(LabAim);
+            return;
+        }
+        double full=windingFist ? RampLab(fistHold,FistChargeTime-.10,FistChargeTime) : 1;
+        double cap=105-25*full;
+        move.MaxWalkSpeed+=(float)((cap-move.MaxWalkSpeed)*plant);
+        move.MaxWalkSpeedCrouched+=(float)((cap-LabSneakSpeed)*plant);
+        double scale=powerFist ? .20 : .55-.20*full;
+        ApplyLabLook(LabAim,(float)(1+(scale-1)*plant));
+        if (LabTargetLocked) ClearSlapTurn();
+        else
+        {
+            slapYaw=controller!.ControlRotation.Yaw;
+            trackSlapLook=true;
+        }
+    }
+
+    // Keep the off hand low across the wind, impact and entire recovery.
+    // Blend it up only after the action ends, faster for a buffered lead jab.
+    private void LowerSlapHand(double dt)
+    {
+        if (!posingArms || movingArms is null || !BoxingPose && !SlapCounter)
+        {
+            slapLower=0;
+            return;
+        }
+        if (chargedSlap && windingFist) slapLower=RampLab(fistHold,SlapWindStart,.18);
+        else if (SlapStrike) slapLower=Math.Max(slapLower,RampLab(labStrikeAge,0,.085));
+        else slapLower=Math.Max(0,slapLower-dt/(labStrikeSide<0 ? .075 : .15));
+        if (slapLower<=0) return;
+        const EBoneSpaces space=EBoneSpaces.WorldSpace;
+        var up=controller!.ControlRotation.ToQuaternion.RotateVector(new FVector(0,0,1));
+        var shoulder=movingArms.GetBoneLocationByName("upperarm_l",space);
+        movingArms.SetBoneLocationByName("upperarm_l",shoulder-up*(23*SmoothLab(slapLower)),space);
+    }
+
     private LabHand PoseSlap(int side)
     {
         double load=SlapGather, hit=SlapDrive, pass=SlapThrough;
-        // Drop the lead fist while winding up, then bring it back as the shoulder turns.
+        // LowerSlapHand keeps the entire forearm below the lens.
         if (side<0)
         {
-            double drop=chargedSlap ? RampLab(SlapClock,0,.134)-RampLab(SlapClock,SlapRelease+.016,SlapContact) : 0;
-            var guard=BoxGuard(-1)+new FVector(-3*load-4*hit,1.1*load+.55*hit,2*load-17*drop+.55*hit-5*pass);
+            var guard=BoxGuard(-1)+new FVector(-3*load-4*hit,1.1*load+.55*hit,0);
             return new LabHand(guard,.08,0,-1.38,1,0,0);
         }
-        var wrist=BoxGuard(1)+new FVector(-3*load+13*hit,16*load-8*hit-22*pass,7*load+6*SlapLift+8*hit-4*pass);
+        var wrist=BoxGuard(1)+new FVector(-3*load+13*hit,19*load-8*hit-22*pass,7*load+6*SlapLift+8*hit-4*pass);
         return new LabHand(wrist,.08,SlapOpen,-1.38+.78*load+.86*hit,1-SlapOpen,0,0);
     }
 
@@ -71,7 +149,12 @@ public partial class ARegionLoopDirector
         offset+=forward*(15*drive-5.5*load-3.5*pass);
         offset+=MathLibrary.GetRightVector(controller!.ControlRotation)*(5.1*load-4.1*hit-4.7*pass);
         offset.Z+=1.8*drive-5.6*load-3.6*pass;
-        bodyEye!.FieldOfView+=(float)(3*load-4.6*hit+2*pass);
+        if (chargedSlap && windingFist && bodyMotion is not null)
+        {
+            double step=Math.Clamp(LabSpeed/105,0,1)*SlapPlant;
+            offset.Z+=.65*step*Math.Sin(8*bodyMotion.Phase);
+        }
+        bodyEye!.FieldOfView+=(float)(chargedSlap ? -3*load+1.6*hit+pass : 3*load-4.6*hit+2*pass);
     }
 
     private FVector SlapCheek()
@@ -130,6 +213,8 @@ public partial class ARegionLoopDirector
         var along=FVector.Normalize(new FVector(.48+.53*sweep-.64*pass,
             -.08+.02*load-.19*SlapSet-.06*sweep-1.03*pass+.031*shake,1-.65*sweep-.28*pass+.025*flex));
         var edge=FVector.Normalize(new FVector(-along.Z,-.17-.57*load+.20*pass,along.X+.58*pass));
+        // Roll about the long axis, without bending the wrist. Unwind before contact.
+        if (chargedSlap) edge=FQuat.CreateFromAxisAngle(along,.70*load).RotateVector(edge);
         var inward=FVector.Normalize(FVector.Cross(along,edge));
         AlignKnuckles(arms,1,"hand_r",along,edge,seat);
         double spread=seat*SlapOpen;
@@ -144,8 +229,8 @@ public partial class ARegionLoopDirector
         Aim("thumb_02_r","thumb_03_r",along-edge*.13+inward*.12,spread);
 
         var palm=Joint("hand_r")+(Joint("middle_01_r")-Joint("hand_r"))*.58+view.RotateVector(inward)*1.25;
-        var arc=new FVector(depth+.19*flex,half*(.405+.401*load-.082*lift-.15*SlapSet)+.36*flex,
-            half*(-.24+.079*load+.241*lift)+.48*shake);
+        var arc=new FVector(depth+.19*flex,half*(.405+.401*load+.007*lift-.15*SlapSet)-1.9*slapLag*lift+.36*flex,
+            half*(-.24+.079*load+.223*lift)+.48*shake);
         if (approach>0)
         {
             var target=LabRipostePoint(SlapCheek(),depth);

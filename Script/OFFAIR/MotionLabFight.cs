@@ -40,6 +40,7 @@ public partial class ARegionLoopDirector
     private void ClearFistWind()
     {
         windingFist=powerFist=chargedSlap=slapLink=false;
+        ClearSlapTurn();
         fistHold=0;
     }
 
@@ -113,6 +114,7 @@ public partial class ARegionLoopDirector
         ClearLabSlip();
         if (!keepHurt || labImpact is not (LabImpact.Hurt or LabImpact.Break)) ClearLabImpact();
         if (!keepLock) SetLabLock(false);
+        slapLower=0;
         labGuard=labReadyTime=labJabFlow=labStrikeAge=0;
         labStrikeSide=0;
         labCounterStrike=labRebounded=false;
@@ -227,9 +229,10 @@ public partial class ARegionLoopDirector
         lockHandLag*=Math.Exp(-delta/.042);
         // Consume a held lock button only once, including while an execution owns the view.
         bool toggleLock=FreshPress("MiddleMouseButton",ref labLockHeld);
-        // One up frame suffices during a flurry. Keep the two-frame filter
-        // for a held button carried across reset, menus and equipment changes.
-        usePressed=labJabButton.Sample(labUseHeld,usePressed,rapid:labStrikeSide!=0 || usePressed);
+        // UE can drop the held mouse for one sample when a movement key
+        // comes up. Debounce only the windup, never rapid follow-up taps.
+        bool rapid=!windingFist || !chargedSlap;
+        usePressed=labJabButton.Sample(labUseHeld,usePressed,rapid:rapid && (labStrikeSide!=0 || usePressed));
         bool available=!LabDazed && !LabSwitching && !LabControls && !selecting
             && (labAction<=0 || labInspect>0) && !RemoteActive && !labClimbing
             && !LabSliding && labTakeTarget is null && bodyEye is not null;
@@ -458,6 +461,7 @@ public partial class ARegionLoopDirector
         }
         if (labJabButton.Held)
         {
+            if (chargedSlap && !labUseHeld) return true; // No charge credit for an unconfirmed release.
             bool wasLoaded=FistLoaded;
             // Reserve both hands once, after the tap threshold. A held device
             // keeps the single right cross for the entire input.

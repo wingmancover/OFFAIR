@@ -146,10 +146,11 @@ public partial class ARegionLoopDirector
         opponent.Contact=GuardContact.Hit;
         ClearLabSlip();
         bool heavy=CurrentBeat.Heavy;
-        // The occupied-hand cross keeps its old protection. A free-hand
-        // windup must be cancelled here, before launch can turn it into a jab.
+        // White hits still deal damage. Do not launch a winding palm into
+        // Falling, which would cancel it. Red can always stop the free-hand slap.
         bool preparing=labStrikeSide!=0 && (windingFist || powerFist && labStrikeAge<LabStrikeContact);
-        bool braced=preparing && !chargedSlap && (fistHold>=SlapWindStart || LabLeftOccupied);
+        // A white follow-up kick can have heavy damage without the red cue.
+        bool braced=preparing && (chargedSlap ? !HammerAttack : fistHold>=SlapWindStart || LabLeftOccupied);
         if (!braced && (heavy || preparing))
         {
             labJabButton.ConsumeHold();

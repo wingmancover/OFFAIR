@@ -4,7 +4,7 @@ import sys
 import unreal as u
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from validate_motion_lab import (stage,check,prop,down,tap,play_time,position,first_person_arms,shot)
+from validate_motion_lab import (stage,check,prop,down,tap,play_time,position,first_person_arms,shot,mouse,delta)
 
 stage.OUT=Path(__file__).resolve().parents[2]/'Saved/LabSprintPIE'
 stage.report['input']='Engine WASD and both Shift keys, controlled positions, fists and C slide'
@@ -81,6 +81,126 @@ def run():
         finally:
             down(shift,False)
             keys(buttons,False)
+
+    # Test actual UE movement and Mouse2D deltas, not just the stance label.
+    def sweep(x,y,frames):
+        samples=[]
+        before=pc.get_control_rotation()
+        mouse(x,y)
+        try:
+            for _ in range(frames):
+                yield 0
+                after=pc.get_control_rotation()
+                samples.append(delta(before,after))
+                before=after
+        finally:
+            down('Mouse2D',False)
+        return samples
+    def settled(samples):
+        return [sum(abs(v[i]) for v in samples[-6:])/6 for i in (0,1)]
+    yield from mark(yaw=90)
+    reference=settled((yield from sweep(3,1.5,14)))
+    check('Reference turn on both mouse axes',min(reference)>.01,reference)
+    yield from mark(yaw=90)
+    base_fov=lens.field_of_view
+    down('S',True)
+    yield from play_time(.25)
+    down('LeftMouseButton',True)
+    try:
+        yield from play_time(.08)
+        check('Tap threshold leaves walk speed alone',speed()>410,stats())
+        yield from play_time(.32)
+        check('Backing up during charge',mode()=='CHARGING' and abs(speed()-105)<4,stats())
+        yield from play_time(.31)
+        check('Full charge plants feet',mode()=='CHARGED' and abs(speed()-80)<3
+              and lens.field_of_view<base_fov-2,stats())
+        down('S',False)
+        keys('WD',True)
+        yield from tap('LeftShift',.27)
+        check('Shift and forward diagonal cannot bypass cap',mode()=='CHARGED' and abs(speed()-80)<3,stats())
+        keys('WD',False)
+        down('A',True)
+        yield from play_time(.26)
+        check('Strafe also plants',abs(speed()-80)<3,stats())
+        down('A',False)
+        yield from play_time(.15)
+        slow=settled((yield from sweep(3,1.5,14)))
+        ratios=[a/b for a,b in zip(slow,reference)]
+        check('Held sensitivity scales current settings',all(.32<r<.38 for r in ratios),[reference,slow,ratios])
+        yield from play_time(.15)
+        turns=[abs(pair[0])*60 for pair in (yield from sweep(90,0,17))]
+        check('Flick eases into 100 deg/s',max(turns)<=101 and min(turns[-5:])>98 and
+              any(1<t<92 for t in turns[:6]),turns)
+        yield from play_time(.08)
+        stopped=pc.get_control_rotation()
+        yield from play_time(.15)
+        check('No stored mouse travel',max(map(abs,delta(stopped,pc.get_control_rotation())))<.02,stats())
+        yield from tap('LeftControl',.04)
+        check('Dodge clears charge cap',mode()=='DODGE' and move.max_walk_speed>=419,stats())
+    finally:
+        down('S',False)
+        keys('WAD',False)
+        down('LeftMouseButton',False)
+    yield from play_time(.46)
+    normal_look=settled((yield from sweep(3,1.5,14)))
+    check('Dodge restores both axes',all(abs(a/b-1)<.03 for a,b in zip(normal_look,reference)),normal_look)
+
+    # Keep the same small input across release so the turn ramp has already settled.
+    yield from mark(yaw=90)
+    down('LeftMouseButton',True)
+    try:
+        yield from play_time(.26)
+        wind=settled((yield from sweep(3,1.5,12)))
+        check('Winding uses 55 percent on both axes',all(.52<a/b<.58 for a,b in zip(wind,reference)),wind)
+        yield from play_time(.30)
+        mouse(3,1.5)
+        yield from play_time(.18)
+        down('LeftMouseButton',False)
+        yield from stage.until(lambda:mode()=='HEAVY',.10)
+        yield 0
+        start=pc.get_control_rotation()
+        for _ in range(5):
+            yield 0
+        release=delta(start,pc.get_control_rotation())
+        check('Strike uses 20 percent before contact',all(.18<abs(a)/(5*b)<.22
+              for a,b in zip(release,reference)),release)
+    finally:
+        down('Mouse2D',False)
+        down('LeftMouseButton',False)
+    yield from play_time(.41)
+    restored=settled((yield from sweep(3,1.5,14)))
+    check('Miss gives back normal look',all(abs(a/b-1)<.03 for a,b in zip(restored,reference)),restored)
+    yield from play_time(.42)
+
+    yield from mark(yaw=90,y=-360)
+    down('W',True)
+    try:
+        yield from tap('LeftShift',.34)
+        check('Running before a heavy',speed()>710,stats())
+        down('LeftMouseButton',True)
+        yield from play_time(.74)
+        check('Existing sprint also capped',abs(speed()-80)<3,stats())
+        down('LeftMouseButton',False)
+        yield from play_time(.09)
+        check('No full-speed lunge on release',mode()=='HEAVY' and speed()<=85,stats())
+        yield from play_time(.86)
+        check('Prior run speed resumes on recovery',move.max_walk_speed>=739 and speed()>710,stats())
+        yield from play_time(.46)
+        check('Sprint stance after lowering guard',mode()=='SPRINT' and speed()>710,stats())
+    finally:
+        down('LeftMouseButton',False)
+        down('W',False)
+    yield from mark()
+    yield from tap('C',.26)
+    down('LeftMouseButton',True)
+    try:
+        yield from play_time(.74)
+        check('No crouch bypass',pawn.is_crouched and move.max_walk_speed_crouched<=81,stats())
+        yield from tap('BackSpace',.24)
+    finally:
+        down('LeftMouseButton',False)
+    check('Retry clears charged movement',mode()=='STAND' and move.max_walk_speed_crouched==260
+          and move.max_walk_speed==420,stats())
 
     # Snap the facing without releasing W. Sample the actual deceleration,
     # HUD and speed limit rather than inferring sprint from the final velocity.

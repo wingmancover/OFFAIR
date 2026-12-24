@@ -134,9 +134,16 @@ def run():
     yield from stage.until(lambda:flash.intensity>0,.3)
     check('Heavy connects without displacement',fixed() and prop('LabStance')=='HEAVY',prop('LabStance'))
     yield from shot('slap-contact')
+    left_track=[wrist_z('l')]
     yield from play_time(.14)
     yield from shot('slap-through')
-    yield from play_time(.96)
+    while prop('LabStance')=='HEAVY' and len(left_track)<45:
+        left_track.append(wrist_z('l'))
+        yield 0
+    check('No off-hand pop through sweep and recovery',len(left_track)>12 and max(left_track)<-22,
+          [len(left_track),min(left_track),max(left_track)])
+    yield from play_time(.6)
+    check('Lead hand returns to guard after recovery',wrist_z('l')>-18,wrist_z('l'))
     check('No pursuit, retaliation, knockdown or activation',fixed() and flash.intensity==0 and
           all((g.get_actor_location()-mark).length()<1 for g,mark in team.items()) and
           prop('LabAlert')!='Chase' and prop('Health')==100 and prop('LabSentryHealth')==100,str(here()))
@@ -182,7 +189,11 @@ def run():
     released=clock()
     yield from play_time(.22)
     yield from tap('LeftMouseButton',0)
-    yield from stage.until(lambda:stance()!='HEAVY',.72)
+    left_miss=[]
+    while stance()=='HEAVY' and clock()-released<1:
+        left_miss.append(wrist_z('l'))
+        yield 0
+    check('Off hand stays down even on a miss',len(left_miss)>20 and max(left_miss)<-22,max(left_miss))
     check('Miss pays full recovery even when tapped',.86<clock()-released<.93 and
           stance()!='L JAB' and flash.intensity==0,[clock()-released,stance()])
     yield from play_time(.15)

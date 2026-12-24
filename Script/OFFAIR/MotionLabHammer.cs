@@ -199,8 +199,8 @@ public partial class ARegionLoopDirector
         {
             contactStop=.048;
             GroundImpact(1.48,.59f);
-            PlayShell(LabShell.Heavy,.94f,.71f);
-            StartLabImpact(LabImpact.Upper,1);
+            PlayShell(LabShell.Heavy,.19f,.71f);
+            StartLabImpact(LabImpact.Upper,1,LabFoley.Body);
             StartLabSparks(CastPoint(0,-36,10),GroundForward);
         }
         if (!labSentryDown) AdvanceChain(from-HammerFirst,t-HammerFirst,false);
@@ -219,7 +219,7 @@ public partial class ARegionLoopDirector
             contactStop=.120;
             GroundImpact(1.72,.61f);
             LabPulse=.18f;
-            PlayShell(LabShell.Heavy,.91f,.71f);
+            PlayShell(LabShell.Heavy,.14f,.71f);
             StartLabImpact(LabImpact.Slam,1);
             DropLabSentry(axis,hold:true);
         }
@@ -296,7 +296,7 @@ public partial class ARegionLoopDirector
             }
             else
             {
-                PlayLabFoley(LabFoley.Jab,.61f+.04f*(n%3),1.12f+sign*.06f);
+                PlayLabFoley(LabFoley.Jab,n%4==0 ? .76f : .55f+.035f*(n%3),1.12f+sign*.06f);
                 bodyMotion?.Impulse(.16);
             }
         }

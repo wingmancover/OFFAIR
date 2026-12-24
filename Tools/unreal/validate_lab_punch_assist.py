@@ -22,9 +22,12 @@ def run():
     here=stage.p.get_actor_location
     yaw=lambda:pc.get_control_rotation().yaw
     free=lambda:not pc.is_look_input_ignored() and not pc.is_move_input_ignored()
-    for take in ('JabA','JabB','HookA','HookB','HeavyA','HeavyB','Block'):
-        sound=u.load_asset('/Game/OFFAIR/MotionLab/S_LabFoley'+take)
-        check('Loaded '+take,isinstance(sound,u.SoundWave) and .14<sound.duration<.30,sound.duration)
+    for group in ('Jab', 'Hook', 'Heavy', 'Body', 'Block', 'Sleeve', 'Skid'):
+        lengths=[]
+        for variant in 'ABC':
+            sound=u.load_asset('/Game/OFFAIR/MotionLab/S_LabBox'+group+variant)
+            lengths.append(round(sound.duration,3) if isinstance(sound,u.SoundWave) else 0)
+        check('Loaded three '+group,all(.07<d<.30 for d in lengths),lengths)
     bag,=bags()
     start=bag.get_actor_location()
     flash=bag.get_component_by_class(u.PointLightComponent)

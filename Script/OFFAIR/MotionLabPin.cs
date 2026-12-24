@@ -117,8 +117,7 @@ public partial class ARegionLoopDirector
     {
         if (!labSentryDown) UpdateFinishContacts();
         if (PairedFinish) { AdvancePairedFinish(previous); return; }
-        if (previous<.36 && t>=.36 && labJabAir?.Value is { } air)
-            UGameplayStatics.SpawnSound2D(air,.48f,.82f);
+        if (previous<.36 && t>=.36) StartPunchSleeve(.24f,.82f);
         if (!labRearFinish)
         {
             if (!labSentryDown)

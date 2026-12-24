@@ -166,6 +166,8 @@ public partial class ARegionLoopDirector
             _=>interrupt ? .28 : opponent.FlinchDuration
         };
         ReactLab(reaction,duration);
+        if (melee && (power || counter || PowerCross || CurvedPunch) && labServoCue?.Value is { } joint)
+            UGameplayStatics.SpawnSound2D(joint,PowerCross || power ? .15f : .085f,.83f);
         if (reaction==LabReaction.SnapDrive)
         {
             // Keep the travel on the struck guard even if the player changes targets.
@@ -195,8 +197,9 @@ public partial class ARegionLoopDirector
             guard.SetActorLocation(next,false,out _,false);
             here=next;
         }
-        if (from<.50 && to>=.50 && labStepCue?.Value is { } step)
-            UGameplayStatics.SpawnSound2D(step,.48f,.8f);
+        // Scuff only on a real catch step. No foot sound on the fixed bag or at a blocked edge.
+        if (from<.50 && to>=.50 && opponent.PalmTravel.Length()>1)
+            PlayBoxSound(LabFoley.Skid,.47f,.92f);
         if (to>=.82) opponent.PalmTravel=default;
     }
 

@@ -1,5 +1,13 @@
 # 双房间改图副本
 
+## 2026-12-23 · 拳声随接触和后退动作变化
+
+隔离工程 [Motion Lab](../engineering/first-person-motion.md) 导入 21 段独立声音。沿用原出拳、吸附和伤害，未修改地图或项目配置。Windows 托管编译通过，以下为离屏 PIE 固定站位和模拟输入。
+
+- [声音回听](../../Tools/unreal/validate_lab_foley.py) 5 项。使用 -AudioMixer -DeterministicAudio -UseFixedTimeStep -FPS=60，独立进程临时允许后台混音。测试只计新出现的声音组件，避免重试时重复计入已播完的短音。先挥空，重置后在单人训练中打四连拳，最后一次记录为左刺拳、右摆拳、左勾拳和右手胸口重击，随后监测到后退落脚，敌人还剩 20 血。另以先刺拳再蓄力的站位避免敌人抢攻，确认只响一次重拳、没有后退脚步，敌人还剩 54 血。回听了这次 2.88 秒的 Ring.wav 四连拳引擎混音，离屏录音间隔不用于评判真人输入延迟。
+- [普攻受击](../../Tools/unreal/validate_lab_reactions.py) 67 项、[闪避反击](../../Tools/unreal/validate_lab_slip.py) 206 项、[出拳吸附](../../Tools/unreal/validate_lab_punch_assist.py) 26 项。吸附测试改查现用的七组声音，每组三段。共 304 项通过。
+- 仍有原有的 CS8604 警告和加载关卡前的 Condition failed 日志。未做真人键鼠测试、逐招听验全部处决、双房间全流程、打包或 macOS 测试。
+
 ## 2026-12-23 · 近战命中声修订
 
 [Motion Lab](../engineering/first-person-motion.md) 的六个命中音改用独立的 `S_LabPak*`，保留旧格挡、破风、受伤声音。初次尝试原位重导入时打开的编辑器占用了旧资产，另起进程仍读到旧时长。改用新资产后通过 Windows 托管编译和离屏擂台检查。未改动地图、吸附、伤害和拳速。

@@ -103,6 +103,7 @@ public partial class ARegionLoopDirector
             RestoreLabLook();
             if (labTakeTarget is not null) EndLabTakedown(resetting:true);
             ClearLabFight();
+            movementSounds.Clear();
         }
         base.EndPlay(endPlayReason);
     }
@@ -119,7 +120,8 @@ public partial class ARegionLoopDirector
         labCounterStrike=labRebounded=false;
         ResetFistString();
         comboRow=rowsLeft=rowStep=0;
-        foleyAlternates=0;
+        movementDuck=0;
+        Array.Clear(nextFoley);
         swapLead=false;
     }
 
@@ -445,9 +447,9 @@ public partial class ARegionLoopDirector
 
     private void PlayLabSwing()
     {
-        if (labJabAir?.Value is { } air)
-            UGameplayStatics.SpawnSound2D(air,powerFist || labCounterStrike || PowerCross ? .73f : .52f,
-                powerFist || labCounterStrike ? .79f : PowerCross ? .74f : RearCross ? .92f : WideSwing ? .76f : RisingHook ? .84f : FormStrike ? 1.06f : .965f+labStrikeSide*.035f);
+        StartPunchSleeve(powerFist || labCounterStrike || PowerCross ? .36f : .26f,
+            powerFist || labCounterStrike ? .85f : PowerCross ? .82f : RearCross ? .95f :
+            WideSwing ? .86f : RisingHook ? .91f : 1.06f);
     }
 
     private bool WindLabFist(double dt,bool airborne,FVector toBody)
@@ -496,9 +498,8 @@ public partial class ARegionLoopDirector
         StepIntoPunch(previous,ref reachable,ref toBody);
         // The last cross releases after the weight shift.
         if (PowerCross && previous<.167 && labStrikeAge>=.167) PlayLabSwing();
-        if (LabAirStrike && previous<labAirContact*.56 && labStrikeAge>=labAirContact*.56
-            && labJabAir?.Value is { } sweep)
-            UGameplayStatics.SpawnSound2D(sweep,.74f,.82f);
+        if (LabAirStrike && previous<labAirContact*.56 && labStrikeAge>=labAirContact*.56)
+            StartPunchSleeve(.37f,.82f);
         if (previous<LabStrikeContact && labStrikeAge>=LabStrikeContact)
         {
             var view=controller!.ControlRotation;

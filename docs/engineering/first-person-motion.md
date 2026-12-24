@@ -189,7 +189,9 @@
 - 已烘焙的 UE 动画可直接运行。仅重新制作时需要下载 [12_04.bvh](https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/012/12_04.bvh) 至 `Saved/LabExchange/12_04.bvh`，在不占用对应动画包的 UE 编辑器 Python 环境执行 `Tools/unreal/build_lab_taichi.py`。脚本校验换行归一化后的文件摘要，在 BVH 原坐标系做正向运动学，再读取髋、肩、肘、腕轨迹，限制根移动，以双脚固定和双臂逆向运动学适配 Manny。手掌张开、击中位置及加速时序为本项目调校，名称描述游戏动作。原始数据不随工程提交。
 - `Reel` 取源帧 11220–11796，`Brush` 取 14665–15430，`Whip` 取 8800–9580，`Press` 取 6390–7110。序号从 0 算起。
 - 使用 UE Python 运行 [音效作者脚本](../../Tools/unreal/build_lab_impacts.py) 并传 `-LabGuardAudio`，只生成 [机械蓄力](../../Content/OFFAIR/MotionLab/S_LabGuardServo.uasset)、[金属交击](../../Content/OFFAIR/MotionLab/S_LabGuardClash.uasset)与[侧移破风](../../Content/OFFAIR/MotionLab/S_LabGuardSlip.uasset)。
-- [近战命中声](../../Script/OFFAIR/MotionLabImpact.cs)使用独立资产 `S_LabPak*`，将原创的皮带脆响、拍击声和拳击拟音合成在同一个命中点，48 kHz 单声道。刺拳 117–122 ms、勾摆 142–149 ms、重击 177–185 ms，各两段轮换。快拳收短尾音以免掩盖下一击。起手保留[破风](../../Content/OFFAIR/MotionLab/S_LabJabAir.uasset)，挥空不触发命中声。格挡保留 `S_LabFoleyBlock` 的短闷响。日字冲拳使用短促轻拳和较重的收尾，寸拳及对拳反击也使用新声。切出格斗或重试时清空轮换记录，不改变招式随机序列。原玩家受伤与破防音效仍由[旧素材](../../Tools/unreal/build_lab_impacts.py)提供。
+- [近战拟音](../../Script/OFFAIR/MotionLabFoley.cs)仅在隔离场加载。21 段 `S_LabBox*` 为 48 kHz 单声道，来自原创的包裹撞击、皮革、衣袖和鞋底拟音。沿用 [Motion Lab 的导入函数](../../Tools/unreal/build_lab_impacts.py) 写入引擎，二进制资产随分支保存。Jab、Hook、Heavy 对应头部轻拳、勾摆和重击，Body 对应第四拳等胸腹命中，Block 对应前臂格挡。按既有动画接触点和格挡判定选择，不重判伤害或更改瞄准。每类三段独立轮换，日字冲拳在快拳中加入重音、最后一击切换 Heavy，不消耗战斗随机数。
+- 玩家普攻的 Sleeve 包含衣袖和短风声，普通挥拳音量系数从 0.52 降到 0.26。挥空自然结束，打实、格挡和中断时 7 ms 淡出。Body 和 Heavy 命中时，已播放的本地移动声在 25 ms 内淡出，随后新脚步和衣物声最轻降至 33%，合计 190 ms 恢复。只作用于角色移动和守卫侧移，不改全局音量、危险提示、敌人拳风或受伤声。重击和勾摆可带轻微关节声，实际后移的机器人在失衡动作中段响起 Skid，沙袋不播放后退声。
+- [出拳控制](../../Script/OFFAIR/MotionLabFight.cs)清理时停止本次衣袖声、复原移动声权重和轮换记录。其余短音一次播放，不注册延迟事件。旧 `S_LabPak*` 和 `S_LabFoley*` 保留，正常出拳不再引用。
 - [受击资源生成脚本](../../Tools/unreal/build_lab_reactions.py)只在测试场目录生成九个 `AS_LabReact*` 动画和七个 `S_LabReact*` 声音。用 `-LabComboOnly` 只生成抬头和退步动画 `AS_LabReactLift`、`AS_LabReactStumble`，以及两种金属撞击声 `S_LabReactLift`、`S_LabReactPalm`。按入射方向选左右偏头，另有折腹、后仰退步、跳砸屈膝、破防展臂和失衡低姿态。失衡后再受击会在低姿态内回弹。头部外壳、躯干、重击、格挡和故障电机各有声音层。
 
 ### 测试场共用规则

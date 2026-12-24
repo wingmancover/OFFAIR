@@ -153,9 +153,9 @@ public partial class ARegionLoopDirector
                 PlayShell(LabShell.Block,.37f,.93f);
             if (InchFinish && Crossed(InchTouch))
                 PlayShell(LabShell.Body,.28f,.84f);
-            if (Crossed(InchFinish ? InchDriveStart : LastContact-8) && labJabAir?.Value is { } rush)
-                UGameplayStatics.SpawnSound2D(rush,labRearFinish ? .28f : InchFinish ? .84f : .70f,
-                    currentFinish==FinishMove.FrontKick ? .62f : 1.09f);
+            if (Crossed(InchFinish ? InchDriveStart : LastContact-6))
+                StartPunchSleeve(labRearFinish ? .14f : InchFinish ? .42f : .35f,
+                    currentFinish==FinishMove.FrontKick ? .72f : .92f);
             if (Crossed(LastContact))
             {
                 var side=FVector.Cross(new FVector(0,0,1),finishAxis);
@@ -171,7 +171,7 @@ public partial class ARegionLoopDirector
                 };
                 contactStop=stop;
                 if (labRearFinish) PlayShell(LabShell.Fault,.61f,pitch);
-                else PlayLabFoley(LabFoley.Heavy,1f,.86f+pitch*.13f);
+                else PlayLabFoley(target=="neck_01" ? LabFoley.Heavy : LabFoley.Body,1f,.86f+pitch*.13f);
                 StartLabSparks(labManny!.GetSocketLocation(target)-finishAxis*9,finishAxis);
                 bodyMotion?.Impulse(labRearFinish ? .88 : currentFinish==FinishMove.ShortPunch ? 1.62 : 1.34);
                 DropLabSentry(force,hold:true);

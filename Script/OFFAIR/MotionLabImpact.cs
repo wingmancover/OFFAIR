@@ -26,24 +26,6 @@ public partial class ARegionLoopDirector
     private ULabImpactCamera? labImpactCamera;
 
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue;
-    private enum LabFoley { Jab, Hook, Heavy, Block }
-    private readonly List<TStrongObjectPtr<USoundBase>> labFoley=new();
-    private int foleyAlternates;
-
-    // Each contact is one edited attack + body, so the layers cannot drift.
-    // Alternate within each weight without consuming combat RNG.
-    private void PlayLabFoley(LabFoley kind,float gain,float pitch)
-    {
-        int index=(int)kind*2;
-        if (kind!=LabFoley.Block)
-        {
-            int bit=1<<(int)kind;
-            if ((foleyAlternates & bit)!=0) index++;
-            foleyAlternates^=bit;
-        }
-        if (labFoley[index].Value is { } sound)
-            UGameplayStatics.SpawnSound2D(sound,gain,pitch);
-    }
     private TStrongObjectPtr<USoundBase>? labStepCue, labServoCue, labLoadCue, labHeartCue;
     private enum LabImpact { None, Jab, Straight, Cross, Hook, Swing, PowerCross, Drive, Upper, Slam, Hurt, Break, Rebound, Clash }
     private LabImpact labImpact;
@@ -60,11 +42,7 @@ public partial class ARegionLoopDirector
         labJabAir = Cue("S_LabJabAir");
         labJabCrack = Cue("S_LabJabCrack");
         labUpperCue = Cue("S_LabUppercut");
-        labFoley.Clear();
-        foleyAlternates=0;
-        foreach (var take in new[] { "JabA","JabB","HookA","HookB","HeavyA","HeavyB" })
-            labFoley.Add(Cue("S_LabPak"+take));
-        labFoley.Add(Cue("S_LabFoleyBlock"));
+        LoadBoxFoley();
         labStepCue = Cue("S_LabGuardSlip");
         labServoCue = Cue("S_LabGuardServo");
         labLoadCue = Cue("S_LabGuardLoad");
@@ -73,7 +51,7 @@ public partial class ARegionLoopDirector
 
 
     // Facing the sentry, its right fist arrives from screen left. Positive roll leans right.
-    private void StartLabImpact(LabImpact hit,int side)
+    private void StartLabImpact(LabImpact hit,int side,LabFoley? contact=null)
     {
         labImpact = hit;
         labImpactSide = side;
@@ -81,11 +59,11 @@ public partial class ARegionLoopDirector
         var (duration,kind,gain,pitch) = hit switch
         {
             LabImpact.Jab   => (.17,LabFoley.Jab,.86f,1.04f),
-            LabImpact.Straight => (.132,LabFoley.Jab,.92f,1.02f),
+            LabImpact.Straight => (.132,LabFoley.Jab,.85f,1.02f),
             LabImpact.Cross => (.185,LabFoley.Hook,.94f,1.04f),
             LabImpact.Hook => (.215,LabFoley.Hook,.97f,.99f),
-            LabImpact.Swing => (.22,LabFoley.Hook,.97f,.95f),
-            LabImpact.PowerCross => (.275,LabFoley.Heavy,1f,.94f),
+            LabImpact.Swing => (.22,LabFoley.Hook,.98f,.88f),
+            LabImpact.PowerCross => (.275,LabFoley.Body,1f,.94f),
             LabImpact.Drive => (.21,LabFoley.Heavy,1f,.97f),
             LabImpact.Upper => (.26,LabFoley.Heavy,1f,1.02f),
             LabImpact.Slam  => (.235,LabFoley.Heavy,1f,.9f),
@@ -104,7 +82,7 @@ public partial class ARegionLoopDirector
             if (hit==LabImpact.Break && labJabCrack?.Value is { } snap)
                 UGameplayStatics.SpawnSound2D(snap,.92f,.79f);
         }
-        else PlayLabFoley(kind,gain,pitch+side*.018f);
+        else PlayLabFoley(contact ?? kind,gain,pitch+side*.018f);
         EnsureLabImpactCamera();
     }
 

@@ -37,6 +37,7 @@ public partial class ARegionLoopDirector
 
     private void TickContactClock(double delta)
     {
+        movementDuck=Math.Max(0,movementDuck-delta);
         double spent=Math.Min(contactStop,delta);
         contactStop-=spent;
         strikeDelta=delta-spent;
@@ -50,6 +51,7 @@ public partial class ARegionLoopDirector
 
     private void ResetFistString()
     {
+        StopPunchSleeve();
         ClearFistWind();
         punchWind=default;
         punchAssist=default;

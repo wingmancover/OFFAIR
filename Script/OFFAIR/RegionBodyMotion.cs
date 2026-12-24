@@ -88,18 +88,23 @@ public partial class ARegionLoopDirector
     private void PlayMotionCues(FirstPersonMotion motion)
     {
         if (MovementCues.Count != 6) return;
+        void Play(USoundBase cue,float gain,float pitch=1)
+        {
+            if (MotionLab) PlayLabMovement(cue,gain,pitch);
+            else UGameplayStatics.PlaySound2D(cue,gain,pitch);
+        }
         if (motion.Footfall)
         {
             float volume = (float)(.14 + .15 * motion.Drive + .065 * motion.Run);
             if (MotionLab && labLow) volume *= .24f;
-            UGameplayStatics.PlaySound2D(MovementCues[soleIndex], volume, (float)(.94 + .13 * motion.Run));
+            Play(MovementCues[soleIndex], volume, (float)(.94 + .13 * motion.Run));
             if (motion.Run > .35)
-                UGameplayStatics.PlaySound2D(MovementCues[5], .043f, 1 + .04f * soleIndex);
+                Play(MovementCues[5], .043f, 1 + .04f * soleIndex);
             soleIndex = (soleIndex + 1) % 4;
         }
-        if (motion.Takeoff) UGameplayStatics.PlaySound2D(MovementCues[5], .12f, .92f);
+        if (motion.Takeoff) Play(MovementCues[5], .12f, .92f);
         if (motion.Landing > .08)
-            UGameplayStatics.PlaySound2D(MovementCues[4], (float)(.12 + .38 * motion.Landing));
+            Play(MovementCues[4], (float)(.12 + .38 * motion.Landing));
     }
 
     private void EndArmPose()

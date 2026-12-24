@@ -89,7 +89,7 @@ public partial class ARegionLoopDirector
         opponent.CircleSide=Math.Abs(bearing) is >12 and <80 ? Math.Sign(bearing)
             : Math.Abs(along)>62 ? Math.Sign(along)
             : opponent.CircleSide!=0 ? -opponent.CircleSide : Random.Shared.Next(2)==0 ? -1 : 1;
-        if (labStepCue?.Value is { } step) UGameplayStatics.SpawnSound2D(step,.19f,.72f);
+        if (labStepCue?.Value is { } step) PlayLabMovement(step,.19f,.72f);
         Tactic(Duel.Circle,.48+.23*Random.Shared.NextDouble());
     }
 
@@ -176,7 +176,7 @@ public partial class ARegionLoopDirector
         if (!CanStepLabGuard(start,start+opponent.SlipStep*28)) return false;
         opponent.EvadeNext=false;
         Tactic(Duel.Slip,.225);
-        if (labStepCue?.Value is { } sound) UGameplayStatics.SpawnSound2D(sound,.48f,.92f);
+        if (labStepCue?.Value is { } sound) PlayLabMovement(sound,.48f,.92f);
         return true;
     }
 

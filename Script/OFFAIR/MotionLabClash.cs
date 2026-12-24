@@ -135,8 +135,7 @@ public partial class ARegionLoopDirector
             Math.IEEERemainder(yaw-clashFacing.Yaw,360)*enter,0),false);
         double Travel(double age) => -clashSpacing*RampLab(age,-ClashLead,-.02)+16*RampLab(age,.08,.27);
         ShiftClashGuard(Travel(t)-Travel(from));
-        if (from<-.15 && t>=-.15 && labJabAir?.Value is { } rush)
-            UGameplayStatics.SpawnSound2D(rush,.88f,1.09f);
+        if (from<-.09 && t>=-.09) StartPunchSleeve(.42f,.90f);
         var aim=MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),
             guard.ActorLocation+new FVector(0,0,146));
         controller!.ControlRotation=new FRotator(
@@ -150,7 +149,7 @@ public partial class ARegionLoopDirector
         {
             contactStop=.155;
             StartLabImpact(LabImpact.Clash,1);
-            PlayShell(LabShell.Heavy,1,.75f);
+            PlayShell(LabShell.Heavy,.22f,.75f);
             StartLabSparks(ClashPoint,-ClashAxis);
             bodyMotion?.Impulse(1.24);
         }
@@ -162,17 +161,15 @@ public partial class ARegionLoopDirector
         if (from<KneeHit && t>=KneeHit)
         {
             contactStop=.068;
-            PlayShell(LabShell.Body,.86f);
-            StartLabImpact(LabImpact.Upper,1);
+            StartLabImpact(LabImpact.Upper,1,LabFoley.Body);
             bodyMotion?.Impulse(.92);
         }
-        if (from<.81 && t>=.81 && labJabAir?.Value is { } air)
-            UGameplayStatics.SpawnSound2D(air,.82f,.74f);
+        if (from<.81 && t>=.81) StartPunchSleeve(.4f,.74f);
         if (from<FinishHit && t>=FinishHit)
         {
             contactStop=.128;
             StartLabSparks(labManny.GetSocketLocation("head")+ClashAxis*5,-ClashAxis);
-            PlayShell(LabShell.Head,1,.8f);
+            PlayShell(LabShell.Head,.16f,.8f);
             StartLabImpact(LabImpact.Slam,1);
             bodyMotion?.Impulse(1.28);
         }
@@ -216,9 +213,8 @@ public partial class ARegionLoopDirector
         {
             DamageLabSentry(20);
             contactStop=.075;
-            PlayShell(elbowBreak ? LabShell.Head : LabShell.Body,.96f,.86f);
             StartLabSparks(labManny.GetSocketLocation(elbowBreak ? "head" : "spine_02")+ClashAxis*7,-ClashAxis);
-            StartLabImpact(LabImpact.Upper,1);
+            StartLabImpact(LabImpact.Upper,1,elbowBreak ? LabFoley.Heavy : LabFoley.Body);
             bodyMotion?.Impulse(.95);
             LabPulse=.11f;
         }

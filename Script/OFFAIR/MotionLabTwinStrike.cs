@@ -39,7 +39,7 @@ public partial class ARegionLoopDirector
     private double SlapSet => chargedSlap ? (RampLab(fistHold,.52,.70)-RampLab(fistHold,.70,FistChargeTime))
         *SlapGather : 0;
     private double SlapLift => chargedSlap ? SlapGather-.36*SlapSet : 0;
-    private double SlapTurn => .41*SlapGather-.37*SlapDrive-.42*SlapThrough;
+    private double SlapTurn => .52*SlapGather-.46*SlapDrive-.48*SlapThrough;
 
     private LabHand PoseSlap(int side)
     {
@@ -58,10 +58,13 @@ public partial class ARegionLoopDirector
     private void SlapView(ref FVector offset,FVector forward)
     {
         double load=SlapGather, hit=SlapDrive, pass=SlapThrough;
-        offset+=forward*(11*hit-4*load-2*pass);
-        offset+=MathLibrary.GetRightVector(controller!.ControlRotation)*(4.2*load-2.8*hit-3.9*pass);
-        offset.Z+=1.2*hit-4.3*load-2.5*pass;
-        bodyEye!.FieldOfView+=(float)(2.6*load-4.3*hit+1.5*pass);
+        // Lead with the body. The palm lags behind the shoulder, then whips
+        // through the target. Preserve the player's control rotation.
+        double drive=RampLab(SlapClock,SlapRelease,SlapContact-.022)-RampLab(SlapClock,.32,.52);
+        offset+=forward*(15*drive-5.5*load-3.5*pass);
+        offset+=MathLibrary.GetRightVector(controller!.ControlRotation)*(5.1*load-4.1*hit-4.7*pass);
+        offset.Z+=1.8*drive-5.6*load-3.6*pass;
+        bodyEye!.FieldOfView+=(float)(3*load-4.6*hit+2*pass);
     }
 
     private FVector SlapCheek()
@@ -88,7 +91,9 @@ public partial class ARegionLoopDirector
         if (blend>=1) arms.SetBoneScaleByName("hand_r",arms.GetBoneScaleByName("hand_r",space)*.82,space);
         if (seat<=0) return;
         double load=SlapGather, pass=SlapThrough;
-        double depth=35-2*load+11*SlapDrive-5*pass;
+        // Let the shoulder start the turn before extending the wrist.
+        double reach=SlapDrive*RampLab(time,SlapRelease,SlapContact-.03);
+        double depth=35-2.6*load+12.5*reach-6.5*pass;
         double half=depth*Math.Tan(bodyEye.FirstPersonFieldOfView*Math.PI/360);
         FVector Joint(FName bone) => arms.GetBoneLocationByName(bone,space);
         void Aim(FName bone,FName child,FVector direction,double amount)
@@ -104,7 +109,7 @@ public partial class ARegionLoopDirector
         // Drive the elbow first. The open palm catches up on the cheek and
         // the fingertips lead the follow-through across the centre line.
         double u=Math.Clamp((time-SlapRelease)/(SlapContact-SlapRelease),0,1);
-        double approach=u*u;
+        double approach=u*u*(.54+.46*u);
         double sweep=approach*(1-RampLab(time,.39,.57));
         // The hold timer clamps when charged. Use the live pose clock for a
         // small uneven tremor and damp it before the hand gets to the cheek.
@@ -113,7 +118,7 @@ public partial class ARegionLoopDirector
         double wave=labTime*Math.Tau;
         double shake=effort*(.71*Math.Sin(9.3*wave)+.29*Math.Sin(13.1*wave));
         double flex=effort*Math.Sin(11.7*wave+.7);
-        var fore=new FVector(.57+.46*sweep,-.13-.42*sweep-.57*pass,.91-.44*sweep-.38*pass);
+        var fore=new FVector(.57+.46*sweep,-.13-.42*sweep-.57*pass,.91-.44*sweep-.21*pass);
         Aim("lowerarm_r","hand_r",fore,seat);
         var along=FVector.Normalize(new FVector(.48+.53*sweep-.64*pass,
             -.08+.02*load-.19*SlapSet-.06*sweep-1.03*pass+.031*shake,1-.65*sweep-.28*pass+.025*flex));
@@ -132,7 +137,7 @@ public partial class ARegionLoopDirector
         Aim("thumb_02_r","thumb_03_r",along-edge*.13+inward*.12,spread);
 
         var palm=Joint("hand_r")+(Joint("middle_01_r")-Joint("hand_r"))*.58+view.RotateVector(inward)*1.25;
-        var arc=new FVector(depth+.19*flex,half*(.405+.372*load-.082*lift-.15*SlapSet)+.36*flex,
+        var arc=new FVector(depth+.19*flex,half*(.405+.401*load-.082*lift-.15*SlapSet)+.36*flex,
             half*(-.24+.079*load+.241*lift)+.48*shake);
         if (approach>0)
         {
@@ -140,11 +145,12 @@ public partial class ARegionLoopDirector
             target.Y=Math.Clamp(target.Y,-half*.34,half*.38);
             target.Z=Math.Clamp(target.Z,-half*.22,half*.20);
             // Shoulder-height arc into contact, then a single low return to guard.
-            double carry=Math.Clamp((time-SlapContact)/.115,0,1);
-            var finish=new FVector(depth,-.575*half,-.09*half);
+            double carry=Math.Clamp((time-SlapContact)/.092,0,1);
+            // Let the arm finish below the chin so the stagger stays visible.
+            var finish=new FVector(depth,-.61*half,-.36*half);
             target+=(finish-target)*(carry*(2-carry));
             arc+=(target-arc)*approach;
-            arc.Y+=half*.175*Math.Sin(Math.PI*u);
+            arc.Y+=half*.185*Math.Sin(Math.PI*u);
             arc.Z+=half*.122*Math.Sin(Math.PI*u);
             double back=RampLab(time,.398,.594);
             arc+=(new FVector(depth,.40*half,-.235*half)-arc)*back;

@@ -146,7 +146,10 @@ public partial class ARegionLoopDirector
         opponent.Contact=GuardContact.Hit;
         ClearLabSlip();
         bool heavy=CurrentBeat.Heavy;
-        if (heavy)
+        // LaunchCharacter enters Falling even for a horizontal launch. Do not
+        // let an incoming hit turn a held heavy into a cancelled airborne jab.
+        bool braced=labStrikeSide!=0 && (windingFist || powerFist && labStrikeAge<LabStrikeContact);
+        if (heavy && !braced)
         {
             ResetFistString();
             labStrikeSide=0;
@@ -155,8 +158,10 @@ public partial class ARegionLoopDirector
             SetLabGuardStun(GuardStunTime);
             bodyMotion?.Impulse(1.1);
         }
-        player!.LaunchCharacter(FVector.Normalize(toBody)*(heavy ? 530 : 260),true,false);
-        StartLabImpact(heavy ? LabImpact.Break : LabImpact.Hurt,opponent.PunchSide);
+        if (!braced)
+            player!.LaunchCharacter(FVector.Normalize(toBody)*(heavy ? 530 : 260),true,false);
+        else bodyMotion?.Impulse(heavy ? .55 : .30);
+        StartLabImpact(heavy && !braced ? LabImpact.Break : LabImpact.Hurt,opponent.PunchSide);
         float before=Health;
         int attempt=AttemptId;
         ApplyRegionDamage(heavy ? 28 : 18,attempt);

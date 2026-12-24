@@ -96,12 +96,15 @@ def bake(clip,ready,bones,kind):
             # Frame 30 and 90 share a planted, looping sway. The head lags
             # behind the rib cage and shakes twice per weight transfer.
             phase=math.tau*(f-30)/60
-            shift=V(4.5*drift,0,-.5*hips-.3*drift*drift)
-            pitch=-.055+.05*math.cos(phase)
-            lean=.136*drift
-            yaw=-.116*drift
-            turn=.39*math.sin(2*phase-.52)
-            nod=-.15+.15*math.cos(2*phase+.15)
+            # Hips change support first. Let the chest and finally the loose neck
+            # swing through the turn. The slight double dip keeps the knees soft.
+            weight=math.sin(phase+.36)*ramp(f,12,30)
+            shift=V(7.2*weight,1.1*hips,1.25*hips+.65*drift*drift)
+            pitch=-.055+.044*math.cos(phase-.35)
+            lean=.22*drift
+            yaw=-.19*math.sin(phase-.25)
+            turn=.51*math.sin(2*phase-.74)
+            nod=-.13+.14*math.cos(2*phase+.15)
         if kind=='Lift':
             # Release the folded torso first, then let the chin lead the lift.
             head=wave(3,13,20)
@@ -138,6 +141,8 @@ def bake(clip,ready,bones,kind):
         neck=axis(0,0,1,turn*head)*axis(1,0,0,nod*head+.05*drift)*axis(0,1,0,lean*.7*head)
         if kind=='Lift':
             neck=axis(1,0,0,-.09*release)*neck
+        if fault:
+            neck=axis(0,1,0,.16*head*math.sin(phase-.7))*neck
         q=model['spine_05'].rotation
         tracks['neck_01'][1][-1]=(q.inversed()*neck*q*base['neck_01'].rotation).normalized()
         for side,d in [('l',1),('r',-1)]:
@@ -145,6 +150,12 @@ def bake(clip,ready,bones,kind):
             weight=wave(0,7,56) if boxing else wave(0,9,45)
             travel=wave(5,24,34) if d<0 and step else 0
             boot=foot.translation+V(0,-step*travel,6*math.sin(math.pi*travel))
+            if slap:
+                # Match the 16 cm lateral, 18 cm retreat in MotionLabSentry.
+                # Step out with the trailing-side foot, then bring the other in.
+                frac=(f/FPS-.11)/.89
+                stride=ramp(frac,.015,.47) if d<0 else ramp(frac,.38,.86)
+                boot=foot.translation+V(16,18,0)*(ramp(frac,0,.82)-stride)+V(0,0,6*math.sin(math.pi*stride))
             if kind=='Stumble' or drive:
                 # Counter the runtime root displacement while each boot bears weight.
                 phase=(f/FPS-.11)/.89
@@ -159,7 +170,7 @@ def bake(clip,ready,bones,kind):
                 'Heavy':V(44*d,17,126+9*d),
                 'Open':V(55*d,9,145-7*d),
                 'Slam':V(39*d,36,93+9*d),
-                'Dizzy':V(33*d+6*drift,15+5*d*drift,92+3*d+4*d*drift)
+                'Dizzy':V(35*d+13*drift,16+9*d*drift,88+4*d+9*d*drift)
             }.get(kind,V(28*d,24,134+35*d*lean))
             if boxing:
                 push=1 if lean>0 else -1
@@ -180,18 +191,20 @@ def bake(clip,ready,bones,kind):
             plant(tracks,chain,target+shift,V(.9*d,.10,-1),hands)
     # Separate packages keep the previous seven clips available to a running PIE.
     name='AS_LabReact'+('Snap'+kind[3:] if kind in BOXING else kind)
+    if fault: name+='Sway'
+    if slap: name+='Step'
     anim=write_clip(name,clip,tracks,frames)
     ref=world(ready,'head').translation
     hit=pose(anim,.45)
     delta=world(hit,'head').translation-ref
     assert world(hit,'root').translation.length()<1,kind
     if not fault: assert delta.length()>5,kind
-    assert abs(world(hit,'foot_l').translation.z-world(ready,'foot_l').translation.z)<2,kind
+    assert abs(world(hit,'foot_l').translation.z-world(ready,'foot_l').translation.z)<(7 if slap else 2),kind
     if fault:
         samples=[pose(anim,.5+i/12) for i in range(13)]
         heads=[world(p,'head').translation for p in samples]
         assert (heads[0]-heads[-1]).length()<1 and min(h.z for h in heads)>145,heads
-        assert max(h.x for h in heads)-min(h.x for h in heads)>16,heads
+        assert max(h.x for h in heads)-min(h.x for h in heads)>36,heads
         for p in samples:
             for foot in ('foot_l','foot_r'):
                 assert (world(p,foot).translation-world(ready,foot).translation).length()<2
@@ -216,7 +229,7 @@ def bake(clip,ready,bones,kind):
             assert world(frame,'root').translation.length()<1,(kind,t)
             for foot in ('foot_l','foot_r'):
                 dz=world(frame,foot).translation.z-world(ready,foot).translation.z
-                assert -2<dz<(12 if drive else 3),(kind,t,foot,dz)
+                assert -2<dz<(12 if drive else 7 if slap else 3),(kind,t,foot,dz)
     assert u.EditorAssetLibrary.save_loaded_asset(anim,False)
     u.log('LAB_REACT '+name+' head delta '+str(delta))
 
@@ -258,6 +271,10 @@ def build():
     ready=pose(clip,0)
     bones=[str(b) for b in ready.get_bone_names() if not str(b).startswith(
         ('ik_','VB ','weapon_','interaction','center_of_mass'))]
+    if '-labcombatposes' in u.SystemLibrary.get_command_line().lower().split():
+        for kind in ('Dizzy','Slap'):
+            bake(clip,ready,bones,kind)
+        return
     if '-labdizzyonly' in u.SystemLibrary.get_command_line().lower().split():
         bake(clip,ready,bones,'Dizzy')
         return

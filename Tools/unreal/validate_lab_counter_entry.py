@@ -199,8 +199,7 @@ def run():
     check('Wide step finish releases inputs',hp()==0 and free(),state())
 
     yield from stun()
-    yield from stage.until(lambda:'Finish' not in prop('PromptText'),4.)
-    yield from play_time(.50)
+    yield from stage.until(lambda:'Finish' not in prop('PromptText'),8.4)
     yield from play_time(.325)
     yield from tap('LeftControl',.075)
     yield from stage.until(lambda:mode() in ('TAKEDOWN','THROW'),.36)

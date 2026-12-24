@@ -9,7 +9,9 @@ public partial class ARegionLoopDirector
     internal const int LabMaxIntegrity = 100, LabFinishThreshold = 10;
     internal const int RecoveryHealth = 25;
     internal const int PerfectFinishHealth = LabMaxIntegrity / 2;
-    private const double FaultDrop=.5, FaultHold=3, FaultRise=FaultDrop+FaultHold, FaultEnd=FaultRise+FaultDrop;
+    // Eight seconds including the entry and settling poses. Neither extra
+    // hits nor selecting a different opponent restarts this clock.
+    private const double FaultDrop=.5, FaultEnd=8, FaultRise=FaultEnd-FaultDrop;
     private bool LabWeak => opponent.InFault;
     private const int SlapCounterDamage = 40;
 
@@ -48,7 +50,7 @@ public partial class ARegionLoopDirector
     internal bool LabNeedsFinish => !LabWeak && !opponent.RecoveredFromFault;
     internal bool LabDizzy => LabWeak && !HammerWinding && !LabFinishing;
     internal float LabDizzyTime => (float)opponent.FaultAge;
-    internal bool LabGuardFinishable => LabWeak && opponent.FaultAge<FaultRise && !HammerWinding && !opponent.HammerRising && !labHammerCombo && !LabClashActive;
+    internal bool LabGuardFinishable => LabWeak && opponent.FaultAge<FaultEnd && !HammerWinding && !opponent.HammerRising && !labHammerCombo && !LabClashActive;
     internal bool LabHealthAnchor(out FVector anchor)
     {
         anchor=default;

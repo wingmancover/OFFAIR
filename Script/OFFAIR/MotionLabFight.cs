@@ -508,11 +508,11 @@ public partial class ARegionLoopDirector
                 FistContact(forward,blocked:false);
                 if (arenaBag is not null) PracticeHits++;
                 else HitLabSentry(forward,across,melee:true,brokeGuard:powerFist && LabSentryGuarding && InGuardArc(toBody));
-                StartLabImpact(labCounterStrike ? LabImpact.Upper :
+                StartLabImpact(SlapStrike ? LabImpact.Slap : labCounterStrike ? LabImpact.Upper :
                     powerFist ? LabImpact.Drive : PowerCross ? LabImpact.PowerCross :
                     RearCross ? LabImpact.Cross : RisingHook ? LabImpact.Hook : WideSwing ? LabImpact.Swing :
                     FormStrike ? LabImpact.Straight : LabImpact.Jab,labStrikeSide);
-                bodyMotion?.Impulse(labCounterStrike || powerFist ? 1.15 :
+                bodyMotion?.Impulse(SlapStrike ? 1.38 : labCounterStrike || powerFist ? 1.15 :
                     PowerCross ? 1.34 : CurvedPunch ? 1.06 : RearCross ? .95 : FormStrike ? .62 : .54);
                 LabPulse=labCounterStrike || powerFist ? .18f : .095f;
             }

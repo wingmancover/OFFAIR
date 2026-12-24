@@ -565,16 +565,17 @@ def run():
     check('Standing dizzy guard still exposed',hp()==25 and head()>145 and '[E]  Finish' in prop('PromptText'),
           [head(),mesh().get_position(),str(sentry().get_actor_location()),state()])
     yield from shot('dizzy')
-    yield from play_time(2.10)
-    check('Three second opening maintained',hp()==25 and head()>145 and 'Finish' in prop('PromptText')
+    yield from play_time(6.10)
+    check('Still open in final second of dizziness',hp()==25 and head()>145 and 'Finish' in prop('PromptText')
           and prop('Health')==100,[head(),state()])
-    yield from stage.until(lambda:'Finish' not in prop('PromptText'),1)
     low=pc.get_control_rotation().pitch
     heights=[]
     # Watch head height and lock pitch through recovery.
-    for _ in range(33):
+    until=clock()+1.25
+    while 'Finish' in prop('PromptText') and clock()<until:
         heights.append(round(head(),1))
         yield 0
+    assert len(heights)>1,heights
     check('Recovery closes finish and restores 25',hp()==25 and min(heights)>145
           and max(abs(b-a) for a,b in zip(heights,heights[1:]))<6 and 'Finish' not in prop('PromptText')
           and abs((pc.get_control_rotation().pitch-low+180)%360-180)<6,[heights,low,pc.get_control_rotation().pitch,state()])

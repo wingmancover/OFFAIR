@@ -443,7 +443,7 @@ def verify():
     yield from play_time(.20)
     check('Dizzy teammate yields role off focus',hp()==100 and 1 not in roles()
           and mesh(victim).get_socket_location('head').z-p.z>145,[state(),roles()])
-    yield from stage.until(lambda:1 in roles(),4.2)
+    yield from stage.until(lambda:1 in roles(),8.2)
     check('Recovered teammate rejoins formation',not downed(victim)
           and mesh(victim).get_socket_location('head').z-p.z>145,[state(),roles()])
     aim(victim)

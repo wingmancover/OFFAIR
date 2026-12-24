@@ -142,7 +142,7 @@ public partial class ARegionLoopDirector
         bool power=melee && powerFist;
         GuardWasHit(melee && !counter && !power);
         var reaction=!melee ? LabReaction.Body
-            : SlapStrike ? LabReaction.Slap
+            : SlapStrike ? LabReaction.SlapStep
             : brokeGuard ? LabReaction.Open
             : counter || power ? LabReaction.Heavy
             : FormStrike ? BoxingReaction
@@ -164,13 +164,20 @@ public partial class ARegionLoopDirector
             // Guard windows depend on the beat, not the randomly drawn pose.
             _ when melee && HoldingGuard=>.13,
             _ when melee && FormStrike && fistBeat==2=>.48,
-            LabReaction.Slap=>brokeGuard ? .56 : counter ? .46 : .39,
+            LabReaction.SlapStep=>brokeGuard ? .56 : counter ? .46 : .39,
             LabReaction.SnapDrive=>.43,
             LabReaction.Open=>.56, LabReaction.Slam=>.38, LabReaction.Heavy=>counter ? .46 : power ? .39 : .34,
             _=>interrupt ? .28 : opponent.FlinchDuration
         };
         ReactLab(reaction,duration);
-        if (reaction==LabReaction.SnapDrive)
+        if (reaction==LabReaction.SlapStep)
+        {
+            // The catch step is baked relative to +Y, the guard's facing axis.
+            // Match its supporting foot even when contact came at an angle.
+            var facing=labSentry!.ActorRotation;
+            opponent.PalmTravel=-MathLibrary.GetForwardVector(facing)*16-MathLibrary.GetRightVector(facing)*18;
+        }
+        else if (reaction==LabReaction.SnapDrive)
         {
             // Keep the travel on the struck guard even if the player changes targets.
             var away=labSentry!.ActorLocation-player!.ActorLocation;

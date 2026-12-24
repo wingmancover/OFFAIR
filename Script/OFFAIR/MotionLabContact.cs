@@ -7,8 +7,8 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    private enum LabReaction { Left, Right, Body, Lift, Stumble, Heavy, Slam, Open, Dizzy,
-        SnapJab, SnapCross, SnapHookL, SnapHookR, SnapSwingL, SnapSwingR, SnapDrive, Slap }
+    private enum LabReaction { Left, Right, Body, Lift, Stumble, Heavy, Slam, Open, DizzySway,
+        SnapJab, SnapCross, SnapHookL, SnapHookR, SnapSwingL, SnapSwingR, SnapDrive, SlapStep }
     private readonly Dictionary<LabReaction,TStrongObjectPtr<UAnimSequence>> labReactions=new();
 
     private void LoadLabReactions()
@@ -73,7 +73,7 @@ public partial class ARegionLoopDirector
         {
             ClearDuel();
             opponent.Closing=false;
-            labManny!.PlayAnimation(labReactions[LabReaction.Dizzy].Value!,false);
+            labManny!.PlayAnimation(labReactions[LabReaction.DizzySway].Value!,false);
             labManny.Stop();
         }
         opponent.FaultAge+=dt;
@@ -115,7 +115,7 @@ public partial class ARegionLoopDirector
         var spot=ContactPoint();
         if (blocked) spot=labManny!.GetSocketLocation(labStrikeSide>0 ? "lowerarm_l" : "lowerarm_r");
         labTouch=ProjectFist(spot,blocked);
-        double stop=blocked ? .025 : labCounterStrike ? .10 : powerFist ? .09 :
+        double stop=blocked ? .025 : SlapStrike ? .115 : labCounterStrike ? .10 : powerFist ? .09 :
             !FormStrike ? .055 : PowerCross ? .100 : fistBeat==2 ? .072 : fistBeat==1 ? .058 : .038;
         bool armour=HammerWinding && !SlapStrike;
         contactStop=Math.Max(0,stop-(labStrikeAge-LabStrikeContact));

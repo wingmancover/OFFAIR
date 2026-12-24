@@ -27,7 +27,7 @@ public partial class ARegionLoopDirector
 
     private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue;
     private TStrongObjectPtr<USoundBase>? labStepCue, labLoadCue, labHeartCue;
-    private enum LabImpact { None, Jab, Straight, Cross, Hook, Swing, PowerCross, Drive, Upper, Slam, Hurt, Break, Rebound, Clash }
+    private enum LabImpact { None, Jab, Straight, Cross, Hook, Swing, PowerCross, Drive, Slap, Upper, Slam, Hurt, Break, Rebound, Clash }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
     private int labImpactSide;
@@ -64,6 +64,7 @@ public partial class ARegionLoopDirector
             LabImpact.Swing => (.22,LabFoley.Hook,.98f,.88f),
             LabImpact.PowerCross => (.275,LabFoley.Body,1f,.94f),
             LabImpact.Drive => (.21,LabFoley.Heavy,1f,.97f),
+            LabImpact.Slap  => (.255,LabFoley.Heavy,1f,.97f),
             LabImpact.Upper => (.26,LabFoley.Heavy,1f,1.02f),
             LabImpact.Slam  => (.235,LabFoley.Heavy,1f,.9f),
             LabImpact.Break => (GuardStunTime,LabFoley.Heavy,1.12f,.65f),
@@ -130,6 +131,7 @@ public partial class ARegionLoopDirector
             LabImpact.Swing => (.52, 2.1, 2.16, 2.5, 1.64, 1.8),
             LabImpact.PowerCross => (1.92, .72, 1.27, 4.7, 1.06, 3.25),
             LabImpact.Drive => (2.3, .88, 2.2, 3.7, .87, 2.95),
+            LabImpact.Slap => (1.52, -2.85, -3.1, 4.65, -2.05, 2.15),
             LabImpact.Upper => (3.20, .62, 2.05, 3.4, .85, 4.6),
             LabImpact.Slam  => (-3.1, -1.15, -2.8, 3.65, -.85, 4.3),
             LabImpact.Break => (7.8, 4.4, 8.6, 8.4, 5.5, -6.0),
@@ -148,7 +150,7 @@ public partial class ARegionLoopDirector
         // Pitch responds on contact. Forward momentum wins before the arm
         // compresses and the small axial return begins, even during local stop.
         if (labImpact is LabImpact.Straight or LabImpact.Cross or LabImpact.Hook
-            or LabImpact.Swing or LabImpact.PowerCross or LabImpact.Drive)
+            or LabImpact.Swing or LabImpact.PowerCross or LabImpact.Drive or LabImpact.Slap)
             back*=RampLab(t,.17,.39);
         double lean = labImpactSide*recoil;
         offset += MathLibrary.GetRightVector(view)*(lean*side)-MathLibrary.GetForwardVector(view)*(back*recoil);

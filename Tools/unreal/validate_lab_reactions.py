@@ -229,7 +229,12 @@ def run():
     stage.pos(landed.x+112,landed.y)
     yield from play_time(.04)
     check('20 HP has no finish',hp()==20 and 'Finish' not in prop('PromptText'),state())
-    yield from tap('LeftMouseButton',.98)
+    yield from tap('LeftMouseButton',0)
+    yield from stage.until(lambda:hp()==25,.36)
+    yield from stage.until(lambda:pose()>.90,.65)
+    yield from stage.until(lambda:pose()<.10,.20)
+    dizzy_start=clock()
+    yield from play_time(.54)
     head=mesh().get_socket_location('head').z-post.z
     check('Standing dizzy guard has a fresh pool',head>145 and hp()==25 and 'Finish' in prop('PromptText')
           and prop('Health')==100,[head,state()])
@@ -238,16 +243,19 @@ def run():
           [state(),lens.get_forward_vector().z])
     yield from shot('dizzy-birds')
     sway=[]
-    for _ in range(44):
+    for _ in range(61):
         p=mesh().get_socket_location('head')-sentry().get_actor_location()
         sway.append([round(p.y,2),round(p.z,2)])
         yield 0
     check('Planted guard sways from side to side',min(h for _,h in sway)>145 and
-          max(y for y,_ in sway)-min(y for y,_ in sway)>15,sway)
+          max(y for y,_ in sway)-min(y for y,_ in sway)>36,sway)
     yield from tap('LeftMouseButton',.32)
     check('Dizzy guard takes a jab and still offers E',hp()==11 and 'Finish' in prop('PromptText')
           and not mesh().is_simulating_physics('pelvis'),state())
-    yield from stage.until(lambda:hp()==25,3.)
+    yield from stage.until(lambda:clock()-dizzy_start>=7.78,7.)
+    check('Stays vulnerable after seven seconds',hp()==11 and 'Finish' in prop('PromptText'),[clock()-dizzy_start,state()])
+    yield from stage.until(lambda:hp()==25,.55)
+    check('Eight seconds with one contact pause',7.96<=clock()-dizzy_start<=8.13,[clock()-dizzy_start,state()])
     check('Missed opening restores 25 only once',hp()==25 and 'Finish' not in prop('PromptText'),state())
     yield from tap('LeftMouseButton',.24)
     check('Recovered guard takes normal damage',hp()==11 and 'Finish' not in prop('PromptText'),state())
@@ -331,6 +339,11 @@ def run():
     yield from play_time(.325)
     yield from slap(100,60)
     yield from stage.until(lambda:pose()>.91,.9)
+    # The catch step moves this guard, so re-establish the same distance
+    # and camera angle for the second, otherwise identical, counter.
+    moved=sentry().get_actor_location()
+    stage.pos(moved.x+112,moved.y)
+    pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
     yield from stage.until(lambda:pose()<.12,1.05)
     yield from play_time(.325)
     yield from slap(60,20)
@@ -362,6 +375,7 @@ def run():
         pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
         yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
         yield from play_time(.09)
+        before_slap=sentry().get_actor_location()
         loaded=[wrist(side) for side in 'lr']
         palm=palm_sample()
         check('Full charge raises palm and lowers fist',hp()==100 and prop('LabStance')=='CHARGED'
@@ -384,15 +398,19 @@ def run():
     check('Charged slap replaces the heavy punch sound',slap_sound(),state())
     check('Active slap uses one heavy hit at full speed',hp()==68 and prop('Health')==100
           and rate()==1 and prop('LabStance')=='HEAVY',state())
-    yield from play_time(.09)
+    yield from play_time(.116)
+    follow=wrist('r')
     check('Wide slap crosses the centre while left fist stays tucked',
-          wrist('r')[1]<-6 and loaded[1][1]-wrist('r')[1]>25 and guard_span()<10.5,
-          [wrist('r'),guard_span()])
+          follow[1]<-6 and loaded[1][1]-follow[1]>25 and guard_span()<10.5,[follow,guard_span()])
+    check('Palm drops below the face on follow-through',follow[2]<contact[1][2]-4,[contact[1],follow])
     # Sample after the local contact freeze, before the torso recovers.
     lean=mesh().get_socket_location('head')-sentry().get_actor_location()
     check('Slap carries the head over the outside hip',lean.dot(lens.get_right_vector())<-40,str(lean))
     yield from shot('slap-reaction')
     yield from play_time(.30)
+    recoil=sentry().get_actor_location()-before_slap
+    check('Slap makes guard take a diagonal catch step',recoil.x < -15 and recoil.y > 13 and
+          22<recoil.length()<26,str(recoil))
     check('No automatic second hit or counter',hp()==68 and prop('LabStance') not in ('COUNTER','HEAVY'),state())
 
     yield from reset()
@@ -421,6 +439,38 @@ def run():
     check('Red windup keeps rear fist in cover',hp()==86 and cover[0]<26 and span<10.5,[cover,span,state()])
     yield from play_time(.80)
     check('No free parry on red after a straight',prop('Health')==72,state())
+
+    # Take both kinds of blow while charging, holding and swinging.
+    for drill,contact,damage in ((2,.43,18),(6,.54,28)):
+        stage.d.set_editor_property('LabAttackDrill',drill)
+        for phase in ('CHARGING','CHARGED','HEAVY'):
+            yield from tap('BackSpace',.24)
+            try:
+                if phase!='CHARGING':
+                    down('LeftMouseButton',True)
+                    yield from play_time(.87)
+                stage.pos(post.x+112,post.y)
+                pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
+                yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
+                origin=stage.p.get_actor_location()
+                if phase=='CHARGING':
+                    down('LeftMouseButton',True)
+                if phase=='HEAVY':
+                    yield from play_time(contact-.085)
+                    down('LeftMouseButton',False)
+                yield from stage.until(lambda:prop('Health')<100,.80)
+                case=phase+' / '+str(drill)
+                check('Damage without interrupt '+case,prop('Health')==100-damage and
+                      prop('LabStance')==phase and not pc.is_move_input_ignored() and hp()==100
+                      and not stage.p.character_movement.is_falling(),state())
+                if phase!='HEAVY':
+                    yield from stage.until(lambda:prop('LabStance')=='CHARGED',.64)
+                    check('Charge holds ground '+case,(stage.p.get_actor_location()-origin).length()<3,state())
+            finally:
+                down('LeftMouseButton',False)
+            yield from play_time(.23)
+            check('Armoured slap lands once '+case,hp()==68 and prop('LabStance')=='HEAVY'
+                  and prop('Health')==100-damage,state())
 
     # A full charge plus release takes longer than the new red opener.
     # Begin charging before entering reach, then release into the live warning.

@@ -1,5 +1,16 @@
 # 双房间改图副本
 
+## 2026-12-24 · 转身续跑、八秒眩晕和蓄力扇掌
+
+仅隔离工程。测试场与擂台使用同一套近战逻辑，擂台保留无敌。用 [动作生成脚本](../../Tools/unreal/build_lab_reactions.py) 的 `-LabCombatPoses` 在引擎中生成 `AS_LabReactDizzySway` 和 `AS_LabReactSlapStep`，保留旧动画，未改地图、蓝图、声音或主工程。[操作和重置规则](../engineering/first-person-motion.md)已同步。
+
+- [移动](../../Tools/unreal/validate_lab_sprint.py) 96 项、[世界模型](../../Tools/unreal/validate_lab_world.py) 46 项。按住 W 连续三次瞬间转向 180°，速度最低降至 17 cm/s，跑步标记和 740 cm/s 上限持续保留，随后自行回到 740 cm/s。另连续 17 帧清零实际速度，松开方向键后才取消。检查横移、闪避和下蹲。
+- [受击与掌击](../../Tools/unreal/validate_lab_reactions.py) 120 项。双脚位置偏差小于 2 cm，动画循环内头部横向总摆幅约 40 cm。眩晕中补一拳，7.78 秒时剩 11 血且仍有 E，计入命中停顿后 8.05 秒恢复到 25 血。另测临时血量耗尽、恢复后直接死亡和重开。
+- 在可受伤的 3C 测试场，分别在蓄力、蓄满、松手未命中三个时机承受普通拳和红光重拳。玩家剩 82 或 72 血，未被击飞或中断，掌击打实一次，守卫从 100 血降到 68。检查主动闪避和重开能取消蓄力。无遮挡正面命中时，守卫向画面左侧挪 16 cm，后退 18 cm。对照命中及收手截图，确认右掌贴脸，挥过中线后下落，能看见敌人甩头。
+- [近战与闪避](../../Tools/unreal/validate_lab_slip.py) 216 项、[处决入口](../../Tools/unreal/validate_lab_counter_entry.py) 48 项、[多人守卫](../../Tools/unreal/validate_lab_squad.py) 88 项、[沙袋](../../Tools/unreal/validate_lab_dummy.py) 41 项。覆盖架防、完美闪避反击、眩晕最后一秒处决提示、恢复和切换目标后的独立计时。
+
+Windows 托管构建通过，以上七组共 655 项通过。最后一次修改仅下调挥掌后的手臂轨迹，受击与掌击、多人守卫及沙袋在此后运行。PIE 固定 60 帧，使用模拟按键、受控来招和脚本视角。移动、世界模型和处决入口使用无渲染模式，其余开启离屏渲染。保留已有的 `RegionLoopDirector.cs:823` 可空引用警告和引擎启动时两条 `LogAutomationTest: Error: Condition failed`。未验证人工键鼠手感、打包、macOS 或原双房间全流程。
+
 ## 2026-12-24 · 连续架防、重击破防与扇掌
 
 仅隔离场，替代下方记录中的固定 1.35 秒架防、E 破防和架防中侧闪反击。见[近战操作](../engineering/first-person-motion.md)。未改地图、蓝图、共享资产或双房间主工程。E 的正面近战提示和实际处决共用眩晕检查。

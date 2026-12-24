@@ -49,8 +49,10 @@ internal sealed class FirstPersonMotion(MotionProfile profile)
     {
         delta = Math.Clamp(delta, 0, .1);
         double speed = Math.Sqrt(forward * forward + side * side);
-        bool advancing = speed > profile.CruiseSpeed * .45 &&
-            (forward > Math.Abs(side) * .85 || profile.AllowStrafeSprint && sprintRequested);
+        // The Lab already filters direction on input. Let velocity drive the
+        // gait, but never restart the sprint ramp during a direction reversal.
+        bool advancing = (profile.AllowStrafeSprint && sprintRequested) ||
+            (speed > profile.CruiseSpeed * .45 && forward > Math.Abs(side) * .85);
         bool sprint = sprintRequested && (falling ? running : advancing);
         if (sprint != running)
         {

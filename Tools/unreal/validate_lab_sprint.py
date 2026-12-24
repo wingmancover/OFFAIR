@@ -82,6 +82,33 @@ def run():
             down(shift,False)
             keys(buttons,False)
 
+    # Snap the facing without releasing W. Sample the actual deceleration,
+    # HUD and speed limit rather than inferring sprint from the final velocity.
+    yield from mark(yaw=90,y=-200)
+    down('W',True)
+    try:
+        yield from tap('LeftShift',.42)
+        for yaw in (-90,90,-90):
+            pc.set_control_rotation(u.Rotator(yaw=yaw))
+            samples=[]
+            for _ in range(29):
+                yield 0
+                samples.append([mode(),round(speed()),round(move.max_walk_speed)])
+            check('180 turn brakes and resumes '+str(yaw),
+                  min(s[1] for s in samples)<420 and samples[-1][1]>710 and
+                  all(s[0]=='SPRINT' and s[2]>=739 for s in samples),samples)
+        # Simulate sustained loss of ground velocity while movement is held.
+        for _ in range(17):
+            move.stop_movement_immediately()
+            yield 0
+        check('Held input survives prolonged slowdown',mode()=='SPRINT' and move.max_walk_speed>730,stats())
+        yield from play_time(.38)
+        check('No second Shift needed',mode()=='SPRINT' and speed()>710,stats())
+    finally:
+        down('W',False)
+    yield from play_time(.32)
+    check('Neutral cancels after input grace',mode()=='STAND' and move.max_walk_speed<425,stats())
+
     # Run across the open apron. The sprint lane has a hurdle at x=1550.
     yield from mark(yaw=90,y=-920)
     keys(['W','LeftShift'],True)

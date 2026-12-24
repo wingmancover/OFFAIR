@@ -172,25 +172,15 @@ public partial class ARegionLoopDirector
         return stick.Length()>.22 ? FVector.Normalize(stick) : default;
     }
 
-    // The key starts a run. Only locomotion can end it, never a repeat press.
-    private bool labSprintKey, labWantsRun, labReachedRun;
+    // Shift arms one forward start. Once running, only intent and action
+    // changes cancel it. Braking through zero on a turn is still a run.
+    private bool labSprintKey, labWantsRun, labRunStarted;
     private double runGrace;
-    private bool LabSprintHeld
-    {
-        get
-        {
-            if (!labWantsRun || labLow || player!.IsCrouched || labDodgeMoving) return false;
-            var axis=LabMoveIntent();
-            // Start on W, WA or WD. Once up to speed, keep momentum on A/D too.
-            // On a key handoff UE can sample a neutral frame. Keep the
-            // speed cap until actual braking reaches the walk threshold.
-            return axis.X>.1 || labReachedRun && axis.X>=-.1;
-        }
-    }
+    private bool LabSprintHeld => labRunStarted && !labLow && !player!.IsCrouched && !labDodgeMoving;
 
     private void ResetLabSprint()
     {
-        labReachedRun=labWantsRun=false;
+        labRunStarted=labWantsRun=false;
         runGrace=0;
     }
 
@@ -215,28 +205,25 @@ public partial class ARegionLoopDirector
                 labLow=false;
             }
             labWantsRun=true;
-            runGrace=.26; // allow the initial acceleration and uncrouch
+            runGrace=.26;
         }
         if (!labWantsRun) return;
-        // A dodge deliberately zeroes CharacterMovement velocity. Give it a
-        // fresh acceleration window, including time to restore movement input.
         if (labDodgeMoving || slipAge<SlipLength)
         {
             runGrace=.24;
             return;
         }
         if (move.IsFalling()) return;
-        var v=move.Velocity;
-        double speed=Math.Sqrt(v.X*v.X+v.Y*v.Y);
-        runGrace=Math.Max(0,runGrace-dt);
-        if (speed>LabProfile.CruiseSpeed+1)
+        var intent=LabMoveIntent();
+        if (intent.X<-.1)
         {
-            labReachedRun=true;
-            // CharacterMovement can momentarily dip below walking speed
-            // during a sharp turn, even with continuous movement input.
-            runGrace=.16;
+            ResetLabSprint();
+            return;
         }
-        else if (runGrace<=0 || labReachedRun && (!LabSprintHeld || LabMoveIntent().Length()<.1))
+        if (intent.X>.1) labRunStarted=true;
+        if (labRunStarted && intent.Length()>.1)
+            runGrace=.10; // brief neutral sample while handing off W to A/D
+        else if ((runGrace-=dt)<=0)
             ResetLabSprint();
     }
 
@@ -401,7 +388,7 @@ public partial class ARegionLoopDirector
         LabStance = LabCarryStance ?? LabFightStance ?? (RemoteActive ? "MONITOR" : labTakeTarget is not null ? "TAKEDOWN"
             : labClimbing ? (labVault ? "VAULT" : "CLIMB")
             : LabSliding ? "SLIDE" : labLow ? "SNEAK" : player.CharacterMovement.IsFalling() ? "AIR"
-            : bodyMotion?.Run > .35 ? "SPRINT" : LabSpeed > 8 ? "WALK" : "STAND");
+            : LabSprintHeld ? "SPRINT" : LabSpeed > 8 ? "WALK" : "STAND");
     }
 
     private static double SmoothLab(double value) => value * value * (3 - 2 * value);

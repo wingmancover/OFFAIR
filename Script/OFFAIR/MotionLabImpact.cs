@@ -62,8 +62,9 @@ public partial class ARegionLoopDirector
         labUpperCue = Cue("S_LabUppercut");
         labFoley.Clear();
         foleyAlternates=0;
-        foreach (var take in new[] { "JabA","JabB","HookA","HookB","HeavyA","HeavyB","Block" })
-            labFoley.Add(Cue("S_LabFoley"+take));
+        foreach (var take in new[] { "JabA","JabB","HookA","HookB","HeavyA","HeavyB" })
+            labFoley.Add(Cue("S_LabPak"+take));
+        labFoley.Add(Cue("S_LabFoleyBlock"));
         labStepCue = Cue("S_LabGuardSlip");
         labServoCue = Cue("S_LabGuardServo");
         labLoadCue = Cue("S_LabGuardLoad");

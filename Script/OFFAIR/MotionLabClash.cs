@@ -10,6 +10,10 @@ public partial class ARegionLoopDirector
     // Reuse the wrist pull and vary the follow-through by reach.
     private TStrongObjectPtr<UAnimSequence>? labClashClip;
     private const double PullHit=.25, KneeHit=.55, FinishHit=.96;
+    private const int GuardBreakDamage=20;
+    // Only an eligible frontal grab can use this shortcut. Do not extend
+    // the kneeling step or re-arm the first-knockout rule after recovery.
+    private bool BreakWouldExpose => LabNeedsFinish && opponent.Health-GuardBreakDamage<=LabFinishThreshold;
     private bool LabClashCombo, elbowBreak, clashFinish;
     private const double ClashLead=.37, ClashPress=.24;
     // Keep both fists planted while the shoulders compress, then resume
@@ -209,7 +213,7 @@ public partial class ARegionLoopDirector
         double at=elbowBreak ? FinishHit : KneeHit;
         if (from<at && t>=at)
         {
-            DamageLabSentry(20,melee:true);
+            DamageLabSentry(GuardBreakDamage,melee:true);
             contactStop=.075;
             StartLabSparks(labManny.GetSocketLocation(elbowBreak ? "head" : "spine_02")+ClashAxis*7,-ClashAxis);
             StartLabImpact(LabImpact.Upper,1,elbowBreak ? LabFoley.Heavy : LabFoley.Body);

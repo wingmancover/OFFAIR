@@ -95,7 +95,11 @@ public partial class ARegionLoopDirector
         var delta=player!.ActorLocation-labSentry!.ActorLocation;
         delta.Z=0;
         if (!InGuardArc(delta)) return false;
-        if (LabSentryGuarding) BeginLabBreak(delta.Length());
+        if (LabSentryGuarding)
+        {
+            if (BreakWouldExpose) FinishWeakGuard();
+            else BeginLabBreak(delta.Length());
+        }
         else
         {
             // A bad grab leaves the player open. Never cancel a committed enemy blow.

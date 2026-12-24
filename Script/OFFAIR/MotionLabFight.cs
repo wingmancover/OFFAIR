@@ -389,7 +389,8 @@ public partial class ARegionLoopDirector
         if (perfectSlip) PromptText=PerfectPrompt;
         else if (LabGuardFinishable && CanReachLabGuard(allowStep:true))
             PromptText=distance>FinishReach ? "[E]  Step in & finish" : "[E]  Finish";
-        else if (facing && LabSentryGuarding && CanReachLabGuard()) PromptText="[E]  Break guard     [Hold LMB]  Heavy";
+        else if (facing && LabSentryGuarding && CanReachLabGuard())
+            PromptText=BreakWouldExpose ? "[E]  Finish" : "[E]  Break guard     [Hold LMB]  Heavy";
         else if (boxing && HammerWinding && InGuardArc(toBody) && PromptText.Length==0) PromptText="[CTRL]  Dodge";
         else if (windingFist && FistLoaded) PromptText="[Release LMB]  Heavy strike";
         else if (melee && airborne && !labAirSpent && !striking && PromptText.Length==0)

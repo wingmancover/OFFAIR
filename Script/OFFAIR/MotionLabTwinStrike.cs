@@ -35,7 +35,7 @@ public partial class ARegionLoopDirector
     private double SlapThrough => RampLab(SlapClock,SlapContact,.396)-RampLab(SlapClock,.425,.599);
     // Only the held heavy raises the hand. The dodge counter stays compact.
     private double SlapLift => chargedSlap ? SlapGather : 0;
-    private double SlapTurn => .32*SlapGather-.37*SlapDrive-.29*SlapThrough;
+    private double SlapTurn => .41*SlapGather-.37*SlapDrive-.42*SlapThrough;
 
     private LabHand PoseSlap(int side)
     {
@@ -44,10 +44,10 @@ public partial class ARegionLoopDirector
         if (side<0)
         {
             double drop=chargedSlap ? RampLab(SlapClock,0,.134)-RampLab(SlapClock,SlapRelease+.016,SlapContact) : 0;
-            var guard=BoxGuard(-1)+new FVector(-3*load-4*hit,1.1*load+.55*hit,2*load-17*drop+.55*hit-2.2*pass);
+            var guard=BoxGuard(-1)+new FVector(-3*load-4*hit,1.1*load+.55*hit,2*load-17*drop+.55*hit-5*pass);
             return new LabHand(guard,.08,0,-1.38,1,0,0);
         }
-        var wrist=BoxGuard(1)+new FVector(-3*load+13*hit,10*load-8*hit-13*pass,7*load+6*SlapLift+8*hit-4*pass);
+        var wrist=BoxGuard(1)+new FVector(-3*load+13*hit,13*load-8*hit-18*pass,7*load+6*SlapLift+8*hit-4*pass);
         return new LabHand(wrist,.08,SlapOpen,-1.38+.78*load+.86*hit,1-SlapOpen,0,0);
     }
 
@@ -128,7 +128,7 @@ public partial class ARegionLoopDirector
         Aim("thumb_02_r","thumb_03_r",along-edge*.13+inward*.12,spread);
 
         var palm=Joint("hand_r")+(Joint("middle_01_r")-Joint("hand_r"))*.58+view.RotateVector(inward)*1.25;
-        var arc=new FVector(depth+.19*flex,half*(.405+.195*load-.062*lift)+.36*flex,
+        var arc=new FVector(depth+.19*flex,half*(.405+.305*load-.082*lift)+.36*flex,
             half*(-.24+.079*load+.241*lift)+.48*shake);
         if (approach>0)
         {
@@ -137,10 +137,10 @@ public partial class ARegionLoopDirector
             target.Z=Math.Clamp(target.Z,-half*.22,half*.20);
             // Shoulder-height arc into contact, then a single low return to guard.
             double carry=Math.Clamp((time-SlapContact)/.115,0,1);
-            var finish=new FVector(depth,-.29*half,-.108*half);
+            var finish=new FVector(depth,-.47*half,-.079*half);
             target+=(finish-target)*(carry*(2-carry));
             arc+=(target-arc)*approach;
-            arc.Y+=half*.115*Math.Sin(Math.PI*u);
+            arc.Y+=half*.155*Math.Sin(Math.PI*u);
             arc.Z+=half*.108*Math.Sin(Math.PI*u);
             double back=RampLab(time,.398,.594);
             arc+=(new FVector(depth,.40*half,-.235*half)-arc)*back;

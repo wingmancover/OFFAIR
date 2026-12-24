@@ -50,36 +50,36 @@ def run():
             check('Early click precedes contact',mode()=='DODGE',state())
             yield from tap('LeftMouseButton',.1)
         else:
-            yield from play_time(.15 if drill!=2 else .136)
+            yield from stage.until(lambda:mode() in ('STEP IN','PERFECT'),.26)
         down('LeftControl',False)
         if key:
             down(key,False)
         after=state()
         if early:
             check('Buffered counter begins before another click',after[0]=='STEP IN' and after[2]==1,after)
-            yield from stage.until(lambda:hp()==50,.69)
-        elif drill!=6:
+            yield from stage.until(lambda:hp()==60,.69)
+        elif after[0]=='STEP IN':
+            yield from stage.until(lambda:mode()=='CLASH',.35)
+        else:
             if not records:
                 yield from shot("rear-counter")
-            yield from tap('LeftMouseButton',.61)
-        else:
-            yield from play_time(.41)
+            yield from tap('LeftMouseButton',.53)
         records.append([[drill,delay,key,lock],before,after,state()])
-        auto=mode()=='CLASH'
         case=str((drill,delay,key,lock))
         if drill==0:
             check('Live blind lead commits','Lead=0' in before[-1],records[-1])
-        if drill==6 or drill==0 and auto:
-            check('Automatic rear clash '+case,auto and hp()==100 and rate()==1 and
+        if drill==6 or drill==0 and mode()=='CLASH':
+            check('Automatic rear clash '+case,mode()=='CLASH' and hp()==100 and rate()==1 and
                   abs(abs(state()[3])-180)<8,records[-1])
             yield from play_time(2.25)
             fallen=[g for g in team if g.skeletal_mesh_component.is_simulating_physics('pelvis')]
             check('Only rear guard drops '+case,fallen==team[:1] and not pc.is_move_input_ignored(),state())
         else:
             if not early:
-                check('Blind perfect '+case,after[0]=='PERFECT' and after[2]==1,records[-1])
-            check('Only rear guard punched '+case,hp()==50 and abs(abs(state()[3])-180)<8 and
-                  pc.is_look_input_ignored()==lock,records[-1])
+                check('Blind perfect '+case,after[0]=='PERFECT' and after[2]==.2 and
+                      'Twin strike' in after[4],records[-1])
+            check('Only rear guard punched '+case,hp()==60 and abs(abs(state()[3])-180)<8 and
+                  rate()==1 and pc.is_look_input_ignored()==lock,records[-1])
 
 
 if __name__=='__main__':

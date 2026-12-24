@@ -6,9 +6,7 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     internal bool LabShowKeys => !labHideAttackText;
-    internal bool LabCounterLive => counterLeft>0 && !labDodgeReturning;
-    internal bool LabCounterFinish => LabCounterLive && slipExecution;
-    internal float LabWindow => (float)Math.Clamp(counterLeft/(perfectSlip ? CounterDuration : CounterWindow),0,1);
+    internal bool LabCounterLive => slowLeft>0;
     internal float LabCounterAngle => (float)GuardBearing(opponent);
     internal bool LabDodgeReady => LabMeleeEquipped && !LabDazed && !labCounterStrike &&
         !labDodgeMoving && dodgeCooldown<=0 && slipAge>=SlipLength && !labCasting &&
@@ -111,8 +109,7 @@ public partial class ARegionHUD
         bool offscreen=Math.Abs(a)>.73f;
         float dx=offscreen ? MathF.Sin(a) : 1, dy=offscreen ? -MathF.Cos(a) : 0;
         float x=cx+dx*(offscreen ? 126 : 88), y=cy+dy*126;
-        bool perfect=stage.LabPerfectCounter>0;
-        var ink=stage.LabCounterFinish ? amber : perfect ? counterGold : white;
+        var ink=counterGold;
         if (offscreen)
         {
             float tip=58;
@@ -123,23 +120,8 @@ public partial class ARegionHUD
                 Stroke(tx,ty,tx-12*dx+i*11*dy,ty-12*dy-i*11*dx,ink,4);
             }
         }
-        if (perfect)
-        {
-            // A white snap on contact splits into two gold arcs. The inner
-            // clock stays at the actual input for the remainder of the window.
-            float t=1-stage.LabPerfectCounter;
-            float snap=Math.Min(1,t*2.8f);
-            float r=46+30*(1-snap)*(1-snap);
-            for (int i=0;i<2;i++)
-            {
-                float start=i*MathF.PI-.89f+(1-snap)*.52f;
-                float sweep=1.78f*Math.Min(1,stage.LabWindow*3);
-                CueArc(x,y,r,start,sweep,7,shadow);
-                CueArc(x,y,r,start,sweep,4,snap<.43f ? white : counterGold);
-            }
-        }
         if (stage.LabShowKeys)
-            ActionBadge(stage.LabCounterFinish ? "E" : "LMB",x,y,ink,stage.LabWindow,perfect ? 46 : 40);
+            ActionBadge("LMB",x,y,ink,size:48);
     }
 
     private void DrawContextCue(ARegionLoopDirector stage)

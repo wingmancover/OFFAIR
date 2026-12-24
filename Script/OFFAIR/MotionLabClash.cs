@@ -94,7 +94,7 @@ public partial class ARegionLoopDirector
         Tactic(Duel.Recover,.28);
     }
 
-    // E has already placed the player on the original attacker's fist line.
+    // The approach has placed the player on the original attacker's fist line.
     private void BeginClashFinish()
     {
         var guard=labSentry!;

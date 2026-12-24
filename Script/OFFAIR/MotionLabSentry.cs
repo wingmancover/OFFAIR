@@ -414,9 +414,10 @@ public partial class ARegionLoopDirector
 
     private void StartLabSparks(FVector origin,FVector forward) => StartLabSparks(opponent,origin,forward);
 
-    private static void StartLabSparks(LabOpponent target,FVector origin,FVector forward)
+    private static void StartLabSparks(LabOpponent target,FVector origin,FVector forward,double spread=0)
     {
         target.SparkOrigin = origin;
+        target.SparkSpread = spread;
         target.SparkForward = forward;
         target.SparkRight = FVector.Cross(new FVector(0,0,1),forward);
         if (target.SparkRight.Length()<.1) target.SparkRight = new FVector(0,1,0);
@@ -426,7 +427,7 @@ public partial class ARegionLoopDirector
 
     private static void PoseLabSparks(LabOpponent target,double age)
     {
-        target.Flash!.Intensity = (float)(7*(1-RampLab(age,0,.115)));
+        target.Flash!.Intensity = (float)((target.SparkSpread>0 ? 1.7 : 7)*(1-RampLab(age,0,.115)));
         for (int i=0;i<target.Sparks.Count;i++)
         {
             var spark = target.Sparks[i];
@@ -438,7 +439,10 @@ public partial class ARegionLoopDirector
             var up = FVector.Cross(target.SparkForward,target.SparkRight);
             var v = target.SparkRight*(Math.Sin(a)*188)+up*(Math.Cos(a)*162)
                 +new FVector(0,0,80)-target.SparkForward*45;
-            var tip = target.SparkOrigin + v*(age*speed) - new FVector(0,0,430*age*age);
+            // Split the existing pool between the two contact points.
+            double edge=target.SparkSpread*(i%2==0 ? -1 : 1);
+            if (edge!=0) v+=target.SparkRight*(Math.Sign(edge)*155);
+            var tip = target.SparkOrigin + target.SparkRight*edge + v*(age*speed) - new FVector(0,0,430*age*age);
             var rotation = MathLibrary.MakeRotFromX(v-new FVector(0,0,860*age));
             spark.SetWorldTransform(new FTransform(rotation,tip,new FVector((.03+.017*(i%4))*(1-age/life),.0019,.0019)),false,out _,true);
         }

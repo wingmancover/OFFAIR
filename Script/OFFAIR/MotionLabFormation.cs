@@ -69,7 +69,7 @@ public partial class ARegionLoopDirector
             if (leadGuard is not null) ResetFormation();
             return;
         }
-        if (LabSettingsOpen || LabFinishing || LabClashActive || contactStop>0 || counterLeft>0 || ClosingForFinish) return;
+        if (LabSettingsOpen || LabFinishing || LabClashActive || contactStop>0 || perfectSlip || ClosingForFinish) return;
         leadAge+=dt;
         var lead=ReadyForFormation(leadGuard,true) ? leadGuard : null;
         var wing=ReadyForFormation(wingGuard,true) ? wingGuard : null;

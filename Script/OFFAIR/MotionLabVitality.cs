@@ -7,10 +7,11 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     internal const int LabMaxIntegrity = 100, LabFinishThreshold = 10;
-    private const int RecoveryHealth = 25, PerfectCounterDamage = 50, PerfectFinishHealth = 60;
+    private const int RecoveryHealth = 25;
+    internal const int PerfectFinishHealth = LabMaxIntegrity / 2;
     private const double FaultDrop=.5, FaultHold=3, FaultRise=FaultDrop+FaultHold, FaultEnd=FaultRise+FaultDrop;
     private bool LabWeak => opponent.InFault;
-    private const int LabCounterDamage = 40;
+    private const int TwinDamage = 40;
 
     private void ResetLabIntegrity()
     {
@@ -97,13 +98,17 @@ public partial class ARegionHUD
         float notch=w*ARegionLoopDirector.LabFinishThreshold/max;
         int hp=stage.CurrentGuardHealth;
         bool weak=stage.LabNeedsFinish && hp<=ARegionLoopDirector.LabFinishThreshold;
-        var ink=stage.LabGuardFinishable ? amber : weak ? coral : white;
+        bool inRange=hp<=ARegionLoopDirector.PerfectFinishHealth;
+        var ink=stage.LabGuardFinishable ? amber : weak ? coral : inRange ? counterGold : white;
         var dark=new FLinearColor(.008f,.014f,.021f,.88f);
+        if (inRange && !weak)
+            Box(left-5,y-5,w+10,19,new FLinearColor(1,.56f,.10f,.34f));
         Box(left-3,y-3,w+6,15,dark);
         Box(left,y,w,9,new FLinearColor(.085f,.115f,.125f,.94f));
         if (stage.LabNeedsFinish) Box(left,y,notch,9,new FLinearColor(.30f,.045f,.025f,1));
         Box(left,y,w*(float)stage.LabTrailHealth/max,9,amber);
         Box(left,y,w*hp/max,9,ink);
+        Box(left+w*.5f-1,y-1,2,11,inRange ? counterGold : dark);
         if (stage.LabNeedsFinish)
         {
             Box(left+notch-2,y-2,4,13,dark);

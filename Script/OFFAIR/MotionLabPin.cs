@@ -53,7 +53,7 @@ public partial class ARegionLoopDirector
         opponent.KneelScore=2-(across+outside)/80;
     }
 
-    private bool CanReachLabGuard(FVector? stableChest=null,bool allowStep=false)
+    private bool CanReachLabGuard(bool allowStep=false)
     {
         if (labHammerCombo || opponent.HammerRising || LabClashActive || !Alive(labSentry) ||
             labSentry!.ActorHiddenInGame || labSentryDown || labTakeTarget is not null ||
@@ -69,8 +69,7 @@ public partial class ARegionLoopDirector
         var eye=bodyEye!.GetSocketLocation(default);
         if (gap>FinishReach)
             return opponent.KneelScore>0 && ClearLabSight(eye,LockChest);
-        // At point blank the attacking spine may pass under the lens. Use the lock anchor for a dodge finish.
-        var chest=stableChest ?? labManny!.GetSocketLocation("spine_04");
+        var chest=labManny!.GetSocketLocation("spine_04");
         return FVector.Dot(FVector.Normalize(chest-eye),MathLibrary.GetForwardVector(controller!.ControlRotation))>.81
             && ClearLabSight(eye,chest);
     }

@@ -109,8 +109,7 @@ public partial class ARegionLoopDirector
     }
 
     private SlipFinish counterStyle;
-    private int StrikePower => labCounterStrike
-        ? (counterStyle==SlipFinish.None ? LabCounterDamage : PerfectCounterDamage)
+    private int StrikePower => labCounterStrike ? TwinDamage
         : LabAirStrike ? AirDamage
         : powerFist ? PowerDamage : !FormStrike ? 18 : hitBeat switch { 1=>18, 2=>20, 3=>28, _=>14 };
 
@@ -127,7 +126,13 @@ public partial class ARegionLoopDirector
         contactStop=Math.Max(0,stop-(labStrikeAge-LabStrikeContact));
         labStrikeAge=LabStrikeContact;
         if (!blocked && !armour && stringLeft>0) nextHitBeat=(hitBeat+1)%4;
-        if (!blocked && !armour) StartLabSparks(PunchTarget,spot-forward*8,forward);
+        if (blocked || armour) return;
+        if (TwinStrike)
+        {
+            var temples=(TwinTemple(-1)+TwinTemple(1))*.5;
+            StartLabSparks(PunchTarget,temples-forward*4,forward,10);
+        }
+        else StartLabSparks(PunchTarget,spot-forward*8,forward);
     }
 
     private FVector ContactPoint()

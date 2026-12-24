@@ -271,7 +271,7 @@ def run():
     yield from play_time(.32)
     check('Hammer connects and light goes out',warning()==0 and prop('Health')==72,state())
 
-    # Check both direct contact and the swept return, including the charged straight.
+    # An ordinary dodge avoids contact but never grants a step, slow-mo or counter.
     for drill, wait, forward in [(2,.194,False), (2,.194,True), (6,.304,False)]:
         label=('forward ' if forward else 'back ')+str(drill)
         yield from reset(drill)
@@ -281,20 +281,16 @@ def run():
         down('LeftControl', True)
         try:
             yield from stage.until(lambda: mode()=='DODGE',.10)
-            start=clock()
-            yield from stage.until(lambda: '[LMB]  Counter' in prop('PromptText'),.26)
-            elapsed=clock()-start
-            check('Ordinary dodge gives only counter '+label,rate()==1 and prop('Health')==100
-                  and .16<elapsed<.245 and 'Finish' not in prop('PromptText'),[elapsed,state()])
+            yield from play_time(.25)
+            check('Ordinary dodge avoids only '+label,rate()==1 and prop('Health')==100
+                  and mode()!='PERFECT' and 'Counter' not in prop('PromptText'),state())
         finally:
             down('LeftControl', False)
             if forward:
                 down('W',False)
-        yield from tap('LeftMouseButton', .12)
-        check('One click starts a punch '+label,mode()=='COUNTER' and free() and rate()==1,state())
-        yield from play_time(.83)
-        check('Counter deals 40 without a finisher '+label,hp()==60 and free() and prop('Health')==100
-              and mode() not in ('TAKEDOWN','THROW','CLASH') and rate()==1,state())
+        yield from tap('LeftMouseButton', .045)
+        check('No ordinary bonus strike '+label,free() and rate()==1 and
+              mode() not in ('STEP IN','COUNTER','TAKEDOWN','THROW','CLASH'),state())
 
     # Three real hits leave 48 HP. Wait for the next animation to start.
     def prime(drill):
@@ -306,31 +302,28 @@ def run():
         yield from stage.until(lambda:mesh().get_position()>.91,.67)
         yield from stage.until(lambda:mesh().get_position()<.12,.55)
 
-    def reject_click():
-        yield from tap('LeftMouseButton',0)
-        check('No heavy in E window',mode()=='PERFECT' and hp()==48 and rate()<.21
-              and '[E]  Finish' in prop('PromptText'),state())
-
-    yield from prime(2)
+    yield from reset(2)
     yield from play_time(.325)
     original_grade=lens.get_editor_property('post_process_settings').get_editor_property('vignette_intensity')
     yield from slip()
     check('Perfect dodge slows to one fifth',mode()=='PERFECT' and .19<rate()<.21,state())
     start=clock()
-    yield from play_time(.071)
+    yield from play_time(.051)
     check('Focus persists without an attack',rate()<.21 and prop('Health')==100,state())
-    yield from shot('perfect-dodge')
-    yield from stage.until(lambda: rate()==1,.5)
-    interval=clock()-start
+    yield from shot('perfect-dodge-2')
+    yield from stage.until(lambda:rate()==1,.4)
+    interval=(clock()-start)/.2
     grade=lens.get_editor_property('post_process_settings').get_editor_property('vignette_intensity')
-    check('No input restores speed and grade', .15<interval<.22 and free() and abs(grade-original_grade)<.001,
-          [interval,grade,original_grade,state()])
-
-    check('Finish outlasts the visual effect', '[E]  Finish' in prop('PromptText'), state())
-    yield from play_time(.36)
-    yield from tap('E',.16)
-    check('Expired dodge never pulls the player back in',hp()==48 and free()
-          and mode() not in ('TAKEDOWN','THROW','CLASH') and '[E]  Finish' not in prop('PromptText'),state())
+    check('Timeout restores speed and grade',abs(interval-.65)<.035 and
+          abs(grade-original_grade)<.001 and not pc.is_look_input_ignored(),[interval,grade,original_grade,state()])
+    # The 215 ms physical dodge can outlast the last slow frame by up
+    # to 85 ms. It must still release movement on the original schedule.
+    yield from stage.until(free,.10)
+    check('Dodge releases movement',free() and rate()==1,state())
+    yield from tap('E',.04)
+    check('Expired dodge does not pull back',hp()==100 and free()
+          and mode() not in ('STEP IN','COUNTER','TAKEDOWN','THROW','CLASH') and
+          'Twin strike' not in prop('PromptText'),state())
 
     yield from reset(6,190)
     down('W',True)
@@ -354,16 +347,16 @@ def run():
     finally:
         down('W', False)
     gap=stage.p.get_actor_location()-sentry().get_actor_location()
-    check('Forward stops at the sentry and earns a heavy counter',64<math.hypot(gap.x,gap.y)<102
-          and prop('Health')==100 and 'Heavy counter' in prop('PromptText'),[str(gap),state()])
+    check('Forward stops at the sentry and earns a twin strike',64<math.hypot(gap.x,gap.y)<102
+          and prop('Health')==100 and 'Twin strike' in prop('PromptText'),[str(gap),state()])
     mark=stage.p.get_actor_location()
     yield from tap('E',.01)
-    check('Perfect E at full health cannot kill',mode()=='PERFECT' and hp()==100 and rate()==1,state())
+    check('Perfect E at full health cannot kill',mode()=='PERFECT' and hp()==100 and .19<rate()<.21,state())
     yield from tap('LeftMouseButton',.08)
     delta=stage.p.get_actor_location()-mark
     check('Forward counter stays in place',mode()=='COUNTER' and rate()==1 and delta.length()<4,[str(delta),state()])
     yield from play_time(.44)
-    check('Full health perfect counter leaves 50',hp()==50 and 'Finish' not in prop('PromptText'),state())
+    check('White perfect counter leaves 60',hp()==60 and 'Finish' not in prop('PromptText'),state())
 
     # The red fist clash does not require a free shoulder-throw landing lane.
     yield from prime(6)
@@ -395,9 +388,11 @@ def run():
             down('E', False)
     finally:
         down('LeftControl', False)
-    yield from play_time(.02)
-    yield from tap('E',.01)
-    check('Fresh E also respects the HP gate',mode()=='PERFECT' and rate()==1 and hp()==100,state())
+    yield from play_time(.012)
+    down('E',True)
+    yield from play_time(.018)
+    down('E',False)
+    check('Fresh E also respects the HP gate',mode()=='PERFECT' and .19<rate()<.21 and hp()==100,state())
 
     # Cover appearing after contact cannot be crossed by the step.
     yield from reset(2)
@@ -420,7 +415,7 @@ def run():
     try:
         yield from slip()
         yield from play_time(.085)
-        check('Held LMB cannot spend the heavy counter',hp()==100 and mode()=='PERFECT',state())
+        check('Held LMB cannot spend the twin strike',hp()==100 and mode()=='PERFECT',state())
     finally:
         down('LeftMouseButton', False)
 
@@ -458,11 +453,9 @@ def run():
     for drill, wait in [(2,.325), (14,.44), (6,.41)]:
         yield from prime(drill)
         yield from play_time(wait)
-        yield from slip(auto=drill==6)
-        check('Timed slip '+str(drill), prop('Health')==100 and (rate()==1 if drill==6 else rate()<.8), state())
-        if drill!=6:
-            yield from reject_click()
-            yield from tap('E', 0)
+        yield from slip(auto=True)
+        check('Automatic low-health entry '+str(drill), prop('Health')==100 and rate()==1 and
+              not prop('PromptText'),state())
         expected='CLASH' if drill==6 else 'TAKEDOWN'
         check('No punch before '+expected,mode()=='STEP IN' and hp()==48 and rate()==1,state())
         yield from stage.until(lambda:mode()==expected,.22)
@@ -517,7 +510,7 @@ def run():
           [str(move),state()])
     dodge_pose('locked')
     yield from tap('LeftMouseButton', .56)
-    check('Locked sidestep counters without an execution',hp()==50 and rate()==1
+    check('Locked sidestep counters without an execution',hp()==60 and rate()==1
           and mode()=='COUNTER' and pc.is_look_input_ignored() and not pc.is_move_input_ignored(),state())
 
     # A late retreat can put the player inside enemy reach but outside grab range.
@@ -545,7 +538,7 @@ def run():
     yield from reset(2)
     yield from play_time(.325)
     yield from slip()
-    check('Heavy counter in real time', rate()==1 and 'Heavy counter' in prop('PromptText'), state())
+    check('Twin strike offered in focus', .19<rate()<.21 and 'Twin strike' in prop('PromptText'), state())
     down('LeftMouseButton',True)
     try:
         yield from stage.until(lambda:mode()=='STEP IN',.07)

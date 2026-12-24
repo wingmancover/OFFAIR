@@ -256,6 +256,7 @@ public partial class ARegionLoopDirector
             var leanSide=FQuat.CreateFromAxisAngle(forward,-slipSide*.16*dodge);
             Rotate("spine_01",leanSide*twist*Rotation("spine_01"));
         }
+        if (TwinStrike) Tilt("spine_01",13*TwinDrive-5*TwinGather);
         if (labStrikeSide!=0 && !LabAirStrike && !labCounterStrike)
         {
             double drive=FormStrike ? FormDrive : JabReach(FistPoseTime);
@@ -328,7 +329,9 @@ public partial class ARegionLoopDirector
                 }
             }
             double tuck=FormStrike && labStrikeSide==side ? (WideSwing ? -1.5 : RisingHook ? .13 : .5)*JabLine(FistPoseTime) : 0;
-            Limb(top,mid,hand,wrist,right*(side*(.7-tuck))-up,orientation);
+            if (TwinStrike)
+                wrist+=(TwinTemple(side)-wrist)*TwinDrive;
+            Limb(top,mid,hand,wrist,right*(side*(.7-tuck))-up*(TwinStrike ? 1-.67*TwinDrive : 1),orientation);
         }
         Arm(-1,"upperarm_l","lowerarm_l","hand_l");
         Arm(1,"upperarm_r","lowerarm_r","hand_r");

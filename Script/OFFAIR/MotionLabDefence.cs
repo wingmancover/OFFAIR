@@ -13,26 +13,24 @@ public partial class ARegionLoopDirector
     private bool labDodgeMoving, labDodgeReturning, forwardSlip, kneelEntry;
     private LabOpponent? dodgeSource;
     private bool blindSlip, bufferedCounter;
-    private double CounterDuration => blindSlip ? .64 : CounterWindow;
     private FVector dodgeOrigin, dodgePath;
     private SlipMotion slipMotion;
     private int slipSide;
-    private double slipAge=1, counterLeft, slowLeft;
-    // Counter timing is independent of the optional slow-motion cue.
+    private double slipAge=1, slowLeft;
     private enum SlipFinish { None, Chain, Clash }
     private SlipFinish slipFinish;
     private bool perfectSlip => slipFinish!=SlipFinish.None;
-    // Decide once at contact, even if the focus effect ends before the input.
+    // Snapshot the outcome at contact. Crossing half health with the counter
+    // does not also buy an execution on that same dodge.
     private bool slipExecution;
-    private string PerfectPrompt => slipExecution ? "[E]  Finish" : "PERFECT    [LMB]  Heavy counter";
-    private const double CounterWindow=.44;
-    internal float LabPerfectCounter => perfectSlip && !slipExecution ? (float)(counterLeft/CounterDuration) : 0;
+    private const string PerfectPrompt="PERFECT    [LMB]  Twin strike";
     private bool ClosingForFinish => (perfectSlip || kneelEntry) && labDodgeReturning;
     private FRotator entryLook;
     private float normalSpeed, slipSpeed;
     private double SlipWeight => RampLab(slipAge,0,.085)-RampLab(slipAge,.20,SlipLength);
 
-    private const double FocusSeconds=.85, PerfectSlipLead=.16, BlindSlipLead=.22;
+    private const double PerfectSlipLead=.16, BlindSlipLead=.22;
+    private const double FocusSeconds=.65;
     private bool BlindAttack => Math.Abs(GuardBearing(opponent))>80;
     private double TellLead => opponent.BlindStart || BlindAttack ? BlindSlipLead : PerfectSlipLead;
     private UAudioComponent? labHeartbeat;
@@ -109,7 +107,6 @@ public partial class ARegionLoopDirector
         slipFinish=SlipFinish.None;
         entryLook=default;
         RestoreSlipSpeed();
-        counterLeft=0;
         slipAge=1;
     }
 
@@ -133,8 +130,7 @@ public partial class ARegionLoopDirector
             dodgeSource=null;
             ClearRushCamera();
         }
-        counterLeft=Math.Max(0,counterLeft-dt);
-        if (counterLeft<=0 && !labDodgeReturning)
+        if (slowLeft<=0 && !labDodgeReturning)
         {
             slipFinish=SlipFinish.None;
             slipExecution=false;
@@ -280,7 +276,6 @@ public partial class ARegionLoopDirector
         RestoreSlipSpeed();
         ClearRushCamera();
         ResetLockGesture();
-        counterLeft=0;
         entryLook=controller!.ControlRotation;
         labDodgeReturning=true;
         lockTurnLeft=0;
@@ -297,24 +292,6 @@ public partial class ARegionLoopDirector
         controller!.ControlRotation=new FRotator(
             entryLook.Pitch+Math.IEEERemainder(aim.Pitch-entryLook.Pitch,360)*weight,
             entryLook.Yaw+Math.IEEERemainder(aim.Yaw-entryLook.Yaw,360)*weight,0);
-    }
-
-    private void StartDodgeReturn()
-    {
-        RestoreSlipSpeed();
-        counterLeft=0;
-        ClearRushCamera();
-        labDodgeReturning=true;
-        var path=dodgeOrigin-player!.ActorLocation;
-        path.Z=0;
-        if (path.Length()>DodgeRange+32) { ClearLabSlip(); return; }
-        // A long strike can land beyond grab range. Finish the return with a
-        // short swept step, still subject to floor, cover and the final reach check.
-        var gap=labSentry!.ActorLocation-dodgeOrigin;
-        gap.Z=0;
-        if (gap.Length()>FinishReach)
-            path+=FVector.Normalize(gap)*Math.Min(gap.Length()-132,StrikeReach-132);
-        StartDodgeTravel(path,Math.Clamp(path.Length()/780,.065,.21));
     }
 
     // Swing low across the push, then trail outwards as the feet catch up.
@@ -359,11 +336,6 @@ public partial class ARegionLoopDirector
             return;
         }
         if (labDodgeReturning || slipAge<=0 || slipAge>=SlipLength) return;
-        double snap=LabPerfectCounter;
-        // Plant the foot and spring back at normal world speed.
-        double catchBeat=Math.Pow(snap,8);
-        bodyEye!.FieldOfView-=(float)(6*catchBeat);
-        offset.X+=3.6*catchBeat;
         double drive=RushDrive;
         double brake=RampLab(slipAge,.14,.235)-RampLab(slipAge,.235,SlipLength);
         double catchUp=drive-.42*brake;
@@ -417,15 +389,6 @@ public partial class ARegionHUD
             Box(0,0,viewW,viewH,new FLinearColor(1,.49f,.15f,.05f*focus+.22f*flash));
         }
         if (stage.LabRushRay is not { } ray) return;
-        float counter=stage.LabPerfectCounter;
-        if (counter>0)
-        {
-            float snap=MathF.Pow(counter,12);
-            // A brief warm rim at contact. Keep the centre and attacker's silhouette clear.
-            if (stage.LabEdge is { } rim)
-                DrawTexture(rim,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,.55f,.15f,.72f*snap));
-            Box(0,0,viewW,viewH,new FLinearColor(1,.91f,.69f,.10f*snap));
-        }
         if (power<=0) return;
         if (stage.LabEdge is { } edge)
             DrawTexture(edge,0,0,CanvasWidth,CanvasHeight,0,0,1,1,new FLinearColor(1,1,1,.38f*power));
@@ -463,7 +426,6 @@ public partial class ARegionHUD
             void Trail(float length,float height,float opacity,bool mist)
             {
                 var ink=focus>0 ? new FLinearColor(1,.62f,.23f,opacity)
-                    : counter>0 ? new FLinearColor(1,.83f,.59f,opacity*.42f)
                     : mist ? new FLinearColor(.13f,.56f,.77f,opacity) : new FLinearColor(.72f,.97f,1,opacity);
                 DrawTexture(ray,x*CanvasWidth-length*.5f,y*CanvasHeight-height*.5f,length,height,
                     0,0,1,1,ink,EBlendMode.BLEND_Translucent,1,false,degrees,new FVector2D(.5,.5));

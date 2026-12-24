@@ -124,28 +124,21 @@ public partial class ARegionLoopDirector
         {
             opponent.Contact=GuardContact.Slipped;
             opponent.ChainLimit=opponent.Beat+1;
-            // Contact is consumed once. Follow-ups require a fresh button press.
-            bool precise=slipAge<=(blindSlip ? BlindSlipLead : PerfectSlipLead);
-            counterLeft=precise ? CounterDuration : CounterWindow;
-            // A partner may be ticking inside GuardVisit. Commit focus after
-            // the entire group has ticked so neither actor advances twice.
             dodgeSource=null;
-            // A regular sidestep out of view evades the blow but should not
-            // grant a counter against an unrelated, selected bystander.
-            if (!Focused && !precise) { counterLeft=0; return; }
+            if (slipAge>(blindSlip ? BlindSlipLead : PerfectSlipLead))
+            {
+                bufferedCounter=false;
+                return;
+            }
+            // The red clash always wins, even against a fresh or recovered guard.
+            // Only a white blow above half health waits for a follow-up click.
             if (!Focused) slippedPartner=opponent;
-            // Keep the incoming attack type even if that animation ends before E.
-            slipFinish=!precise ? SlipFinish.None :
-                HammerAttack ? SlipFinish.Clash : SlipFinish.Chain;
-            // Red enters the paired animation automatically after the squad
-            // visit has ended. Only a low-health white attack opens slow E.
-            slipExecution=slipFinish==SlipFinish.Clash ||
-                perfectSlip && LabNeedsFinish && opponent.Health is >0 and <=PerfectFinishHealth;
-            if (slipFinish==SlipFinish.Chain && slipExecution) BeginDodgeFocus();
-            bool heavyReady=perfectSlip && !slipExecution;
-            if (heavyReady) bodyMotion?.Impulse(.72);
+            slipFinish=HammerAttack ? SlipFinish.Clash : SlipFinish.Chain;
+            slipExecution=HammerAttack || opponent.Health<=PerfectFinishHealth;
+            if (!slipExecution) BeginDodgeFocus();
+            bodyMotion?.Impulse(.72);
             if (labStepCue?.Value is { } cue)
-                UGameplayStatics.SpawnSound2D(cue,heavyReady ? .78f : .55f,heavyReady ? 1.48f : 1.17f);
+                UGameplayStatics.SpawnSound2D(cue,slipExecution ? .55f : .78f,slipExecution ? 1.17f : 1.48f);
             return;
         }
 

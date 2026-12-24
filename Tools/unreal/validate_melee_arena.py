@@ -176,13 +176,13 @@ def run():
             if locked:
                 yield from tap('MiddleMouseButton',.04)
             continue
-        check('Ring perfect dodge '+str(drill),prop('LabStance')=='PERFECT' and rate()==1,status())
-        check('Perfect offers heavy '+str(drill),'Heavy counter' in prop('PromptText'),prop('PromptText'))
-        # Full health E is inert. A heavy must stay bound to the attacker.
+        check('Ring perfect dodge '+str(drill),prop('LabStance')=='PERFECT' and .19<rate()<.21,status())
+        check('Twin strike offered '+str(drill),'Twin strike' in prop('PromptText'),prop('PromptText'))
+        # Full health E is inert. The two fists must stay bound to the attacker.
         stage.look(team[2].get_actor_location()+u.Vector(0,0,136))
         yield from tap('E',.01)
         check('No E at full health '+str(drill),
-              prop('LabStance')=='PERFECT' and rate()==1 and prop('LabSentryHealth')==100,status())
+              prop('LabStance')=='PERFECT' and .19<rate()<.21 and prop('LabSentryHealth')==100,status())
         expected='COUNTER'
         down('LeftMouseButton',True)
         frames=[]
@@ -198,18 +198,18 @@ def run():
             down('LeftMouseButton',False)
         gap=here()-lead.get_actor_location()
         gap.z=0
-        mark=114 if drill==6 else 102
+        mark=102
         approach=[row for row in frames if row[0]=='STEP IN']
         check('Short swept entry '+str(drill),4<=len(approach)<=10 and
               all(row[2]==1 for row in approach) and len({row[1] for row in approach})>=4 and
               max(abs(b[1]-a[1]) for a,b in zip(frames,frames[1:]))<38 and
               max(abs((b[3]-a[3]+180)%360-180) for a,b in zip(frames,frames[1:]))<29,frames)
-        check('Heavy reaches original attacker '+str(drill),prop('LabStance')==expected
+        check('Twin strike reaches original attacker '+str(drill),prop('LabStance')==expected
               and abs(gap.length()-mark)<2 and gap.dot(lead.get_actor_right_vector())>mark-2,
               [str(gap),status(),frames])
         yield from play_time(.45)
-        check('Heavy leaves the original attacker at 50 '+str(drill),
-              prop('LabSentryHealth')==50 and stage.pc.is_look_input_ignored()==locked
+        check('One twin strike to the original attacker '+str(drill),
+              prop('LabSentryHealth')==60 and stage.pc.is_look_input_ignored()==locked
               and not stage.pc.is_move_input_ignored() and rate()==1 and 'Finish' not in prop('PromptText'),status())
         # Leave the other four live. Keep the finishing target in front while
         # testing transfer of the lock, independent of the next approach.
@@ -220,11 +220,11 @@ def run():
         point=lead.get_actor_location()
         stage.pos(point.x-112,point.y)
         stage.look(point+u.Vector(0,0,143))
-        for hp in (36,18,1):
+        for hp in (46,28,8):
             yield from tap('LeftMouseButton',.31)
             check('Finish setup '+str((drill,hp)),prop('LabSentryHealth')==hp,status())
-        check('E offered at 1 HP','Finish' in prop('PromptText'),status())
-        if not locked and drill==2:
+        check('E offered at critical HP','Finish' in prop('PromptText'),status())
+        if not locked:
             # A closer active guard overlaps the edge of the reticle. E must
             # step to the kneeling target, not attempt to grab the other one.
             yield from play_time(.34)
@@ -234,12 +234,22 @@ def run():
             stage.look(point+u.Vector(0,24,72))
             yield from play_time(.08)
             check('Distant exposed guard wins over nearby fighter',
-                  prop('LabSentryHealth')==1 and 'Step in' in prop('PromptText'),
+                  prop('LabSentryHealth')==8 and 'Step in' in prop('PromptText'),
                   [status(),prop('LabSentryHealth'),prop('PromptText'),str(point),str(here())])
             yield from shot('step-target-in-crowd')
-        yield from tap('E',.52)
+        finish_path=[]
+        down('E',True)
+        try:
+            for frame in range(36):
+                if frame==5: down('E',False)
+                yield 0
+                if not finish_path or prop('LabStance')!=finish_path[-1][1] or frame in (8,16,35):
+                    finish_path.append([frame,prop('LabStance'),round(here().x),prop('LabSentryHealth'),
+                                        prop('PromptText'),round((here()-team[1].get_actor_location()).length())])
+        finally:
+            down('E',False)
         check('E finishes the original target',prop('LabStance')=='TAKEDOWN'
-              and stage.pc.is_look_input_ignored() and stage.pc.is_move_input_ignored(),status())
+              and stage.pc.is_look_input_ignored() and stage.pc.is_move_input_ignored(),[status(),finish_path])
         yield from shot('white-chain')
         transfer=[]
         end=now()+1.86

@@ -265,38 +265,64 @@ def run():
     yield from play_time(.2)
     check('Old charge cannot hit a new sentry',hp()==100,state())
 
-    # An ordinary counter leaves exactly the direct perfect-finish threshold.
-    yield from reset()
-    yield from play_time(.194)
-    down('LeftControl',True)
-    try:
-        yield from stage.until(lambda:'[LMB]  Counter' in prop('PromptText'),.28)
-    finally:
-        down('LeftControl',False)
-    yield from tap('LeftMouseButton',0)
-    yield from stage.until(lambda:hp()==60,.60)
-    yield from stage.until(lambda:pose()>.93,.9)
-    yield from stage.until(lambda:pose()<.12,.95)
-    yield from play_time(.325)
-    down('LeftControl',True)
-    try:
-        yield from stage.until(lambda:rate()<.21,.25)
-    finally:
-        down('LeftControl',False)
-    check('60 HP opens slow E',hp()==60 and '[E]  Finish' in prop('PromptText') and .19<rate()<.21,state())
-    for _ in range(2):
+    # Two white counters cross half health. The second blow must not also
+    # finish the attacker. A fresh perfect at exactly 50 should finish.
+    def perfect(auto=False):
+        down('LeftControl',True)
+        try:
+            yield from stage.until(lambda:prop('LabStance')==('STEP IN' if auto else 'PERFECT'),.26)
+        finally:
+            down('LeftControl',False)
+
+    def twin(before,after):
+        yield from perfect()
+        check('Focus at '+str(before),hp()==before and .19<rate()<.21 and
+              'Twin strike' in prop('PromptText'),state())
         down('LeftMouseButton',True)
-        yield from play_time(.018)
-        down('LeftMouseButton',False)
-        yield from play_time(.012)
-        check('Slow window ignores LMB '+str(_),hp()==60 and prop('LabStance')=='PERFECT'
-              and '[E]  Finish' in prop('PromptText') and rate()<.21,state())
-    yield from tap('E',0)
-    yield from stage.until(lambda:prop('LabStance') in ('TAKEDOWN','THROW'),.23)
-    check('E goes straight to execution at 60',hp()==60 and rate()==1,state())
-    yield from shot('direct-sixty')
+        try:
+            yield from stage.until(lambda:prop('LabStance')=='COUNTER',.30)
+        finally:
+            down('LeftMouseButton',False)
+        check('Full speed before hit '+str(after),rate()==1 and hp()==before,state())
+        yield from play_time(.1)
+        wide=[wrist(side) for side in 'lr']
+        yield from stage.until(lambda:hp()<before,.28)
+        contact=[wrist(side) for side in 'lr']
+        check('Bilateral reach '+str(after),all(b[0]>a[0] and abs(b[1])<abs(a[1]) for a,b in zip(wide,contact))
+              and contact[0][1]<0<contact[1][1],[wide,contact])
+        yield from play_time(.14)
+        check('One twin strike '+str(after),hp()==after and rate()==1 and prop('LabStance')=='COUNTER',state())
+
+    yield from reset()
+    yield from play_time(.325)
+    yield from twin(100,60)
+    yield from stage.until(lambda:pose()>.91,.9)
+    yield from stage.until(lambda:pose()<.12,1.05)
+    yield from play_time(.325)
+    yield from twin(60,20)
+
+    # One jab (14) and one jumping overhand (36) give the exact threshold
+    # without a health override or a special test damage multiplier.
+    yield from reset()
+    yield from tap('LeftMouseButton',.26)
+    check('Jab before half-health setup',hp()==86,state())
+    pc.set_control_rotation(u.Rotator(yaw=180,pitch=-29))
+    yield from tap('SpaceBar',0)
+    yield from tap('LeftMouseButton',.16)
+    yield from stage.until(lambda:hp()<86,.25)
+    check('Overhand lands at half',hp()==50,state())
+    pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
+    yield from stage.until(lambda:pose()>.91,.67)
+    yield from stage.until(lambda:pose()<.12,1.2)
+    yield from play_time(.31)
+    yield from perfect(auto=True)
+    check('Exactly half skips slow motion and input',hp()==50 and rate()==1 and
+          not prop('PromptText'),state())
+    yield from stage.until(lambda:prop('LabStance')=='TAKEDOWN',.25)
+    check('White direct finish at half',hp()==50 and pc.is_move_input_ignored(),state())
     yield from play_time(2.2)
-    check('Direct E finishes once',hp()==0 and mesh().is_simulating_physics('pelvis'),state())
+    check('Lethal frame and release at half',hp()==0 and mesh().is_simulating_physics('pelvis')
+          and not pc.is_move_input_ignored(),state())
 
     yield from reset()
     yield from tap('LeftMouseButton',.26)

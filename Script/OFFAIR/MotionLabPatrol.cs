@@ -138,7 +138,9 @@ public partial class ARegionLoopDirector
     private void TickLabPatrol(double delta)
     {
         if (!Alive(labSentry) || labSentry!.ActorHiddenInGame || labSentryDown || ExecutingSentry
-            || LabSettingsOpen || labCounterStrike && labStrikeSide!=0) return;
+            || LabSettingsOpen || labCounterStrike && labStrikeSide!=0 && (Focused || !clashFinish)) return;
+        // During a red finisher the other guards keep their footwork, just
+        // as in the white chain. UpdateLabPatrols holds all attack turns.
         var guard = labSentry!;
         var body = player!.ActorLocation;
         if (LabArena && !ArenaLive) return;

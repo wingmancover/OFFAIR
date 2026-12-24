@@ -26,7 +26,7 @@ public partial class ARegionLoopDirector
         internal double PunchTime, Flinch, FlinchDuration;
         internal FVector PalmTravel;
         internal FVector SparkOrigin, SparkForward, SparkRight;
-        internal double SparkAge;
+        internal double SparkAge, SparkSpread;
         internal int PunchSide;
         internal bool Closing, HammerRising;
         internal double DriveContactFrame;
@@ -270,7 +270,7 @@ public partial class ARegionLoopDirector
     private void SelectLabTarget(bool dodging,double dt,bool attacking)
     {
         if (LabCarryBusy || LabFinishing || LabClashActive || labTakeTarget is not null ||
-            RemoteActive || labDodgeReturning || counterLeft>0 || slipAge<SlipLength || pendingFall is not null)
+            RemoteActive || labDodgeReturning || perfectSlip || slipAge<SlipLength || pendingFall is not null)
         {
             if (LabTargetLocked) ResetLockGesture();
             return;
@@ -363,7 +363,7 @@ public partial class ARegionLoopDirector
             using var visit=new GuardVisit(this,i);
             TickLabDamage(opponent,dt);
             // Don't resume a frozen, half-finished punch as a paired animation lets go.
-            if (!Focused && (labTakeTarget is not null || labHammerCombo || LabClashActive) &&
+            if (!Focused && (kneelEntry || labTakeTarget is not null || labHammerCombo || LabClashActive) &&
                 opponent.PunchSide!=0 && Alive(labSentry))
             {
                 StopHammerWarning();
@@ -391,9 +391,12 @@ public partial class ARegionLoopDirector
             blindTell=0;
             nextAttackDelay=AdaptiveGuard ? .38 : active.PunchSide!=0 ? .10 : .22;
         }
-        nextAttackDelay=Math.Max(0,nextAttackDelay-dt);
+        // Reserve the first 400 ms after control returns, regardless of the
+        // finisher variant. A new attempt discards this along with attackTurn.
+        if (LabFinishing) nextAttackDelay=.4;
+        else nextAttackDelay=Math.Max(0,nextAttackDelay-dt);
         if (nextAttackDelay>0 || LabFinishing || LabClashActive || LabSettingsOpen ||
-            labDodgeReturning || counterLeft>0 || labCounterStrike) return;
+            labDodgeReturning || perfectSlip || labCounterStrike) return;
         for (int n=1;n<=squad.Count;n++)
         {
             int slot=(lastAttacker+n)%squad.Count;
@@ -420,7 +423,7 @@ public partial class ARegionLoopDirector
         {
             using var visit=new GuardVisit(this,i);
             if (!Focused && Alive(labSentry) && !labSentryDown && !labSentry!.ActorHiddenInGame &&
-                !LabSettingsOpen && !labHammerCombo && !LabClashActive && labTakeTarget is null)
+                !LabSettingsOpen && !kneelEntry && !labHammerCombo && !LabClashActive && labTakeTarget is null)
             {
                 var step=HammerWinding ? dt : contactStop>0 ? 0 : strikeDelta;
                 AdvanceLabStep(step);
@@ -439,7 +442,7 @@ public partial class ARegionLoopDirector
         if (slippedPartner is { } attacker)
         {
             slippedPartner=null;
-            if (perfectSlip && counterLeft>0 && !attacker.Down && Alive(attacker.Actor))
+            if (perfectSlip && !attacker.Down && Alive(attacker.Actor))
             {
                 if (LabTargetLocked) previousLock=focus;
                 opponent=focus=attacker;
@@ -451,8 +454,7 @@ public partial class ARegionLoopDirector
         }
         // Do this once, outside GuardVisit, so a rear attacker owns the step
         // even if a different guard was locked when Ctrl went down.
-        if (perfectSlip && counterLeft>0 && !labDodgeReturning &&
-            (slipFinish==SlipFinish.Clash || bufferedCounter && !slipExecution))
+        if (perfectSlip && !labDodgeReturning && (slipExecution || bufferedCounter))
         {
             PromptText="";
             StartFinishEntry();

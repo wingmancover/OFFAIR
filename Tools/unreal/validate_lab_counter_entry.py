@@ -60,13 +60,27 @@ def run():
         pc.set_control_rotation(u.Rotator(yaw=yaw))
         yield from play_time(.325)
         yield from tap('LeftControl',.075)
-        check('Perfect all around '+str(yaw),mode()=='PERFECT' and rate()==1 and hp()==100 and
-              'Heavy counter' in prop('PromptText') and prop('Health')==100,[state(),distance()])
+        check('Perfect all around '+str(yaw),mode()=='PERFECT' and .19<rate()<.21 and hp()==100 and
+              'Twin strike' in prop('PromptText') and prop('Health')==100,[state(),distance()])
         if yaw==90:
-            check('Distinct real-time perfect cue','PERFECT' in prop('PromptText'),state())
+            check('Slow twin strike cue','PERFECT' in prop('PromptText'),state())
             yield from shot('counter-pulse')
-        yield from tap('LeftMouseButton',.56)
-        check('Turns to the real attacker '+str(yaw),mode()=='COUNTER' and hp()==50 and
+        down('LeftMouseButton',True)
+        try:
+            yield from stage.until(lambda:mode()=='COUNTER',.30)
+        finally:
+            down('LeftMouseButton',False)
+        if yaw==90:
+            yield from play_time(.136)
+            yield from shot('twin-load')
+            yield from play_time(.042)
+            yield from shot('twin-drive')
+        yield from stage.until(lambda:hp()<100,.36)
+        if yaw==90:
+            yield from shot('twin-contact')
+            yield from play_time(.18)
+            yield from shot('twin-return')
+        check('Turns to the real attacker '+str(yaw),mode()=='COUNTER' and hp()==60 and
               abs(pc.get_control_rotation().yaw%360-180)<4 and rate()==1 and free(),[state(),distance()])
 
     def kneel():
@@ -156,10 +170,11 @@ def run():
     yield from stage.until(lambda:hp()==25,4.)
     yield from play_time(.325)
     yield from tap('LeftControl',.075)
-    check('Recovered 25 HP is not another execution',mode()=='PERFECT' and rate()==1 and
-          hp()==25 and 'Heavy counter' in prop('PromptText'),state())
-    yield from tap('LeftMouseButton',.85)
-    check('Recovered guard can fall to the heavy',hp()==0 and free(),state())
+    yield from stage.until(lambda:mode() in ('TAKEDOWN','THROW'),.36)
+    check('Recovered 25 HP auto executes on perfect dodge',rate()==1 and hp()==25 and
+          pc.is_move_input_ignored(),state())
+    yield from stage.until(lambda:hp()==0 and free(),4)
+    check('Recovered guard stays down after finisher',hp()==0 and free(),state())
 
     # The nearest attacker is behind the player. Guard one is initially in
     # the reticle. The earlier implementation could only slip guard one.

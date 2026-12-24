@@ -1,4 +1,4 @@
-"""Rendered Motion Lab punch targets, local hit stop, fault and unassisted knockout."""
+"""Motion Lab contact, first knockdown, recovery and second-life knockout."""
 from pathlib import Path
 import sys
 import unreal as u
@@ -217,15 +217,18 @@ def run():
     check('Left jab opens high and rear cross finishes lower',
           hands[0][1]<0<hands[1][1] and hands[2][1]<0 and hands[3][1]>0 and
           hands[3][2]<hands[0][2]-2 and hands[3][0]>hands[0][0]+3,hands)
-    yield from play_time(.95)
+    # At 20 HP the guard will close again. Sample the end of the stagger.
+    yield from play_time(.29)
     landed=sentry().get_actor_location()
     check('Heavy cross moves the actual guard back on clear floor',55<post.x-landed.x<65 and abs(landed.y-post.y)<3,
           [str(post),str(landed)])
     check('Heavy cross leaves the player outside grapple reach','Finish' not in prop('PromptText'),state())
     stage.pos(landed.x+112,landed.y)
-    yield from play_time(.08)
+    yield from play_time(.04)
+    check('20 HP has no finish',hp()==20 and 'Finish' not in prop('PromptText'),state())
+    yield from tap('LeftMouseButton',.98)
     head=mesh().get_socket_location('head').z-post.z
-    check('Damaged guard sinks and stops fighting',head<139 and hp()==20 and 'Finish' in prop('PromptText')
+    check('Damaged guard sinks and stops fighting',head<139 and hp()==6 and 'Finish' in prop('PromptText')
           and prop('Health')==100,[head,state()])
     yield from tap('MiddleMouseButton',.12)
     check('Lock follows low guard',pc.is_look_input_ignored() and lens.get_forward_vector().z<-.35,
@@ -239,7 +242,14 @@ def run():
     check('Follow-up recoils without standing up',max(heights)<139 and max(heights)-min(heights)>3,heights)
     check('No hidden execution at threshold',hp()==6,state())
     yield from tap('LeftMouseButton',.42)
-    check('Punch defeats weak guard without E',hp()==0 and mesh().is_simulating_physics('pelvis')
+    check('Extra punches cannot finish a kneeling guard',hp()==6 and 'Finish' in prop('PromptText')
+          and not mesh().is_simulating_physics('pelvis'),state())
+    yield from stage.until(lambda:hp()==25,3.7)
+    check('Missed opening restores 25',hp()==25 and 'Finish' not in prop('PromptText'),state())
+    yield from tap('LeftMouseButton',.24)
+    check('Recovered guard takes normal damage',hp()==11 and 'Finish' not in prop('PromptText'),state())
+    yield from tap('LeftMouseButton',.53)
+    check('Second-life KO without E',hp()==0 and mesh().is_simulating_physics('pelvis')
           and not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),state())
 
     stage.pos(post.x+155,post.y)
@@ -254,6 +264,32 @@ def run():
         down('LeftMouseButton',False)
     yield from play_time(.2)
     check('Old charge cannot hit a new sentry',hp()==100,state())
+
+    # Ordinary counter plus perfect counter is exactly the inclusive boundary.
+    yield from reset()
+    yield from play_time(.194)
+    down('LeftControl',True)
+    try:
+        yield from stage.until(lambda:'[LMB]  Counter' in prop('PromptText'),.28)
+    finally:
+        down('LeftControl',False)
+    yield from tap('LeftMouseButton',0)
+    yield from stage.until(lambda:hp()==60,.60)
+    yield from stage.until(lambda:pose()>.93,.9)
+    yield from stage.until(lambda:pose()<.12,.95)
+    yield from play_time(.325)
+    down('LeftControl',True)
+    try:
+        yield from stage.until(lambda:rate()<.21,.25)
+    finally:
+        down('LeftControl',False)
+    check('60 HP only offers a heavy counter',hp()==60 and 'Heavy counter' in prop('PromptText'),state())
+    yield from tap('LeftMouseButton',0)
+    yield from stage.until(lambda:hp()==10,.58)
+    check('Exactly 10 HP opens E',hp()==10 and 'Finish' in prop('PromptText'),state())
+    yield from shot('exact-ten')
+    yield from tap('E',2.2)
+    check('E at 10 HP finishes once',hp()==0 and mesh().is_simulating_physics('pelvis'),state())
 
     yield from reset()
     yield from tap('LeftMouseButton',.26)

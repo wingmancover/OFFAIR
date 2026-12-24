@@ -92,7 +92,7 @@ def run():
                 along=span.dot(lens.get_forward_vector())
                 edge=(joint('index_01')-joint('pinky_01')).dot(lens.get_up_vector())
                 check('Edge-on hand '+str(frame),along>9 and edge>3 and span.length()>12
-                      and prop('LabSentryHealth')==100,[round(along,2),round(edge,2),round(span.length(),2)])
+                      and prop('LabSentryHealth')==1,[round(along,2),round(edge,2),round(span.length(),2)])
             elif frame==41:
                 check('Hand closed at impact',span.length()<9,round(span.length(),2))
         stamp=u.GameplayStatics.get_time_seconds(stage.w)
@@ -131,22 +131,33 @@ def run():
 
     def counter(i,drill,label,x0=360):
         victim=team[i]
-        stage.d.set_editor_property('LabAttackDrill',drill)
+        # Bring this guard to 48 HP with real punches before dodging.
+        stage.d.set_editor_property('LabAttackDrill',2)
         arrange(i,x0=x0)
-        yield from play_time(.31 if drill==2 else .78)
+        yield from play_time(.05)
+        for _ in range(3):
+            yield from tap('LeftMouseButton',.31)
+        check(label+' before dodge',prop('LabSentryHealth')==48 and 'Finish' not in prop('PromptText'),state())
+        stage.d.set_editor_property('LabAttackDrill',drill)
+        yield from stage.until(lambda:mesh(victim).get_position()>.91,.75)
+        yield from stage.until(lambda:mesh(victim).get_position()<.12,.85)
+        yield from play_time(.31 if drill==2 else .41)
         down('LeftControl',True)
         try:
             yield from stage.until(lambda:rate()<.8,.28)
         finally:
             down('LeftControl',False)
-        check(label+' perfect window',mode()=='PERFECT' and '[E]  Finish' in prop('PromptText'),state())
+        check(label+' perfect window',mode()=='PERFECT' and 'Heavy counter' in prop('PromptText'),state())
+        yield from tap('LeftMouseButton',0)
+        yield from stage.until(lambda:prop('LabSentryHealth')==1,.58)
+        check(label+' counter opens E','[E]  Finish' in prop('PromptText'),state())
         down('E',True)
         try:
             yield from stage.until(lambda:pc.is_move_input_ignored() and mode() in ('CLASH','TAKEDOWN','THROW'),.40)
         finally:
             down('E',False)
         check(label+' owns camera and victim',pc.is_look_input_ignored() and rate()==1 and
-              prop('LabSentryHealth')==100 and not fallen(victim),state())
+              prop('LabSentryHealth')==1 and not fallen(victim),state())
         if drill==6:
             yield from stage.until(lambda:mesh(victim).get_position()>=1,.48)
             check(label+' retains knuckle collision',mode()=='CLASH',state())
@@ -300,7 +311,7 @@ def run():
             yield from stage.until(lambda:body.get_position()*60>=36,.2)
             held=u.GameplayStatics.get_time_seconds(stage.w)-touch
             check('Fingertips stay out until release',.41<=held<=.49 and
-                  min(pressed[0],middle[0],loaded[0])>50 and prop('LabSentryHealth')==100,
+                  min(pressed[0],middle[0],loaded[0])>50 and prop('LabSentryHealth')==1,
                   [round(held,3),pressed,middle,loaded])
             moving,_=yield from sample(victim,name,38,'middle_01_r')
             driven,at=yield from sample(victim,name,41,'middle_01_r','spine_04')
@@ -450,7 +461,11 @@ def run():
         stage.pos(mark.x-94,mark.y)
         stage.look(mark+u.Vector(0,0,117))
         yield from play_time(.05)
-        check('Weak guard '+str(i),prop('LabSentryHealth')==20 and 'Finish' in prop('PromptText'),state())
+        yield from tap('LeftMouseButton',.38)
+        mark=victim.get_actor_location()
+        stage.pos(mark.x-94,mark.y)
+        yield from play_time(.05)
+        check('Weak guard '+str(i),prop('LabSentryHealth')==6 and 'Finish' in prop('PromptText'),state())
         yield from tap('E',.06)
         yield from throw(victim,'close'+str(i))
         yield from finish(i,'Close '+str(i))
@@ -468,7 +483,7 @@ def run():
     yield from finish(0,'Kick setup')
     yield from counter(1,2,'Kick cancel')
     yield from stage.until(lambda:mesh(team[1]).get_position()>=2.67,3.2)
-    check('Kick armed before restart',mode()=='THROW' and prop('LabSentryHealth')==100,state())
+    check('Kick armed before restart',mode()=='THROW' and prop('LabSentryHealth')==1,state())
     yield from tap('BackSpace',.25)
     team=fresh()
     yield from play_time(.65)
@@ -487,8 +502,13 @@ def run():
         yield from tap('LeftMouseButton',.08)
         yield from stage.until(lambda:prop('LabSentryHealth')==20,.35)
         start=team[0].get_actor_location().x
-        yield from play_time(.68 if wall else .25)
-        end=team[0].get_actor_location().x
+        # At 20 HP the guard can step off the ropes again after the stagger.
+        # Measure peak displacement, not his position after he resumes fighting.
+        stop=u.GameplayStatics.get_time_seconds(stage.w)+(.68 if wall else .25)
+        end=start
+        while u.GameplayStatics.get_time_seconds(stage.w)<stop:
+            yield 0
+            end=max(end,team[0].get_actor_location().x)
         if wall:
             check('Heavy cross stops at the rope barrier',1156.9<end<=1162.1 and 0<end-start<60,
                   [start,end,state()])

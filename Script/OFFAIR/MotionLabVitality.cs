@@ -6,7 +6,8 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    internal const int LabMaxIntegrity = 100, LabFinishThreshold = 25;
+    internal const int LabMaxIntegrity = 100, LabFinishThreshold = 10;
+    private const int RecoveryHealth = 25, PerfectCounterDamage = 50;
     private const double FaultDrop=.5, FaultHold=3, FaultRise=FaultDrop+FaultHold, FaultEnd=FaultRise+FaultDrop;
     private bool LabWeak => opponent.InFault;
     private const int LabCounterDamage = 40;
@@ -15,14 +16,18 @@ public partial class ARegionLoopDirector
     {
         opponent.Health=opponent.HealthBeforeHit=LabMaxIntegrity;
         opponent.RecoveredFromFault=false;
+        opponent.FaultCounter=SlipFinish.None;
         opponent.DamageAge=3;
     }
 
-    private void DamageLabSentry(int damage)
+    private void DamageLabSentry(int damage,bool melee)
     {
         int previous=opponent.Health;
         int trail=(int)Math.Ceiling(LabTrailHealth);
-        opponent.Health=Math.Max(0,previous-damage);
+        // A first melee knockout requires an explicit finish. A recovered
+        // guard, firearm damage and the existing direct kills bypass this floor.
+        if (previous<=0 || melee && LabWeak) return;
+        opponent.Health=Math.Max(melee && !opponent.RecoveredFromFault ? 1 : 0,previous-damage);
         if (opponent.Health==previous) return;
         opponent.HealthBeforeHit=Math.Max(previous,trail);
         opponent.DamageAge=0;
@@ -30,6 +35,7 @@ public partial class ARegionLoopDirector
 
     internal double LabTrailHealth => opponent.Health+
         (opponent.HealthBeforeHit-opponent.Health)*(1-RampLab(opponent.DamageAge,.13,.54));
+    internal bool LabNeedsFinish => !opponent.RecoveredFromFault;
     internal bool LabGuardFinishable => LabWeak && opponent.FaultAge<FaultRise && !HammerWinding && !opponent.HammerRising && !labHammerCombo && !LabClashActive;
     internal bool LabHealthAnchor(out FVector anchor)
     {
@@ -88,16 +94,19 @@ public partial class ARegionHUD
         const float max=ARegionLoopDirector.LabMaxIntegrity;
         float notch=w*ARegionLoopDirector.LabFinishThreshold/max;
         int hp=stage.CurrentGuardHealth;
-        bool weak=hp<=ARegionLoopDirector.LabFinishThreshold;
+        bool weak=stage.LabNeedsFinish && hp<=ARegionLoopDirector.LabFinishThreshold;
         var ink=stage.LabGuardFinishable ? amber : weak ? coral : white;
         var dark=new FLinearColor(.008f,.014f,.021f,.88f);
         Box(left-3,y-3,w+6,15,dark);
         Box(left,y,w,9,new FLinearColor(.085f,.115f,.125f,.94f));
-        Box(left,y,notch,9,new FLinearColor(.30f,.045f,.025f,1));
+        if (stage.LabNeedsFinish) Box(left,y,notch,9,new FLinearColor(.30f,.045f,.025f,1));
         Box(left,y,w*(float)stage.LabTrailHealth/max,9,amber);
         Box(left,y,w*hp/max,9,ink);
-        Box(left+notch-2,y-2,4,13,dark);
-        Box(left+notch-1,y-3,2,15,coral);
+        if (stage.LabNeedsFinish)
+        {
+            Box(left+notch-2,y-2,4,13,dark);
+            Box(left+notch-1,y-3,2,15,coral);
+        }
         Label(hp.ToString(),left+w+10,y+10,18,ink);
         if (weak && y>30)
             Label(stage.LabGuardFinishable ? "EXPOSED" : "WEAK",cx,y-11,17,ink,true);

@@ -313,12 +313,16 @@ public partial class ARegionLoopDirector
         }
         if (perfectSlip)
         {
-            if (!ClosingForFinish && finishPressed && !airborne && !labCasting) StartFinishEntry();
+            // Only an already exposed opponent accepts E. Otherwise the
+            // same swept return delivers a non-execution counter on LMB.
+            if (!ClosingForFinish && (LabGuardFinishable ? finishPressed : usePressed) &&
+                !airborne && !labCasting) StartFinishEntry();
             if (ClosingForFinish)
             {
                 FaceFinishTarget();
                 if (labDodgeMoving) return;
                 if (!reachable || airborne) ClearLabSlip();
+                else if (!LabGuardFinishable) BeginLabStrike(true);
                 else if (slipFinish==SlipFinish.Clash) BeginClashFinish();
                 else
                 {
@@ -378,7 +382,8 @@ public partial class ARegionLoopDirector
                 && ClearLabSight(chest,player.ActorLocation);
         TickLabSentry(opponentStep,exposed,facing && !striking,toBody);
         if (attempt!=AttemptId || labDodgeReturning || (LabScanning && !perfectSlip) || LabDazed || labCasting || labHideAttackText) return;
-        if (counterLeft>0) PromptText=perfectSlip ? "[E]  Finish" : "[LMB]  Counter";
+        if (counterLeft>0) PromptText=!perfectSlip ? "[LMB]  Counter"
+            : LabGuardFinishable ? "[E]  Finish" : "[LMB]  Heavy counter";
         else if (LabGuardFinishable && CanReachLabGuard()) PromptText="[E]  Finish";
         else if (facing && LabSentryGuarding && CanReachLabGuard()) PromptText="[E]  Break guard     [Hold LMB]  Heavy";
         else if (boxing && HammerWinding && InGuardArc(toBody) && PromptText.Length==0) PromptText="[CTRL]  Dodge";
@@ -418,6 +423,7 @@ public partial class ARegionLoopDirector
         stringLeft=0;
         connected=labRebounded=false;
         labCounterStrike=counter;
+        counterStyle=counter ? slipFinish : SlipFinish.None;
         if (!labCounterStrike && !windingFist) HearLabNoise(200);
         labJabFlow=labCounterStrike ? 0 : fistBeat!=0 ? link : SmoothLab(Math.Clamp(labReadyTime/.22,0,1));
         labStrikeAge=0;
@@ -425,7 +431,7 @@ public partial class ARegionLoopDirector
         {
             ClearLabSlip();
             labStrikeSide=1;
-            if (slipMotion==SlipMotion.Side && !LabLeftOccupied)
+            if (counterStyle==SlipFinish.None && slipMotion==SlipMotion.Side && !LabLeftOccupied)
                 labStrikeSide=-1;
             if (LabUpper)
             {

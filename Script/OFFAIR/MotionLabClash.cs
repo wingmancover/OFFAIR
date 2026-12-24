@@ -209,12 +209,18 @@ public partial class ARegionLoopDirector
         double at=elbowBreak ? FinishHit : KneeHit;
         if (from<at && t>=at)
         {
-            DamageLabSentry(20);
+            DamageLabSentry(20,melee:true);
             contactStop=.075;
             StartLabSparks(labManny.GetSocketLocation(elbowBreak ? "head" : "spine_02")+ClashAxis*7,-ClashAxis);
             StartLabImpact(LabImpact.Upper,1,elbowBreak ? LabFoley.Heavy : LabFoley.Body);
             bodyMotion?.Impulse(.95);
             LabPulse=.11f;
+            if (opponent.Health<=0)
+            {
+                DropLabSentry(-ClashAxis,hold:true);
+                CancelLabClash();
+                return;
+            }
         }
         if (t<at+.23) return;
         CancelLabClash();

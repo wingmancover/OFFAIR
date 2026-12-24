@@ -94,7 +94,10 @@ def verify():
     minimum=10000
     start=clock()
     prev=False
-    while clock()-start<14 and len(hits)<7:
+    # Seven hits can include combos by just two guards. Wait for all three
+    # to take point before moving to the target and recovery checks.
+    leads=set()
+    while clock()-start<20 and (len(hits)<7 or len(leads)<3):
         jobs=roles()
         assert len(set(j for j in jobs if j>=0))==sum(j>=0 for j in jobs),jobs
         gaps=ranges()
@@ -103,6 +106,7 @@ def verify():
         if not sample or clock()-start>sample[-1][0]+.35:
             sample.append([round(clock()-start,2),jobs,gaps])
         if min(jobs)>=0:
+            leads.add(jobs[0])
             l,w,o=(gaps[i] for i in jobs)
             if 85<=l<=185 and 195<=w<=310 and 335<=o<=505 and not spread:
                 spread=[jobs,l,w,o]
@@ -125,7 +129,7 @@ def verify():
     check('Leader, wing and reserve occupy different ranges',bool(spread),spread or sample)
     check('Wing takes point and reserve moves in',any(min(a[1])>=0 and b[1]==(a[1][1],a[1][2],a[1][0])
           for a,b in zip(changes,changes[1:])),changes)
-    check('Each guard gets a lead turn',{r[1][0] for r in changes if min(r[1])>=0}=={0,1,2},changes)
+    check('Each guard gets a lead turn',leads=={0,1,2},changes)
     check('Different guard contacts stay separated',all(b[0]-a[0]>.29 for a,b in zip(hits,hits[1:])),hits)
 
     # Form up early enough for the jab to land during Watch. A red wind-up
@@ -180,7 +184,8 @@ def verify():
     # Use actual UE Mouse2D events under IgnoreLookInput. Marks to screen
     # right have negative Y with the camera pointing toward negative X.
     from validate_remote_look import mouse
-    stage.d.set_editor_property('LabAttackDrill',6)
+    # Keep red stun from blocking wheel input during the gesture checks.
+    stage.d.set_editor_property('LabAttackDrill',1)
     yield from tap('O')
     yield from tap('Home')
     yield from tap('Enter')
@@ -284,6 +289,10 @@ def verify():
     verify_lock('Reverse during the turn returns to center',0)
     check('Mid-turn reversal uses current heading',3<out[-1]<40 and
           max(abs(b-a) for a,b in zip(back,back[1:]))<10,[out,back])
+    # Reset the marks after the wide turns. Both wings must be on screen
+    # at punch contact for a flick to have a valid destination.
+    arrange([(-154,0),(-215,132),(-215,-132)])
+    yield from play_time(.04)
     yield from tap('LeftMouseButton',.012)
     yield from flick(-158,n=2,pause=.36)
     verify_lock('Flick during a punch waits for contact',1)
@@ -313,11 +322,11 @@ def verify():
     check('Unlock stops the turn immediately',len(released)>=3 and 4<released[0]<35 and
           max(released)-min(released)<.2,frames)
 
-    # Knock out the focused sentry with a deferred physics impulse. Ensure
-    # the next living guard owns the view and never receives that impulse.
+    # Finish the focused guard at low health and verify lock transfer.
     stage.d.set_editor_property('LabAttackDrill',2)
     trio=yield from reset()
-    arrange([(-112,0),(-245,195),(-315,-295)])
+    # Keep live wings outside strike range through the fifth punch and E.
+    arrange([(-112,0),(-690,280),(-700,-305)])
     yield from stage.until(lambda:prop('LabAlert')=='Chase',1.1)
     yield from tap('MiddleMouseButton',.01)
     impacts=[]
@@ -328,12 +337,22 @@ def verify():
             down('W',0<hp()<=20 and ranges()[0]>115)
             yield from tap('LeftMouseButton',.29)
             impacts.append([hp(),ranges(),pc.is_look_input_ignored(),prop('LabStance')])
-            if downed(trio[0]): break
+            if 0<hp()<=10:
+                down('W',False)
+                victim=trio[0].get_actor_location()
+                stage.pos(victim.x+112,victim.y)
+                yield from play_time(.10)
+                check('Low health keeps the lock until E',not downed(trio[0]) and
+                      pc.is_look_input_ignored() and 'Finish' in prop('PromptText'),state())
+                yield from tap('E',.10)
+                check('E starts the front finish',prop('LabStance')=='TAKEDOWN',state())
+                yield from play_time(2.35)
+                break
     finally:
         down('W',False)
     stage.report['knockout']=impacts
     check('Maintain focus until impact',all(row[2] for row in impacts),impacts)
-    check('Punch KO transfers to a living opponent',downed(trio[0]) and hp()==100 and
+    check('E finish transfers to a living opponent',downed(trio[0]) and hp()==100 and
           sum(downed(a) for a in trio)==1 and pc.is_look_input_ignored() and
           not pc.is_move_input_ignored(),[state(),ranges()])
     yield from tap('MiddleMouseButton',.025)
@@ -377,12 +396,11 @@ def verify():
     check('Side guard earns perfect dodge',prop('LabStance')=='PERFECT' and .19<rate()<.21,state())
     aim(trio[0])
     yield from play_time(.025)
-    yield from tap('E',.42)
-    check('White chain locks to the attacker',prop('LabStance')=='TAKEDOWN' and rate()==1 and
-          pc.is_move_input_ignored() and pc.is_look_input_ignored(),state())
-    yield from play_time(2.57)
-    check('Only the dodged guard is finished',downed(victim) and sum(downed(a) for a in trio)==1
-          and not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),state())
+    yield from tap('E',.01)
+    check('Perfect dodge cannot bypass health',hp()==100 and rate()<.21,state())
+    yield from tap('LeftMouseButton',.58)
+    check('Only the dodged guard receives the heavy',hp()==50 and not any(downed(a) for a in trio)
+          and rate()==1 and not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),state())
     # Place the other guard during contact stop. Both can then move,
     # so check the actual closest approach and not a static obstacle.
     trio=yield from reset()
@@ -412,12 +430,13 @@ def verify():
     yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
     for _ in range(4):
         yield from tap('LeftMouseButton',.31)
-    yield from play_time(.92)
+    yield from play_time(.45)
     landed=victim.get_actor_location()
     stage.pos(landed.x+112,landed.y)
     aim(victim)
-    yield from play_time(.08)
-    check('Low guard offers a timed E',hp()==20 and '[E]  Finish' in prop('PromptText'),state())
+    yield from play_time(.05)
+    yield from tap('LeftMouseButton',.95)
+    check('Low guard offers a timed E',hp()==6 and '[E]  Finish' in prop('PromptText'),state())
     stage.d.set_editor_property('LabAttackDrill',0)
     aim(trio[0])
     yield from play_time(.20)
@@ -428,7 +447,7 @@ def verify():
           and mesh(victim).get_socket_location('head').z-p.z>145,[state(),roles()])
     aim(victim)
     yield from play_time(.10)
-    check('Recovered target keeps HP and loses E',hp()==20 and 'Finish' not in prop('PromptText'),state())
+    check('Recovered target has 25 HP and loses E',hp()==25 and 'Finish' not in prop('PromptText'),state())
 
     trio=yield from reset()
     first,second,third=trio

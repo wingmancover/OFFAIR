@@ -46,9 +46,12 @@ public partial class ARegionLoopDirector
         {
             var gap=player!.ActorLocation-labSentry!.ActorLocation;
             gap.Z=0;
-            BeginFrontFinish(throwFirst:gap.Length()<104 && InGuardArc(gap));
+            if (opponent.FaultCounter==SlipFinish.Clash && InGuardArc(gap)) BeginClashFinish();
+            else BeginFrontFinish(throwFirst:gap.Length()<104 && InGuardArc(gap) &&
+                (opponent.FaultCounter==SlipFinish.None || throwDue));
             return true;
         }
+        if (LabWeak) return false;
         if (!LabMeleeEquipped || !LabGuardAggressive || labCounterStrike || opponent.Flinch>0) return false;
         var delta=player!.ActorLocation-labSentry!.ActorLocation;
         delta.Z=0;

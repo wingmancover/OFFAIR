@@ -108,7 +108,14 @@ public partial class ARegionLoopDirector
         if (labSentryDown) return;
         bool counter=melee && labCounterStrike;
         opponent.HammerRising=false;
-        DamageLabSentry(melee ? StrikePower : 34);
+        if (melee && LabWeak)
+        {
+            if (opponent.FaultAge is >0 and <FaultRise)
+                opponent.Flinch=opponent.FlinchDuration=.21;
+            return;
+        }
+        DamageLabSentry(melee ? StrikePower : 34,melee);
+        if (counter && LabWeak) opponent.FaultCounter=counterStyle;
         if (opponent.Health<=0)
         {
             DropLabSentry(forward+across*.38,hold:melee);
@@ -258,16 +265,14 @@ public partial class ARegionLoopDirector
     private void TickLabSentry(double delta,bool exposed,bool facing,FVector toBody)
     {
         if (opponent.HammerRising) { RiseFromHammer(delta); return; }
+        if (LabWeak && opponent.FaultAge>0) { TickLabFault(delta); return; }
         if (opponent.Flinch>0)
         {
             double lastPhase=1-opponent.Flinch/opponent.FlinchDuration;
             opponent.Flinch = Math.Max(0,opponent.Flinch-delta);
             double phase=1-opponent.Flinch/opponent.FlinchDuration;
             AdvancePalmStumble(lastPhase,phase);
-            double cursor=opponent.FaultAge>0
-                ? opponent.FaultPose*(1-.48*Math.Sin(phase*Math.PI))
-                : .11+.89*phase;
-            labManny!.SetPosition((float)cursor,false);
+            labManny!.SetPosition((float)(.11+.89*phase),false);
             // The last reaction key is combat-ready. Patrol idle is taller and
             // would lift the chin between the third punch and the finishing cross.
             if (opponent.Flinch<=0 && !LabWeak && !LabGuardAggressive) IdleLabSentry();

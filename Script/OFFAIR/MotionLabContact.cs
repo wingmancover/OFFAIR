@@ -48,6 +48,7 @@ public partial class ARegionLoopDirector
         ClearFistWind();
         punchWind=default;
         punchAssist=default;
+        counterStyle=SlipFinish.None;
         nextBeat=fistBeat=nextHitBeat=hitBeat=0;
         stringLeft=0;
         connected=followUp=false;
@@ -83,8 +84,11 @@ public partial class ARegionLoopDirector
         opponent.FaultAge+=dt;
         if (opponent.FaultAge>=FaultEnd)
         {
-            // Low HP remains real. Only respawn or restart arms another kneel.
+            // Only respawning or restarting can arm a second kneel.
             opponent.RecoveredFromFault=true;
+            opponent.FaultCounter=SlipFinish.None;
+            opponent.Health=opponent.HealthBeforeHit=RecoveryHealth;
+            opponent.DamageAge=opponent.Flinch=0;
             opponent.FaultAge=0;
             opponent.PunchTime=0;
             // Frame zero is the shared combat-ready pose. Going through the
@@ -95,10 +99,19 @@ public partial class ARegionLoopDirector
         }
         double cursor=opponent.FaultAge>=FaultDrop && opponent.FaultAge<FaultRise
             ? FaultDrop+(opponent.FaultAge-FaultDrop)%1 : opponent.FaultPose;
+        // Recoil is cosmetic here. Extra punches must not restart the timer.
+        if (opponent.Flinch>0)
+        {
+            opponent.Flinch=Math.Max(0,opponent.Flinch-dt);
+            cursor=opponent.FaultPose*(1-.48*Math.Sin(Math.PI*opponent.Flinch/opponent.FlinchDuration));
+        }
         labManny!.SetPosition((float)cursor,false);
     }
 
-    private int StrikePower => labCounterStrike ? LabCounterDamage : LabAirStrike ? AirDamage
+    private SlipFinish counterStyle;
+    private int StrikePower => labCounterStrike
+        ? (counterStyle==SlipFinish.None ? LabCounterDamage : PerfectCounterDamage)
+        : LabAirStrike ? AirDamage
         : powerFist ? PowerDamage : !FormStrike ? 18 : hitBeat switch { 1=>18, 2=>20, 3=>28, _=>14 };
 
     private void FistContact(FVector forward,bool blocked)

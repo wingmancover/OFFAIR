@@ -311,7 +311,7 @@ def run():
     check('No input restores speed and grade', .15<interval<.22 and free() and abs(grade-original_grade)<.001,
           [interval,grade,original_grade,state()])
 
-    check('Perfect verdict outlasts the visual effect', '[E]  Finish' in prop('PromptText'), state())
+    check('Heavy counter outlasts the visual effect', '[LMB]  Heavy counter' in prop('PromptText'), state())
     yield from play_time(.36)
     yield from tap('E',.16)
     check('Expired dodge never pulls the player back in',hp()==100 and free()
@@ -339,28 +339,43 @@ def run():
     finally:
         down('W', False)
     gap=stage.p.get_actor_location()-sentry().get_actor_location()
-    check('Forward stops at the sentry and earns a finish',64<math.hypot(gap.x,gap.y)<102
-          and prop('Health')==100 and '[E]  Finish' in prop('PromptText'),[str(gap),state()])
+    check('Forward stops at the sentry and earns a heavy counter',64<math.hypot(gap.x,gap.y)<102
+          and prop('Health')==100 and 'Heavy counter' in prop('PromptText'),[str(gap),state()])
     mark=stage.p.get_actor_location()
-    yield from tap('E',.06)
+    yield from tap('E',.01)
+    check('Perfect E at full health cannot kill',mode()=='PERFECT' and hp()==100 and rate()<.21,state())
+    yield from tap('LeftMouseButton',.08)
     delta=stage.p.get_actor_location()-mark
-    check('Forward chain stays in place',mode()=='TAKEDOWN' and not free() and rate()==1
-          and delta.length()<4, [str(delta),free(),state()])
-    yield from play_time(.39)
-    yield from shot('forward-chain')
-    yield from play_time(1.63)
-    check('Forward finisher releases control',hp()==0 and free(),state())
+    check('Forward counter stays in place',mode()=='COUNTER' and rate()==1 and delta.length()<4,[str(delta),state()])
+    yield from play_time(.44)
+    check('Full health perfect counter leaves 50',hp()==50 and 'Finish' not in prop('PromptText'),state())
+
+    # Three real hits leave 48 HP. Wait for the next animation to start.
+    def prime(drill):
+        yield from reset(2)
+        for _ in range(3):
+            yield from tap('LeftMouseButton',.31)
+        check('Before counter '+str(drill),hp()==48 and 'Finish' not in prop('PromptText'),state())
+        stage.d.set_editor_property('LabAttackDrill',drill)
+        yield from stage.until(lambda:mesh().get_position()>.91,.67)
+        yield from stage.until(lambda:mesh().get_position()<.12,.55)
+
+    def counter_to_kneel():
+        yield from tap('LeftMouseButton',0)
+        yield from stage.until(lambda:hp()<48,.56)
+        check('Overkill stops at 1 for E',hp()==1 and rate()==1 and 'Finish' in prop('PromptText'),state())
 
     # The red fist clash does not require a free shoulder-throw landing lane.
-    yield from reset(6)
+    yield from prime(6)
     yield from play_time(.41)
     yield from slip()
+    yield from counter_to_kneel()
     shutter=prop('TutorialGate')
     saved=shutter.get_actor_transform()
     try:
         shutter.set_actor_location(post+u.Vector(-105,0,195),False,True)
         yield from tap('E',.29)
-        check('Blocked landing still allows fist clash',mode()=='CLASH' and hp()==100 and not free(),state())
+        check('Blocked landing still allows fist clash',mode()=='CLASH' and hp()==1 and not free(),state())
         yield from play_time(2.31)
         check('Wall clash completes once and releases input',hp()==0 and rate()==1 and free(),state())
     finally:
@@ -382,8 +397,8 @@ def run():
     finally:
         down('LeftControl', False)
     yield from play_time(.02)
-    yield from tap('E',.13)
-    check('Fresh E after release finishes',mode()=='TAKEDOWN' and rate()==1,state())
+    yield from tap('E',.01)
+    check('Fresh E also respects the HP gate',mode()=='PERFECT' and rate()<.21 and hp()==100,state())
 
     # Cover appearing after contact cannot be crossed by the step.
     yield from reset(2)
@@ -393,8 +408,8 @@ def run():
     start=stage.p.get_actor_location()
     try:
         shutter.set_actor_location(post+u.Vector(112,0,195),False,True)
-        yield from tap('E',.12)
-        check('Screened attacker blocks E',hp()==100 and free() and rate()==1
+        yield from tap('LeftMouseButton',.12)
+        check('Screened attacker blocks counter',hp()==100 and free() and rate()==1
               and stage.p.get_actor_location().x>=start.x-1 and mode()!='TAKEDOWN',state())
     finally:
         shutter.set_actor_transform(saved,False,True)
@@ -406,7 +421,7 @@ def run():
     try:
         yield from slip()
         yield from play_time(.085)
-        check('Held LMB cannot finish after dodge',hp()==100 and mode()=='PERFECT',state())
+        check('Held LMB cannot spend the heavy counter',hp()==100 and mode()=='PERFECT',state())
     finally:
         down('LeftMouseButton', False)
 
@@ -418,7 +433,7 @@ def run():
         xs=[]
         ys=[]
         gaps=[]
-        before=hp()
+        initial=before=hp()
         end=clock()+duration
         while clock()<end:
             if hp()!=before:
@@ -439,15 +454,15 @@ def run():
         check('Both hands in frame '+label, len(xs)>30 and max(xs)<.68 and max(ys)<.34 and min(gaps)>.04,
               [len(xs),max(xs,default=0),max(ys,default=0),min(gaps,default=0)])
         check('Stable focus '+label, max(pitch)-min(pitch)<5, [min(pitch),max(pitch)])
-        check('One lethal hit '+label, hits==[100 if label.startswith('white') else 20], hits)
+        check('One lethal hit '+label, hits==[initial], hits)
 
     for drill, wait in [(2,.325), (14,.44), (6,.41)]:
-        yield from reset(drill)
+        yield from prime(drill)
         yield from play_time(wait)
         yield from slip()
         check('Timed slip '+str(drill), prop('Health')==100 and rate()<.8, state())
+        yield from counter_to_kneel()
         yield from tap('E', .07)
-        yield from play_time(.066)
         expected='CLASH' if drill==6 else 'TAKEDOWN'
         check('E starts the finisher '+str(drill),
               mode()==expected and rate()==1 and not free(), state())
@@ -465,12 +480,12 @@ def run():
         ray=ray*scale+view*(ray.dot(view)*(1-scale))
         target=mesh().get_socket_location('middle_01_r')-eye
         error=(target-ray*(target.dot(view)/ray.dot(view))).length()
-        check('Right fists align '+str(drill),error<3 and target.dot(view)>12 and hp()==100,
+        check('Right fists align '+str(drill),error<3 and target.dot(view)>12 and hp()==1,
               [round(error,2),round(target.dot(view),1),state()])
         yield from shot('fist-contact-'+str(drill))
         yield from play_time(.245)
         check('Clash sustains contact before the pull',abs(mesh().get_position()-1)<.002
-              and hp()==100 and mode()=='CLASH',[clock()-contact,state()])
+              and hp()==1 and mode()=='CLASH',[clock()-contact,state()])
         for name,at in [('pull',1.25),('knee',1.55),('elbow',1.96)]:
             yield from stage.until(lambda:mesh().get_position()>=at,.60)
             yield from shot('clash-'+name)
@@ -478,11 +493,12 @@ def run():
         yield from play_time(.45)
         check('Finish and return '+str(drill), hp()==0 and free() and prop('Health')==100, state())
 
-    yield from reset(6)
+    yield from prime(6)
     yield from play_time(.41)
     yield from slip()
+    yield from counter_to_kneel()
     yield from tap('E', 1.40)
-    check('Knee follows the wrist pull', hp()==100 and mode()=='CLASH' and not free(), state())
+    check('Knee follows the wrist pull', hp()==1 and mode()=='CLASH' and not free(), state())
     yield from tap('BackSpace', .21)
     yield from play_time(1.28)
     check('Reset during clash clears controls and contacts', free() and hp()==100 and rate()==1, state())
@@ -499,11 +515,9 @@ def run():
     check('Locked sidestep clears lane', move.y>48 and abs(move.x)<10 and prop('Health')==100,
           [str(move),state()])
     dodge_pose('locked')
-    yield from tap('E', .42)
-    check('Locked sidestep closes to finisher range', hp()==100 and rate()==1 and
-          mode()=='TAKEDOWN' and pc.is_look_input_ignored() and pc.is_move_input_ignored(), state())
-    yield from play_time(2.56)
-    check('Locked dodge finish releases both inputs', hp()==0 and free(),state())
+    yield from tap('LeftMouseButton', .56)
+    check('Locked sidestep counters without an execution',hp()==50 and rate()==1
+          and mode()=='COUNTER' and pc.is_look_input_ignored() and not pc.is_move_input_ignored(),state())
 
     # A late retreat can put the player inside enemy reach but outside grab range.
     yield from reset(6,118)
@@ -512,40 +526,39 @@ def run():
     yield from play_time(.20)
     yield from slip()
     mark=stage.p.get_actor_location()
-    down('E',True)
+    down('LeftMouseButton',True)
     progress=[]
     try:
         for _ in range(16):
             yield 0
             progress.append([mode(),round((stage.p.get_actor_location()-mark).length(),1)])
-            if mode()=='CLASH':
+            if mode()=='COUNTER':
                 break
     finally:
-        down('E',False)
+        down('LeftMouseButton',False)
     gap=stage.p.get_actor_location()-sentry().get_actor_location()
     moved=(stage.p.get_actor_location()-mark).length()
-    check('Long red E closes smoothly',mode()=='CLASH' and hp()==100 and not free()
+    check('Long red counter closes smoothly',mode()=='COUNTER' and hp()==100 and free()
           and moved>90 and abs(math.hypot(gap.x,gap.y)-114)<2
           and 4<=sum(m=='STEP IN' for m,x in progress)<=10
           and max(abs(a[1]-b[1]) for a,b in zip(progress,progress[1:]))<38,[progress,str(gap),state()])
-    yield from play_time(2.36)
-    check('Long red entry releases controls',hp()==0 and free(),state())
+    yield from play_time(.88)
+    check('Long red entry releases controls',hp()==50 and free(),state())
 
     yield from reset(2)
     yield from play_time(.325)
     yield from slip()
-    check('Dodge finish window', rate()<1, state())
-    down('E',True)
+    check('Dodge counter window', rate()<1, state())
+    down('LeftMouseButton',True)
     try:
         yield from stage.until(lambda:mode()=='STEP IN',.07)
     finally:
-        down('E',False)
+        down('LeftMouseButton',False)
     check('Entry restores speed before contact',rate()==1 and hp()==100 and pc.is_move_input_ignored(),state())
     yield from tap('BackSpace', .28)
     check('Reset restores time and control', hp()==100 and free() and rate()==1, state())
 
-    # Guard selection is deliberately probabilistic. A clean fourth blow
-    # can put the guard straight into a finish, so try another exchange then.
+    # Guard selection is probabilistic. Retry if the first three swings go unblocked.
     def seek_guard(gap,label):
         for attempt in range(16):
             yield from reset(0,gap=gap)
@@ -638,16 +651,23 @@ def run():
         mark=sentry().get_actor_location()
         stage.pos(mark.x+gap,mark.y)
         yield from play_time(.05)
+        check('Four punches do not unlock E',hp()==20 and 'Finish' not in prop('PromptText'),state())
+        yield from tap('LeftMouseButton',.38)
+        # The jab and the guard's approach can change the distance.
+        mark=sentry().get_actor_location()
+        stage.pos(mark.x+gap,mark.y)
+        yield from play_time(.05)
 
     yield from reset(2)
     yield from follow_drive(112)
-    yield from tap('MiddleMouseButton',.90)
+    yield from play_time(.6)
+    yield from tap('MiddleMouseButton',.30)
     head=lambda:mesh().get_socket_location('head').z-post.z
-    check('Kneeling guard still exposed',hp()==20 and head()<139 and '[E]  Finish' in prop('PromptText'),
-          [head(),state()])
+    check('Kneeling guard still exposed',hp()==6 and head()<139 and '[E]  Finish' in prop('PromptText'),
+          [head(),mesh().get_position(),str(sentry().get_actor_location()),state()])
     yield from shot('kneel')
     yield from play_time(2.10)
-    check('Three second opening maintained',hp()==20 and head()<139 and 'Finish' in prop('PromptText')
+    check('Three second opening maintained',hp()==6 and head()<139 and 'Finish' in prop('PromptText')
           and prop('Health')==100,[head(),state()])
     yield from stage.until(lambda:'Finish' not in prop('PromptText'),1)
     low=pc.get_control_rotation().pitch
@@ -656,26 +676,26 @@ def run():
     for _ in range(33):
         heights.append(round(head(),1))
         yield 0
-    check('Rise closes finish without healing',hp()==20 and heights[-1]>150 and heights[-1]-heights[0]>25
+    check('Rise closes finish and restores 25',hp()==25 and heights[-1]>150 and heights[-1]-heights[0]>25
           and max(abs(b-a) for a,b in zip(heights,heights[1:]))<6 and 'Finish' not in prop('PromptText')
           and (pc.get_control_rotation().pitch-low+180)%360-180>8,[heights,low,pc.get_control_rotation().pitch,state()])
     yield from shot('stood-up')
     yield from stage.until(lambda:prop('Health')<100,1.8)
-    check('Recovered guard can land the next attack',hp()==20 and prop('Health')==82
+    check('Recovered guard can land the next attack',hp()==25 and prop('Health')==82
           and 'Finish' not in prop('PromptText'),state())
 
     yield from reset(2)
     yield from follow_drive(112)
-    check('Weak at 20 without counter', hp()==20 and 'Finish' in prop('PromptText'), state())
+    check('Weak at 6 without counter', hp()==6 and 'Finish' in prop('PromptText'), state())
     yield from tap('E', .18)
-    check('Front finisher begins', not free() and hp()==20, state())
+    check('Front finisher begins', not free() and hp()==6, state())
     yield from punches('standing',1.82)
     check('Front finisher releases input', hp()==0 and free(), state())
 
     yield from reset(2)
     yield from follow_drive(94)
     yield from tap('E', .06)
-    check('Close weak E loads shoulder',mode()=='THROW' and hp()==20 and not free(),state())
+    check('Close weak E loads shoulder',mode()=='THROW' and hp()==6 and not free(),state())
     start=clock()
     heights=[]
     yaws=[]
@@ -692,7 +712,7 @@ def run():
         yield from shot('shoulder-'+name)
     check('Hips pass above head, both boots follow',
           any(hip>head+36 and min(l,r)>hip+17 for head,hip,l,r in heights),heights)
-    check('Back reaches mat before punches',heights[-1][1]<38 and hp()==20,heights)
+    check('Back reaches mat before punches',heights[-1][1]<38 and hp()==6,heights)
     check('Hips and both feet pass from behind the shoulder to the front',
           max(depths[2])<-24 and min(depths[-1])>90 and
           all(a[0]<b[0] for a,b in zip(depths[2:6],depths[3:7])),depths)

@@ -32,6 +32,7 @@ public partial class ARegionLoopDirector
         internal double DriveContactFrame;
         internal double FaultAge, DamageAge;
         internal bool RecoveredFromFault;
+        internal SlipFinish FaultCounter;
         internal bool InFault => Health is >0 and <=LabFinishThreshold && !RecoveredFromFault;
         // The first half-second of the fault clip lowers the body. Reverse
         // that section on recovery, including the lock and targeting height.

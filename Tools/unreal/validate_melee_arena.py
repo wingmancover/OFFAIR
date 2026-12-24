@@ -164,14 +164,14 @@ def run():
         finally:
             down('LeftControl',False)
         check('Ring perfect dodge '+str(drill),prop('LabStance')=='PERFECT' and .19<rate()<.21,status())
-        check('Perfect offers E '+str(drill),'[E]  Finish' in prop('PromptText'),prop('PromptText'))
-        # A wrong click and turning to a bystander must not change the verdict.
+        check('Perfect offers heavy '+str(drill),'Heavy counter' in prop('PromptText'),prop('PromptText'))
+        # Full health E is inert. A heavy must stay bound to the attacker.
         stage.look(team[2].get_actor_location()+u.Vector(0,0,136))
-        yield from tap('LeftMouseButton',.01)
-        check('Left click cannot spend the finisher '+str(drill),
+        yield from tap('E',.01)
+        check('No E at full health '+str(drill),
               prop('LabStance')=='PERFECT' and rate()<.21 and prop('LabSentryHealth')==100,status())
-        expected='CLASH' if drill==6 else 'TAKEDOWN'
-        down('E',True)
+        expected='COUNTER'
+        down('LeftMouseButton',True)
         frames=[]
         try:
             for _ in range(16):
@@ -182,7 +182,7 @@ def run():
                 if frames[-1][0]==expected:
                     break
         finally:
-            down('E',False)
+            down('LeftMouseButton',False)
         gap=here()-lead.get_actor_location()
         gap.z=0
         mark=114 if drill==6 else 102
@@ -191,21 +191,30 @@ def run():
               all(row[2]==1 for row in approach) and len({row[1] for row in approach})>=4 and
               max(abs(b[1]-a[1]) for a,b in zip(frames,frames[1:]))<38 and
               max(abs((b[3]-a[3]+180)%360-180) for a,b in zip(frames,frames[1:]))<29,frames)
-        check('E reaches original attacker '+str(drill),prop('LabStance')==expected
+        check('Heavy reaches original attacker '+str(drill),prop('LabStance')==expected
               and abs(gap.length()-mark)<2 and gap.dot(lead.get_actor_right_vector())>mark-2,
               [str(gap),status(),frames])
-        check('Ring counter type '+str(drill),stage.pc.is_look_input_ignored() and
-              stage.pc.is_move_input_ignored() and rate()==1,status())
-        if drill==6:
-            yield from play_time(.185)
-            yield from shot('clash-load')
-            yield from stage.until(lambda:lead.skeletal_mesh_component.get_position()>=1,.35)
-            yield from shot('clash-6')
-            yield from play_time(.21)
-            yield from shot('clash-press')
-        else:
-            yield from play_time(.62)
-            yield from shot('white-chain')
+        yield from play_time(.45)
+        check('Heavy leaves the original attacker at 50 '+str(drill),
+              prop('LabSentryHealth')==50 and stage.pc.is_look_input_ignored()==locked
+              and not stage.pc.is_move_input_ignored() and rate()==1 and 'Finish' not in prop('PromptText'),status())
+        # Leave the other four live. Keep the finishing target in front while
+        # testing transfer of the lock, independent of the next approach.
+        stage.d.set_editor_property('LabAttackDrill',2)
+        yield from play_time(.47)
+        for g in team[1:]:
+            g.set_actor_location(marks[team.index(g)],False,True)
+        point=lead.get_actor_location()
+        stage.pos(point.x-112,point.y)
+        stage.look(point+u.Vector(0,0,143))
+        for hp in (36,18,1):
+            yield from tap('LeftMouseButton',.31)
+            check('Finish setup '+str((drill,hp)),prop('LabSentryHealth')==hp,status())
+        check('E offered at 1 HP','Finish' in prop('PromptText'),status())
+        yield from tap('E',.52)
+        check('E finishes the original target',prop('LabStance')=='TAKEDOWN'
+              and stage.pc.is_look_input_ignored() and stage.pc.is_move_input_ignored(),status())
+        yield from shot('white-chain')
         transfer=[]
         end=now()+1.86
         while now()<end:
@@ -228,6 +237,7 @@ def run():
                   prop('LabSentryHealth')>0,[errors,status()])
             yield from tap('MiddleMouseButton',.04)
             check('Unlock after finish '+str(drill),not stage.pc.is_look_input_ignored(),status())
+    stage.d.set_editor_property('LabAttackDrill',6)
     # Reproduce moving behind the lead during a committed red attack. The
     # incoming prompt used to paint over the valid F interaction in this case.
     yield from tap('BackSpace',.24)

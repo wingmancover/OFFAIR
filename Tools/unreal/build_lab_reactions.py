@@ -3,6 +3,7 @@ import math
 from pathlib import Path
 import random
 import struct
+import wave as wav
 import sys
 import unreal as u
 
@@ -40,11 +41,17 @@ BOXING = {
 
 
 def bake(clip,ready,bones,kind):
-    boxing=kind in BOXING
-    offset,pitch,lean,yaw,nod,turn,step=(BOXING if boxing else REACTIONS)[kind]
+    slap=kind=='Slap'
+    boxing=kind in BOXING or slap
+    if slap:
+        # Head first, then the near shoulder folds and the knees give.
+        # Keep the stance planted without translating the gameplay capsule.
+        offset,pitch,lean,yaw,nod,turn,step=(-18,-10,-14),.22,-.69,1.03,.15,.87,0
+    else:
+        offset,pitch,lean,yaw,nod,turn,step=(BOXING if boxing else REACTIONS)[kind]
     drive=kind=='BoxDrive'
     hook=kind.startswith('BoxHook')
-    swing=kind.startswith('BoxSwing')
+    swing=slap or kind.startswith('BoxSwing')
     fault=kind=='Fault'
     base={b:ready.get_bone_pose(b) for b in bones}
     model={b:world(ready,b) for b in bones}
@@ -75,6 +82,14 @@ def bake(clip,ready,bones,kind):
             hips=wave(6,20,32)
             hands=wave(8,23,32)
             late=ramp(f,18,31)*(1-ramp(f,31,49))
+        if slap:
+            # Keep contact near the palm at frame 6.6. The head turns before
+            # the torso catches it, then the hands trail into a low recovery.
+            head=wave(2,9,10)-.74*ramp(f,10,20)*(1-ramp(f,24,53))
+            torso=wave(6,15,28)-.17*ramp(f,34,47)*(1-ramp(f,47,59))
+            hips=wave(8,21,33)
+            hands=wave(8,20,33)
+            late=ramp(f,18,31)*(1-ramp(f,33,52))
         drift=math.sin(math.tau*(f-30)/60)*ramp(f,16,30) if fault else 0
         shift=V(*offset)*hips+V(1.4*drift,0,.85*drift)
         if kind=='Lift':
@@ -141,6 +156,8 @@ def bake(clip,ready,bones,kind):
                 trailing=d!=push
                 if swing:
                     target=V(53*d-14*push,14,91 if trailing else 140)
+                    if slap:
+                        target=V(51,6,100) if trailing else V(-42,22,119)
                 elif hook:
                     target=V(46*d-9*push,16,99 if trailing else 120)
                 elif drive:
@@ -152,7 +169,7 @@ def bake(clip,ready,bones,kind):
             chain=BONES+[part+'_'+side for part in ('clavicle','upperarm','lowerarm','hand')]
             plant(tracks,chain,target+shift,V(.9*d,.10,-1),hands)
     # Separate packages keep the previous seven clips available to a running PIE.
-    name='AS_LabReact'+('Snap'+kind[3:] if boxing else kind)
+    name='AS_LabReact'+('Snap'+kind[3:] if kind in BOXING else kind)
     anim=write_clip(name,clip,tracks,frames)
     ref=world(ready,'head').translation
     hit=pose(anim,.45)
@@ -164,6 +181,11 @@ def bake(clip,ready,bones,kind):
     if boxing:
         peak=world(pose(anim,.26),'head').translation-ref
         u.log('BOX_PEAK '+kind+' '+str(peak))
+        if slap:
+            normal=pose(u.load_asset('/Game/OFFAIR/MotionLab/AS_LabReactSnapSwingR'),.26)
+            old=world(normal,'head').translation-ref
+            u.log(f'LAB_SLAP head at 26% old={old} new={peak}')
+            assert peak.x<old.x-8,(peak,old)
         if swing or hook:
             assert peak.x*(1 if lean>0 else -1)>(31 if swing else 18),(kind,peak)
         if not swing:
@@ -216,6 +238,14 @@ def build():
     ready=pose(clip,0)
     bones=[str(b) for b in ready.get_bone_names() if not str(b).startswith(
         ('ik_','VB ','weapon_','interaction','center_of_mass'))]
+    if '-labslaponly' in u.SystemLibrary.get_command_line().lower().split():
+        bake(clip,ready,bones,'Slap')
+        source=Path(__file__).resolve().parents[1]/'audio/MotionLab/S_LabSlap.wav'
+        with wav.open(str(source),'rb') as stream:
+            assert (stream.getnchannels(),stream.getsampwidth(),stream.getframerate())==(1,2,RATE)
+            import_sounds({'S_LabSlap':stream.readframes(stream.getnframes())})
+        u.log('LAB_SLAP saved')
+        return
     # -LabBoxOnly writes only the seven isolated skeletal clips. No map or audio.
     if '-labboxonly' in u.SystemLibrary.get_command_line().lower().split():
         for kind in BOXING:

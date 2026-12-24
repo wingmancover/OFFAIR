@@ -8,7 +8,7 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     private enum LabReaction { Left, Right, Body, Lift, Stumble, Heavy, Slam, Open, Fault,
-        SnapJab, SnapCross, SnapHookL, SnapHookR, SnapSwingL, SnapSwingR, SnapDrive }
+        SnapJab, SnapCross, SnapHookL, SnapHookR, SnapSwingL, SnapSwingR, SnapDrive, Slap }
     private readonly Dictionary<LabReaction,TStrongObjectPtr<UAnimSequence>> labReactions=new();
 
     private void LoadLabReactions()

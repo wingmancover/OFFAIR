@@ -101,6 +101,18 @@ def run():
         check('Slap can wait in the loaded stance',prop('LabStance')=='CHARGED'
               and fixed() and flash.intensity==0,prop('LabStance'))
         yield from shot('slap-loaded')
+        def wrist_z(side):
+            return (arms.get_bone_location_by_name('hand_'+side,u.BoneSpaces.WORLD_SPACE)
+                    -lens.get_world_location()).dot(lens.get_up_vector())
+        hold=[]
+        for _ in range(20):
+            yield 0
+            hold.append((wrist_z('l'),wrist_z('r'),lens.get_world_location().z))
+        left,right,view=zip(*hold)
+        span=lambda s:max(s)-min(s)
+        check('Charged slap trembles only in the raised hand',max(left)<-21 and min(right)>-4
+              and .42<span(right)<1.8 and span(left)<.12 and span(view)<.4,
+              [max(left),min(right),span(right),span(left),span(view)])
     finally:
         down('LeftMouseButton',False)
     yield from stage.until(lambda:flash.intensity>0,.3)

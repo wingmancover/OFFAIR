@@ -300,7 +300,11 @@ public partial class ARegionLoopDirector
             }
             return;
         }
-        if (squad.Count<=1 || labStrikeSide!=0) return;
+        // Free aim can change during a long hold. Pick the opponent under
+        // the current aim on release, then keep that choice through contact.
+        bool releaseSlap=windingFist && SlapReady && !labUseHeld;
+        if (squad.Count<=1 || (labStrikeSide!=0 && !releaseSlap)) return;
+        attacking|=releaseSlap;
         controller!.GetPlayerViewPoint(out var eye,out var look);
         var aim=MathLibrary.GetForwardVector(look);
         LabOpponent? best=null, body=null;
@@ -311,7 +315,7 @@ public partial class ARegionLoopDirector
             if (!Alive(labSentry) || labSentry!.ActorHiddenInGame) continue;
             if (labSentryDown)
             {
-                if (LookingAtLabBody()) body??=opponent;
+                if (!releaseSlap && LookingAtLabBody()) body??=opponent;
                 continue;
             }
             var point=LockChest;
@@ -320,7 +324,8 @@ public partial class ARegionLoopDirector
             if (gap<1 || !ClearLabSight(eye,point)) continue;
             double dot=FVector.Dot(ray,aim)/gap;
             // Aimed-at targets win across the room. A reachable one beats a distant one in melee.
-            bool near=attacking && !dodging ? gap<GuardAssistReach+3 && dot>.85 : gap<InterceptReach+3 && dot>.77;
+            bool near=releaseSlap ? GuardOffset(opponent).Length()<=SlapReach && dot>.81 :
+                attacking && !dodging ? gap<GuardAssistReach+3 && dot>.85 : gap<InterceptReach+3 && dot>.77;
             double score=dot+(LabMeleeEquipped && near ? .34 : 0)
                 + (Focused ? .008 : 0) - .00012*Math.Min(1500,gap);
             if (dodging && WindingUp && dot>.76) score+=2;

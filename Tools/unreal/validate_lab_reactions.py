@@ -274,6 +274,12 @@ def run():
         finally:
             down('LeftControl',False)
 
+    slap_cue=u.load_asset('/Game/OFFAIR/MotionLab/S_LabSlap')
+    check('Dedicated dry slap sound',isinstance(slap_cue,u.SoundWave) and .21<slap_cue.duration<.23)
+    def slap_sound():
+        playing=[c.get_editor_property('sound') for c in u.ObjectIterator(u.AudioComponent) if c.is_playing()]
+        return playing.count(slap_cue)==1 and not any(s and s.get_name().startswith('S_LabBoxHeavy') for s in playing)
+
     def guard_span():
         return (arms.get_bone_location_by_name('middle_03_l',u.BoneSpaces.WORLD_SPACE)-
                 arms.get_bone_location_by_name('hand_l',u.BoneSpaces.WORLD_SPACE)).length()
@@ -308,6 +314,7 @@ def run():
         yield from stage.until(lambda:hp()<before,.28)
         contact=[wrist(side) for side in 'lr']
         palm=palm_sample()
+        check('One dry slap sound for dodge counter '+str(after),slap_sound(),state())
         check('Open right hand and closed left guard '+str(after),
               palm[0]>.88 and palm[1]>.90 and palm[2]>.76 and guard_span()<10.5,[palm,guard_span()])
         check('Right hand reaches across the cheek '+str(after),contact[1][0]>wide[1][0]+4 and
@@ -354,8 +361,9 @@ def run():
         yield from play_time(.46)
         loaded=[wrist(side) for side in 'lr']
         palm=palm_sample()
-        check('Hold after jab opens right hand and keeps left fist tucked',hp()==86 and prop('LabStance')=='CHARGED'
-              and loaded[0][1]<-10 and loaded[1][1]>12 and palm[0]>.70 and palm[1]>.90 and guard_span()<10.5,
+        check('Hold after jab raises palm and lowers fist',hp()==86 and prop('LabStance')=='CHARGED'
+              and loaded[0][2]<-21 and loaded[1][2]>-4 and loaded[1][1]>12 and palm[0]>.70
+              and palm[1]>.90 and guard_span()<10.5 and not slap_sound(),
               [loaded,palm,guard_span(),state()])
     finally:
         down('LeftMouseButton',False)
@@ -370,11 +378,16 @@ def run():
           contact[0][1]<-10 and contact[0][0]<30 and guard_span()<10.5 and contact[1][0]>loaded[1][0]+4
           and contact[1][1]<loaded[1][1]-3 and palm[0]>.88 and palm[1]>.90 and palm[2]>.76,
           [loaded,contact,palm,guard_span(),state()])
+    check('Charged slap replaces the heavy punch sound',slap_sound(),state())
     check('Active slap uses one heavy hit at full speed',hp()==54 and prop('Health')==100
           and rate()==1 and prop('LabStance')=='HEAVY',state())
     yield from play_time(.09)
     check('Slap crosses the centre while left fist stays tucked',wrist('r')[1]<0 and guard_span()<10.5,
           [wrist('r'),guard_span()])
+    # Sample after the local contact freeze, before the torso recovers.
+    lean=mesh().get_socket_location('head')-sentry().get_actor_location()
+    check('Slap carries the head over the outside hip',lean.dot(lens.get_right_vector())<-40,str(lean))
+    yield from shot('slap-reaction')
     yield from play_time(.30)
     check('No automatic second hit or counter',hp()==54 and prop('LabStance') not in ('COUNTER','HEAVY'),state())
 

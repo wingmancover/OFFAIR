@@ -52,7 +52,7 @@ def run():
                     if cue == 'S_LabGuardServo' or cue.startswith('S_LabReact'):
                         seen.add(comp.get_path_name())
                         mechanical.append([i, cue, prop('LabStance')])
-                    if cue.startswith(('S_LabBox', 'S_LabPak', 'S_LabFoley')):
+                    if cue == 'S_LabSlap' or cue.startswith(('S_LabBox', 'S_LabPak', 'S_LabFoley')):
                         seen.add(comp.get_path_name())
                         events.append([i, cue, prop('LabStance')])
         finally:
@@ -85,9 +85,12 @@ def run():
     check('Combo damage unchanged', prop('LabSentryHealth') == 20, prop('LabSentryHealth'))
     # Open with a jab so the opponent cannot interrupt the wind-up.
     yield from reset(0)
-    charged = yield from collect(66, (0, 21), (5, 49))
-    check('One loaded follow-up and no catch step',
-          sounds(charged) == ['SleeveA', 'JabA', 'SleeveB', 'HeavyA']
+    mixer.start_recording_output(stage.w, 2.)
+    charged = yield from collect(82, (0, 21), (5, 49))
+    mixer.stop_recording_output(stage.w, u.AudioRecordingExportType.WAV_FILE, 'Slap', str(stage.OUT))
+    yield from play_time(.30)
+    check('One loaded slap and no extra punch layer',
+          sounds(charged) == ['SleeveA', 'JabA', 'SleeveB', 'S_LabSlap']
           and prop('LabSentryHealth') == 54, [charged, prop('LabSentryHealth'), prop('Health')])
     check('No motor or metallic layers on contact, stagger or wind-up', not mechanical, mechanical)
 

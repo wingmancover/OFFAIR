@@ -9,9 +9,14 @@ public partial class ARegionLoopDirector
 {
     private const double PunchAssistReach=242, PunchStepLimit=68, PunchSpacing=139;
 
+    // A charged palm closes to cheek range on release. Preserve the normal
+    // jab and occupied-hand budgets. Counters have their own committed step.
+    private const double SlapReach=268, SlapStepLimit=105, SlapSpacing=118;
+    private bool SlapReady => chargedSlap && FistLoaded;
+
     // A red opener can start beyond our usual acquisition radius. Keep the same
     // step budget and contact test as a jab. Armour is resolved after damage.
-    private double GuardAssistReach => HammerWinding ? HeavyStepReach : PunchAssistReach;
+    private double GuardAssistReach => SlapReady ? SlapReach : HammerWinding ? HeavyStepReach : PunchAssistReach;
     private double GroundPunchReach => arenaBag is null && WindingUp ? InterceptReach : FistReach;
 
     // One budget per released punch. Never acquire a second target mid-swing.
@@ -45,23 +50,25 @@ public partial class ARegionLoopDirector
         if (-gap.Z is <=35 or >=145) return;
         gap.Z=0;
         double distance=gap.Length();
-        if (distance<1 || distance>(arenaBag is null ? GuardAssistReach : PunchAssistReach)) return;
+        bool slap=chargedSlap && powerFist;
+        double spacing=slap ? SlapSpacing : PunchSpacing;
+        if (distance<1 || distance>(slap ? SlapReach : arenaBag is null ? GuardAssistReach : PunchAssistReach)) return;
         var chest=arenaBag is null ? LockChest : guard.ActorLocation+new FVector(0,0,146);
         var eye=bodyEye!.GetSocketLocation(default);
         var aim=MathLibrary.FindLookAtRotation(eye,chest);
         double yaw=Math.IEEERemainder(aim.Yaw-view.Yaw,360);
-        if (Math.Abs(yaw)>30 || Math.Abs(Math.IEEERemainder(aim.Pitch-view.Pitch,360))>27
+        if (Math.Abs(yaw)>(slap ? 34 : 30) || Math.Abs(Math.IEEERemainder(aim.Pitch-view.Pitch,360))>27
             || !ClearLabSight(eye,chest,target) || !ClearLabSight(chest,pawn.ActorLocation,target)) return;
 
         if (acquire)
         {
             step.Release=previous;
-            step.Travel=Math.Clamp(distance-PunchSpacing,0,PunchStepLimit);
-            step.Turn=Math.Clamp(yaw*.66,-9,9);
+            step.Travel=Math.Clamp(distance-spacing,0,slap ? SlapStepLimit : PunchStepLimit);
+            step.Turn=slap ? Math.Clamp(yaw*.88,-17,17) : Math.Clamp(yaw*.66,-9,9);
         }
         double progress=RampLab(labStrikeAge,step.Release,LabStrikeContact)
             -RampLab(previous,step.Release,LabStrikeContact);
-        double stride=Math.Min(step.Travel*progress,distance-PunchSpacing);
+        double stride=Math.Min(step.Travel*progress,distance-spacing);
         if (stride>0)
         {
             // Use the same deck limits as a dodge. A blocked sweep discards the

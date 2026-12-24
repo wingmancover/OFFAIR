@@ -11,12 +11,14 @@ public partial class ARegionLoopDirector
     private enum LabFoley { Jab, Hook, Heavy, Body, Block, Sleeve, Skid }
     private readonly List<TStrongObjectPtr<USoundBase>> labFoley=new();
     private readonly int[] nextFoley=new int[Enum.GetValues<LabFoley>().Length];
+    private TStrongObjectPtr<USoundBase>? labSlapCue;
     private UAudioComponent? punchSleeve;
     private double movementDuck;
     private readonly List<UAudioComponent> movementSounds=new();
 
     private void LoadBoxFoley()
     {
+        labSlapCue=new(StaticLoadObject<USoundBase>("/Game/OFFAIR/MotionLab/S_LabSlap.S_LabSlap"));
         labFoley.Clear();
         foreach (var kind in Enum.GetValues<LabFoley>())
         foreach (char variant in "ABC")
@@ -63,6 +65,13 @@ public partial class ARegionLoopDirector
             foreach (var sound in movementSounds)
                 if (SystemLibrary.IsValid(sound)) sound.FadeOut(.025f,0);
             movementSounds.Clear();
+        }
+        // Both slap variants keep the heavy movement duck, with one dry contact
+        // instead of layering a low punch underneath the open-hand transient.
+        if (kind==LabFoley.Heavy && SlapStrike && labSlapCue?.Value is { } slap)
+        {
+            UGameplayStatics.SpawnSound2D(slap,1.30f,1f);
+            return;
         }
         if (kind is LabFoley.Jab or LabFoley.Hook or LabFoley.Body or LabFoley.Heavy)
             gain*=PunchContactGain;

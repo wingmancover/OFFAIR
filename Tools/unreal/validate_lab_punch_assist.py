@@ -73,7 +73,29 @@ def run():
     finally:
         down('LeftMouseButton',False)
     yield from play_time(.19)
-    check('Heavy closes once',65<here().y-before.y<69 and flash.intensity>0,sample())
+    check('Slap closes once to cheek range',103<here().y-before.y<106 and flash.intensity>0,sample())
+    # Check the wider charged arc separately from a quick jab. The held pose
+    # stays put, and assistants never supply damage without real contact.
+    for gap,angle,lands in ((262,58,True),(275,90,False),(228,49,False)):
+        yield from mark(gap,angle)
+        before=here()
+        down('LeftMouseButton',True)
+        try:
+            yield from play_time(.53)
+            check('No pull on hold '+str(gap),(here()-before).length()<1 and abs(yaw()-angle)<1,sample())
+        finally:
+            down('LeftMouseButton',False)
+        steps=[]
+        for _ in range(12):
+            yield 0
+            steps.append(sample())
+        moved=here().y-before.y
+        if lands:
+            check('Slap assists off-axis without snapping',103<moved<106 and 74<yaw()<76 and free()
+                  and max(s[3] for s in steps)>0 and len(set(s[0] for s in steps))>=6,steps)
+        else:
+            check('No slap outside range or arc '+str(gap),abs(moved)<1 and abs(yaw()-angle)<1
+                  and max(s[3] for s in steps)==0,steps)
     yield from mark(226)
     before=here()
     down('S',True)
@@ -146,6 +168,33 @@ def run():
           and pc.is_look_input_ignored(),[str(step),yaw()])
     yield from play_time(.43)
     check('Wheel takes effect after contact',pc.is_look_input_ignored() and abs(yaw()-90)>15,yaw())
+
+    # Look at a different guard while charging. Let go only once the second
+    # guard is centred. The original target stays to the left of the step.
+    yield from tap('BackSpace',.24)
+    team=guards()
+    stage.pos(400,0)
+    def pair():
+        place(252)
+        team[1].set_actor_location_and_rotation(u.Vector(652,0,0),u.Rotator(yaw=90),False,True)
+    pair()
+    yield from play_time(.08)
+    before=here()
+    down('LeftMouseButton',True)
+    try:
+        for frame in range(32):
+            pair()
+            if frame>22: pc.set_control_rotation(u.Rotator(yaw=0,pitch=-8))
+            yield 0
+    finally:
+        down('LeftMouseButton',False)
+    for _ in range(12):
+        pair()
+        pc.set_control_rotation(u.Rotator(yaw=0,pitch=-8))
+        yield 0
+    change=here()-before
+    check('Charged palm uses the target at release in a crowd',103<change.x<106 and
+          abs(change.y)<2 and prop('LabSentryHealth')==68 and free(),[str(change),prop('LabSentryHealth')])
 
     stage.d.set_editor_property('LabAttackDrill',6)
     clock=lambda:u.GameplayStatics.get_time_seconds(stage.w)

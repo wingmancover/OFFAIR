@@ -33,18 +33,21 @@ public partial class ARegionLoopDirector
     private double SlapDrive => RampLab(SlapClock,SlapRelease,SlapContact)-RampLab(SlapClock,.318,.526);
     private double SlapOpen => 1-RampLab(SlapClock,.456,.646);
     private double SlapThrough => RampLab(SlapClock,SlapContact,.396)-RampLab(SlapClock,.425,.599);
+    // Only the held heavy raises the hand. The dodge counter stays compact.
+    private double SlapLift => chargedSlap ? SlapGather : 0;
     private double SlapTurn => .32*SlapGather-.37*SlapDrive-.29*SlapThrough;
 
     private LabHand PoseSlap(int side)
     {
         double load=SlapGather, hit=SlapDrive, pass=SlapThrough;
-        // Tuck the left fist under the cheek while the right shoulder crosses.
+        // Drop the lead fist while winding up, then bring it back as the shoulder turns.
         if (side<0)
         {
-            var guard=BoxGuard(-1)+new FVector(-3*load-4*hit,1.1*load+.55*hit,2*load+.55*hit-2.2*pass);
+            double drop=chargedSlap ? RampLab(SlapClock,0,.134)-RampLab(SlapClock,SlapRelease+.016,SlapContact) : 0;
+            var guard=BoxGuard(-1)+new FVector(-3*load-4*hit,1.1*load+.55*hit,2*load-17*drop+.55*hit-2.2*pass);
             return new LabHand(guard,.08,0,-1.38,1,0,0);
         }
-        var wrist=BoxGuard(1)+new FVector(-3*load+13*hit,10*load-8*hit-13*pass,7*load+8*hit-4*pass);
+        var wrist=BoxGuard(1)+new FVector(-3*load+13*hit,10*load-8*hit-13*pass,7*load+6*SlapLift+8*hit-4*pass);
         return new LabHand(wrist,.08,SlapOpen,-1.38+.78*load+.86*hit,1-SlapOpen,0,0);
     }
 
@@ -99,10 +102,17 @@ public partial class ARegionLoopDirector
         double u=Math.Clamp((time-SlapRelease)/(SlapContact-SlapRelease),0,1);
         double approach=u*u;
         double sweep=approach*(1-RampLab(time,.39,.57));
+        // The hold timer clamps when charged. Use the live pose clock for a
+        // small uneven tremor and damp it before the hand gets to the cheek.
+        double lift=SlapLift;
+        double effort=lift*RampLab(fistHold,.23,FistChargeTime)*(1-RampLab(time,SlapRelease,.218));
+        double wave=labTime*Math.Tau;
+        double shake=effort*(.71*Math.Sin(9.3*wave)+.29*Math.Sin(13.1*wave));
+        double flex=effort*Math.Sin(11.7*wave+.7);
         var fore=new FVector(.57+.46*sweep,-.13-.42*sweep-.57*pass,.91-.44*sweep-.38*pass);
         Aim("lowerarm_r","hand_r",fore,seat);
         var along=FVector.Normalize(new FVector(.48+.53*sweep-.64*pass,
-            -.08+.02*load-.06*sweep-1.03*pass,1-.65*sweep-.28*pass));
+            -.08+.02*load-.06*sweep-1.03*pass+.031*shake,1-.65*sweep-.28*pass+.025*flex));
         var edge=FVector.Normalize(new FVector(-along.Z,-.17-.57*load+.20*pass,along.X+.58*pass));
         var inward=FVector.Normalize(FVector.Cross(along,edge));
         AlignKnuckles(arms,1,"hand_r",along,edge,seat);
@@ -118,7 +128,8 @@ public partial class ARegionLoopDirector
         Aim("thumb_02_r","thumb_03_r",along-edge*.13+inward*.12,spread);
 
         var palm=Joint("hand_r")+(Joint("middle_01_r")-Joint("hand_r"))*.58+view.RotateVector(inward)*1.25;
-        var arc=new FVector(depth,half*(.405+.195*load),half*(-.24+.079*load));
+        var arc=new FVector(depth+.19*flex,half*(.405+.195*load-.062*lift)+.36*flex,
+            half*(-.24+.079*load+.241*lift)+.48*shake);
         if (approach>0)
         {
             var target=LabRipostePoint(SlapCheek(),depth);

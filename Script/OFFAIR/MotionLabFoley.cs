@@ -49,6 +49,9 @@ public partial class ARegionLoopDirector
         punchSleeve=PlayBoxSound(LabFoley.Sleeve,gain,pitch);
     }
 
+    // Match the +5.34 dB audition on clean strikes only, before the game mix.
+    private const float PunchContactGain=1.85f;
+
     private void PlayLabFoley(LabFoley kind,float gain,float pitch)
     {
         StopPunchSleeve();
@@ -61,6 +64,8 @@ public partial class ARegionLoopDirector
                 if (SystemLibrary.IsValid(sound)) sound.FadeOut(.025f,0);
             movementSounds.Clear();
         }
+        if (kind is LabFoley.Jab or LabFoley.Hook or LabFoley.Body or LabFoley.Heavy)
+            gain*=PunchContactGain;
         PlayBoxSound(kind,gain,pitch);
     }
 

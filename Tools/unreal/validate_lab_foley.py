@@ -31,6 +31,7 @@ def run():
     # A completed one-shot can remain in the UObject list until GC.
     # Count each component once across idle frames and Backspace resets.
     seen = set()
+    mechanical = []
 
     def collect(frames, presses, releases):
         events = []
@@ -48,6 +49,9 @@ def run():
                     if not wave:
                         continue
                     cue = wave.get_name()
+                    if cue == 'S_LabGuardServo' or cue.startswith('S_LabReact'):
+                        seen.add(comp.get_path_name())
+                        mechanical.append([i, cue, prop('LabStance')])
                     if cue.startswith(('S_LabBox', 'S_LabPak', 'S_LabFoley')):
                         seen.add(comp.get_path_name())
                         events.append([i, cue, prop('LabStance')])
@@ -85,6 +89,7 @@ def run():
     check('One loaded follow-up and no catch step',
           sounds(charged) == ['SleeveA', 'JabA', 'SleeveB', 'HeavyA']
           and prop('LabSentryHealth') == 54, [charged, prop('LabSentryHealth'), prop('Health')])
+    check('No motor or metallic layers on contact, stagger or wind-up', not mechanical, mechanical)
 
 
 if __name__ == '__main__':

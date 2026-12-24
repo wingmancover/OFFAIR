@@ -210,7 +210,6 @@ public partial class ARegionLoopDirector
         {
             if (LabArena && opponent==leadGuard) Tactic(Duel.Close);
             else Tactic(Duel.Watch,gap<135 ? .32 : .44+.18*Random.Shared.NextDouble());
-            if (labServoCue?.Value is { } servo) UGameplayStatics.SpawnSound2D(servo,.37f,.82f);
         }
         opponent.DuelAge+=dt;
         bool due=opponent.DuelAge>=opponent.DuelDuration;

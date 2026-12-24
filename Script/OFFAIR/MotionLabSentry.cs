@@ -166,8 +166,6 @@ public partial class ARegionLoopDirector
             _=>interrupt ? .28 : opponent.FlinchDuration
         };
         ReactLab(reaction,duration);
-        if (melee && (power || counter || PowerCross || CurvedPunch) && labServoCue?.Value is { } joint)
-            UGameplayStatics.SpawnSound2D(joint,PowerCross || power ? .15f : .085f,.83f);
         if (reaction==LabReaction.SnapDrive)
         {
             // Keep the travel on the struck guard even if the player changes targets.
@@ -251,9 +249,9 @@ public partial class ARegionLoopDirector
             opponent.DriveContactFrame=0;
             StartHammerWarning();
         }
-        else if (beat.Heavy && labServoCue?.Value is { } servo)
-            UGameplayStatics.SpawnSound2D(servo,.46f,beat.Move==GuardMove.PlantedHeel ? 1.18f : .91f);
-        else if (LabPlainAttack && labServoCue?.Value is { } prepare)
+        else if (beat.Heavy && labStepCue?.Value is { } step)
+            UGameplayStatics.SpawnSound2D(step,.46f,beat.Move==GuardMove.PlantedHeel ? 1.18f : .91f);
+        else if (LabPlainAttack && labStepCue?.Value is { } prepare)
             UGameplayStatics.SpawnSound2D(prepare,.32f,opponent.Beat==2 ? .84f : 1.1f);
     }
 

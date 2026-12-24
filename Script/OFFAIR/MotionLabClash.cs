@@ -149,7 +149,6 @@ public partial class ARegionLoopDirector
         {
             contactStop=.155;
             StartLabImpact(LabImpact.Clash,1);
-            PlayShell(LabShell.Heavy,.22f,.75f);
             StartLabSparks(ClashPoint,-ClashAxis);
             bodyMotion?.Impulse(1.24);
         }
@@ -169,7 +168,6 @@ public partial class ARegionLoopDirector
         {
             contactStop=.128;
             StartLabSparks(labManny.GetSocketLocation("head")+ClashAxis*5,-ClashAxis);
-            PlayShell(LabShell.Head,.16f,.8f);
             StartLabImpact(LabImpact.Slam,1);
             bodyMotion?.Impulse(1.28);
         }
@@ -191,7 +189,7 @@ public partial class ARegionLoopDirector
         labManny!.PlayAnimation(labClashClip!.Value!,false);
         labManny.Stop();
         labManny.SetPosition(1,false);
-        if (labServoCue?.Value is { } cue) UGameplayStatics.SpawnSound2D(cue,.57f,.78f);
+        if (labStepCue?.Value is { } cue) UGameplayStatics.SpawnSound2D(cue,.57f,.78f);
     }
 
     private void AdvanceLabClash(double delta,bool facing)

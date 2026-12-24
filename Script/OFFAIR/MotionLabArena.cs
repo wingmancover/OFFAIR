@@ -66,7 +66,7 @@ public partial class ARegionLoopDirector
             RemovePracticeBag();
             ArenaLive=true;
             arenaAge=0;
-            if (labServoCue?.Value is { } sound) UGameplayStatics.PlaySound2D(sound,.52f,.88f);
+            if (labStepCue?.Value is { } sound) UGameplayStatics.PlaySound2D(sound,.52f,.88f);
         }
 
         if (!LabSettingsOpen) arenaAge+=dt;

@@ -157,7 +157,7 @@ public partial class ARegionLoopDirector
     private bool WaitForBlindAttack(double dt)
     {
         if (!AdaptiveGuard || Math.Abs(GuardBearing(opponent))<=80) return false;
-        if (blindTell==0 && labServoCue?.Value is { } sound)
+        if (blindTell==0 && labStepCue?.Value is { } sound)
             UGameplayStatics.SpawnSound2D(sound,.82f,.74f);
         blindTell+=dt;
         return blindTell<BlindLead;

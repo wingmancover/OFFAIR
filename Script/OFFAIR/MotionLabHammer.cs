@@ -134,7 +134,7 @@ public partial class ARegionLoopDirector
         labManny!.PlayAnimation(cast,false);
         labManny.Stop();
         labManny.SetPosition(0,false);
-        if (labServoCue?.Value is { } cue) UGameplayStatics.SpawnSound2D(cue,.65f,.66f);
+        if (labStepCue?.Value is { } cue) UGameplayStatics.SpawnSound2D(cue,.65f,.66f);
         return true;
     }
 
@@ -186,12 +186,12 @@ public partial class ARegionLoopDirector
         double from=labStrikeAge;
         double t=labStrikeAge=Math.Min(HammerEnd,from+delta);
         if (!labSentryDown) labManny!.SetPosition((float)Math.Min(t,2.70),false);
-        if (from<.17 && t>=.17) PlayShell(LabShell.Block,.49f,1.08f);
+        if (from<.17 && t>=.17) PlayBoxSound(LabFoley.Block,.49f,1.08f);
         if (from<.55 && t>=.55)
         {
             // Catch the weight first, then drive off the planted leg.
             bodyMotion?.Impulse(.49);
-            PlayShell(LabShell.Body,.65f,.74f);
+            PlayBoxSound(LabFoley.Body,.65f,.74f);
         }
         if (from<.72 && t>=.72 && labJabAir?.Value is { } air)
             UGameplayStatics.SpawnSound2D(air,.89f,.68f);
@@ -199,7 +199,6 @@ public partial class ARegionLoopDirector
         {
             contactStop=.048;
             GroundImpact(1.48,.59f);
-            PlayShell(LabShell.Heavy,.19f,.71f);
             StartLabImpact(LabImpact.Upper,1,LabFoley.Body);
             StartLabSparks(CastPoint(0,-36,10),GroundForward);
         }
@@ -219,7 +218,6 @@ public partial class ARegionLoopDirector
             contactStop=.120;
             GroundImpact(1.72,.61f);
             LabPulse=.18f;
-            PlayShell(LabShell.Heavy,.14f,.71f);
             StartLabImpact(LabImpact.Slam,1);
             DropLabSentry(axis,hold:true);
         }

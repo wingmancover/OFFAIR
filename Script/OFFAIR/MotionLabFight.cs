@@ -468,7 +468,7 @@ public partial class ARegionLoopDirector
             if (!wasLoaded && FistLoaded)
             {
                 bodyMotion?.Impulse(.24);
-                PlayShell(LabShell.Block,.22f,.76f);
+                if (MovementCues.Count==6) PlayLabMovement(MovementCues[5],.22f,.76f);
             }
             return true;
         }

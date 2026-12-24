@@ -9,9 +9,7 @@ public partial class ARegionLoopDirector
 {
     private enum LabReaction { Left, Right, Body, Lift, Stumble, Heavy, Slam, Open, Fault,
         SnapJab, SnapCross, SnapHookL, SnapHookR, SnapSwingL, SnapSwingR, SnapDrive }
-    private enum LabShell { Head, Body, Lift, Palm, Heavy, Block, Fault }
     private readonly Dictionary<LabReaction,TStrongObjectPtr<UAnimSequence>> labReactions=new();
-    private readonly Dictionary<LabShell,TStrongObjectPtr<USoundBase>> labShellSounds=new();
 
     private void LoadLabReactions()
     {
@@ -19,11 +17,6 @@ public partial class ARegionLoopDirector
         {
             string name="AS_LabReact"+kind;
             labReactions[kind]=new(StaticLoadObject<UAnimSequence>($"/Game/OFFAIR/MotionLab/{name}.{name}"));
-        }
-        foreach (var kind in Enum.GetValues<LabShell>())
-        {
-            string name="S_LabReact"+kind;
-            labShellSounds[kind]=new(StaticLoadObject<USoundBase>($"/Game/OFFAIR/MotionLab/{name}.{name}"));
         }
     }
 
@@ -61,12 +54,6 @@ public partial class ARegionLoopDirector
         if (pendingFall is null) contactStop=0;
     }
 
-    private void PlayShell(LabShell shell,float volume,float pitch=1)
-    {
-        if (labShellSounds[shell].Value is { } cue)
-            UGameplayStatics.SpawnSound2D(cue,volume,pitch);
-    }
-
     private void ReactLab(LabReaction reaction,double seconds)
     {
         opponent.PalmTravel=default;
@@ -90,7 +77,6 @@ public partial class ARegionLoopDirector
         }
         if (opponent.FaultAge==0 || (int)(opponent.FaultAge/1.7)!=(int)((opponent.FaultAge+dt)/1.7))
         {
-            PlayShell(LabShell.Fault,opponent.FaultAge==0 ? .6f : .23f);
             StartLabSparks(labManny!.GetSocketLocation("upperarm_l"),
                 MathLibrary.GetRightVector(labSentry!.ActorRotation));
         }
@@ -128,7 +114,6 @@ public partial class ARegionLoopDirector
         contactStop=Math.Max(0,stop-(labStrikeAge-LabStrikeContact));
         labStrikeAge=LabStrikeContact;
         if (!blocked && !armour && stringLeft>0) nextHitBeat=(hitBeat+1)%4;
-        if (armour && !blocked) PlayShell(LabShell.Block,.22f);
         if (!blocked && !armour) StartLabSparks(PunchTarget,spot-forward*8,forward);
     }
 

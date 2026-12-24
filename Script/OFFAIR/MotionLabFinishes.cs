@@ -145,14 +145,14 @@ public partial class ARegionLoopDirector
             };
             if (Crossed(touch))
             {
-                PlayShell(labRearFinish ? LabShell.Body : LabShell.Block,labRearFinish ? .26f : .53f,1.16f);
+                PlayBoxSound(labRearFinish ? LabFoley.Body : LabFoley.Block,labRearFinish ? .26f : .53f,1.16f);
                 bodyMotion?.Impulse(labRearFinish ? .18 : .35);
                 contactStop=labRearFinish ? .024 : .044;
             }
             if (currentFinish==FinishMove.DoublePalm && Crossed(22))
-                PlayShell(LabShell.Block,.37f,.93f);
+                PlayBoxSound(LabFoley.Block,.37f,.93f);
             if (InchFinish && Crossed(InchTouch))
-                PlayShell(LabShell.Body,.28f,.84f);
+                PlayBoxSound(LabFoley.Body,.28f,.84f);
             if (Crossed(InchFinish ? InchDriveStart : LastContact-6))
                 StartPunchSleeve(labRearFinish ? .14f : InchFinish ? .42f : .35f,
                     currentFinish==FinishMove.FrontKick ? .72f : .92f);
@@ -170,7 +170,7 @@ public partial class ARegionLoopDirector
                     _=>("spine_03",finishAxis*1.05+side*.21-up*.22,.092,.78f)
                 };
                 contactStop=stop;
-                if (labRearFinish) PlayShell(LabShell.Fault,.61f,pitch);
+                if (labRearFinish) PlayBoxSound(LabFoley.Body,.61f,pitch);
                 else PlayLabFoley(target=="neck_01" ? LabFoley.Heavy : LabFoley.Body,1f,.86f+pitch*.13f);
                 StartLabSparks(labManny!.GetSocketLocation(target)-finishAxis*9,finishAxis);
                 bodyMotion?.Impulse(labRearFinish ? .88 : currentFinish==FinishMove.ShortPunch ? 1.62 : 1.34);

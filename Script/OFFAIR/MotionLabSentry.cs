@@ -142,8 +142,7 @@ public partial class ARegionLoopDirector
         GuardWasHit(melee && !counter && !power);
         var reaction=!melee ? LabReaction.Body : LabAirStrike ? LabReaction.Slam
             : brokeGuard ? LabReaction.Open
-            : counter || power ? LabReaction.Heavy : ShortDrive ? LabReaction.Stumble
-            : HandCut ? LabReaction.Body : PalmLift ? LabReaction.Lift
+            : counter || power ? LabReaction.Heavy : PowerCross ? LabReaction.Stumble
             : FormStrike ? (labStrikeSide>0 ? LabReaction.Left : LabReaction.Right)
             : FVector.Dot(across,MathLibrary.GetForwardVector(labSentry!.ActorRotation))<0
                 ? LabReaction.Left : LabReaction.Right;
@@ -160,8 +159,8 @@ public partial class ARegionLoopDirector
         }
         double duration=reaction switch
         {
-            // Let the rising palm open the shoulders before the final drive.
-            LabReaction.Lift=>HoldingGuard ? .153 : .48,
+            // Keep the guard decision on the third contact, now the hook.
+            _ when melee && LeadHook=>HoldingGuard ? .153 : .48,
             LabReaction.Stumble=>.43,
             LabReaction.Open=>.56, LabReaction.Slam=>.38, LabReaction.Heavy=>counter ? .46 : power ? .39 : .34,
             _=>interrupt ? .28 : opponent.FlinchDuration

@@ -110,7 +110,7 @@ def run():
     start = snapshot()
     yield from tap('LeftMouseButton',.055)
     jab = displacement(start)
-    check('Right jab reaches the shadow',jab[2]>10 and prop('LabStance')=='R JAB',jab)
+    check('Left jab reaches the shadow',jab[1]>10 and prop('LabStance')=='L JAB',jab)
     yield from shot('shadow-jab')
     yield from play_time(.7)
     down('LeftMouseButton',True)

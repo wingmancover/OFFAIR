@@ -1,5 +1,15 @@
 # 双房间改图副本
 
+## 2026-12-23 · 拳击站架和四拳普攻
+
+本次只改隔离测试场[拳击动作和反馈](../engineering/first-person-motion.md)，保留原伤害、距离、输入和处决。没有保存地图、修改共享资产或引入跨局状态。
+
+- [普通攻击和受击](../../Tools/unreal/validate_lab_reactions.py) 57 项。备战时左腕比右腕前伸 8 cm。挥空、打实连点都是左刺拳、右直拳、左平勾、右重直拳。四次打实后守卫依次剩 86、68、48、20 点血，末拳在空旷地面击退 60 cm。检查两腕对齐、另一手护脸、弧线、命中停顿、蓄力衔接、红光和重开。初次量下沉时已松开左键，漏掉了起手。改到按键前取基准，实测末拳视点下沉约 4.8 cm，打实时相对基准前移约 10 cm。
+- [沙袋](../../Tools/unreal/validate_lab_dummy.py) 27 项和[影子与身体](../../Tools/unreal/validate_lab_world.py) 37 项。两轮连招检查出手顺序、闪光与沙袋固定，另检查世界模型左刺拳和切换视角。五人擂台单独固定对手和站位，以脚本连点四次录取 91 帧第一人称画面，逐次核对出拳与掉血对应的画面。
+- [闪避和跳击](../../Tools/unreal/validate_lab_slip.py) 206 项、[处决与围绳击退](../../Tools/unreal/validate_lab_finishes.py) 183 项、[左手设备](../../Tools/unreal/validate_lab_abilities.py) 69 项、[三人遭遇](../../Tools/unreal/validate_lab_squad.py) 86 项、[五人擂台](../../Tools/unreal/validate_melee_arena.py) 81 项。八组共 746 项通过。回归后将两处脚本的旧拳名同步到注释与检查名称，校验过输入、时序及断言条件未变。
+
+Windows UE 5.8.3，.NET SDK 10.0.403。托管编译与编辑器热重载成功。上述验证为固定 60 Hz 离屏 PIE，未做人工键鼠、打包或 macOS 验证。编译仍有原有的 CS8604，离屏启动阶段仍记录两条 LogAutomationTest Condition failed。
+
 ## 2026-12-23 · 拍手直冲、横切、托掌和沉身短拳
 
 改动限隔离版的[四段普攻](../engineering/first-person-motion.md)。没有保存地图、改共享骨架或调整攻击距离和伤害。拍拨只驱动手部动作，重开清掉取样、连招与命中停顿。

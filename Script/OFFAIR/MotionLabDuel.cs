@@ -168,7 +168,7 @@ public partial class ARegionLoopDirector
             !InGuardArc(forward) || !LookingAtLabAttack(forward)) return false;
         // The last fist can be queued with its entire 260 ms wind-up left.
         // Wait for the drive so its contact falls inside the 225 ms slip.
-        if (ShortDrive && LabStrikeContact-labStrikeAge>.18) return false;
+        if (PowerCross && LabStrikeContact-labStrikeAge>.18) return false;
         var start=labSentry!.ActorLocation;
         var side=flank*labStrikeSide;
         opponent.SlipStep=side*.87-forward*.49;

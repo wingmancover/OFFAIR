@@ -48,9 +48,9 @@ public partial class ARegionLoopDirector
     private double labJabFlow;
     private bool labCounterStrike, labRebounded, labWaitForAimUp;
     private double LabStrikeContact => LabAirStrike ? labAirContact : LabUpper ? UpperContact : powerFist ? PowerContact
-        : !FormStrike ? JabContact : ShortDrive ? .260 : PalmLift ? .155 : HandCut ? .140 : .100;
+        : !FormStrike ? JabContact : PowerCross ? .260 : LeadHook ? .155 : RearCross ? .140 : .100;
     private double LabStrikeLength => LabAirStrike ? labAirContact+AirRecovery : LabUpper ? UpperLength : powerFist ? PowerLength
-        : !FormStrike ? JabLength : ShortDrive ? .465 : PalmLift ? .285 : HandCut ? .270 : .240;
+        : !FormStrike ? JabLength : PowerCross ? .465 : LeadHook ? .285 : RearCross ? .270 : .240;
 
     // UE can report both mouse buttons up for a single sample as one is released.
     // Require two up samples before the other held button can produce another edge.
@@ -80,7 +80,7 @@ public partial class ARegionLoopDirector
         : LabClashActive ? ClashStance : labStrikeSide!=0
         ? windingFist && fistHold>.1 ? FistLoaded ? "CHARGED" : "CHARGING" : powerFist ? "HEAVY"
         : LabAirStrike ? "JUMP STRIKE" : labCounterStrike ? "COUNTER" : fistBeat switch
-            { 1=>"L CUT", 2=>"R PALM", 3=>"L SHORT", _=>"R JAB" }
+            { 1=>"R CROSS", 2=>"L HOOK", 3=>"R DRIVE", _=>FormStrike ? "L JAB" : "R JAB" }
         : slowLeft>0 ? "PERFECT" : labDodgeReturning ? "STEP IN" : slipAge<SlipLength ? "DODGE" : labGuard>.5 ? "READY" : null;
 
     public override void EndPlay(EEndPlayReason endPlayReason)
@@ -424,16 +424,15 @@ public partial class ARegionLoopDirector
             labStrikeSide=1;
             labAirContact=.14+.22*RampLab(player!.CharacterMovement.Velocity.Z,-290,310);
         }
-        else labStrikeSide=fistBeat%2==0 ? 1 : -1;
-        SampleLeadCheck();
-        if (!airborne && !windingFist && !ShortDrive) PlayLabSwing();
+        else labStrikeSide=LabLeftOccupied || fistBeat%2!=0 ? 1 : -1;
+        if (!airborne && !windingFist && !PowerCross) PlayLabSwing();
     }
 
     private void PlayLabSwing()
     {
         if (labJabAir?.Value is { } air)
-            UGameplayStatics.SpawnSound2D(air,powerFist || labCounterStrike || ShortDrive ? .73f : .52f,
-                powerFist || labCounterStrike ? .79f : ShortDrive ? .74f : HandCut ? 1.12f : PalmLift ? .89f : .965f+labStrikeSide*.035f);
+            UGameplayStatics.SpawnSound2D(air,powerFist || labCounterStrike || PowerCross ? .73f : .52f,
+                powerFist || labCounterStrike ? .79f : PowerCross ? .74f : RearCross ? .92f : LeadHook ? .81f : FormStrike ? 1.06f : .965f+labStrikeSide*.035f);
     }
 
     private bool WindLabFist(double dt,bool airborne,FVector toBody)
@@ -459,10 +458,12 @@ public partial class ARegionLoopDirector
 
         windingFist=false;
         powerFist=FistLoaded;
+        // Both hands have already moved to the same loaded pose on hold.
+        if (powerFist) labStrikeSide=1;
         // Credit a quick tap's anticipation, but never step past contact on release.
         labStrikeAge=powerFist ? 0 : fistHold>.10 ? .05 : Math.Min(FormStrike ? .055 : .08,fistHold);
         HearLabNoise(200);
-        if (!ShortDrive) PlayLabSwing();
+        if (!PowerCross) PlayLabSwing();
         // At low frame rates this tick can also land the punch. Give the guard
         // its one visible follow-up decision before resolving that contact.
         if (opponent.HasSight && toBody.Length()>1 && !powerFist)
@@ -477,8 +478,8 @@ public partial class ARegionLoopDirector
     {
         double previous=labStrikeAge;
         labStrikeAge+=delta;
-        // The short punch releases after the weight shift.
-        if (ShortDrive && previous<.167 && labStrikeAge>=.167) PlayLabSwing();
+        // The last cross releases after the weight shift.
+        if (PowerCross && previous<.167 && labStrikeAge>=.167) PlayLabSwing();
         if (LabAirStrike && previous<labAirContact*.56 && labStrikeAge>=labAirContact*.56
             && labJabAir?.Value is { } sweep)
             UGameplayStatics.SpawnSound2D(sweep,.74f,.82f);
@@ -507,16 +508,15 @@ public partial class ARegionLoopDirector
                 if (arenaBag is not null) PracticeHits++;
                 else HitLabSentry(forward,across,melee:true,brokeGuard:powerFist && LabSentryGuarding && InGuardArc(toBody));
                 StartLabImpact(LabAirStrike ? LabImpact.Slam : labCounterStrike ? LabImpact.Upper :
-                    powerFist ? LabImpact.Drive : ShortDrive ? LabImpact.Short :
-                    HandCut ? LabImpact.Cut : PalmLift ? LabImpact.Lift :
+                    powerFist ? LabImpact.Drive : PowerCross ? LabImpact.PowerCross :
+                    RearCross ? LabImpact.Cross : LeadHook ? LabImpact.Hook :
                     FormStrike ? LabImpact.Straight : LabImpact.Jab,labStrikeSide);
                 bodyMotion?.Impulse(LabAirStrike ? .95 : labCounterStrike || powerFist ? 1.15 :
-                    ShortDrive ? 1.18 : PalmLift ? .76 : HandCut ? .62 : FormStrike ? .42 : .54);
+                    PowerCross ? 1.24 : LeadHook ? .95 : RearCross ? .81 : FormStrike ? .53 : .54);
                 LabPulse=labCounterStrike || LabAirStrike || powerFist ? .18f : .095f;
             }
         }
         if (labStrikeAge<LabStrikeLength) return;
-        leadCheck=null;
         ClearFistWind();
         labAirContact=0;
         labStrikeSide=0;
@@ -556,22 +556,22 @@ public partial class ARegionLoopDirector
         if (!LabUpper)
         {
             double shoulder = JabReach(FistPoseTime);
-            offset+=(-forward*2.6+right*(labStrikeSide*1.8)-new FVector(0,0,1.4))*FistCoil;
+            offset+=(-forward*2.6+right*((BoxingPose ? 1 : labStrikeSide)*1.8)-new FVector(0,0,1.4))*FistCoil;
             if (powerFist) offset+=forward*(3.4*shoulder);
             bodyEye.FieldOfView-=(float)(3.2*FistCoil);
             double load=JabLoad*(FormStrike ? .3 : 1);
             offset+=(-forward*1.6+right*(1.3*labStrikeSide))*load;
             if (FormStrike)
             {
-                // Keep the head clear as the cut descends and the palm rises.
                 double press=FormDrive*(labRebounded ? 1-.6*RampLab(FistPoseTime,JabContact,.16) : 1);
+                double weight=.73*press+.27*FormWeight;
                 double coil=FormGather;
-                offset+=forward*((ShortDrive ? 9 : 3)*(.76*press+.24*FormWeight)-2.5*coil)
-                    -right*(labStrikeSide*((ShortDrive ? 1.95 : .48)*press-.86*coil));
-                if (HandCut) offset+=right*(2.7*press)-new FVector(0,0,2.8*press);
-                if (PalmLift) offset.Z+=2.2*press-2*JabLoad;
-                offset.Z-=4.5*coil+(ShortDrive ? 1.2 : 0)*press;
-                bodyEye.FieldOfView-=(float)(1.7*coil);
+                double travel=PowerCross ? 10 : RearCross ? 6.4 : LeadHook ? 3.2 : 3.6;
+                double pivot=LeadHook ? 4.4 : PowerCross ? 2.7 : RearCross ? 1.8 : .62;
+                offset+=forward*(travel*weight-3*coil)
+                    +right*(labStrikeSide*(2.1*coil-pivot*press));
+                offset.Z-=5.1*coil+(PowerCross ? 1.6 : LeadHook ? .5 : .2)*press;
+                bodyEye.FieldOfView-=(float)(1.9*coil);
             }
             else offset+=(forward*(5.6+1.2*labJabFlow)-right*(labStrikeSide*(2+.6*labJabFlow)))*shoulder;
             return;
@@ -641,25 +641,6 @@ public partial class ARegionLoopDirector
         void Fist(int side,FName hand,FName thumb)
         {
             if (PairedFinish && OpenFinishHand(side)>.1) return;
-            double ready=ReadyPalm(side);
-            if (ready>.1)
-            {
-                // Float the lead palm slightly up. The rear hand cuts across the
-                // chest towards the inside of the lead arm, below the sightline.
-                var axis=side<0 ? new FVector(1,.13,.62) : new FVector(.49,-.91,.94);
-                var thumbEdge=side<0 ? new FVector(0,-.55,1) : new FVector(-.28,0,1);
-                OrientLabPalm(arms,side,hand,axis,thumbEdge,ready*close);
-                var direction=FVector.Normalize(Joint(side<0 ? "middle_01_l" : "middle_01_r")-Joint(hand));
-                var radial=FVector.Normalize(Joint(side<0 ? "index_01_l" : "index_01_r")
-                    -Joint(side<0 ? "pinky_01_l" : "pinky_01_r"));
-                ShapeOpenHand(arms,side,direction,radial,ready*close,true);
-            }
-            if (FormOpen(side)>.1 || ready>.1)
-            {
-                var size=arms.GetBoneScaleByName(hand,space);
-                arms.SetBoneScaleByName(hand,size*(1-(.14+.055*ready)*close),space);
-                return;
-            }
             var digits = side<0 ? leftDigits : rightDigits;
             var palm = FVector.Normalize(Joint(digits[1].Base)-Joint(hand));
             var edge = Joint(digits[0].Base)-Joint(digits[3].Base);
@@ -668,6 +649,7 @@ public partial class ARegionLoopDirector
             double squeeze = PairedFinish ? .82 : ChainFists ? .74
                 : LabAirStrike ? (side>0 ? .85 : .35)
                 : HammerHands || LabClashActive ? 0
+                : BoxingPose ? .66+(labStrikeSide==side ? .34*JabLine(FistPoseTime) : 0)
                 : labStrikeSide==side && !LabUpper ? JabLine(FistPoseTime) : 0;
             for (int i=0;i<digits.Count;i++)
             {
@@ -676,16 +658,17 @@ public partial class ARegionLoopDirector
             }
             Turn(thumb,hinge,ChainFists || PairedFinish ? -.24 : -.145);
             if (squeeze>0) Turn(thumb,palm,side*.155*squeeze);
-            if (FormStrike && squeeze>0)
+            if (BoxingPose && !PairedFinish && !StandingChain && squeeze>0)
             {
-                Turn(thumb,palm,side*.21*squeeze);
+                Turn(thumb,palm,side*.13*squeeze);
                 Turn(thumb,hinge,.10*squeeze);
             }
             // The owner-only mesh gets a fresh pose each frame. Preserve its wrist pivot.
             var scale = arms.GetBoneScaleByName(hand,space);
             double extension=labStrikeSide==side && !labCounterStrike
                 ? (LabAirStrike ? AirDrive-AirReset : JabLine(FistPoseTime)) : 0;
-            arms.SetBoneScaleByName(hand,scale*(1-(ChainFists || PairedFinish ? .17 : .10+.08*extension)*close),space);
+            double reduction=ChainFists || PairedFinish ? .17 : BoxingPose ? .18 : .10+.08*extension;
+            arms.SetBoneScaleByName(hand,scale*(1-reduction*close),space);
         }
         if (HammerHands)
         {
@@ -701,7 +684,7 @@ public partial class ARegionLoopDirector
         }
         if (PairedFinish || StandingChain || !LabLeftOccupied || LabNeedsBothHands) Fist(-1,"hand_l","thumb_01_l");
         Fist(1,"hand_r","thumb_01_r");
-        if ((FormStrike && FistCoil<1) || (labStrikeSide==0 && LinkedGuard>0))
+        if (BoxingPose && !PairedFinish && !StandingChain)
             AlignFormHands(arms,close);
         if (labStrikeSide==0 || LabAirStrike) return;
         // Translate the solved chain along the jab. The wrist stays neutral.
@@ -733,26 +716,6 @@ public partial class ARegionLoopDirector
         arms.SetBoneLocationByName(shoulder,Joint(shoulder)+shift,space);
     }
 
-    // Lead with a light left asking hand. The shorter right guard protects
-    // the centre. Release both into the existing strike, dodge or prop grip.
-    private double ReadyPalm(int side)
-    {
-        if (labGuard<=0 || !LabMeleeEquipped || LabLeftOccupied || LabDazed || LabFinishing
-            || LabCarryBusy || labClimbing || labDodgeReturning || RemoteActive || LabSliding
-            || LabAirStrike || labCounterStrike || LabSwitching) return 0;
-        // Keep the next hand in position between beats. Return to the open
-        // guard once the player pauses or the short punch finishes the exchange.
-        double pose=1-LinkedGuard;
-        if (labStrikeSide!=0)
-        {
-            if (!FormStrike || powerFist) return 0;
-            pose=(fistBeat==0 ? 1 : 1-labJabFlow)*(1-RampLab(FistPoseTime,0,.056))
-                +(ShortDrive ? RampLab(FistPoseTime,.19,JabLength) : 0);
-            pose*=1-FistCoil;
-        }
-        return pose*(1-DodgeSwing)*RampLab(labGuard,side<0 ? .20 : 0,side<0 ? 1 : .74);
-    }
-
     private LabHand PoseLabFight(LabHand pose,int side)
     {
         double amount = SmoothLab(labGuard);
@@ -782,8 +745,7 @@ public partial class ARegionLoopDirector
             {
                 // Change the elbow plane before extension, keeping the wrist stacked.
                 double ready = RampLab(t,0,.044)-RampLab(t,.205,JabLength);
-                double palm=fistBeat switch { 1=>-.82, 2=>.68, 3=>-1.18, _=>1.02 };
-                if (FormStrike) palm+=(-1.22-palm)*(1-FistCoil);
+                double palm=BoxingPose ? (LeadHook ? -.18 : -1.22) : 1.02;
                 brace += (palm-brace)*ready;
                 var reach=FistPath(t);
                 wrist += (reach-wrist)*(FormStrike ? 1 : JabLine(t));
@@ -795,30 +757,22 @@ public partial class ARegionLoopDirector
             double tuck = LabUpper ? RampLab(labStrikeAge,.018,.15)-RampLab(labStrikeAge,.46,UpperLength)
                 : JabReach(FistPoseTime)+.65*FistCoil;
             wrist += (chin+new FVector(-1.8,1.7-.75*labJabFlow,1.5+.55*labJabFlow)-wrist)*tuck;
-            if (FormStrike)
+            if (FormStrike || (BoxingPose && powerFist))
             {
-                var cover=CoverWrist(side,FistPoseTime);
-                wrist+=(cover-wrist)*(1-FistCoil);
-                brace+=(-1.45-brace)*FormOpen(side);
+                var cover=FormStrike ? CoverWrist(side,FistPoseTime) : BoxGuard(side);
+                wrist=cover+(LoadedWrist(side)-cover)*FistCoil;
             }
         }
-        else if (LinkedGuard>0)
-            wrist=LinkWrist(nextBeat,side);
-        wrist+=LabBrokenWrist(side);
-        double guardWeight=ReadyPalm(side);
-        double open=FormOpen(side);
-        double pitch=pose.Pitch;
-        if (guardWeight>0)
+        else if (BoxingPose)
         {
-            var guard=side<0 ? new FVector(36,17.4,-13.1+breath) : new FVector(25.5,7.1,-15.8+breath);
-            wrist+=(guard-wrist)*guardWeight;
-            brace+=((side<0 ? -1.45 : .30)-brace)*guardWeight;
-            open+=(1-open)*guardWeight;
-            pitch+=((side<0 ? .68 : .86)-pitch)*guardWeight;
+            var guard=BoxGuard(side);
+            wrist=guard+(LinkWrist(nextBeat,side)-guard)*LinkedGuard;
+            wrist.Z+=breath;
         }
+        wrist+=LabBrokenWrist(side);
         return pose with {
-            Pitch=pitch, Wrist=pose.Wrist+(wrist-pose.Wrist)*amount, Open=pose.Open+(open-pose.Open)*amount,
-            Brace=pose.Brace+(brace-pose.Brace)*amount, Fist=pose.Fist+(1-open-pose.Fist)*amount,
+            Wrist=pose.Wrist+(wrist-pose.Wrist)*amount, Open=pose.Open*(1-amount),
+            Brace=pose.Brace+(brace-pose.Brace)*amount, Fist=pose.Fist+(1-pose.Fist)*amount,
             Gesture=LabAirStrike ? pose.Gesture*(1-amount) : pose.Gesture
         };
     }

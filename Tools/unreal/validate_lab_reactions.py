@@ -44,80 +44,65 @@ def run():
     def punch(number,expected,save=False):
         prior=hp()
         start=clock()
+        # A tap holds for 80 ms. Measure from before the shoulder starts to load.
+        eye_start=lens.get_world_location()
         yield from tap('LeftMouseButton',0)
-        low=wrist('l')[2]
+        side='l' if number%2 else 'r'
+        rear='r' if side=='l' else 'l'
+        low=wrist(side)[2]
+        outside=0
+        dip=0
+        travel=0
         def joint(name):
             return arms.get_bone_location_by_name(name,u.BoneSpaces.WORLD_SPACE)
         def span(s):
             return (joint('middle_03_'+s)-joint('hand_'+s)).length()
-        check_out=0
-        open_span=0
         while hp()==prior and clock()-start<.33:
-            low=min(low,wrist('l')[2])
-            if number==1:
-                check_out=max(check_out,-wrist('l')[1])
-                open_span=max(open_span,span('l'))
+            low=min(low,wrist(side)[2])
+            delta=lens.get_world_location()-eye_start
+            dip=max(dip,-delta.z)
+            travel=max(travel,delta.dot(lens.get_forward_vector()))
+            outside=max(outside,-wrist('l')[1])
             yield 0
         check('Beat '+str(number),hp()==expected and prop('Health')==100,state())
         hit=clock()
-        side='r' if number%2 else 'l'
         first=wrist(side)
-        guard=wrist('l' if side=='r' else 'r')
+        guard=wrist(rear)
         elbow=joint('lowerarm_'+side)
         axis=joint('hand_'+side)-elbow
         palm=joint('middle_01_'+side)-joint('hand_'+side)
         line=axis.dot(palm)/max(.01,axis.length()*palm.length())
         edge=joint('index_01_'+side)-joint('pinky_01_'+side)
-        vertical=edge.dot(lens.get_up_vector())/max(.01,edge.length())
-        tip=joint('middle_03_'+side)-joint('hand_'+side)
-        if number in (1,4):
-            check('Stacked vertical fist '+str(number),line>.93 and vertical>.7 and span(side)<10.5,
-                  [line,vertical,span(side)])
-        elif number==2:
-            across=tip.dot(lens.get_right_vector())
-            check('Open cutting edge crosses the torso',line>.78 and across>9 and
-                  abs(tip.dot(lens.get_up_vector()))<5 and span(side)>11,[line,across,span(side),first])
+        knuckle=edge.dot(lens.get_up_vector())/max(.01,edge.length())
+        forward=axis.dot(lens.get_forward_vector())/max(.01,axis.length())
+        across=axis.dot(lens.get_right_vector())/max(.01,axis.length())
+        check('Closed fist aligned to forearm '+str(number),line>.95 and span(side)<10.5 and abs(knuckle)<.38,
+              [line,span(side),knuckle,forward,across])
+        check('Other fist protects the chin '+str(number),abs(guard[1])>9 and guard[2]>-12.5
+              and 15<guard[0]<26 and span(rear)<10.5, [guard,first,span(rear)])
+        if number==3:
+            check('Lead hook enters across the face',outside>18 and across>.83 and first[1]>-14,
+                  [outside,across,first])
         else:
-            rise=tip.dot(lens.get_up_vector())
-            check('Rising palm below the chin',line>.60 and rise>8 and span(side)>11,
-                  [line,rise,span(side),first])
-        rear='r' if side=='l' else 'l'
-        if number==1:
-            check('Left palm checks the incoming arm',open_span>11 and guard[1]<-12 and guard[0]>25,
-                  [guard,check_out,open_span])
-        else:
-            check('Support hand draws low on lift and high on cut and short punch '+str(number),
-                  (guard[2]<-10 if number==3 else guard[2]>-8) and abs(guard[1])>8 and
-                  guard[0]>28 and span(rear)>11, [guard,first,span(rear)])
+            check('Direct extension '+str(number),forward>.84 and first[0]>34,[forward,first])
         if number==4:
-            clearance=(joint('middle_03_r')-joint('middle_01_l')).dot(lens.get_right_vector())
-            check('Right palm leaves the short punch clear',clearance>6,clearance)
-            check('Coil then drive into the chest',low<first[2]-2 and first[0]>36,[low,first])
+            check('Drop and drive through the chest',low<first[2]-2 and dip>3 and travel>6 and first[0]>38,
+                  [low,dip,travel,first])
         if save:
             yield from shot('contact-'+str(number))
         cursor=pose()
         while abs(pose()-cursor)<.001 and clock()-hit<.15:
             yield 0
         elapsed=clock()-hit
-        target=(.040,.055,.067,.100)[number-1]
+        target=(.038,.058,.072,.100)[number-1]
         check('Local contact hold '+str(number),abs(elapsed-target)<.021 and rate()==1 and
               not pc.is_move_input_ignored() and not pc.is_look_input_ignored(),[elapsed,cursor,first,state()])
-        if number==2:
+        if number==3:
             furthest=first[1]
-            while clock()-hit<target+.082:
+            while clock()-hit<target+.10:
                 furthest=max(furthest,wrist('l')[1])
                 yield 0
-            check('Cut carries right after impact',furthest>first[1]+3,[first,furthest])
-        if number==3:
-            width=0
-            high=first[2]
-            while clock()-hit<target+.18:
-                high=max(high,wrist('r')[2])
-                width=max(width,(mesh().get_socket_location('hand_l')-mesh().get_socket_location('hand_r')).length())
-                yield 0
-            check('Palm carries upward and opens the guard',high>first[2]+2 and width>48,[first,high,width])
-            check('Left chambers and right stays open for last beat',span('l')<10.5 and span('r')>11,
-                  [span('l'),span('r')])
+            check('Hook carries inward on impact',furthest>first[1]+2.5,[first,furthest])
         if save:
             yield from shot('beat-'+str(number))
         while clock()-start<.38:
@@ -138,35 +123,35 @@ def run():
                     down('LeftMouseButton',i%5==0)
                 yield 0
                 move=prop('LabStance')
-                if move not in ('R JAB','L CUT','R PALM','L SHORT'): continue
+                if move not in ('L JAB','R CROSS','L HOOK','R DRIVE'): continue
                 if not samples or samples[-1][0]!=move:
                     samples.append([move,0,0,hp()])
                 entry=samples[-1]
                 # Measure the guard on the same frame as the striking wrist's
                 # furthest reach. The lead hand extends again during recovery.
-                pair=(wrist('r')[0],wrist('l')[0])
-                striking=0 if move.startswith('R ') else 1
+                pair=(wrist('l')[0],wrist('r')[0])
+                striking=0 if move.startswith('L ') else 1
                 if pair[striking]>entry[1+striking]:
                     entry[1:3]=pair
                 entry[3]=hp()
-                # Sample the full short punch, not the first tick past 30 cm.
+                # Sample the drive through contact.
                 if len(samples)==4 and entry[2]>36 and (miss or hp()==20): break
         finally:
             down('LeftMouseButton',False)
         check('Rapid clicks alternate both hands '+('on misses' if miss else 'on hits'),
-              [row[0] for row in samples[:4]]==['R JAB','L CUT','R PALM','L SHORT'] and
-              all(row[1+i%2]>35 and row[1+i%2]>row[2-i%2]+1 for i,row in enumerate(samples[:4]))
+              [row[0] for row in samples[:4]]==['L JAB','R CROSS','L HOOK','R DRIVE'] and
+              all(row[1+i%2]>(30 if i==2 else 35) and row[1+i%2]>row[2-i%2]+6 for i,row in enumerate(samples[:4]))
               and hp()==(100 if miss else 20),samples)
         if miss:
-            check('No outward palm check when swinging into space',samples[0][2]<26,samples[0])
+            check('Rear guard stays back on a miss',samples[0][2]<26,samples[0])
 
-    # Let the alert transition settle before measuring the open guard.
+    # Let the alert transition settle before measuring the boxing guard.
     yield from reset()
     yield from stage.until(lambda:prop('LabStance')=='READY',.45)
     yield from play_time(.08)
     left,right=wrist('l'),wrist('r')
-    check('Lead hand forward and higher than rear guard',left[0]>right[0]+8 and left[2]>right[2]+2
-          and left[1]<-6 and right[1]>6,[left,right])
+    check('Staggered boxing guard',left[0]>right[0]+5 and abs(left[2]-right[2])<4
+          and left[1]<-9 and right[1]>9,[left,right])
     for side in ('l','r'):
         def joint(name):
             return arms.get_bone_location_by_name(name+'_'+side,u.BoneSpaces.WORLD_SPACE)
@@ -180,19 +165,11 @@ def run():
         fore=joint('hand')-joint('lowerarm')
         along=joint('middle_01')-joint('hand')
         align=fore.dot(along)/(fore.length()*along.length())
-        check('Open fingers and supported wrist '+side,span.length()>12 and rise>6 and align>.82,
+        check('Closed fist and supported wrist '+side,span.length()<10.5 and align>.94,
               [round(x,2) for x in (span.length(),rise,align)])
-        # Test in camera space. The rear hand crosses the centre line only
-        # below the opponent's shoulders. Keep its fingers inside the frame.
         pos=[round(x,2) for x in (depth,lateral,height)]
-        if side=='l':
-            normal=(joint('index_01')-joint('pinky_01')).cross(along)
-            tilt=normal.dot(lens.get_up_vector())/normal.length()
-            check('Lead palm up and clear of aim',depth>42 and lateral<-.27*depth
-                  and height<-.09*depth and tilt>.25,pos+[round(tilt,2)])
-        else:
-            check('Rear guard crosses low towards lead arm',depth>24 and lateral<0
-                  and -.32*depth<height<-.16*depth,pos)
+        check('Guard stays on screen outside the centre '+side,depth>15 and
+              .23*depth<abs(lateral)<.85*depth and -.53*depth<height<.10*depth,pos)
     yield from shot('ready-centre')
     yield from mash(True)
     yield from mash(False)
@@ -202,14 +179,14 @@ def run():
     for n,health in enumerate([86,68,48,20],1):
         hands.append((yield from punch(n,health,True)))
     check('Ground punches carry well past the ready hand',min(w[0] for w in hands)>30,hands)
-    check('High opening, lower cut and rising palm above final strike',
-          hands[0][2]>hands[1][2]+2 and hands[2][2]>hands[3][2]+1.5 and
-          hands[1][1]<-3 and hands[2][1]>0,hands)
+    check('Straight punches flank the hook and finish lower',
+          hands[0][1]<0<hands[1][1] and hands[2][1]<hands[0][1]-2 and
+          hands[3][2]<hands[1][2]-2 and hands[3][0]>hands[2][0]+4,hands)
     yield from play_time(.95)
     landed=sentry().get_actor_location()
-    check('Short punch moves the actual guard back on clear floor',55<post.x-landed.x<65 and abs(landed.y-post.y)<3,
+    check('Heavy cross moves the actual guard back on clear floor',55<post.x-landed.x<65 and abs(landed.y-post.y)<3,
           [str(post),str(landed)])
-    check('Short punch leaves the player outside grapple reach','Finish' not in prop('PromptText'),state())
+    check('Heavy cross leaves the player outside grapple reach','Finish' not in prop('PromptText'),state())
     stage.pos(landed.x+112,landed.y)
     yield from play_time(.08)
     head=mesh().get_socket_location('head').z-post.z
@@ -237,7 +214,7 @@ def run():
         check('Can wind while the sentry is down',hp()==0 and prop('LabStance')=='CHARGED',state())
         yield from stage.until(lambda:hp()==100,5.5)
         check('Respawn cancels winding without releasing a jab',
-              prop('LabStance') not in ('R JAB','CHARGED','HEAVY'),state())
+              prop('LabStance') not in ('L JAB','R JAB','CHARGED','HEAVY'),state())
     finally:
         down('LeftMouseButton',False)
     yield from play_time(.2)
@@ -248,17 +225,17 @@ def run():
     down('LeftMouseButton',True)
     try:
         yield from play_time(.46)
-        loaded=wrist('l')
-        check('Second beat chambers the left fist',hp()==86 and prop('LabStance')=='CHARGED',
+        loaded=wrist('r')
+        check('Second beat chambers the right fist',hp()==86 and prop('LabStance')=='CHARGED',
               [loaded,state()])
     finally:
         down('LeftMouseButton',False)
     yield from play_time(.035)
-    start=wrist('l')
-    check('Release keeps the left wrist on its arc',max(abs(x-y) for x,y in zip(loaded,start))<4,
+    start=wrist('r')
+    check('Release keeps the right wrist on its arc',max(abs(x-y) for x,y in zip(loaded,start))<4,
           [loaded,start,state()])
     yield from play_time(.16)
-    check('Charged follow-up hits once',hp()==54 and prop('Health')==100,[wrist('l'),state()])
+    check('Charged follow-up hits once',hp()==54 and prop('Health')==100,[wrist('r'),state()])
 
     yield from reset()
     yield from tap('LeftMouseButton',.63)
@@ -280,11 +257,10 @@ def run():
     yield from play_time(.22)
     yield from tap('LeftMouseButton',0)
     yield from stage.until(lambda:hp()<100,.25)
-    cover=wrist('l')
-    span=(arms.get_bone_location_by_name('middle_03_l',u.BoneSpaces.WORLD_SPACE)-
-          arms.get_bone_location_by_name('hand_l',u.BoneSpaces.WORLD_SPACE)).length()
-    check('Red windup keeps the lead hand closed in cover',
-          hp()==86 and cover[0]<26 and span<10.5,[cover,span,state()])
+    cover=wrist('r')
+    span=(arms.get_bone_location_by_name('middle_03_r',u.BoneSpaces.WORLD_SPACE)-
+          arms.get_bone_location_by_name('hand_r',u.BoneSpaces.WORLD_SPACE)).length()
+    check('Red windup keeps rear fist in cover',hp()==86 and cover[0]<26 and span<10.5,[cover,span,state()])
     yield from play_time(.80)
     check('No free parry on red after a straight',prop('Health')==72,state())
 

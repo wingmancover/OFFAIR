@@ -574,7 +574,7 @@ def run():
         yield from tap('LeftMouseButton',.31)
         check('Standard blocks repeated jabs without slipping',
               hp()==before and prop('LabTactic')=='Catch' and prop('Health')==100,state())
-    # A buffered straight can start late behind the longer short punch. Measure
+    # A buffered straight can start late behind the longer final cross. Measure
     # from the last actual block, not from the buffered button press.
     yield from stage.until(lambda:mode()=='READY',.46)
     yield from stage.until(lambda:prop('LabTactic')!='Catch',.56)
@@ -604,7 +604,7 @@ def run():
     before=hp()
     origin=sentry().get_actor_location()
     for i in range(4):
-        # An input queued behind the short punch may start later. Sample each
+        # An input queued behind the final cross may start later. Sample each
         # frame so we never send another punch after the sidestep begins.
         yield from tap('LeftMouseButton',0)
         until=clock()+.30

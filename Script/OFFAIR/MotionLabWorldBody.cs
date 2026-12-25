@@ -351,7 +351,11 @@ public partial class ARegionLoopDirector
                     Limb("thigh_l","calf_l","foot_l",leftFoot+(MatPlant-leftFoot)*kick,
                         GroundForward-MatRight*.25,leftShoe);
                 var foot = arms.GetBoneLocationByName("foot_r",space);
-                var planted = UGameplayStatics.TransformWorldToFirstPerson(camera,foot,false);
+                // Undo the clash boot's depth offset along the eye ray, retaining
+                // the ankle-to-ball vector for the full-size leg and its shadow.
+                var planted = LabClashActive
+                    ? foot+(arms.GetBoneLocationByName("ball_r",space)-eye)*(1/ClashBootDepth-1)
+                    : UGameplayStatics.TransformWorldToFirstPerson(camera,foot,false);
                 var pose = new FQuat(arms.GetBoneRotationByName("foot_r",space));
                 var target=rightFoot+(planted-rightFoot)*kick;
                 if (labHammerCombo || LabClashActive)

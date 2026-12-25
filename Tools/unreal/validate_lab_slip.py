@@ -455,24 +455,41 @@ def run():
               and hp()==48 and mode()=='CLASH',[clock()-contact,state()])
         yield from stage.until(lambda:mesh().get_position()>=1.22,.45)
         yield from shot('clash-load')
-        yield from stage.until(lambda:mesh().get_position()>=1.365,.28)
+        # Use the rendered, dipped camera. The control aim stays level, so
+        # a bone-space rise alone also passed when the knee hid the boot.
+        def kick_frame():
+            camera=pc.player_camera_manager
+            rot=camera.get_camera_rotation()
+            origin=camera.get_camera_location()
+            def project(point,fov):
+                ray=point-origin
+                scale=480/(max(1,ray.dot(rot.get_forward_vector()))*math.tan(math.radians(fov/2)))
+                return (round(480+scale*ray.dot(rot.get_right_vector()),1),
+                        round(270-scale*ray.dot(rot.get_up_vector()),1))
+            fp=lens.get_editor_property('first_person_field_of_view')
+            boot=project(bone('ball_r'),fp)
+            pelvis=project(mesh().get_socket_location('pelvis'),lens.field_of_view)
+            return [*boot,project(bone('calf_r'),fp)[1],*pelvis]
+        yield from stage.until(lambda:mesh().get_position()>=1.31,.28)
+        start=kick_frame()
+        yield from stage.until(lambda:mesh().get_position()>=1.365,.16)
         low=bone('ball_r')
+        mid=kick_frame()
         yield from stage.until(lambda:mesh().get_position()>=1.459,.4)
         yield from play_time(.032)
-        eye=lens.get_world_location()
-        view=pc.get_control_rotation().get_forward_vector()
-        scale=math.tan(math.radians(lens.field_of_view/2))/math.tan(math.radians(lens.get_editor_property('first_person_field_of_view')/2))
-        foot=bone('ball_r')-eye
-        ray=foot*scale+view*(foot.dot(view)*(1-scale))
-        target=mesh().get_socket_location('pelvis')-eye
-        gap=target-ray*(target.dot(view)/ray.dot(view))
+        hit=kick_frame()
         rise=bone('ball_r')-low
-        check('Foot rises from below with little forward travel',rise.z>15 and
-              math.hypot(rise.x,rise.y)<rise.z*.70,str(rise))
+        check('Right instep rises vertically at contact',rise.z>20 and
+              math.hypot(rise.x,rise.y)<rise.z*.4,str(rise))
+        check('Low boot is visible below the guard before contact',
+              350<start[1]<525 and start[1]-start[4]>115 and mid[1]-mid[4]>95 and
+              min(p[2]-p[1] for p in (start,mid,hit))>50,[start,mid,hit])
+        check('Boot sweeps up the centre line',start[1]>mid[1]>hit[1] and start[1]-hit[1]>90
+              and max(abs(p[0]-p[3]) for p in (start,mid,hit))<40,[start,mid,hit])
         yield from shot('clash-kick')
         check('Right instep reaches below pelvis after clash',hp()==48 and mode()=='CLASH' and
-              .83<clock()-contact<1.01 and foot.dot(view)>44 and 10<gap.z<36 and math.hypot(gap.x,gap.y)<12,
-              [round(clock()-contact,3),str(foot),str(gap),state()])
+              .83<clock()-contact<1.01 and 24<hit[1]-hit[4]<100 and abs(hit[0]-hit[3])<22,
+              [round(clock()-contact,3),hit,state()])
         yield from stage.until(lambda:mesh().get_position()>=1.665,.38)
         yield from shot('clash-fold')
         check('Folds over the kick before dropping once',hp()==48 and not free()

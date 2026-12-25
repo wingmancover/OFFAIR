@@ -2,6 +2,7 @@ using UnrealSharp;
 using UnrealSharp.Core;
 using UnrealSharp.CoreUObject;
 using UnrealSharp.Engine;
+using UnrealSharp.InputCore;
 
 namespace Offair.Managed;
 
@@ -228,8 +229,19 @@ public partial class ARegionLoopDirector
         lockHandLag*=Math.Exp(-delta/.042);
         // Consume a held lock button only once, including while an execution owns the view.
         bool toggleLock=FreshPress("MiddleMouseButton",ref labLockHeld);
-        // UE can drop the held mouse for one sample when a movement key
-        // comes up. Debounce only the windup, never rapid follow-up taps.
+        // Within an ordinary combo, a release/repress can land on one
+        // frame, or on adjacent frames during the windup's dropout grace.
+        // Never promote a held attack to a fresh dodge counter.
+        if (labStrikeSide!=0 && !labCounterStrike)
+        {
+            var key=new FKey("LeftMouseButton");
+            bool reclick=labUseHeld && controller!.WasInputKeyJustReleased(key);
+            if (reclick || usePressed && controller!.WasInputKeyJustPressed(key))
+            {
+                usePressed=true;
+                labJabButton=default;
+            }
+        }
         bool rapid=!windingFist || !chargedSlap;
         usePressed=labJabButton.Sample(labUseHeld,usePressed,rapid:rapid && (labStrikeSide!=0 || usePressed));
         bool available=!LabDazed && !LabSwitching && !LabControls && !selecting
@@ -338,11 +350,14 @@ public partial class ARegionLoopDirector
             BeginLabSlip(delta);
         else if (labStrikeSide!=0)
         {
+            // Resolve the old press first. Cancelling a partial windup clears
+            // the old buffer, but must not discard a new click on this frame.
+            bool winding=windingFist && WindLabFist(strikeDelta,airborne,labJabButton.Held && !usePressed);
             // A light can buffer a tap or a hold. A palm only opens the
             // input buffer on a clean impact, including a broken guard.
             if (usePressed && melee && !labCounterStrike && (!powerFist || slapLink))
                 followUp=true;
-            if (!windingFist || !WindLabFist(strikeDelta,airborne))
+            if (!winding)
             {
                 // Finish the sweep before accelerating the return to guard.
                 // Holding for another heavy always pays the full recovery.
@@ -446,11 +461,11 @@ public partial class ARegionLoopDirector
             WideSwing ? .86f : RisingHook ? .91f : 1.06f);
     }
 
-    private bool WindLabFist(double dt,bool airborne)
+    private bool WindLabFist(double dt,bool airborne,bool held)
     {
         // Once the charge pose starts, releasing early must not commit a jab,
         // spend a combo beat, move the player or leave a follow-up queued.
-        if (fistHold>=SlapWindStart && (airborne || !labJabButton.Held && !FistLoaded))
+        if (fistHold>=SlapWindStart && (airborne || !held && !FistLoaded))
         {
             ResetFistString();
             labStrikeSide=0;
@@ -465,7 +480,7 @@ public partial class ARegionLoopDirector
             if (!PowerCross) PlayLabSwing();
             return false;
         }
-        if (labJabButton.Held)
+        if (held)
         {
             if (chargedSlap && !labUseHeld) return true; // No charge credit for an unconfirmed release.
             bool wasLoaded=FistLoaded;

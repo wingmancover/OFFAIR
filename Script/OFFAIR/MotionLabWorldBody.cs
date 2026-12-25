@@ -212,13 +212,17 @@ public partial class ARegionLoopDirector
         double transfer=stance*(powerFist ? JabReach(FistPoseTime) : FormWeight);
         double sink=stance*FormGather;
         double crouchLoad=chargedSlap ? (1-crouch)*slapWeight*SlapGather : 0;
-        if (crouch>0 || slide>0 || (vault>0 && !labStepOver) || surge>0 || transfer>0 || sink>0 || crouchLoad>0)
+        // Transfer weight onto the planted left leg before extending the
+        // right shin. Keep the ankle in reach as the opponent lifts.
+        double kickDrive=ClashLeg;
+        double kickLoad=LabClashActive ? kickDrive*(1-ClashStretch) : 0;
+        if (crouch>0 || slide>0 || (vault>0 && !labStepOver) || surge>0 || transfer>0 || sink>0 || crouchLoad>0 || kickDrive>0)
         {
             // Sink the pelvis, leave the animated footfalls on the floor and bend the knees.
             mesh.SetBoneLocationByName("pelvis",Joint("pelvis")-forward*(13*crouch+5*slide)
-                -up*(49*crouch+7*slide+12*vault+2*surge+4.5*(sink+crouchLoad)+transfer*(PowerCross ? 1.8 : .55))
-                +forward*(10*surge+transfer*(powerFist ? 9 : BoxTravel*.62)-3*(sink+crouchLoad))
-                +right*(labStrikeSide*(1.5*sink-(WideSwing ? 4.7 : RisingHook ? 3.4 : PowerCross ? 3.0 : RearCross ? 2.25 : 1.3)*transfer)),space);
+                -up*(7*kickLoad+49*crouch+7*slide+12*vault+2*surge+4.5*(sink+crouchLoad)+transfer*(PowerCross ? 1.8 : .55))
+                +forward*(18*kickDrive+10*surge+transfer*(powerFist ? 9 : BoxTravel*.62)-3*(sink+crouchLoad))
+                +right*(-3*kickDrive+labStrikeSide*(1.5*sink-(WideSwing ? 4.7 : RisingHook ? 3.4 : PowerCross ? 3.0 : RearCross ? 2.25 : 1.3)*transfer)),space);
             if (transfer>0)
                 Rotate("pelvis",FQuat.CreateFromAxisAngle(up,-labStrikeSide*(WideSwing ? .30 : RisingHook ? .24 : PowerCross ? .22 : RearCross ? .18 : .09)*transfer)*Rotation("pelvis"));
             Limb("thigh_l","calf_l","foot_l",leftFoot+forward*(22*slide+19*vault)+up*26*vault,
@@ -232,7 +236,7 @@ public partial class ARegionLoopDirector
         double lean = 32*crouch*(1-.62*LabShoulderGrip)-45*slide+(labStepOver ? 10 : 17)*vault;
         void Tilt(FName bone,double degrees) =>
             Rotate(bone,FQuat.CreateFromAxisAngle(right,degrees*Math.PI/180)*Rotation(bone));
-        lean+=14*surge;
+        lean+=14*surge-12*kickDrive;
         Tilt("spine_01",lean-.27*spinePitch);
         if (surge>0)
             Rotate("spine_01",FQuat.CreateFromAxisAngle(up,-.32*surge)*Rotation("spine_01"));
@@ -351,10 +355,8 @@ public partial class ARegionLoopDirector
                     Limb("thigh_l","calf_l","foot_l",leftFoot+(MatPlant-leftFoot)*kick,
                         GroundForward-MatRight*.25,leftShoe);
                 var foot = arms.GetBoneLocationByName("foot_r",space);
-                // Undo the clash boot's depth offset along the eye ray, retaining
-                // the ankle-to-ball vector for the full-size leg and its shadow.
-                var planted = LabClashActive
-                    ? foot+(arms.GetBoneLocationByName("ball_r",space)-eye)*(1/ClashBootDepth-1)
+                // The clash leg is already seated at actual world depth.
+                var planted = LabClashActive ? foot
                     : UGameplayStatics.TransformWorldToFirstPerson(camera,foot,false);
                 var pose = new FQuat(arms.GetBoneRotationByName("foot_r",space));
                 var target=rightFoot+(planted-rightFoot)*kick;

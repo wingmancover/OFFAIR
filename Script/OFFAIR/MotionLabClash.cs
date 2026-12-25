@@ -11,7 +11,10 @@ public partial class ARegionLoopDirector
     // AS_LabClashSnap starts the upward hit at 88 and holds the folded pose at 92.
     private const double ClashKickHit=28.0/60, ClashSnap=32.0/60, ClashFall=78.0/60, ClashEnd=1.76;
     private FVector clashContact;
-    private const double ClashBootDepth=.86;
+    private float? clashViewScale;
+    // Let the shoe pass under the hips. The lower shin bears the impact,
+    // about 11 cm above the ankle on the lab rig.
+    private static FVector ClashShin(FVector knee,FVector ankle) => ankle+(knee-ankle)*.26;
     private bool clashFinish;
     private const double ClashLead=.37, ClashPress=.24;
     // Hold the right fists together before chambering the kick.
@@ -43,7 +46,7 @@ public partial class ARegionLoopDirector
         var guard=labSentry!;
         var start=guard.ActorLocation;
         double gap=FVector.Dot(player!.ActorLocation-start,ClashAxis);
-        if (travel>0) travel=Math.Min(travel,Math.Max(0,gap-92));
+        if (travel>0) travel=Math.Min(travel,Math.Max(0,gap-84));
         var next=start+ClashAxis*travel;
         if (travel==0 || (next-labSentryPost).Length()>PostRadius || !CanStepLabGuard(start,next)) return;
         RememberLabStep(start);
@@ -72,6 +75,9 @@ public partial class ARegionLoopDirector
 
     private void ClearClashView()
     {
+        if (clashViewScale is float original && bodyEye is not null && SystemLibrary.IsValid(bodyEye))
+            bodyEye.FirstPersonScale=original;
+        clashViewScale=null;
         if (labImpactCamera is null || !SystemLibrary.IsValid(labImpactCamera)) return;
         labImpactCamera.Framing=default;
         if (labImpact==LabImpact.None) ClearLabImpact();
@@ -148,7 +154,8 @@ public partial class ARegionLoopDirector
         double yaw=MathLibrary.MakeRotFromX(-GuardOffset(opponent)).Yaw-90;
         guard.SetActorRotation(new FRotator(0,clashFacing.Yaw+
             Math.IEEERemainder(yaw-clashFacing.Yaw,360)*enter,0),false);
-        double Travel(double age) => -clashSpacing*RampLab(age,-ClashLead,-.02)+12*RampLab(age,.04,.26)-33*RampLab(age,ClashKickHit,ClashKickHit+.40);
+        double Travel(double age) => -clashSpacing*RampLab(age,-ClashLead,-.02)
+            +28*RampLab(age,.04,.30)-49*RampLab(age,ClashKickHit,ClashKickHit+.40);
         ShiftClashGuard(Travel(t)-Travel(from));
         if (from<-.09 && t>=-.09) StartPunchSleeve(.42f,.90f);
         var aim=MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),
@@ -182,7 +189,7 @@ public partial class ARegionLoopDirector
         double t=ClashTime;
         double thrust=RampLab(t,.30,ClashKickHit)-RampLab(t,.54,.78);
         double open=RampLab(t,ClashKickHit,.64)-RampLab(t,1.36,ClashEnd);
-        offset+=forward*(-5*ClashDraw+4*ClashPush-7*ClashLeg+5*thrust-8*open-6*ClashStretch)-right*(6*ClashLeg);
+        offset+=forward*(-5*ClashDraw+4*ClashPush-23*ClashLeg+5*thrust-8*open-6*ClashStretch)-right*(6*ClashLeg);
         offset.Z+=-4*ClashLeg-4*thrust;
         bodyEye!.FieldOfView-=(float)(12*(RampLab(t,-ClashLead,-.035)-RampLab(t,0,.32))
             +3*ClashPush+3*thrust-8*open-7*ClashStretch);
@@ -244,6 +251,10 @@ public partial class ARegionLoopDirector
             Aim("hand_r","middle_01_r",Joint("hand_r")-Joint("lowerarm_r"),ClashFist);
             Place("upperarm_r","middle_01_r",ClashPoint,43,ClashFist);
         }
+        // The usual viewmodel scale puts the boot in front of the entire
+        // scene. Restore real depth while the shoe passes behind the hips.
+        clashViewScale??=bodyEye.FirstPersonScale;
+        bodyEye.FirstPersonScale=clashViewScale.Value+(1-clashViewScale.Value)*(float)ClashLeg;
         if (ClashLeg<=0) return;
 
         // Send the boot under the guard while it is still low. Keep the
@@ -257,7 +268,7 @@ public partial class ARegionLoopDirector
         var vertical=new FVector(0,0,1);
         var front=-ClashAxis;
         var lateral=FVector.Cross(vertical,front);
-        var line=FVector.Normalize(front-lateral*(.28+.07*snap-.07*back));
+        var line=FVector.Normalize(front-lateral*(.28-.14*lift+.14*back));
         var hinge=FVector.Cross(vertical,line);
         FVector Segment(double degrees)
         {
@@ -265,25 +276,20 @@ public partial class ARegionLoopDirector
             return line*Math.Sin(a)-vertical*Math.Cos(a);
         }
         double thigh=19+36*approach+14*lift+12*snap+7*follow-58*back;
-        double calf=-9+39*approach+13*lift+27*snap+13*follow-78*back;
-        double ankle=44-10*lift-10*snap-8*follow+23*back;
+        double calf=-9+44*approach+12*lift+20*snap+9*follow-70*back;
+        double ankle=44-9*approach-9*lift-11*snap-7*follow+28*back;
         MatSegment(arms,"thigh_r","calf_r",Segment(thigh),hinge);
         MatSegment(arms,"calf_r","foot_r",Segment(calf),hinge);
         MatSegment(arms,"foot_r","ball_r",Segment(calf+ankle),hinge);
 
-        // The rendered camera looks down during the kick. Anchor the boot
-        // along the eye-to-contact ray instead of reprojecting through the
-        // level aiming camera, which made the toe appear at the stomach.
-        // Track just the first four frames of lift. Release at the pose hold,
-        // so the instep cannot follow the rest of the hop or the fall.
+        // Raise the shin between the thighs. Track the first four frames
+        // of lift, then release without following the rest of the hop.
         if (t<=ClashSnap) clashContact=ClashKickPoint;
-        // The boot points slightly inwards. Its inside edge meets the
-        // midline just ahead of the ball, so keep the joint 1.4 cm out.
-        var contact=clashContact+lateral*(1.4*snap*(1-back));
-        var ball=contact-front*(55*(1-approach)+5*(1-lift)+52*back)
-            +lateral*(14*(1-approach)+3*(1-snap)+15*back)
-            +vertical*(-59+6*lift+53*snap-73*back);
-        var shift=eye+(ball-eye)*ClashBootDepth-Joint("ball_r");
+        var contact=clashContact-front*(64*(1-approach)+5*(1-lift)+64*back)
+            +lateral*(19*(1-approach)+3*(1-snap)+20*back)
+            +vertical*(-48+5*lift+43*snap-56*back);
+        var shin=ClashShin(Joint("calf_r"),Joint("foot_r"));
+        var shift=contact-shin;
         arms.SetBoneLocationByName("thigh_r",Joint("thigh_r")+shift,space);
     }
 }

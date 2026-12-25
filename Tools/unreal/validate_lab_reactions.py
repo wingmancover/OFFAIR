@@ -136,6 +136,38 @@ def run():
             yield 0
         return first
 
+    # A cancelled windup followed by short clicks must not share a hold clock.
+    # Exercise a release that lasts a single sample and a release/re-press
+    # delivered in one input frame. Both can happen at low frame rates.
+    for gap in (1,0):
+        yield from tap('BackSpace',.24)
+        pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
+        moves=[]
+        def sample_click():
+            pose_name=prop('LabStance')
+            if not moves or moves[-1]!=pose_name:
+                moves.append(pose_name)
+        try:
+            down('LeftMouseButton',True)
+            yield from play_time(.15)
+            check('Prime short windup '+str(gap),prop('LabStance')=='CHARGING',state())
+            for _ in range(15):
+                down('LeftMouseButton',False)
+                if gap:
+                    yield 0
+                down('LeftMouseButton',True)
+                for _ in range(4):
+                    yield 0
+                    sample_click()
+        finally:
+            down('LeftMouseButton',False)
+        for _ in range(50):
+            yield 0
+            sample_click()
+        check('Click burst never becomes a palm '+str(gap),not any(
+              x in moves for x in ('CHARGED','HEAVY')) and 'L JAB' in moves and
+              any(x.startswith('R ') for x in moves) and moves[-1] in ('STAND','READY'),moves)
+
     # Alternate down/up with a single released frame. Test both a miss and
     # actual contacts, including both wrists and the combo damage schedule.
     def mash(miss):
@@ -358,6 +390,9 @@ def run():
     yield from play_time(.325)
     yield from slap(60,20)
 
+    # This check times the standing chain. Other finishes have different
+    # stances and durations and are exercised by the slip and arena tests.
+    stage.d.set_editor_property('LabFinishDrill',1)
     # Use the normal three-punch string to cross half health.
     yield from reset()
     for _ in range(3):
@@ -375,6 +410,7 @@ def run():
     check('Lethal frame and release at half',hp()==0 and mesh().is_simulating_physics('pelvis')
           and not pc.is_move_input_ignored(),state())
 
+    stage.d.set_editor_property('LabFinishDrill',0)
     yield from tap('BackSpace',.24)
     pc.set_control_rotation(u.Rotator(yaw=180,pitch=-10))
     down('LeftMouseButton',True)

@@ -38,6 +38,7 @@ def run():
     yield from play_time(.12)
     lens = stage.p.get_component_by_class(u.CameraComponent)
     fov = lens.field_of_view
+    view_scale = lens.get_editor_property('first_person_scale')
     down('RightMouseButton', True)
     try:
         yield from play_time(.35)
@@ -462,6 +463,9 @@ def run():
         yield from shot('clash-load')
         # Use the rendered, dipped camera. The control aim stays level, so
         # a bone-space rise alone also passed when the knee hid the boot.
+        def shin():
+            ankle=bone('foot_r')
+            return ankle+(bone('calf_r')-ankle)*.26
         def kick_frame():
             camera=pc.player_camera_manager
             rot=camera.get_camera_rotation()
@@ -472,43 +476,53 @@ def run():
                 return (round(480+scale*ray.dot(rot.get_right_vector()),1),
                         round(270-scale*ray.dot(rot.get_up_vector()),1))
             fp=lens.get_editor_property('first_person_field_of_view')
-            boot=project(bone('ball_r'),fp)
+            contact=project(shin(),fp)
             pelvis=project(mesh().get_socket_location('pelvis'),lens.field_of_view)
-            return [*boot,project(bone('calf_r'),fp)[1],*pelvis]
-        yield from stage.until(lambda:mesh().get_position()>=1.31,.28)
+            return [*contact,project(bone('calf_r'),fp)[1],*pelvis,project(bone('ball_r'),fp)[1]]
+        # Sample the shoe while it is visible, before it passes behind the
+        # hips. The shin is closer to the knee than the ball of the foot.
+        yield from stage.until(lambda:mesh().get_position()>=1.25,.28)
         start=kick_frame()
         yield from stage.until(lambda:mesh().get_position()>=1.365,.16)
-        low=bone('ball_r')
+        low=shin()
         mid=kick_frame()
         yield from stage.until(lambda:mesh().get_position()>=88/60-.0001,.4)
         hit=kick_frame()
-        rise=bone('ball_r')-low
-        check('Right instep rises vertically at contact',rise.z>20 and
+        rise=shin()-low
+        check('Lower shin rises vertically at contact',rise.z>20 and
               math.hypot(rise.x,rise.y)<rise.z*.4,str(rise))
-        check('Low boot is visible below the guard before contact',
+        check('Shin enters below the guard before contact',
               350<start[1]<525 and start[1]-start[4]>115 and mid[1]-mid[4]>95 and
-              min(p[2]-p[1] for p in (start,mid,hit))>50,[start,mid,hit])
-        check('Boot sweeps up the centre line',start[1]>mid[1]>hit[1] and start[1]-hit[1]>90
+              all(p[2]>p[1]>p[5] and p[2]-p[5]>50 for p in (start,mid,hit))
+              and hit[2]-hit[1]>50,[start,mid,hit])
+        check('Shin sweeps up the centre line',start[1]>mid[1]>hit[1] and start[1]-hit[1]>90
               and max(abs(p[0]-p[3]) for p in (start,mid,hit))<40,[start,mid,hit])
-        check('Right instep reaches below pelvis after clash',hp()==48 and mode()=='CLASH' and
+        check('Right shin reaches below pelvis after clash',hp()==48 and mode()=='CLASH' and
               .83<clock()-contact<1.01 and 24<hit[1]-hit[4]<100 and abs(hit[0]-hit[3])<22,
               [round(clock()-contact,3),hit,state()])
         joint_at=lambda b:mesh().get_socket_location(b)
         pelvis=joint_at('pelvis')
         foot_z=lambda:min(joint_at('foot_'+s).z for s in ('l','r'))
         floor=foot_z()
-        def instep():
-            # Restore the actual point on the boot ray from the depth-biased mesh.
-            eye=lens.get_world_location()
-            return eye+(bone('ball_r')-eye)*(1/.86)
+        def hips():
+            return (joint_at('thigh_l')+joint_at('thigh_r'))*.5
         def aim_error():
-            hips=(joint_at('thigh_l')+joint_at('thigh_r'))*.5
-            surface=hips+mesh().get_right_vector()*4-u.Vector(0,0,3)
-            return (instep()-surface).length()
+            surface=hips()+mesh().get_right_vector()*4-u.Vector(0,0,3)
+            return (shin()-surface).length()
+        def check_shoe(phase):
+            toe=bone('ball_r')-hips()
+            ankle=bone('foot_r')-hips()
+            rear=mesh().get_right_vector()*-1
+            across=toe.dot(mesh().get_forward_vector())
+            check('Foot clears the hips behind the shin '+phase,
+                  3<ankle.dot(rear)<12 and 16<toe.dot(rear)<30 and abs(across)<8
+                  and -20<toe.z<0,[ankle.dot(rear),toe.dot(rear),across,toe.z])
         center=joint_at('calf_l')-joint_at('calf_r')
         center.z=0
-        line=(instep()-joint_at('calf_r')).dot(center)/center.dot(center)
-        check('Kick passes between thighs',.25<line<.75 and aim_error()<2,[round(line,2),aim_error()])
+        line=(shin()-joint_at('calf_r')).dot(center)/center.dot(center)
+        check('Shoe has world depth at impact',abs(lens.get_editor_property('first_person_scale')-1)<.001)
+        check('Shin passes between thighs',.25<line<.75 and aim_error()<2,[round(line,2),aim_error()])
+        check_shoe('on contact')
         yield from shot('clash-kick')
         yield from stage.until(lambda:mesh().get_position()>=92/60-.0001,.15)
         yield from play_time(.04)
@@ -519,6 +533,7 @@ def run():
               and fold.z<46 and fold.dot(mesh().get_right_vector())>36
               and (bone('foot_r')-bone('thigh_r')).length()>83,
               [aim_error(),spread,str(fold),mesh().get_position()])
+        check_shoe('in the hold')
         yield from shot('clash-snap')
         yield from play_time(.042)
         check('Kick stays seated during impact pause',abs(mesh().get_position()-92/60)<.001
@@ -546,6 +561,7 @@ def run():
         yield from shot('clash-fall')
         yield from stage.until(free,.55)
         check('Finish and return '+str(drill),free() and hp()==0 and mesh().is_simulating_physics('pelvis') and
+              abs(lens.get_editor_property('first_person_scale')-view_scale)<.001 and
               prop('Health')==100 and rate()==1,state())
 
     yield from prime(6)
@@ -555,7 +571,8 @@ def run():
     check('Kick still owns input on contact', hp()==48 and mode()=='CLASH' and not free(), state())
     yield from tap('BackSpace', .21)
     yield from play_time(1.28)
-    check('Reset during clash clears controls and contacts', free() and hp()==100 and rate()==1, state())
+    check('Reset during clash clears controls and contacts', free() and hp()==100 and rate()==1 and
+          abs(lens.get_editor_property('first_person_scale')-view_scale)<.001,state())
 
     yield from reset(2)
     yield from tap('MiddleMouseButton', .22)

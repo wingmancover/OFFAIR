@@ -10,7 +10,7 @@ public partial class ARegionLoopDirector
     private const double FinishContact=.58, FinishFirst=.40;
     private double ExecuteSeconds => PairedFinish
         ? (LastContact+FinishRecovery+(InchFinish ? InchExtraFrames : 0))/60.0
-        : labRearFinish ? 1.02 : 1.74;
+        : labRearFinish ? 1.02 : FinishFirst+(HookFrame+24)/60.0;
     private bool StandingChain => ExecutingSentry && !labRearFinish && !PairedFinish;
     private bool labRearFinish;
     private FRotator labCutView;
@@ -168,7 +168,7 @@ public partial class ARegionLoopDirector
     {
         if (PairedFinish) { FramePairedFinish(ref offset); return; }
         double t=labTakeTime;
-        double follow=RampLab(t,.02,.32)-RampLab(t,labRearFinish ? .66 : 1.49,ExecuteSeconds);
+        double follow=RampLab(t,.02,.32)-RampLab(t,labRearFinish ? .66 : FinishFirst+(HookFrame+5)/60.0,ExecuteSeconds);
         double load=labRearFinish ? RampLab(t,.22,.39)-RampLab(t,.39,FinishContact)
             : RampLab(ChainFrame,49,55)-RampLab(ChainFrame,55,62);
         double drive=labRearFinish ? FinishDrive : ChainPulse;
@@ -181,6 +181,16 @@ public partial class ARegionLoopDirector
         view.Pitch+=Math.IEEERemainder(look.Pitch-view.Pitch,360)*follow;
         view.Yaw+=Math.IEEERemainder(look.Yaw-view.Yaw,360)*follow;
         view.Roll+=4*load-3*drive;
+        if (StandingChain)
+        {
+            // Turn the shoulder back while the last left hand is still out.
+            double coil=HookCoil, swing=HookSwing;
+            view.Yaw+=5*coil-7*swing;
+            view.Roll+=5*coil-6*swing;
+            offset+=finishAxis*(14*swing-7*coil)
+                +FVector.Cross(new FVector(0,0,1),finishAxis)*(5*coil-7*swing);
+            bodyEye.FieldOfView+=(float)(3*coil-5*swing);
+        }
         controller!.ControlRotation=view;
         offset+=finishAxis*(9*drive-4*load);
         if (labRearFinish) offset.Z+=13*follow;

@@ -94,7 +94,6 @@ public partial class ARegionLoopDirector
     private double labGuardStun;
     private const double GuardStunTime=.40;
     private bool LabDazed => labGuardStun>0;
-    internal float LabStagger => (float)(labGuardStun/GuardStunTime);
 
     // Own one move lock only. Looking around and resetting remain available.
     private void SetLabGuardStun(double seconds)

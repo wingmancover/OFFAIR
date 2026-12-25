@@ -21,7 +21,7 @@ def run():
     yield from tap('BackSpace')
     post = sentry().get_actor_location()
 
-    def reset(settle=.22):
+    def reset(settle=.03):
         yield from tap('BackSpace', .24)
         stage.pos(post.x + 112, post.y)
         stage.pc.set_control_rotation(u.Rotator(yaw=180, pitch=-10))
@@ -34,6 +34,9 @@ def run():
     mechanical = []
 
     def collect(frames, presses, releases):
+        # Exclude components already present before this input (including
+        # the charge-ready sound and another actor's windup before reset).
+        seen.update(c.get_path_name() for c in u.ObjectIterator(u.AudioComponent) if c.get_world()==stage.w)
         events = []
         try:
             for i in range(frames):
@@ -52,7 +55,7 @@ def run():
                     if cue == 'S_LabGuardServo' or cue.startswith('S_LabReact'):
                         seen.add(comp.get_path_name())
                         mechanical.append([i, cue, prop('LabStance')])
-                    if cue == 'S_LabSlap' or cue.startswith(('S_LabBox', 'S_LabPak', 'S_LabFoley')):
+                    if cue == 'S_LabSlapHeavy' or cue.startswith(('S_LabBox', 'S_LabPak', 'S_LabFoley')):
                         seen.add(comp.get_path_name())
                         events.append([i, cue, prop('LabStance')])
         finally:
@@ -62,7 +65,7 @@ def run():
     def sounds(events):
         return [cue.removeprefix('S_LabBox') for _, cue, _ in events]
 
-    yield from reset()
+    yield from tap('BackSpace', .24)
     stage.pos(post.x + 670, post.y)
     stage.pc.set_control_rotation(u.Rotator(yaw=0))
     miss = yield from collect(30, (2,), (7,))
@@ -70,7 +73,8 @@ def run():
     yield from reset()
     mixer = u.AudioMixerLibrary
     mixer.start_recording_output(stage.w, 6.)
-    combo = yield from collect(175, (4, 27, 50, 73), (9, 32, 55, 78))
+    # Stop after the fourth punch and recoil, before the next enemy windup.
+    combo = yield from collect(120, (4, 27, 50, 73), (9, 32, 55, 78))
     mixer.stop_recording_output(stage.w, u.AudioRecordingExportType.WAV_FILE, 'Ring', str(stage.OUT))
     yield from play_time(.55)
     u.log('FOLEY ' + str(combo))
@@ -83,8 +87,9 @@ def run():
           len(hits) == 5 and hits[0] == 'Jab' and hits[1] == 'Hook'
           and hits[2] in ('Hook', 'Jab') and hits[3:] == ['Body', 'Skid'], combo)
     check('Combo damage unchanged', prop('LabSentryHealth') == 20, prop('LabSentryHealth'))
-    # Start outside striking range so the longer charge is not cut short.
+    # Face the target before winding up. A charged palm limits fast turns.
     yield from tap('BackSpace', .24)
+    stage.pc.set_control_rotation(u.Rotator(yaw=180, pitch=-10))
     down('LeftMouseButton', True)
     try:
         yield from play_time(.76)
@@ -94,14 +99,18 @@ def run():
         yield from play_time(.09)
         check('Slap fully charged before recording',prop('LabStance')=='CHARGED')
         mixer.start_recording_output(stage.w, 2.)
-        charged = yield from collect(56, (), (1,))
+        charged = yield from collect(34, (), (1,))
     finally:
         down('LeftMouseButton', False)
     mixer.stop_recording_output(stage.w, u.AudioRecordingExportType.WAV_FILE, 'Slap', str(stage.OUT))
     yield from play_time(.30)
+    # Keep the wind of the interrupted guard and the foot skid distinct
+    # from the three copies of the same recording (dry, 92 ms, 163 ms).
+    hits = [c for c in sounds(charged) if not c.startswith(('Sleeve','Skid'))]
+    frames = [i for i,c,_ in charged if c=='S_LabSlapHeavy']
     check('One loaded slap and no extra punch layer',
-          sounds(charged) == ['SleeveA', 'S_LabSlap']
-          and prop('LabSentryHealth') == 68, [charged, prop('LabSentryHealth'), prop('Health')])
+          hits == ['S_LabSlapHeavy']*3 and 5<=frames[1]-frames[0]<=7 and 9<=frames[2]-frames[0]<=11
+          and prop('LabSentryHealth') == 68 and prop('Health')==100, charged)
     check('No motor or metallic layers on contact, stagger or wind-up', not mechanical, mechanical)
 
 

@@ -76,7 +76,7 @@ public partial class ARegionLoopDirector
     private double labStrikeAge;
     private string? LabFightStance => LabDazed ? "STAGGER" : labHammerCombo ? "THROW"
         : LabClashActive ? "CLASH" : labStrikeSide!=0
-        ? windingFist && fistHold>.1 ? FistLoaded ? "CHARGED" : "CHARGING" : powerFist ? "HEAVY"
+        ? windingFist && fistHold>=SlapWindStart ? FistLoaded ? "CHARGED" : "CHARGING" : powerFist ? "HEAVY"
         : labCounterStrike ? "COUNTER" : !FormStrike ? "R JAB" : BoxingPunch switch
             {
                 BoxPunch.Drive=>"R DRIVE", BoxPunch.Cross=>"R CROSS",
@@ -331,6 +331,7 @@ public partial class ARegionLoopDirector
                 if (labDodgeMoving) return;
                 if (!reachable || airborne) ClearLabSlip();
                 else if (!slipExecution) BeginLabStrike(true);
+                else if (slipFinish==SlipFinish.Clash && labClashClip?.Value is not null) BeginClashFinish();
                 else
                 {
                     var gap=GuardOffset(opponent);
@@ -449,6 +450,15 @@ public partial class ARegionLoopDirector
 
     private bool WindLabFist(double dt,bool airborne)
     {
+        // Once the charge pose starts, releasing early must not commit a jab,
+        // spend a combo beat, move the player or leave a follow-up queued.
+        if (fistHold>=SlapWindStart && (airborne || !labJabButton.Held && !FistLoaded))
+        {
+            ResetFistString();
+            labStrikeSide=0;
+            labStrikeAge=0;
+            return true;
+        }
         if (airborne)
         {
             // A jump on the press frame still gets a regular punch.
@@ -477,10 +487,9 @@ public partial class ARegionLoopDirector
 
         windingFist=false;
         powerFist=FistLoaded;
-        // Keep the previous combo side for early releases only.
         if (powerFist) labStrikeSide=1;
         // Credit a quick tap's anticipation, but never step past contact on release.
-        labStrikeAge=powerFist ? 0 : fistHold>.10 ? .05 : Math.Min(FormStrike ? .055 : .08,fistHold);
+        labStrikeAge=powerFist ? 0 : Math.Min(FormStrike ? .055 : .08,fistHold);
         HearLabNoise(200);
         if (!PowerCross) PlayLabSwing();
         return false;

@@ -245,7 +245,7 @@ def run():
                   .49<impact<.57 and prop('LabStance')=='STEP IN' and prop('LabSentryHealth')==86
                   and u.GameplayStatics.get_global_time_dilation(stage.w)==1,
                   [impact,prop('LabStance'),prop('LabSentryHealth'),prop('PromptText')])
-            yield from stage.until(lambda:prop('LabStance')=='TAKEDOWN',.30)
+            yield from stage.until(lambda:prop('LabStance')=='CLASH',.30)
             check('Red keeps auto execution even above half health',
                   prop('LabSentryHealth')==86 and pc.is_move_input_ignored(),prop('LabStance'))
             yield from play_time(2.42)

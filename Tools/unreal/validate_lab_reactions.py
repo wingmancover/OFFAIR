@@ -285,8 +285,8 @@ def run():
         finally:
             down('LeftControl',False)
 
-    slap_cue=u.load_asset('/Game/OFFAIR/MotionLab/S_LabSlap')
-    check('Dedicated dry slap sound',isinstance(slap_cue,u.SoundWave) and .21<slap_cue.duration<.23)
+    slap_cue=u.load_asset('/Game/OFFAIR/MotionLab/S_LabSlapHeavy')
+    check('Dedicated SoundMaster13 slap sound',isinstance(slap_cue,u.SoundWave) and .44<slap_cue.duration<.46)
     def slap_sound():
         playing=[c.get_editor_property('sound') for c in u.ObjectIterator(u.AudioComponent) if c.is_playing()]
         return playing.count(slap_cue)==1 and not any(s and s.get_name().startswith('S_LabBoxHeavy') for s in playing)
@@ -371,7 +371,7 @@ def run():
           not prop('PromptText'),state())
     yield from stage.until(lambda:prop('LabStance')=='TAKEDOWN',.25)
     check('White direct finish at half',hp()==48 and pc.is_move_input_ignored(),state())
-    yield from play_time(2.2)
+    yield from play_time(2.38)
     check('Lethal frame and release at half',hp()==0 and mesh().is_simulating_physics('pelvis')
           and not pc.is_move_input_ignored(),state())
 
@@ -444,8 +444,25 @@ def run():
         check('Partial hold waits for release',hp()==100 and prop('LabStance')=='CHARGING',state())
     finally:
         down('LeftMouseButton',False)
-    yield from play_time(.16)
-    check('Early release jabs once',hp()==86 and prop('Health')==100,state())
+    yield from play_time(.067)
+    check('Partial hold cancels without contact',hp()==100 and prop('Health')==100 and
+          prop('LabStance')=='READY' and not slap_levels(),state())
+    yield from tap('LeftMouseButton',.18)
+    check('Tap after cancellation still jabs once',hp()==86 and prop('Health')==100,state())
+
+    yield from tap('BackSpace',.24)
+    down('LeftMouseButton',True)
+    try:
+        yield from play_time(.55)
+        check('Near-full hold has not loaded yet',prop('LabStance')=='CHARGING',state())
+    finally:
+        down('LeftMouseButton',False)
+    trace=[]
+    for _ in range(24):
+        yield 0
+        trace.append(prop('LabStance'))
+    check('No ghost release just below full charge',set(trace[:2])<=set(('CHARGING','READY','STAND'))
+          and set(trace[2:])<=set(('READY','STAND')) and not slap_levels(),trace)
 
     stage.d.set_editor_property('LabAttackDrill',6)
     yield from reset()

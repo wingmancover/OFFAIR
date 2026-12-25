@@ -34,7 +34,7 @@ public partial class ARegionLoopDirector
 
     private void LoadBoxFoley()
     {
-        labSlapCue=new(StaticLoadObject<USoundBase>("/Game/OFFAIR/MotionLab/S_LabSlap.S_LabSlap"));
+        labSlapCue=new(StaticLoadObject<USoundBase>("/Game/OFFAIR/MotionLab/S_LabSlapHeavy.S_LabSlapHeavy"));
         labFoley.Clear();
         foreach (var kind in Enum.GetValues<LabFoley>())
         foreach (char variant in "ABC")

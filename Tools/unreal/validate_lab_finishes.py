@@ -289,8 +289,50 @@ def run():
         if label=='white':
             yield from shot('kick-flight')
 
+    def hook(victim):
+        body=mesh(victim)
+        arms=first_person_arms(stage.p)
+        hand=lambda:arms.get_bone_location_by_name('middle_01_r',u.BoneSpaces.WORLD_SPACE)-lens.get_world_location()
+        side=lambda:hand().dot(lens.get_right_vector())
+        hip=lambda:body.get_socket_location('pelvis')
+        def angle():
+            across=body.get_socket_location('upperarm_l')-body.get_socket_location('upperarm_r')
+            return math.degrees(math.atan2(across.y,across.x))
+        yield from play_time(.65)
+        check('Eleven punches leave the hook target alive',prop('LabSentryHealth')==48 and not fallen(victim),state())
+        yield from stage.until(lambda:side()>16,.22)
+        yield from shot('hook-load')
+        yield from stage.until(lambda:prop('LabSentryHealth')==0,.36)
+        # The kill flag changes on the game tick before the view mesh publishes
+        # that pose. Sample the locked contact with physics still suspended.
+        yield from play_time(.032)
+        eye=lens.get_world_location()
+        def project(ray,fov):
+            scale=ray.dot(lens.get_forward_vector())*math.tan(math.radians(fov/2))
+            return [ray.dot(axis)/scale for axis in (lens.get_right_vector(),lens.get_up_vector())]
+        a=project(hand(),lens.get_editor_property('first_person_field_of_view'))
+        b=project(body.get_socket_location('head')-eye,lens.field_of_view)
+        yield from shot('hook-hit')
+        check('Right knuckles cross cheek before ragdoll',not fallen(victim) and math.dist(a,b)<.19,[a,b,state()])
+        origin=hip()
+        turn=angle()
+        travel=[]
+        sweep=[]
+        for frame in range(42):
+            yield 0
+            delta=hip()-origin
+            travel.append([round(delta.x),round(delta.y),round(delta.z),round((angle()-turn+180)%360-180)])
+            if mode()=='TAKEDOWN': sweep.append(round(side(),1))
+            if frame in (12,24,40):
+                yield from shot('hook-flight-'+str(frame))
+        stage.report['hook']=travel
+        check('Right fist clears the centre to the left',min(sweep)<-7,sweep)
+        check('Shoulders spin as the guard launches and falls',fallen(victim)
+              and max(abs(p[3]) for p in travel[:23])>95 and max(p[0] for p in travel)>145
+              and max(p[2] for p in travel)>10 and travel[-1][2]<0,travel[::4])
+
     team=fresh()
-    for i,(drill,name) in enumerate(((2,'Chain'),(2,'Throw'),(2,'ShortPunch'),(6,'Chain'),(6,'Throw'))):
+    for i,(drill,name) in enumerate(((2,'Chain'),(2,'Throw'),(2,'ShortPunch'),(2,'Chain'),(2,'Throw'))):
         yield from counter(i,drill,name)
         victim=team[i]
         if name=='Throw':
@@ -330,6 +372,7 @@ def run():
             yield from play_time(.83)
             check('Standing chain '+str(i),mode()=='TAKEDOWN' and mesh(victim).get_position()<.2
                   and not fallen(victim),state())
+            if i==0: yield from hook(victim)
         yield from finish(i,name)
     stage.d.set_editor_property('LabAttackDrill',2)
     yield from tap('BackSpace',.25)

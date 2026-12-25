@@ -219,6 +219,7 @@ def run():
     yield from shot('red-release')
     yield from play_time(.32)
     check('Hammer connects and light goes out',warning()==0 and prop('Health')==72,state())
+    yield from shot('red-hurt')
 
     # An ordinary dodge avoids contact but never grants a step, slow-mo or counter.
     for drill, wait, forward in [(2,.194,False), (2,.194,True), (6,.304,False)]:
@@ -307,7 +308,7 @@ def run():
     yield from play_time(.44)
     check('White perfect counter leaves 60',hp()==60 and 'Finish' not in prop('PromptText'),state())
 
-    # Red can use the standing chain without a free landing lane.
+    # The red fist clash does not require a free shoulder-throw landing lane.
     yield from prime(6)
     yield from play_time(.41)
     yield from slip(auto=True)
@@ -316,9 +317,9 @@ def run():
     try:
         shutter.set_actor_location(post+u.Vector(-105,0,195),False,True)
         yield from play_time(.34)
-        check('Blocked landing still allows standing chain',mode()=='TAKEDOWN' and hp()==48 and not free(),state())
+        check('Blocked landing still allows fist clash',mode()=='CLASH' and hp()==48 and not free(),state())
         yield from play_time(2.31)
-        check('Wall chain completes once and releases input',hp()==0 and rate()==1 and free(),state())
+        check('Wall clash completes once and releases input',hp()==0 and rate()==1 and free(),state())
     finally:
         shutter.set_actor_transform(saved,False,True)
 
@@ -392,8 +393,10 @@ def run():
                 ys.append(max(abs(a[2]/(a[0]*half)) for a in (l,r)))
                 gaps.append((r[1]/r[0]-l[1]/l[0])/half)
             yield 0
-        check('Alternating chain '+label, ''.join(s for s,t in peaks)=='lr'*5+'l'
-              and peaks[9][1]-peaks[0][1]<.92 and peaks[-1][1]-peaks[9][1]>.16, peaks)
+        expected='lr'*5+'l' if label=='mat' else 'lr'*6
+        check('Alternating chain '+label, ''.join(s for s,t in peaks)==expected
+              and peaks[9][1]-peaks[0][1]<.92 and peaks[10][1]-peaks[9][1]>.16
+              and (label=='mat' or peaks[11][1]-peaks[10][1]>.22),peaks)
         check('Both hands in frame '+label, len(xs)>30 and max(xs)<.68 and max(ys)<.34 and min(gaps)>.04,
               [len(xs),max(xs,default=0),max(ys,default=0),min(gaps,default=0)])
         check('Stable focus '+label, max(pitch)-min(pitch)<5, [min(pitch),max(pitch)])
@@ -405,22 +408,46 @@ def run():
         yield from slip(auto=True)
         check('Automatic low-health entry '+str(drill), prop('Health')==100 and rate()==1 and
               not prop('PromptText'),state())
-        expected='TAKEDOWN'
+        expected='CLASH' if drill==6 else 'TAKEDOWN'
         check('No punch before '+expected,mode()=='STEP IN' and hp()==48 and rate()==1,state())
         yield from stage.until(lambda:mode()==expected,.22)
         check('Correct finisher '+str(drill),
               mode()==expected and rate()==1 and hp()==48 and not free(), state())
-        yield from punches('chain-'+str(drill),2.02)
-        check('Standing chain releases control '+str(drill),hp()==0 and free() and rate()==1,state())
+        if drill!=6:
+            yield from punches('white-'+str(drill),2.38)
+            check('Standing chain releases control '+str(drill),hp()==0 and free() and rate()==1,state())
+            continue
+        yield from stage.until(lambda:mesh().get_position()>=1,.48)
+        contact=clock()
+        yield from play_time(.032)
+        eye=lens.get_world_location()
+        ray=bone('middle_01_r')-eye
+        view=pc.get_control_rotation().get_forward_vector()
+        scale=math.tan(math.radians(lens.field_of_view/2))/math.tan(math.radians(lens.get_editor_property('first_person_field_of_view')/2))
+        ray=ray*scale+view*(ray.dot(view)*(1-scale))
+        target=mesh().get_socket_location('middle_01_r')-eye
+        error=(target-ray*(target.dot(view)/ray.dot(view))).length()
+        check('Right fists align '+str(drill),error<3 and target.dot(view)>12 and hp()==48,
+              [round(error,2),round(target.dot(view),1),state()])
+        yield from shot('fist-contact-'+str(drill))
+        yield from play_time(.245)
+        check('Clash sustains contact before the pull',abs(mesh().get_position()-1)<.002
+              and hp()==48 and mode()=='CLASH',[clock()-contact,state()])
+        for name,at in [('pull',1.25),('knee',1.55),('elbow',1.96)]:
+            yield from stage.until(lambda:mesh().get_position()>=at,.60)
+            yield from shot('clash-'+name)
+        check('Clash drives into measured final elbow',1.32<clock()-contact<1.55,clock()-contact)
+        yield from play_time(.45)
+        check('Finish and return '+str(drill), hp()==0 and free() and prop('Health')==100, state())
 
     yield from prime(6)
     yield from play_time(.41)
     yield from slip(auto=True)
-    yield from play_time(.84)
-    check('Red starts the same standing chain', hp()==48 and mode()=='TAKEDOWN' and not free(), state())
+    yield from play_time(1.58)
+    check('Knee follows the wrist pull', hp()==48 and mode()=='CLASH' and not free(), state())
     yield from tap('BackSpace', .21)
     yield from play_time(1.28)
-    check('Reset during red chain clears controls and contacts', free() and hp()==100 and rate()==1, state())
+    check('Reset during clash clears controls and contacts', free() and hp()==100 and rate()==1, state())
 
     yield from reset(2)
     yield from tap('MiddleMouseButton', .22)
@@ -449,11 +476,11 @@ def run():
     for _ in range(16):
         yield 0
         progress.append([mode(),round((stage.p.get_actor_location()-mark).length(),1)])
-        if mode()=='TAKEDOWN':
+        if mode()=='CLASH':
             break
     gap=stage.p.get_actor_location()-sentry().get_actor_location()
     moved=(stage.p.get_actor_location()-mark).length()
-    check('Long red auto entry closes smoothly',mode()=='TAKEDOWN' and hp()==100 and not free()
+    check('Long red auto entry closes smoothly',mode()=='CLASH' and hp()==100 and not free()
           and moved>90 and abs(math.hypot(gap.x,gap.y)-114)<2
           and 4<=sum(m=='STEP IN' for m,x in progress)<=10
           and max(abs(a[1]-b[1]) for a,b in zip(progress,progress[1:]))<38,[progress,str(gap),state()])
@@ -568,7 +595,7 @@ def run():
     check('Stunned at 50 without counter', hp()==50 and 'Finish' in prop('PromptText'), state())
     yield from tap('E', .18)
     check('Front finisher begins', not free() and hp()==50, state())
-    yield from punches('standing',1.82)
+    yield from punches('standing',2.18)
     check('Front finisher releases input', hp()==0 and free(), state())
 
     yield from reset(2)

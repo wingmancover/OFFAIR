@@ -174,7 +174,7 @@ def run():
         if drill==6:
             check('Red needs no follow-up button '+str(locked),rate()==1 and
                   not prop('PromptText') and prop('LabSentryHealth')==100,status())
-            yield from stage.until(lambda:prop('LabStance')=='TAKEDOWN',.24)
+            yield from stage.until(lambda:prop('LabStance')=='CLASH',.24)
             yield from shot('auto-red')
             yield from stage.until(lambda:not stage.pc.is_move_input_ignored() and
                                    lead.skeletal_mesh_component.is_simulating_physics('pelvis'),2.7)
@@ -260,7 +260,7 @@ def run():
               and stage.pc.is_look_input_ignored() and stage.pc.is_move_input_ignored(),[status(),finish_path])
         yield from shot('white-chain')
         transfer=[]
-        end=now()+1.86
+        end=now()+2.15
         while now()<end:
             if locked and not stage.pc.is_move_input_ignored():
                 transfer.append(round(stage.pc.get_control_rotation().yaw,2))

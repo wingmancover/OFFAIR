@@ -278,12 +278,14 @@ def build():
     if '-labdizzyonly' in u.SystemLibrary.get_command_line().lower().split():
         bake(clip,ready,bones,'Dizzy')
         return
-    if '-labslaponly' in u.SystemLibrary.get_command_line().lower().split():
-        bake(clip,ready,bones,'Slap')
-        source=Path(__file__).resolve().parents[1]/'audio/MotionLab/S_LabSlap.wav'
+    flags=u.SystemLibrary.get_command_line().lower().split()
+    if '-labslaponly' in flags or '-labslapsoundonly' in flags:
+        if '-labslapsoundonly' not in flags:
+            bake(clip,ready,bones,'Slap')
+        source=Path(__file__).resolve().parents[1]/'audio/MotionLab/S_LabSlapHeavy.wav'
         with wav.open(str(source),'rb') as stream:
             assert (stream.getnchannels(),stream.getsampwidth(),stream.getframerate())==(1,2,RATE)
-            import_sounds({'S_LabSlap':stream.readframes(stream.getnframes())})
+            import_sounds({'S_LabSlapHeavy':stream.readframes(stream.getnframes())})
         u.log('LAB_SLAP saved')
         return
     # -LabBoxOnly writes only the seven isolated skeletal clips. No map or audio.

@@ -81,7 +81,10 @@ public partial class ARegionLoopDirector
     private double ChainFrame => 60*(labHammerCombo ? HammerTime-HammerFirst : labTakeTime-FinishFirst);
     private double ChainSeat => labHammerCombo
         ? RampLab(HammerTime,HammerRelease,1.29)-RampLab(HammerTime,2.49,2.69)
-        : RampLab(labTakeTime,0,.22)-RampLab(labTakeTime,1.52,ExecuteSeconds);
+        : RampLab(labTakeTime,0,.22)-RampLab(ChainFrame,HookFrame+12,HookFrame+24);
+    private const int HookFrame=78;
+    private double HookCoil => RampLab(ChainFrame,54,67)-RampLab(ChainFrame,69,HookFrame);
+    private double HookSwing => RampLab(ChainFrame,69,HookFrame+2)-RampLab(ChainFrame,HookFrame+6,HookFrame+21);
     private double HammerTime => labStrikeAge;
 
     // The first second of the clash clip is the full right-hand drive.
@@ -267,7 +270,7 @@ public partial class ARegionLoopDirector
         bodyEye.FieldOfView+=(float)(-3*(enter-load)+9*(load-cast)+3*(cast-settle)-3*ChainPulse+4*stand-4*coil-2*sweep+2.5*drive);
     }
 
-    // The standing chain ends on punch eleven. The mat chain sets up a separate kick.
+    // Eleven alternating punches set up a right hook standing, or a kick on the mat.
     private void AdvanceChain(double before,double now,bool standing)
     {
         for (int n=0;n<ChainHits.Length;n++)
@@ -281,16 +284,10 @@ public partial class ARegionLoopDirector
             if (n%3==0 || last) StartLabSparks(point,axis);
             if (last)
             {
-                GroundImpact(1.45,.68f);
-                PlayLabFoley(LabFoley.Heavy,1f,.94f);
+                GroundImpact(standing ? .68 : 1.45,.68f);
+                PlayLabFoley(LabFoley.Heavy,standing ? .72f : 1f,.94f);
                 LabPulse=.18f;
-                if (!standing)
-                {
-                    contactStop=.052;
-                    continue;
-                }
-                contactStop=.117;
-                DropLabSentry(axis,hold:true);
+                contactStop=standing ? .038 : .052;
             }
             else
             {
@@ -298,6 +295,50 @@ public partial class ARegionLoopDirector
                 bodyMotion?.Impulse(.16);
             }
         }
+        if (!standing) return;
+        const double impact=HookFrame/60.0;
+        if (before<impact-.15 && now>=impact-.15) StartPunchSleeve(.55f,.78f);
+        if (before>=impact || now<impact) return;
+        GroundImpact(1.72,.69f);
+        PlayLabFoley(LabFoley.Heavy,1.12f,.86f);
+        StartLabSparks(finishHead,finishAxis);
+        LabPulse=.20f;
+        contactStop=.113;
+        DropLabSentry(finishAxis,hold:true);
+    }
+
+    // Give the whole ragdoll a common spin around its chest. Angular velocity
+    // alone spins each rigid body in place, which the joints quickly cancel.
+    private void LaunchChainHook(USkeletalMeshComponent mesh,FVector axis)
+    {
+        var up=new FVector(0,0,1);
+        var right=FVector.Cross(up,axis);
+        var away=FVector.Normalize(axis-right*.47);
+        var center=mesh.GetSocketLocation("spine_03");
+        double power=1;
+        const double lane=490;
+        if (SystemLibrary.SphereTraceByChannel(center,center+away*lane,40,
+            ETraceTypeQuery.TraceTypeQuery1,false,new List<AActor>{player!,labSentry!},
+            EDrawDebugTrace.None,out var hit,true))
+            power=Math.Clamp((hit.Location-center).Length()/lane,.14,1);
+        var spin=(up*790+right*175+axis*95)*Math.Sqrt(power);
+        mesh.SetAllPhysicsLinearVelocity(away*(670*power)+up*(280*Math.Sqrt(power)),false);
+        mesh.SetAllPhysicsAngularVelocityInDegrees(spin,false);
+        var omega=spin*(Math.PI/180);
+        void Turn(FName bone,double share)
+        {
+            var arm=mesh.GetSocketLocation(bone)-center;
+            mesh.AddImpulse(FVector.Cross(omega,arm)*share,bone,true);
+        }
+        // The hips follow the chest. Let the legs trail instead of flinging
+        // both boots sideways at the same speed as the leading shoulder.
+        Turn("pelvis",.9); Turn("spine_01",1); Turn("spine_05",1); Turn("head",1);
+        Turn("upperarm_l",1); Turn("upperarm_r",1);
+        Turn("lowerarm_l",.78); Turn("lowerarm_r",.78);
+        Turn("hand_l",.62); Turn("hand_r",.62);
+        Turn("thigh_l",.72); Turn("thigh_r",.72);
+        Turn("calf_l",.36); Turn("calf_r",.36);
+        Turn("foot_l",.26); Turn("foot_r",.26);
     }
 
     private double ChainPulse
@@ -363,6 +404,25 @@ public partial class ARegionLoopDirector
             local.Z-=width*.14*hit*(1-hit);
             var old=FVector.Normalize(Joint(wrist)-Joint(elbow));
             var next=FVector.Normalize(view.RotateVector(new FVector(1,-side*.36,.34)));
+            if (StandingChain && side<0)
+                local.Z-=width*.34*(RampLab(ChainFrame,71,79)-RampLab(ChainFrame,92,99));
+            if (StandingChain && side>0 && ChainFrame>54)
+            {
+                // Arc from the right edge through the near cheek, then let
+                // the elbow follow the knuckles across the centre line.
+                double f=ChainFrame-HookFrame;
+                double pull=RampLab(f,-24,-11), sweep=RampLab(f,-9,0);
+                double pass=RampLab(f,1,9), recover=RampLab(f,9,20);
+                var wind=new FVector(28,width*.72,-width*.07);
+                var cheek=LabRipostePoint(target+right*3-new FVector(0,0,2),41);
+                var through=new FVector(33,-width*.53,cheek.Z-3);
+                var path=wind+(cheek-wind)*sweep+(through-cheek)*pass;
+                path.Y+=width*.19*4*sweep*(1-sweep);
+                path.Z+=width*.12*4*sweep*(1-sweep);
+                hit=pull*(1-recover);
+                local+=(path-local)*hit;
+                next=FVector.Normalize(view.RotateVector(new FVector(1-.52*sweep,-.22-1.1*sweep,.55-.36*sweep)));
+            }
             var q=new FQuat(FVector.Cross(old,next),1+FVector.Dot(old,next));
             if (hit>0 && q.Length()>.0001)
             {

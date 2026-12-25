@@ -59,7 +59,7 @@ def run():
             check('Buffered counter begins before another click',after[0]=='STEP IN' and after[2]==1,after)
             yield from stage.until(lambda:hp()==60,.69)
         elif after[0]=='STEP IN':
-            yield from stage.until(lambda:mode()=='TAKEDOWN',.35)
+            yield from stage.until(lambda:mode()=='CLASH',.35)
         else:
             if not records:
                 yield from shot("rear-counter")
@@ -68,8 +68,8 @@ def run():
         case=str((drill,delay,key,lock))
         if drill==0:
             check('Live blind lead commits','Lead=0' in before[-1],records[-1])
-        if drill==6 or drill==0 and mode()=='TAKEDOWN':
-            check('Automatic rear chain '+case,mode()=='TAKEDOWN' and hp()==100 and rate()==1 and
+        if drill==6 or drill==0 and mode()=='CLASH':
+            check('Automatic rear clash '+case,mode()=='CLASH' and hp()==100 and rate()==1 and
                   abs(abs(state()[3])-180)<8,records[-1])
             yield from play_time(2.25)
             fallen=[g for g in team if g.skeletal_mesh_component.is_simulating_physics('pelvis')]

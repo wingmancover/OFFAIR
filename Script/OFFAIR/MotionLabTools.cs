@@ -303,15 +303,6 @@ public partial class ARegionHUD
                 Box(46,healthY,width,6,stage.Health<=30 ? coral : mint);
                 Label($"{stage.Health:0} HP",258,healthY+9,19,white);
             }
-            if (stage.Health is >0 and <=30 && stage.LabStagger<=0)
-                Center("LOW HEALTH",viewH*.69f,21,coral);
-            if (stage.LabStagger>0)
-            {
-                // Keep the rear damage pointer clear of the recovery meter.
-                float y=viewH*.715f;
-                Center("STAGGER",y,24,coral);
-                Box(viewW*.5f-72,y+18,144*stage.LabStagger,4,coral);
-            }
         }
         bool showHealth=false;
         if (stage.LabArena) arenaBars.Clear();

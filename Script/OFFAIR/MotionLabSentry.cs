@@ -406,6 +406,7 @@ public partial class ARegionLoopDirector
         mesh.WakeAllRigidBodies();
         mesh.SetAllPhysicsAngularVelocityInDegrees(new FVector(),false);
         if (InchFinish) LaunchInchStrike(mesh,forward);
+        else if (StandingChain) LaunchChainHook(mesh,forward);
         else if (labHammerCombo && HammerTime>=HammerKick) LaunchMatKick(mesh,forward);
         else
         {

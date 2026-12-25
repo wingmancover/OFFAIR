@@ -150,7 +150,7 @@ def run():
           pc.is_move_input_ignored(),[state(),distance()])
     yield from play_time(.18)
     check('Execution waits for arrival',mode()=='TAKEDOWN' and 95<distance()<125 and hp()==50,[state(),distance()])
-    yield from play_time(2)
+    yield from play_time(2.32)
     check('Step finish releases inputs',hp()==0 and free(),state())
 
     mark=yield from stun()
@@ -197,7 +197,7 @@ def run():
     yield from play_time(.27)
     check('Single frame press at 3.95m starts execution',mode()=='TAKEDOWN' and
           96<distance()<120 and hp()==50,[state(),distance()])
-    yield from play_time(2)
+    yield from play_time(2.32)
     check('Wide step finish releases inputs',hp()==0 and free(),state())
 
     yield from stun()
@@ -240,7 +240,7 @@ def run():
         finally:
             down('LeftControl',False)
             down('A',False)
-        yield from stage.until(lambda:mode()=='TAKEDOWN',.4)
+        yield from stage.until(lambda:mode()=='CLASH',.4)
         check('Off-target rear red '+str(lock),rate()==1 and hp()==100 and
               abs((pc.get_control_rotation().yaw+180)%360-180)<7 and
               pc.is_move_input_ignored() and pc.is_look_input_ignored(),state())

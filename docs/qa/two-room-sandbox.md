@@ -1,5 +1,17 @@
 # 双房间改图副本
 
+## 2026-12-24 · 对拳、站立连拳收尾与蓄力松手
+
+仅改隔离工程。Windows UE 5.8.3 托管编译成功。以下为本轮独立 PIE 测试，使用固定 60 Hz、受控站位和引擎输入事件，共 762 项。没有执行地图生成。
+
+- [五人擂台](../../Tools/unreal/validate_melee_arena.py) 84 项、[闪避](../../Tools/unreal/validate_lab_slip.py) 216 项。红光完美闪避自动对拳，确认右拳相抵、扣腕、膝击、肘击、目标切换和中途重试。普通红光命中仍扣 28 血。检查 `red-hurt.png`，左下角显示 72 HP，保留伤害方向和红边，下方中央没有文字和读条。
+- [处决](../../Tools/unreal/validate_lab_finishes.py) 211 项。站立十一拳之后，右摆拳扫过脸侧并越过中线，左手压低避让。最后一拳只结算一次。第一组擂台实测物理交接后，肩线转过约半圈，髋部向前移动 362 cm、向左移动 170 cm 后落地。地面十一拳仍接扫踢，另测寸拳、背后处决和重试。
+- [蓄力及受击](../../Tools/unreal/validate_lab_reactions.py) 135 项。按住约 0.20 秒松开不造成伤害，下一次轻点只出一拳。约 0.55 秒取消后逐帧确认回到拳架。蓄满释放和白光反击均检查命中与回响。
+- 关闭渲染进行[背后出招](../../Tools/unreal/validate_lab_rear.py) 18 项、[跨步处决](../../Tools/unreal/validate_lab_counter_entry.py) 49 项与[近战吸附](../../Tools/unreal/validate_lab_punch_assist.py) 42 项检查。
+- [混音](../../Tools/unreal/validate_lab_foley.py) 7 项。用 `-LabSlapSoundOnly` 单独导入 [SoundMaster13 的 Slap](https://soundbible.com/1948-Slap.html)，保持原动画。空音频后端录音静音，改用 `-AudioMixer -DeterministicAudio` 并仅对该测试进程允许后台混音。主声和两次回响分别在取样第 10、16、20 帧触发，无叠加重拳或机械音。对齐混音和源文件前 3700 个采样，相关系数约 0.98，所录片段无削波。没有用这段短录音判断完整尾音或实际扬声器听感。
+
+未验证实体键鼠、打包及 macOS。编译仍有 `RegionLoopDirector.cs:823` 的既有 CS8604 警告，离屏引擎启动时仍有两条既有 `LogAutomationTest: Error: Condition failed`，与以上脚本返回结果分开记录。
+
 ## 2026-12-24 · 恢复玩家受伤和生命显示
 
 仅限隔离工程。两个测试场每次启动均开启伤害。同步[擂台](../../Tools/unreal/build_melee_arena.py)及[3C 测试场](../../Tools/unreal/build_motion_lab.py)生成脚本，未重建地图。沿用普通攻击 18 点和重击 28 点伤害。左下角显示玩家血条与 HP。音频和混音未动。

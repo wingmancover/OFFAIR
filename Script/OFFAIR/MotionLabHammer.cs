@@ -307,38 +307,40 @@ public partial class ARegionLoopDirector
         DropLabSentry(finishAxis,hold:true);
     }
 
-    // Give the whole ragdoll a common spin around its chest. Angular velocity
-    // alone spins each rigid body in place, which the joints quickly cancel.
+    // Apply the hook once. Chaos owns the entire flight, including any
+    // deflection by the ropes. Never move the capsule to fake an extra turn.
     private void LaunchChainHook(USkeletalMeshComponent mesh,FVector axis)
     {
         var up=new FVector(0,0,1);
         var right=FVector.Cross(up,axis);
         var away=FVector.Normalize(axis-right*.47);
-        var center=mesh.GetSocketLocation("spine_03");
+        var center=labTakePose.Location+up*100;
         double power=1;
-        const double lane=490;
-        if (SystemLibrary.SphereTraceByChannel(center,center+away*lane,40,
+        const double lane=475;
+        if (SystemLibrary.CapsuleTraceByChannel(center,center+away*lane,52,94,
             ETraceTypeQuery.TraceTypeQuery1,false,new List<AActor>{player!,labSentry!},
             EDrawDebugTrace.None,out var hit,true))
-            power=Math.Clamp((hit.Location-center).Length()/lane,.14,1);
-        var spin=(up*790+right*175+axis*95)*Math.Sqrt(power);
-        mesh.SetAllPhysicsLinearVelocity(away*(670*power)+up*(280*Math.Sqrt(power)),false);
+            power=Math.Clamp((hit.Location-center).Length()/lane,.04,1);
+        var spin=(up*1300+right*415+axis*215)*Math.Sqrt(power);
+        mesh.SetAllPhysicsLinearVelocity(away*(630*power)+up*(299*Math.Sqrt(power)),false);
         mesh.SetAllPhysicsAngularVelocityInDegrees(spin,false);
+        // Angular velocity alone rotates each body in place. Give the
+        // shoulders the full tangential impulse and let the feet trail.
         var omega=spin*(Math.PI/180);
+        var pivot=mesh.GetSocketLocation("spine_02");
         void Turn(FName bone,double share)
         {
-            var arm=mesh.GetSocketLocation(bone)-center;
+            var arm=mesh.GetSocketLocation(bone)-pivot;
             mesh.AddImpulse(FVector.Cross(omega,arm)*share,bone,true);
         }
-        // The hips follow the chest. Let the legs trail instead of flinging
-        // both boots sideways at the same speed as the leading shoulder.
-        Turn("pelvis",.9); Turn("spine_01",1); Turn("spine_05",1); Turn("head",1);
+        Turn("pelvis",.76); Turn("spine_01",.88); Turn("spine_05",1); Turn("head",1);
         Turn("upperarm_l",1); Turn("upperarm_r",1);
-        Turn("lowerarm_l",.78); Turn("lowerarm_r",.78);
-        Turn("hand_l",.62); Turn("hand_r",.62);
-        Turn("thigh_l",.72); Turn("thigh_r",.72);
-        Turn("calf_l",.36); Turn("calf_r",.36);
-        Turn("foot_l",.26); Turn("foot_r",.26);
+        Turn("lowerarm_l",.85); Turn("lowerarm_r",.70);
+        Turn("hand_l",.64); Turn("hand_r",.48);
+        Turn("thigh_l",.6); Turn("thigh_r",.45);
+        Turn("calf_l",.31); Turn("calf_r",.23);
+        Turn("foot_l",.20); Turn("foot_r",.12);
+        mesh.AddImpulse((axis*125-right*155)*power,"spine_05",true);
     }
 
     private double ChainPulse

@@ -152,6 +152,7 @@ def run():
     # Force a single move type in this PIE session only. The other four
     # remain live while the player dodges and counters the middle attacker.
     for drill,wait,locked in ((2,.31,False),(6,.42,False),(2,.31,True),(6,.42,True)):
+        stage.d.set_editor_property('LabFinishDrill',4 if drill==6 else 1)
         stage.d.set_editor_property('LabAttackDrill',drill)
         yield from tap('BackSpace',.24)
         team=at_posts()
@@ -245,6 +246,7 @@ def run():
                   prop('LabSentryHealth')==50 and 'Step in' in prop('PromptText'),
                   [status(),prop('LabSentryHealth'),prop('PromptText'),str(point),str(here())])
             yield from shot('step-target-in-crowd')
+        stage.d.set_editor_property('LabFinishDrill',1)
         finish_path=[]
         down('E',True)
         try:

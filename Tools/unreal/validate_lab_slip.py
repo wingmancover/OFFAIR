@@ -209,6 +209,24 @@ def run():
     yield from play_time(.34)
     check('Jab interrupts combo before first contact',hp()==86 and prop('Health')==100 and rate()==1,state())
 
+    def eyes():
+        return [light.intensity for light in sentry().get_components_by_class(u.PointLightComponent)
+                if str(light.get_attach_socket_name())=='head']
+    check('No eye flash on white strike',eyes()==[0,0],eyes())
+    yield from reset(6)
+    samples=[]
+    start=clock()
+    while clock()-start<.60:
+        samples.append([round(clock()-start,3),round(warning(),3),*[round(x,4) for x in eyes()]])
+        yield 0
+    stage.report['eyes']=samples
+    peak=max(range(len(samples)),key=lambda i:samples[i][2])
+    boundary=next(i for i,row in enumerate(samples) if row[1]>=39.5)
+    check('Two red eyes peak at the perfect dodge opening and fade by contact',
+          abs(peak-boundary)<=1 and samples[peak][2]>1.5 and samples[-1][2:]==[0,0]
+          and all(row[2]==row[3] for row in samples)
+          and all(a[2]<=b[2] for a,b in zip(samples,samples[1:peak+1]))
+          and all(a[2]>=b[2] for a,b in zip(samples[peak:],samples[peak+1:])),samples[::3])
     yield from reset(6)
     yield from play_time(.19)
     early=warning()
@@ -308,6 +326,7 @@ def run():
     yield from play_time(.44)
     check('White perfect counter leaves 60',hp()==60 and 'Finish' not in prop('PromptText'),state())
 
+    stage.d.set_editor_property('LabFinishDrill',4)
     # The red fist clash does not require a free shoulder-throw landing lane.
     yield from prime(6)
     yield from play_time(.41)
@@ -403,6 +422,7 @@ def run():
         check('One lethal hit '+label, hits==[initial], hits)
 
     for drill, wait in [(2,.325), (14,.44), (6,.41)]:
+        stage.d.set_editor_property('LabFinishDrill',4 if drill==6 else 1)
         yield from prime(drill)
         yield from play_time(wait)
         yield from slip(auto=True)
@@ -431,20 +451,40 @@ def run():
               [round(error,2),round(target.dot(view),1),state()])
         yield from shot('fist-contact-'+str(drill))
         yield from play_time(.245)
-        check('Clash sustains contact before the pull',abs(mesh().get_position()-1)<.002
+        check('Clash sustains contact before the kick',abs(mesh().get_position()-1)<.002
               and hp()==48 and mode()=='CLASH',[clock()-contact,state()])
-        for name,at in [('pull',1.25),('knee',1.55),('elbow',1.96)]:
-            yield from stage.until(lambda:mesh().get_position()>=at,.60)
-            yield from shot('clash-'+name)
-        check('Clash drives into measured final elbow',1.32<clock()-contact<1.55,clock()-contact)
-        yield from play_time(.45)
+        yield from stage.until(lambda:mesh().get_position()>=1.22,.45)
+        yield from shot('clash-load')
+        yield from stage.until(lambda:mesh().get_position()>=1.365,.28)
+        low=bone('ball_r')
+        yield from stage.until(lambda:mesh().get_position()>=1.459,.4)
+        yield from play_time(.032)
+        eye=lens.get_world_location()
+        view=pc.get_control_rotation().get_forward_vector()
+        scale=math.tan(math.radians(lens.field_of_view/2))/math.tan(math.radians(lens.get_editor_property('first_person_field_of_view')/2))
+        foot=bone('ball_r')-eye
+        ray=foot*scale+view*(foot.dot(view)*(1-scale))
+        target=mesh().get_socket_location('pelvis')-eye
+        gap=target-ray*(target.dot(view)/ray.dot(view))
+        rise=bone('ball_r')-low
+        check('Foot rises from below with little forward travel',rise.z>15 and
+              math.hypot(rise.x,rise.y)<rise.z*.70,str(rise))
+        yield from shot('clash-kick')
+        check('Right instep reaches below pelvis after clash',hp()==48 and mode()=='CLASH' and
+              .83<clock()-contact<1.01 and foot.dot(view)>44 and 10<gap.z<36 and math.hypot(gap.x,gap.y)<12,
+              [round(clock()-contact,3),str(foot),str(gap),state()])
+        yield from stage.until(lambda:mesh().get_position()>=1.665,.38)
+        yield from shot('clash-fold')
+        check('Folds over the kick before dropping once',hp()==48 and not free()
+              and mesh().get_position()<=1.71,state())
+        yield from play_time(.42)
         check('Finish and return '+str(drill), hp()==0 and free() and prop('Health')==100, state())
 
     yield from prime(6)
     yield from play_time(.41)
     yield from slip(auto=True)
-    yield from play_time(1.58)
-    check('Knee follows the wrist pull', hp()==48 and mode()=='CLASH' and not free(), state())
+    yield from stage.until(lambda:mode()=='CLASH' and mesh().get_position()>=1.459,1.65)
+    check('Kick still owns input on contact', hp()==48 and mode()=='CLASH' and not free(), state())
     yield from tap('BackSpace', .21)
     yield from play_time(1.28)
     check('Reset during clash clears controls and contacts', free() and hp()==100 and rate()==1, state())
@@ -500,26 +540,40 @@ def run():
     yield from tap('BackSpace', .28)
     check('Reset restores time and control', hp()==100 and free() and rate()==1, state())
 
-    def seek_guard(gap,label):
-        yield from reset(0,gap=gap)
-        yield from tap('MiddleMouseButton',.03)
-        yield from tap('LeftMouseButton',.31)
-        check('First clean hit stays open '+label,hp()==86 and prop('LabTactic')!='Guard',state())
-        yield from tap('LeftMouseButton',.31)
-        check('Second hit raises guard '+label,hp()==68 and prop('LabTactic')=='Guard' and
-              prop('PromptText').startswith('[Hold LMB]'),state())
+    def seek_guard(gap,label,minimum=1):
+        # Sample fresh exchanges, including those where the third or fourth
+        # light lands. For the heavy + jab test keep enough HP to avoid stun.
+        counts=[]
+        for attempt in range(minimum+24):
+            yield from reset(0,gap=gap)
+            yield from tap('MiddleMouseButton',.03)
+            for n,expected in enumerate((86,68,48,20),1):
+                yield from tap('LeftMouseButton',.31)
+                if hp()!=expected:
+                    raise AssertionError((label,attempt,n,counts,state()))
+                if prop('LabTactic')=='Guard': break
+            else:
+                raise AssertionError(('No defence after four lights',label,counts,state()))
+            yield from stage.until(lambda:prop('PromptText').startswith('[Hold LMB]'),.46)
+            counts.append(n)
+            if len(counts)>=minimum and (minimum==1 or hp()>=68):
+                break
+        check('Raised guard after one to four contacts '+label,
+              prop('LabTactic')=='Guard' and (minimum==1 or hp()>=68),counts)
+        stage.report['guard-'+label]=counts
+        return hp()
 
     check('Lab defaults to elite guard',not prop('LabStandardGuard'),state())
     for basic,gap in ((True,112),(False,94)):
         stage.d.set_editor_property('LabStandardGuard',basic)
         label='standard' if basic else 'elite'
-        yield from seek_guard(gap,label)
+        guarded=yield from seek_guard(gap,label,12)
         yield from tap('E',.10)
-        check('E cannot break guard '+label,hp()==68 and prop('LabTactic')=='Guard' and
+        check('E cannot break guard '+label,hp()==guarded and prop('LabTactic')=='Guard' and
               not pc.is_move_input_ignored() and prop('PromptText').startswith('[Hold LMB]'),state())
         for i in range(9):
             yield from tap('LeftMouseButton',.25)
-            check('No chip, sidestep or reply '+label+' '+str(i),hp()==68 and
+            check('No chip, sidestep or reply '+label+' '+str(i),hp()==guarded and
                   prop('LabTactic')=='Catch' and prop('Health')==100,state())
         yield from play_time(.51)
         check('Guard stays raised for a deliberate heavy '+label,prop('LabTactic')=='Catch' and
@@ -529,25 +583,27 @@ def run():
         try:
             yield from play_time(.84)
             check('Guard tracks charge '+label,mode()=='CHARGED' and prop('LabTactic')=='Catch' and
-                  prop('PromptText').startswith('[Release LMB]') and hp()==68,state())
+                  prop('PromptText').startswith('[Release LMB]') and hp()==guarded,state())
         finally:
             down('LeftMouseButton',False)
         yield from play_time(.21)
-        check('Power strike opens guard '+label,mode()=='HEAVY' and hp()==36 and
+        check('Power strike opens guard '+label,mode()=='HEAVY' and hp()==guarded-32 and
               prop('LabTactic') not in ('Guard','Catch','Brace') and prop('Health')==100,state())
         yield from shot('heavy-break-'+label)
         # Buffer a light during the hit pause. It should beat the guard's recovery.
         before=clock()
         yield from tap('LeftMouseButton',0)
-        yield from stage.until(lambda:hp()<36,.48)
-        check('Buffered jab after guard break '+label,hp()==22 and prop('Health')==100 and
+        yield from stage.until(lambda:hp()<guarded-32,.48)
+        check('Buffered jab after guard break '+label,hp()==guarded-46 and prop('Health')==100 and
               clock()-before<.48,[clock()-before,state()])
 
-    yield from seek_guard(112,'stop')
+    counts=stage.report['guard-standard']+stage.report['guard-elite']
+    check('Defence varies and can wait past two hits',len(set(counts))>1 and max(counts)>2,counts)
+    guarded=yield from seek_guard(112,'stop')
     yield from play_time(.52)
-    check('Short pause keeps guard',hp()==68 and prop('LabTactic')=='Guard',state())
+    check('Short pause keeps guard',hp()==guarded and prop('LabTactic')=='Guard',state())
     yield from stage.until(lambda: prop('LabTactic') in ('Reply','Attack'),1.1)
-    check('Stopping frees the opponent',hp()==68 and prop('LabTactic') in ('Reply','Attack'),state())
+    check('Stopping frees the opponent',hp()==guarded and prop('LabTactic') in ('Reply','Attack'),state())
 
     def follow_drive(gap):
         for i in range(4):
@@ -590,6 +646,7 @@ def run():
     check('Recovered guard can land the next attack',hp()==25 and prop('Health')==82
           and 'Finish' not in prop('PromptText'),state())
 
+    stage.d.set_editor_property('LabFinishDrill',1)
     yield from reset(2)
     yield from follow_drive(112)
     check('Stunned at 50 without counter', hp()==50 and 'Finish' in prop('PromptText'), state())
@@ -600,6 +657,7 @@ def run():
 
     yield from reset(2)
     yield from follow_drive(94)
+    stage.d.set_editor_property('LabFinishDrill',2)
     yield from tap('E', .06)
     check('Close weak E loads shoulder',mode()=='THROW' and hp()==50 and not free(),state())
     start=clock()
@@ -629,7 +687,9 @@ def run():
 
     yield from reset(2)
     yield from follow_drive(94)
+    stage.d.set_editor_property('LabFinishDrill',4)
     yield from tap('E', .32)
+    check('Stunned E also permits right clash',mode()=='CLASH' and not free(),state())
     yield from shot('front-finish')
     yield from play_time(.09)
     yield from shot('front-return')

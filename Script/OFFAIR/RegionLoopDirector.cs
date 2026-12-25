@@ -39,6 +39,8 @@ public partial class ARegionLoopDirector : AActor
     [UProperty(PropertyFlags.EditAnywhere)] public partial bool LabStandardGuard { get; set; }
     // 0 adapts to the exchange. 1..17 select a fixed training pattern.
     [UProperty(PropertyFlags.EditAnywhere)] public partial int LabAttackDrill { get; set; }
+    // Transient PIE fixture, zero for normal play. Never saved in the map.
+    [UProperty(PropertyFlags.Transient | PropertyFlags.EditAnywhere)] public partial int LabFinishDrill { get; set; }
 
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor StartA { get; set; }
     [UProperty(PropertyFlags.EditAnywhere)] public partial AActor StartB { get; set; }

@@ -85,18 +85,11 @@ public partial class ARegionLoopDirector
             labCounterStrike=false;
             StartFinishEntry(kneeling:true);
         }
-        else FinishWeakGuard();
+        else BeginFrontFinish(ChooseFrontMove());
         return true;
     }
 
-    private void FinishWeakGuard()
-    {
-        var gap=-GuardOffset(opponent);
-        BeginFrontFinish(throwFirst:gap.Length()<104 && InGuardArc(gap) &&
-            (opponent.FaultCounter==SlipFinish.None || throwDue));
-    }
-
-    private void BeginLabFinish(bool rear)
+    private void BeginLabFinish(bool rear,FinishMove front=FinishMove.Classic)
     {
         ClearLabFight(keepLock:true);
         ClearDuel();
@@ -108,7 +101,7 @@ public partial class ARegionLoopDirector
         var to=labSentry!.ActorLocation-player!.ActorLocation;
         to.Z=0;
         finishAxis=FVector.Normalize(to);
-        currentFinish=rear ? (rearKnee ? FinishMove.Knee : FinishMove.Chop) : nextFront;
+        currentFinish=rear ? (rearKnee ? FinishMove.Knee : FinishMove.Chop) : front;
         var clip=currentFinish==FinishMove.Classic ? null : finishClips[currentFinish].Value;
         if (clip is null) currentFinish=FinishMove.Classic;
         if (clip is not null)

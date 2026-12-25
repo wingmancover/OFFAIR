@@ -320,7 +320,7 @@ public partial class ARegionLoopDirector
             {
                 double seated = PairedFinish ? HandSeat : ChainFists ? ChainSeat
                     : HammerHands ? HammerGrab(side)
-                    : LabClashActive ? (side<0 ? ClashGrip : ClashFist) : side<0 ? FinishGrip : FinishDrive;
+                    : LabClashActive ? (side<0 ? 0 : ClashFist) : side<0 ? FinishGrip : FinishDrive;
                 if (seated>0)
                 {
                     bodyEye.GetCameraView(0,out var camera);
@@ -343,7 +343,7 @@ public partial class ARegionLoopDirector
             mesh.SetBoneRotationByName(finger,arms.GetBoneRotationByName(finger,space),space);
         if ((LabClashActive || PairedFinish || MatLeg>0) && bodyEye is not null)
         {
-            double kick = PairedFinish ? FinishLeg : labHammerCombo ? MatLeg : ClashKnee;
+            double kick = PairedFinish ? FinishLeg : labHammerCombo ? MatLeg : ClashLeg;
             if (kick>0)
             {
                 bodyEye.GetCameraView(0,out var camera);
@@ -354,7 +354,7 @@ public partial class ARegionLoopDirector
                 var planted = UGameplayStatics.TransformWorldToFirstPerson(camera,foot,false);
                 var pose = new FQuat(arms.GetBoneRotationByName("foot_r",space));
                 var target=rightFoot+(planted-rightFoot)*kick;
-                if (labHammerCombo)
+                if (labHammerCombo || LabClashActive)
                 {
                     // Keep the shadow's knee in the same plane as the view
                     // model while solving for the actual world hip position.

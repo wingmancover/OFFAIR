@@ -21,7 +21,6 @@ public partial class ARegionLoopDirector
         opponent.Health=opponent.HealthBeforeHit=LabMaxIntegrity;
         opponent.InFault=opponent.RecoveredFromFault=false;
         opponent.KneelScore=opponent.KneelGrace=0;
-        opponent.FaultCounter=SlipFinish.None;
         opponent.DamageAge=3;
     }
 

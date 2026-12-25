@@ -16,7 +16,7 @@ public partial class ARegionLoopDirector
     {
         get
         {
-            double phase=clashFinish ? (labStrikeAge+ClashLead)/(ClashLead+ClashPress+FinishHit) :
+            double phase=clashFinish ? (labStrikeAge+ClashLead)/(ClashLead+ClashPress+ClashEnd) :
                 labHammerCombo ? HammerTime/HammerEnd : LabTakePhase;
             return (float)(RampLab(phase,0,.17)-RampLab(phase,.83,1));
         }
@@ -110,7 +110,6 @@ public partial class ARegionLoopDirector
         opponent.HammerRising=false;
         bool alreadyDizzy=LabWeak;
         DamageLabSentry(melee ? StrikePower : 34,melee);
-        if (counter && LabWeak && !alreadyDizzy) opponent.FaultCounter=counterStyle;
         if (opponent.Health<=0)
         {
             DropLabSentry(forward+across*.38,hold:melee);
@@ -408,6 +407,13 @@ public partial class ARegionLoopDirector
         if (InchFinish) LaunchInchStrike(mesh,forward);
         else if (StandingChain) LaunchChainHook(mesh,forward);
         else if (labHammerCombo && HammerTime>=HammerKick) LaunchMatKick(mesh,forward);
+        else if (clashFinish)
+        {
+            // Let the hips recoil while the shoulders stay folded forward.
+            mesh.SetAllPhysicsLinearVelocity(forward*84+new FVector(0,0,-45),false);
+            mesh.AddImpulse(forward*165+new FVector(0,0,86),"pelvis",true);
+            mesh.AddImpulse(-forward*144+new FVector(0,0,-132),"spine_05",true);
+        }
         else
         {
             mesh.SetAllPhysicsLinearVelocity(forward*78+new FVector(0,0,-95),false);

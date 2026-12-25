@@ -20,9 +20,7 @@ public partial class ARegionLoopDirector
     private int slipSide => Math.Abs(slipIntent.Y)>.1 ? Math.Sign(slipIntent.Y) : 0;
     private bool forwardSlip => slipIntent.X>.1;
     private double slipAge=1, slowLeft;
-    private enum SlipFinish { None, Chain, Clash }
-    private SlipFinish slipFinish;
-    private bool perfectSlip => slipFinish!=SlipFinish.None;
+    private bool perfectSlip;
     // Snapshot the outcome at contact. Crossing half health with the counter
     // does not also buy an execution on that same dodge.
     private bool slipExecution;
@@ -102,7 +100,8 @@ public partial class ARegionLoopDirector
         dodgeSource=slippedPartner=null;
         blindSlip=bufferedCounter=false;
         slipExecution=false;
-        slipFinish=SlipFinish.None;
+        perfectSlip=false;
+        entryMove=FrontMove.Any;
         entryLook=default;
         RestoreSlipSpeed();
         slipAge=1;
@@ -130,7 +129,7 @@ public partial class ARegionLoopDirector
         }
         if (slowLeft<=0 && !labDodgeReturning)
         {
-            slipFinish=SlipFinish.None;
+            perfectSlip=false;
             slipExecution=false;
             if (dodgeSource is null) blindSlip=bufferedCounter=false;
         }
@@ -280,13 +279,14 @@ public partial class ARegionLoopDirector
         var offset=player!.ActorLocation-guard.ActorLocation;
         offset.Z=0;
         kneelEntry=kneeling;
+        entryMove=kneeling || slipExecution ? ChooseFrontMove() : FrontMove.Any;
         // Approach a stationary target from the near side. Crossing through
         // his capsule to reach an authored front mark is never allowed.
         var path=kneeling
-            ? FVector.Normalize(offset)*(opponent.FaultCounter==SlipFinish.Clash ? 114 : 106)-offset
-            : face*(slipFinish==SlipFinish.Clash ? 114 : 102)-offset;
+            ? FVector.Normalize(offset)*(entryMove==FrontMove.Clash ? 114 : 106)-offset
+            : face*(entryMove==FrontMove.Clash ? 114 : 102)-offset;
         // A forward dodge may have already put the player at arm's length.
-        if (slipFinish==SlipFinish.Chain && offset.Length()<=106 &&
+        if (entryMove!=FrontMove.Clash && offset.Length()<=106 &&
             FVector.Dot(face,offset)>=offset.Length()*.985) path=default;
         RestoreSlipSpeed();
         ClearRushCamera();
@@ -302,7 +302,7 @@ public partial class ARegionLoopDirector
     private void FaceFinishTarget()
     {
         var aim=MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),
-            kneelEntry ? LockChest : labSentry!.ActorLocation+new FVector(0,0,slipFinish==SlipFinish.Clash ? 146 : 155));
+            kneelEntry ? LockChest : labSentry!.ActorLocation+new FVector(0,0,entryMove==FrontMove.Clash ? 146 : 155));
         double weight=SmoothLab(dodgeTravelAge/dodgeDuration);
         controller!.ControlRotation=new FRotator(
             entryLook.Pitch+Math.IEEERemainder(aim.Pitch-entryLook.Pitch,360)*weight,

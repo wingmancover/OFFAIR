@@ -33,12 +33,11 @@ public partial class ARegionLoopDirector
         internal bool BlindStart;
         internal double FaultAge, DamageAge, KneelScore, KneelGrace;
         internal bool RecoveredFromFault;
-        internal SlipFinish FaultCounter;
         internal bool InFault;
         // Play the planted sway's lead-in backwards as focus returns.
         internal double FaultPose => Math.Clamp(Math.Min(FaultAge,FaultEnd-FaultAge),0,FaultDrop);
         internal int HealthBeforeHit;
-        internal UPointLightComponent? PunchLight;
+        internal UPointLightComponent? PunchLight, LeftEye, RightEye;
         internal bool Charging;
         internal WatchMode Watch;
         internal double Pause, Lost, SearchYaw, SearchAge, Blocked;

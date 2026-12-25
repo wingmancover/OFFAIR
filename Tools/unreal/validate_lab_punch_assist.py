@@ -198,13 +198,15 @@ def run():
 
     stage.d.set_editor_property('LabAttackDrill',6)
     clock=lambda:u.GameplayStatics.get_time_seconds(stage.w)
+    stage.d.set_editor_property('LabFinishDrill',4)
     for fixed in (True,False):
         yield from tap('BackSpace',.24)
         team=guards()
         stage.pos(400,0)
         place(264)
         red,=[light for light in team[0].get_components_by_class(u.PointLightComponent)
-              if light.get_editor_property('light_color').r>light.get_editor_property('light_color').b]
+              if str(light.get_attach_socket_name())!='head' and
+              light.get_editor_property('light_color').r>light.get_editor_property('light_color').b]
         yield from stage.until(lambda:red.intensity>0,1)
         start_time=clock()
         pc.set_control_rotation(u.Rotator(yaw=74,pitch=-8))

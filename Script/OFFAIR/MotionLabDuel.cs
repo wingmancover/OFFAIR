@@ -143,6 +143,20 @@ public partial class ARegionLoopDirector
         return true;
     }
 
+    // One roll per clean frontal light hit, never per tick or on a block.
+    // The fourth hit is the limit. Once raised, the existing hold takes over.
+    private bool RaiseGuardAfterHit()
+    {
+        double chance=opponent.ContactRun switch
+        {
+            1 => BasicGuard ? .12 : .22,
+            2 => BasicGuard ? .34 : .45,
+            3 => BasicGuard ? .70 : .77,
+            _ => 1
+        };
+        return chance>=1 || Random.Shared.NextDouble()<chance;
+    }
+
     private void GuardWasHit(bool melee)
     {
         if (!AdaptiveGuard) return;
@@ -155,7 +169,7 @@ public partial class ARegionLoopDirector
             // Choose only a future response. Finish recoil before defending.
             opponent.ContactRun=opponent.RecentHit>0 ? opponent.ContactRun+1 : 1;
             opponent.Flinch=opponent.FlinchDuration=.153;
-            if (opponent.ContactRun>=2) Tactic(Duel.Guard,GuardHold);
+            if (RaiseGuardAfterHit()) Tactic(Duel.Guard,GuardHold);
             else Tactic(Duel.Watch,.25);
             opponent.OpeningTime=0;
         }

@@ -16,7 +16,7 @@ public partial class ARegionLoopDirector
     // The tap interval does not count towards the visible windup.
     private double SlapProgress => Math.Clamp((fistHold-SlapWindStart)/(FistChargeTime-SlapWindStart),0,1);
     private bool chargedSlap, slapLink;
-    private bool SlapCounter => labCounterStrike && labStrikeSide!=0 && counterStyle==SlipFinish.Chain
+    private bool SlapCounter => labCounterStrike && labStrikeSide!=0
         && !LabClashActive && !labHammerCombo;
     private bool SlapStrike => SlapCounter || (chargedSlap && powerFist);
     private double SlapBlend => SlapStrike ? 1 : !chargedSlap ? 0 :

@@ -48,7 +48,6 @@ public partial class ARegionLoopDirector
         ClearFistWind();
         punchWind=default;
         punchAssist=default;
-        counterStyle=SlipFinish.None;
         nextBeat=fistBeat=nextHitBeat=hitBeat=0;
         stringLeft=0;
         connected=followUp=false;
@@ -82,7 +81,6 @@ public partial class ARegionLoopDirector
             // Only respawning or restarting can arm a second stun.
             opponent.InFault=false;
             opponent.RecoveredFromFault=true;
-            opponent.FaultCounter=SlipFinish.None;
             opponent.Health=opponent.HealthBeforeHit=RecoveryHealth;
             opponent.DamageAge=opponent.Flinch=0;
             opponent.FaultAge=0;
@@ -105,7 +103,6 @@ public partial class ARegionLoopDirector
         labManny!.SetPosition((float)cursor,false);
     }
 
-    private SlipFinish counterStyle;
     private int StrikePower => labCounterStrike ? SlapCounterDamage
         : powerFist ? PowerDamage : !FormStrike ? 18 : hitBeat switch { 1=>18, 2=>20, 3=>28, _=>14 };
 

@@ -332,6 +332,7 @@ def verify():
           max(released)-min(released)<.2,frames)
 
     # Finish the focused guard at low health and verify lock transfer.
+    stage.d.set_editor_property('LabFinishDrill',1)
     stage.d.set_editor_property('LabAttackDrill',2)
     trio=yield from reset()
     # Keep live wings outside strike range through the fifth punch and E.

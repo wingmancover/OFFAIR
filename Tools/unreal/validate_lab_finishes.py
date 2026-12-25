@@ -129,7 +129,8 @@ def run():
                   and max(x for x,_,_ in trace)>450,trace[::6])
             check('Chest leads the trailing boots in flight',max(lead)>55,lead[::3])
 
-    def counter(i,drill,label,x0=360):
+    def counter(i,drill,label,x0=360,move=1):
+        stage.d.set_editor_property('LabFinishDrill',move)
         victim=team[i]
         # Bring this guard to 48 HP with real punches before dodging.
         stage.d.set_editor_property('LabAttackDrill',2)
@@ -150,10 +151,10 @@ def run():
         check(label+' auto entry',not prop('PromptText') and rate()==1,state())
         check(label+' steps straight in',rate()==1 and mode()=='STEP IN'
               and prop('LabSentryHealth')==48,state())
-        yield from stage.until(lambda:pc.is_move_input_ignored() and mode() in ('TAKEDOWN','THROW'),.40)
+        yield from stage.until(lambda:pc.is_move_input_ignored() and mode() in ('TAKEDOWN','THROW','CLASH'),.40)
         check(label+' owns camera and victim',pc.is_look_input_ignored() and rate()==1 and
               prop('LabSentryHealth')==48 and not fallen(victim),state())
-        check(label+' uses the shared execution pool',mode() in ('TAKEDOWN','THROW'),state())
+        check(label+' uses the shared execution pool',mode() in ('TAKEDOWN','THROW','CLASH'),state())
 
     def finish(i,label):
         yield from stage.until(lambda:not pc.is_move_input_ignored(),4.3)
@@ -315,25 +316,40 @@ def run():
         yield from shot('hook-hit')
         check('Right knuckles cross cheek before ragdoll',not fallen(victim) and math.dist(a,b)<.19,[a,b,state()])
         origin=hip()
-        turn=angle()
+        last=angle()
+        yaw=0
+        physics=[]
+        tilt=[]
         travel=[]
         sweep=[]
-        for frame in range(42):
+        for frame in range(60):
             yield 0
             delta=hip()-origin
-            travel.append([round(delta.x),round(delta.y),round(delta.z),round((angle()-turn+180)%360-180)])
+            physics.append(fallen(victim))
+            spine=body.get_socket_location('spine_05')-hip()
+            tilt.append(round(math.degrees(math.atan2(math.hypot(spine.x,spine.y),spine.z))))
+            # Unwrap the shoulder line across each +/- 180 degree boundary.
+            current=angle()
+            yaw+=(current-last+180)%360-180
+            last=current
+            travel.append([round(delta.x),round(delta.y),round(delta.z),round(yaw)])
             if mode()=='TAKEDOWN': sweep.append(round(side(),1))
             if frame in (12,24,40):
                 yield from shot('hook-flight-'+str(frame))
         stage.report['hook']=travel
         check('Right fist clears the centre to the left',min(sweep)<-7,sweep)
-        check('Shoulders spin as the guard launches and falls',fallen(victim)
-              and max(abs(p[3]) for p in travel[:23])>95 and max(p[0] for p in travel)>145
-              and max(p[2] for p in travel)>10 and travel[-1][2]<0,travel[::4])
+        landing=next((p for p in travel[20:] if p[2]<-25),travel[-1])
+        distance=math.hypot(*landing[:2])
+        check('Physics takes over at release and the shoulders turn and tilt in flight',
+              all(physics[9:]) and max(abs(row[3]) for row in travel[:27])>60
+              and max(tilt[:38])-tilt[0]>24,[travel[::4],tilt[::4],physics[:10]])
+        check('Hook releases physics and drops the guard about four metres away',
+              fallen(victim) and 335<distance<480 and max(row[2] for row in travel)>24
+              and travel[-1][2]<-43,[round(distance),travel[::4]])
 
     team=fresh()
-    for i,(drill,name) in enumerate(((2,'Chain'),(2,'Throw'),(2,'ShortPunch'),(2,'Chain'),(2,'Throw'))):
-        yield from counter(i,drill,name)
+    for i,(drill,name) in enumerate(((2,'Chain'),(2,'Throw'),(6,'ShortPunch'),(6,'Chain'),(6,'Throw'))):
+        yield from counter(i,drill,name,move={'Chain':1,'Throw':2,'ShortPunch':3}[name])
         victim=team[i]
         if name=='Throw':
             yield from throw(victim,'white' if drill==2 else 'red')
@@ -404,14 +420,15 @@ def run():
           not pc.is_look_input_ignored() and rate()==1,state())
     yield from counter(0,2,'Restart')
     yield from play_time(.95)
-    check('Restart restores the original standing chain',mode()=='TAKEDOWN' and
+    check('Standing chain available after restart',mode()=='TAKEDOWN' and
           mesh(team[0]).get_position()<.2 and not fallen(team[0]),state())
     yield from finish(0,'Restart')
 
-    # The second white would be a throw. The real east ring barrier leaves
+    # Check the inch strike under the east barrier. An attempted throw
+    # at this same mark is tested separately below. The real east ring barrier leaves
     # room for a punch but no safe 160 cm landing strip behind this guard.
-    yield from counter(1,2,'Blocked throw',x0=975)
-    check('Ropes prevent a throw',mode()=='TAKEDOWN' and team[1].get_actor_location().x>1040,state())
+    yield from counter(1,2,'Wall punch',x0=975,move=3)
+    check('Near-wall inch strike',mode()=='TAKEDOWN' and team[1].get_actor_location().x>1040,state())
     # Track the wrist continuously through hand closure without screenshot ticks.
     body=mesh(team[1])
     yield from stage.until(lambda:body.get_position()*60>=33,1.)
@@ -442,22 +459,42 @@ def run():
           [eye,pawn,hips,shoulder,left,right,drive])
     yield from sample(team[1],'ShortPunch',41,'middle_01_r','spine_04','-wall')
     yield from flight(team[1],mesh(team[1]).get_socket_location('pelvis'),wall=True)
-    yield from finish(1,'Blocked throw')
-    yield from counter(2,2,'Chain')
+    yield from finish(1,'Wall punch')
+    yield from counter(2,2,'Chain',x0=975)
     yield from play_time(.83)
-    check('Wraps immediately to chain',mode()=='TAKEDOWN' and mesh(team[2]).get_position()<.2,state())
+    check('Can return to chain',mode()=='TAKEDOWN' and mesh(team[2]).get_position()<.2,state())
+    yield from stage.until(lambda:prop('LabSentryHealth')==0,1.4)
+    wall_hip=lambda:mesh(team[2]).get_socket_location('pelvis')
+    start=wall_hip()
+    yield from play_time(.88)
+    check('Near ropes the hook lands inside the ring',fallen(team[2]) and
+          wall_hip().x<1200 and wall_hip().x-start.x<145,[str(start),str(wall_hip())])
     yield from finish(2,'Chain')
+
+    yield from tap('BackSpace',.25)
+    team=fresh()
+    yield from counter(0,2,'Spin restart')
+    yield from stage.until(lambda:prop('LabSentryHealth')==0,2)
+    yield from play_time(.27)
+    check('Reset during aerial spin',mode()=='TAKEDOWN' and fallen(team[0])
+          and mesh(team[0]).get_socket_location('pelvis').z>115,state())
+    yield from tap('BackSpace',.6)
+    team=fresh()
+    check('Reset clears ragdoll motion and restores controls',len(team)==5 and
+          not any(fallen(g) for g in team) and not pc.is_move_input_ignored()
+          and not pc.is_look_input_ignored() and rate()==1,state())
 
     # Cancel the delayed physics hand-off before a new team spawns.
     yield from tap('BackSpace',.25)
     team=fresh()
     yield from counter(0,2,'Recoil setup')
     yield from finish(0,'Recoil setup')
-    yield from counter(1,2,'Recoil restart',x0=975)
+    yield from counter(1,2,'Recoil restart',x0=975,move=3)
     yield from stage.until(lambda:prop('LabSentryHealth')==0,1.4)
     check('Restart during punch stop',not fallen(team[1]) and mode()=='TAKEDOWN',state())
 
-    # Low health and sufficient room must permit two throws in succession.
+    # Repeat the E throw fixture on two different targets.
+    stage.d.set_editor_property('LabFinishDrill',2)
     yield from tap('BackSpace',.25)
     team=fresh()
     yield from play_time(.30)
@@ -485,7 +522,7 @@ def run():
         yield from finish(i,'Close '+str(i))
     yield from counter(2,2,'Windup setup')
     yield from finish(2,'Windup setup')
-    yield from counter(3,2,'Windup restart',x0=975)
+    yield from counter(3,2,'Windup restart',x0=975,move=3)
     yield from sample(team[3],'ShortPunch',33,'middle_03_r',suffix='-cancel')
     yield from tap('BackSpace',.25)
     team=fresh()
@@ -495,7 +532,7 @@ def run():
     # A cancelled kick must not hit the next set of sentries.
     yield from counter(0,2,'Kick setup')
     yield from finish(0,'Kick setup')
-    yield from counter(1,2,'Kick cancel')
+    yield from counter(1,2,'Kick cancel',move=2)
     yield from stage.until(lambda:mesh(team[1]).get_position()>=2.67,3.2)
     check('Kick armed before restart',mode()=='THROW' and prop('LabSentryHealth')==48,state())
     yield from tap('BackSpace',.25)
@@ -532,6 +569,24 @@ def run():
     team=fresh()
     check('Retry clears pending heavy cross travel',prop('LabSentryHealth')==100 and len(set(team))==5 and
           all((a.get_actor_location()-mark).length()<3 for a,mark in zip(team,marks)),state())
+    yield from counter(0,2,'Blocked throw',x0=975,move=2)
+    check('Ropes prevent a throw and offer another move',mode() in ('CLASH','TAKEDOWN'),state())
+    yield from finish(0,'Blocked throw')
+    # No fixture override here. The four moves must be reachable from
+    # either colour. Classify paired animations from the actual clip cursor.
+    for colour in (6,2):
+        yield from tap('BackSpace',.35)
+        team=fresh()
+        order=[]
+        for i in range(4):
+            yield from counter(i,colour,'Free '+str(colour)+' '+str(i),move=0)
+            kind=mode()
+            if kind=='TAKEDOWN':
+                yield from play_time(.76)
+                kind='Chain' if mesh(team[i]).get_position()<.2 else 'Inch'
+            order.append(kind)
+            yield from finish(i,'Free '+kind)
+        check('All four moves without repeat '+str(colour),set(order)=={'Chain','Inch','CLASH','THROW'},order)
     stage.d.set_editor_property('LabAttackDrill',0)
 
 

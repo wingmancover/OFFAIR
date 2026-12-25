@@ -7,12 +7,15 @@ namespace Offair.Managed;
 
 public partial class ARegionLoopDirector
 {
-    // Selection belongs to the player, not the currently visited guard. Only a
-    // completed finish advances its sequence. A new attempt starts with chain and chop.
+    // A single bag for red and white auto-finishes and stunned E finishes.
+    // Only a landed finisher spends its slot. A blocked throw stays available.
+    private enum FrontMove { Any, Chain, Throw, Inch, Clash }
+    private FrontMove entryMove, lastFront;
+    private int playedFront;
     private enum FinishMove { Classic, ShortPunch, FrontKick, Elbow, DoublePalm, Chop, Knee }
     private readonly Dictionary<FinishMove,TStrongObjectPtr<UAnimSequence>> finishClips=new();
-    private FinishMove currentFinish, nextFront;
-    private bool rearKnee, throwDue;
+    private FinishMove currentFinish;
+    private bool rearKnee;
 
     private void LoadFinishClips()
     {
@@ -26,19 +29,40 @@ public partial class ARegionLoopDirector
 
     private void ResetFinishRotation()
     {
-        currentFinish=nextFront=FinishMove.Classic;
-        rearKnee=throwDue=false;
+        currentFinish=FinishMove.Classic;
+        entryMove=lastFront=FrontMove.Any;
+        playedFront=0;
+        rearKnee=false;
+    }
+
+    private FrontMove ChooseFrontMove(bool allowThrow=true)
+    {
+        Span<FrontMove> choices=stackalloc FrontMove[4];
+        int count=0;
+        for (var move=FrontMove.Chain;move<=FrontMove.Clash;move++)
+        {
+            if (move==FrontMove.Throw && (!allowThrow || !LabMeleeEquipped) ||
+                move==FrontMove.Clash && (!LabMeleeEquipped || labClashClip?.Value is null) ||
+                move==FrontMove.Inch && finishClips[FinishMove.ShortPunch].Value is null) continue;
+            if (LabFinishDrill==(int)move) return move;
+            if (move!=lastFront) choices[count++]=move;
+        }
+        if (count==0) return FrontMove.Chain;
+        int fresh=0;
+        for (int i=0;i<count;i++)
+            if ((playedFront & (1<<(int)choices[i]))==0)
+                choices[fresh++]=choices[i];
+        return choices[Random.Shared.Next(fresh>0 ? fresh : count)];
     }
 
     private void RecordFinish()
     {
-        if (clashFinish) return;
-        if (labRearFinish) { rearKnee=!rearKnee; return; }
-        // A close low-health throw is always allowed. It can also satisfy the
-        // throw slot after a standing chain, but never consumes a kung fu move.
-        if (labHammerCombo) { throwDue=false; return; }
-        throwDue=currentFinish==FinishMove.Classic;
-        nextFront=currentFinish==FinishMove.Classic ? FinishMove.ShortPunch : FinishMove.Classic;
+        if (ExecutingSentry && labRearFinish) { rearKnee=!rearKnee; return; }
+        lastFront=clashFinish ? FrontMove.Clash : labHammerCombo ? FrontMove.Throw
+            : InchFinish ? FrontMove.Inch : FrontMove.Chain;
+        int bit=1<<(int)lastFront;
+        if ((playedFront & bit)!=0) playedFront=0;
+        playedFront|=bit;
     }
 
     private bool PairedFinish => ExecutingSentry && currentFinish!=FinishMove.Classic;

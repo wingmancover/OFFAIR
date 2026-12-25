@@ -29,12 +29,40 @@ public partial class ARegionLoopDirector
             c.SetLightColor(new FLinearColor(1,.011f,.003f,1),false);
             c.Intensity=0;
         });
+
+        // Manny's head joint uses local X up, Y forward, Z across the face.
+        // Attach to the bone so the eyes follow the lean without a frame of lag.
+        UPointLightComponent Eye(double side)
+        {
+            var bulb=guard.AddComponentByClass<UPointLightComponent>(true,FTransform.Identity,c =>
+            {
+                c.Mobility=EComponentMobility.Movable;
+                c.CastShadows=false;
+                c.IntensityUnits=ELightUnits.Candelas;
+                c.AttenuationRadius=6.6f;
+                c.SetLightColor(new FLinearColor(1,.001f,.001f,1),false);
+                c.Intensity=0;
+            });
+            const EAttachmentRule snap=EAttachmentRule.SnapToTarget;
+            bulb.AttachToComponent(labManny!,"head",snap,snap,snap,false);
+            bulb.SetRelativeLocation(new FVector(7,12.8,side*3.55),false,out _,true);
+            return bulb;
+        }
+        opponent.LeftEye=Eye(-1);
+        opponent.RightEye=Eye(1);
+    }
+
+    private void SetHammerEyes(float intensity)
+    {
+        if (opponent.LeftEye is { } left && SystemLibrary.IsValid(left)) left.Intensity=intensity;
+        if (opponent.RightEye is { } right && SystemLibrary.IsValid(right)) right.Intensity=intensity;
     }
 
     private void StopHammerWarning()
     {
         if (!opponent.Charging) return;
         opponent.Charging=false;
+        SetHammerEyes(0);
         if (opponent.PunchLight is { } light && SystemLibrary.IsValid(light))
             light.Intensity=0;
     }
@@ -46,12 +74,43 @@ public partial class ARegionLoopDirector
             StopHammerWarning();
             return;
         }
+        SetHammerEyes(1.6f*HammerEyePower());
         if (opponent.PunchLight is { } light && SystemLibrary.IsValid(light))
         {
             var chest=LabLockPoint+MathLibrary.GetRightVector(labSentry.ActorRotation)*26;
             light.SetWorldLocation(chest,false,out _,true);
             light.Intensity=(float)(.6+21*LabCharge*LabCharge+18*LabFlare);
         }
+    }
+
+    private float HammerEyePower()
+    {
+        // A single peak at the opening of the actual perfect-dodge window.
+        double peak=PunchContact-TellLead;
+        double t=opponent.PunchTime;
+        double charge=RampLab(t,0,peak);
+        double glint=RampLab(t,peak-.085,peak)-RampLab(t,peak,peak+.09);
+        return (float)((.175*charge*charge+.825*glint)*(1-RampLab(t,peak,PunchContact)));
+    }
+
+    // Project a narrow lens streak over each illuminated eye. Never draw it
+    // through walls, behind the camera, or on the back of a turned head.
+    internal bool LabEyeGlint(out FVector a,out FVector b,out float light)
+    {
+        a=b=default;
+        light=0;
+        if (!HammerWinding || !opponent.Charging || !Alive(controller) || !Alive(labSentry)) return false;
+        light=HammerEyePower();
+        if (light<=.001f) return false;
+        var head=labManny!.GetSocketTransform("head");
+        controller!.GetPlayerViewPoint(out var origin,out var look);
+        var ray=head.Location-origin;
+        var front=head.Rotation.RotateVector(new FVector(0,1,0));
+        if (FVector.Dot(ray,MathLibrary.GetForwardVector(look))<16 ||
+            FVector.Dot(front,ray)>-.35*ray.Length()) return false;
+        a=MathLibrary.TransformLocation(head,new FVector(7,10.5,-3.55));
+        b=MathLibrary.TransformLocation(head,new FVector(7,10.5,3.55));
+        return ClearLabSight(origin,a) && ClearLabSight(origin,b);
     }
 
     // Read the active beat, not the selected target or moving fist. When
@@ -120,10 +179,10 @@ public partial class ARegionLoopDirector
                 bufferedCounter=false;
                 return;
             }
-            // The red clash always wins, even against a fresh or recovered guard.
+            // Red always executes. The move is chosen after the attacking guard owns focus.
             // Only a white blow above half health waits for a follow-up click.
             if (!Focused) slippedPartner=opponent;
-            slipFinish=HammerAttack ? SlipFinish.Clash : SlipFinish.Chain;
+            perfectSlip=true;
             slipExecution=HammerAttack || opponent.Health<=PerfectFinishHealth;
             if (!slipExecution) BeginDodgeFocus();
             bodyMotion?.Impulse(.72);
@@ -182,6 +241,30 @@ public partial class ARegionHUD
     {
         if (stage.LabThreatDial is not { } dial ||
             !stage.LabThreat(out float angle,out int frame,out bool red)) return;
+        if (red && stage.LabRushRay is { } ray && stage.LabEyeGlint(out var a3,out var b3,out float power))
+        {
+            var left=Project(a3,true);
+            var right=Project(b3,true);
+            float dx=(float)(right.X-left.X),dy=(float)(right.Y-left.Y);
+            float gap=Math.Clamp(MathF.Sqrt(dx*dx+dy*dy),6*unit,68*unit);
+            float roll=MathF.Atan2(dy,dx)*180/MathF.PI;
+            float strength=MathF.Sqrt(power);
+            void Flare(float cx,float cy,float width,float height,FLinearColor color)
+            {
+                // Mirror the existing tapered ray around its brightest texel.
+                for (int side=0;side<2;side++)
+                    DrawTexture(ray,cx-width*.76f,cy-height*.5f,width,height,0,0,1,1,
+                        color,EBlendMode.BLEND_Translucent,1,false,roll+180*side,new FVector2D(.76,.5));
+            }
+            void Eye(float cx,float cy)
+            {
+                Flare(cx,cy,gap*.83f,gap*2.1f,new FLinearColor(.8f,0,0,.84f*strength));
+                Flare(cx,cy,gap*(.55f+1.9f*power),gap*.53f,new FLinearColor(1,.001f,0,strength));
+                Flare(cx,cy,gap*.39f,gap*.51f,new FLinearColor(1,.71f,.36f,power));
+            }
+            Eye((float)left.X,(float)left.Y);
+            Eye((float)right.X,(float)right.Y);
+        }
         // Top is ahead, bottom is behind. Use the same world bearing as the
         // hit indicator, without snapping to a quadrant when the player turns.
         float a=angle*MathF.PI/180;

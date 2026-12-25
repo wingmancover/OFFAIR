@@ -308,8 +308,9 @@ public partial class ARegionLoopDirector
             }
             FaceFinishTarget();
             if (labDodgeMoving) return;
+            var move=entryMove;
             ClearLabSlip();
-            if (reachable) FinishWeakGuard();
+            if (reachable) BeginFrontFinish(move);
             return;
         }
         // Looking elsewhere after contact cannot redirect a perfect counter.
@@ -331,12 +332,7 @@ public partial class ARegionLoopDirector
                 if (labDodgeMoving) return;
                 if (!reachable || airborne) ClearLabSlip();
                 else if (!slipExecution) BeginLabStrike(true);
-                else if (slipFinish==SlipFinish.Clash && labClashClip?.Value is not null) BeginClashFinish();
-                else
-                {
-                    var gap=GuardOffset(opponent);
-                    BeginFrontFinish(throwFirst:throwDue && InGuardArc(-gap));
-                }
+                else BeginFrontFinish(entryMove);
                 return;
             }
         }
@@ -393,19 +389,25 @@ public partial class ARegionLoopDirector
         else if (boxing && !FacingPracticeBag && !airborne && !striking && PromptText.Length==0) PromptText="[LMB]  Strike    [Hold LMB]  Heavy    [CTRL]  Dodge";
     }
 
-    private void BeginFrontFinish(bool throwFirst)
+    private void BeginFrontFinish(FrontMove move)
     {
         ResetFistString();
-        if (throwFirst && LabMeleeEquipped && StartHammerCounter())
+        if (move==FrontMove.Throw)
         {
-            ClearLabSlip();
-            labStrikeAge=0;
-            labGuard=1;
-            labStrikeSide=1;
-            labCounterStrike=true;
-            return;
+            if (LabMeleeEquipped && InGuardArc(-GuardOffset(opponent)) && StartHammerCounter())
+            {
+                ClearLabSlip();
+                labStrikeAge=0;
+                labGuard=1;
+                labStrikeSide=1;
+                labCounterStrike=true;
+                return;
+            }
+            move=ChooseFrontMove(allowThrow:false);
         }
-        BeginLabFinish(false);
+        if (move==FrontMove.Clash && LabMeleeEquipped && labClashClip?.Value is not null)
+            BeginClashFinish();
+        else BeginLabFinish(false,move==FrontMove.Inch ? FinishMove.ShortPunch : FinishMove.Classic);
     }
 
     private void BeginLabStrike(bool counter,bool airborne=false)
@@ -422,7 +424,6 @@ public partial class ARegionLoopDirector
         stringLeft=0;
         connected=labRebounded=false;
         labCounterStrike=counter;
-        counterStyle=counter ? slipFinish : SlipFinish.None;
         if (!labCounterStrike && !windingFist) HearLabNoise(200);
         labJabFlow=labCounterStrike ? 0 : fistBeat!=0 ? link : SmoothLab(Math.Clamp(labReadyTime/.22,0,1));
         labStrikeAge=0;
@@ -656,7 +657,7 @@ public partial class ARegionLoopDirector
         }
         if (LabClashActive)
         {
-            if (ClashTime<=0 || ClashTime>.84) Fist(-1,"hand_l","thumb_01_l");
+            Fist(-1,"hand_l","thumb_01_l");
             Fist(1,"hand_r","thumb_01_r");
             return;
         }

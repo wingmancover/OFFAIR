@@ -17,6 +17,7 @@ def run():
     stage.L.editor_request_begin_play()
     yield 3
     stage.setup()
+    stage.d.set_editor_property('LabFinishDrill',1)
     yield from tap('Tab')
     yield from shot('keys')
     yield from tap('Tab')
@@ -56,16 +57,19 @@ def run():
         yield from stage.until(lambda:prop('LabAlert')=='Chase',2)
 
     # Stage the first two contacts in a fixed drill, then enable live defence.
-    # The last two hits leave 20 HP, above the real 10 HP stun boundary.
+    # Find a run where both remaining punches land before the guard goes up.
     stage.d.set_editor_property('LabStandardGuard',True)
     for gap in (112,94):
-        stage.d.set_editor_property('LabAttackDrill',2)
-        yield from reset()
-        for _ in range(2):
-            yield from tap('LeftMouseButton',.31)
-        stage.d.set_editor_property('LabAttackDrill',0)
-        for _ in range(2):
-            yield from tap('LeftMouseButton',.31)
+        for _ in range(32):
+            stage.d.set_editor_property('LabAttackDrill',2)
+            yield from reset()
+            for _ in range(2):
+                yield from tap('LeftMouseButton',.31)
+            stage.d.set_editor_property('LabAttackDrill',0)
+            for _ in range(2):
+                yield from tap('LeftMouseButton',.31)
+            if hp()==20 and prop('LabTactic')=='Guard':
+                break
         for _ in range(42):
             point=sentry().get_actor_location()
             stage.pos(point.x+gap,point.y)
@@ -212,6 +216,7 @@ def run():
 
     # The nearest attacker is behind the player. Guard one is initially in
     # the reticle. The earlier implementation could only slip guard one.
+    stage.d.set_editor_property('LabFinishDrill',4)
     stage.d.set_editor_property('LabSoloDrill',False)
     stage.d.set_editor_property('LabAttackDrill',6)
     for lock in (False,True):
@@ -225,7 +230,8 @@ def run():
             yaw=u.MathLibrary.find_look_at_rotation(mark,stage.p.get_actor_location()).yaw-90
             actor.set_actor_location_and_rotation(mark,u.Rotator(yaw=yaw),False,True)
         red,=[c for c in team[0].get_components_by_class(u.PointLightComponent)
-              if c.get_editor_property('light_color').r>c.get_editor_property('light_color').b]
+              if str(c.get_attach_socket_name())!='head' and
+              c.get_editor_property('light_color').r>c.get_editor_property('light_color').b]
         yield from stage.until(lambda:red.intensity>0,1.4)
         yield from play_time(.20)
         if lock:

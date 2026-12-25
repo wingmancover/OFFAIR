@@ -62,19 +62,27 @@ def verify():
         check('Exactly three guards after retry',len(guards())==3 and all(not downed(a) for a in guards()),state())
         return sorted(guards(),key=lambda a:a.get_actor_location().x)
 
-    check('Default trio and invulnerability',len(guards())==3 and not prop('LabSoloDrill')
-          and not prop('LabDamageEnabled'),state())
+    check('Default trio starts with damage enabled',len(guards())==3 and not prop('LabSoloDrill')
+          and prop('LabDamageEnabled') and prop('Health')==100,state())
     original=attempt()
     deaths=prop('DeathCount')
+    stage.call('ApplyRegionDamage',18.,original)
+    check('Health is spent',prop('Health')==82 and attempt()==original,state())
+    stage.call('ApplyRegionDamage',82.,original)
+    check('Lethal hit creates one fresh life',prop('Health')==100 and attempt()==original+1
+          and prop('DeathCount')==deaths+1 and prop('LabDamageEnabled'),state())
     stage.call('ApplyRegionDamage',250.,original)
-    check('Lethal damage rejected',prop('Health')==100 and attempt()==original,state())
     stage.call('RequestRegionDeath',original)
-    check('No forced death while invulnerable',attempt()==original and prop('DeathCount')==deaths,state())
+    check('Old attack and death requests ignored',attempt()==original+1 and prop('DeathCount')==deaths+1
+          and prop('Health')==100,state())
     stage.pos(320,-90,-350)
     yield from play_time(.15)
-    check('Fall rescue keeps the attempt',pawn.get_actor_location().z>0 and attempt()==original and
-          prop('DeathCount')==deaths,state())
+    check('Fall costs one life',pawn.get_actor_location().z>0 and attempt()==original+2 and
+          prop('DeathCount')==deaths+2 and prop('Health')==100 and prop('LabDamageEnabled'),state())
+    deaths=prop('DeathCount')
 
+    # Restrict the old endless sparring behavior to extended multi-hit drills.
+    stage.d.set_editor_property('LabDamageEnabled',False)
     trio=yield from reset()
     posts=[a.get_actor_location() for a in trio]
     stage.pos(3380,-795)
@@ -181,6 +189,7 @@ def verify():
           [round(wall),round(spacing),roles()])
     yield from shot('wall-turn')
 
+    stage.d.set_editor_property('LabDamageEnabled',True)
     # Use actual UE Mouse2D events under IgnoreLookInput. Marks to screen
     # right have negative Y with the camera pointing toward negative X.
     from validate_remote_look import mouse
@@ -379,7 +388,8 @@ def verify():
         if active and (not turns or turns[-1]!=active[0]):
             turns.append(active[0])
         yield 0
-    check('Three distinct red windups do not overlap',not overlap and turns==[0,1,2] and prop('Health')==100,turns)
+    check('Three distinct red windups do not overlap',not overlap and turns==[0,1,2],turns)
+    check('Two red hits before the third windup',prop('Health')==44 and prop('LabDamageEnabled'),state())
     stage.d.set_editor_property('LabAttackDrill',2)
     trio=yield from reset()
     victim=trio[1]
@@ -443,7 +453,15 @@ def verify():
     yield from play_time(.20)
     check('Dizzy teammate yields role off focus',hp()==100 and 1 not in roles()
           and mesh(victim).get_socket_location('head').z-p.z>145,[state(),roles()])
-    yield from stage.until(lambda:1 in roles(),8.2)
+    # The two active guards can otherwise kill the stationary observer
+    # and replace the very squad whose recovery clock we are measuring.
+    same_life=attempt()
+    stage.d.set_editor_property('LabDamageEnabled',False)
+    try:
+        yield from stage.until(lambda:1 in roles(),8.2)
+    finally:
+        stage.d.set_editor_property('LabDamageEnabled',True)
+    check('Recovery tested on the original life',attempt()==same_life and prop('LabDamageEnabled'),state())
     check('Recovered teammate rejoins formation',not downed(victim)
           and mesh(victim).get_socket_location('head').z-p.z>145,[state(),roles()])
     aim(victim)

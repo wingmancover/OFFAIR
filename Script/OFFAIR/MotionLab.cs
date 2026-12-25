@@ -43,6 +43,9 @@ public partial class ARegionLoopDirector
         controller = UGameplayStatics.GetPlayerController(0);
         player = UGameplayStatics.GetPlayerCharacter(0);
         if (!Alive(controller) || !Alive(player)) return;
+        // Older lab maps serialized invulnerability. Start each new session
+        // with damage on and leave any PIE-only drill override alone on retry.
+        LabDamageEnabled=true;
         LabArena=ActorHasTag("OFFAIR_MELEE_ARENA");
         if (LabArena)
         {
@@ -127,6 +130,8 @@ public partial class ARegionLoopDirector
         LabStance = "STAND";
         PromptText = FailureText = "";
         var body = player!;
+        // The lethal hit can queue a launch for the next movement tick.
+        body.CharacterMovement.ClearAccumulatedForces();
         body.CharacterMovement.StopMovementImmediately();
         body.StopJumping();
         body.SetActorLocationAndRotation(StartA.ActorLocation, StartA.ActorRotation, false, out _, true);

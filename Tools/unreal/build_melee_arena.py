@@ -181,7 +181,7 @@ def author(shapes,materials):
     broadcast()
     lighting()
     d=place(lab.parent('BP_RegionLoopDirector'),'Match_Director',(0,0,0))
-    refs=dict(MotionLab=True,StartA=start,GuardSpawnPoints=posts,LabDamageEnabled=False,
+    refs=dict(MotionLab=True,StartA=start,GuardSpawnPoints=posts,LabDamageEnabled=True,
               LabSoloDrill=False,LabAttackDrill=0,FeedbackShape=shapes['Cube'],
               PlayerTracerMaterial=materials['cyan'],GuardTracerMaterial=materials['coral'])
     for key,name in (('GuardHitSound','GuardHitConfirm'),('CardDropSound','CredentialDrop')):

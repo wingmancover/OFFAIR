@@ -25,7 +25,7 @@ def run():
     check('Initialized isolated ring',prop('Initialized') and prop('MotionLab') and
           'OFFAIR_MELEE_ARENA' in stage.d.tags,[prop('FailureText'),status()])
     check('Only five guards, no course or weapons',len(guards())==len(prop('GuardSpawnPoints'))==5 and
-          not prop('LabDamageEnabled') and not prop('LabDrones') and not prop('HasGun') and prop('LabTool')==1,status())
+          prop('LabDamageEnabled') and prop('Health')==100 and not prop('LabDrones') and not prop('HasGun') and prop('LabTool')==1,status())
     marks=[a.get_actor_location() for a in prop('GuardSpawnPoints')]
     def at_posts():
         return [min(guards(),key=lambda g:(g.get_actor_location()-mark).length()) for mark in marks]
@@ -51,6 +51,8 @@ def run():
           all(d<=2 for i,d in enumerate(moved) if i!=roles()[0]) and
           (moved[roles()[0]]>2 or prop('LabTactic')=='Brace'),[moved,status()])
     yield from shot('first-exchange')
+    # Keep a single squad alive for the long rotation and respawn measurements.
+    stage.d.set_editor_property('LabDamageEnabled',False)
     leads=[]
     hits=[]
     min_gap=999
@@ -76,7 +78,7 @@ def run():
         yield 0
     stage.report.update(leads=leads,contacts=hits)
     yield from shot('formation')
-    check('Repeated hits with invulnerability',len(hits)>=3 and prop('Health')==100 and before==attempt(),[hits,status()])
+    check('Rotation drill survives repeated hits with test override',len(hits)>=3 and prop('Health')==100 and before==attempt(),[hits,status()])
     check('All five can lead',{i for i,_ in leads}==set(range(5)),leads)
     check('Guard spacing',min_gap>=75,round(min_gap))
     crowded=sum(row[1]<190 for row in pressure)/len(pressure)
@@ -146,6 +148,7 @@ def run():
     check('Fresh five after takedown',len(guards())==5 and roles()==(-1,-1,-1) and here().x<0 and
           all((g.get_actor_location()-m).length()<1 for g,m in zip(at_posts(),marks)),status())
 
+    stage.d.set_editor_property('LabDamageEnabled',True)
     # Force a single move type in this PIE session only. The other four
     # remain live while the player dodges and counters the middle attacker.
     for drill,wait,locked in ((2,.31,False),(6,.42,False),(2,.31,True),(6,.42,True)):
@@ -371,6 +374,35 @@ def run():
     yield from tap('BackSpace',.22)
     check('Reset during turn clears hard lock',not stage.pc.is_look_input_ignored(),status())
     stage.d.set_editor_property('LabAttackDrill',0)
+    check('Retry retains normal player damage',prop('LabDamageEnabled') and prop('Health')==100,status())
+    # Take actual strikes with the map defaults, with no damage calls or GM tools.
+    team=at_posts()
+    spawn=here()
+    life,deaths=attempt(),prop('DeathCount')
+    stage.pos(100,0)
+    yield from stage.until(lambda:roles()[0]>=0,.4)
+    yield from tap('MiddleMouseButton',.06)
+    check('Hard lock before taking damage',stage.pc.is_look_input_ignored(),status())
+    hp=[prop('Health')]
+    end=now()+24
+    while attempt()==life and now()<end:
+        value=prop('Health')
+        if value!=hp[-1]:
+            assert hp[-1]-value in (18,28),hp+[value]
+            hp.append(value)
+            if len(hp)==2: yield from shot('health-hit')
+            if value<=30<hp[-2]: yield from shot('health-low')
+        yield 0
+    yield from play_time(.18)
+    check('Enemy strikes drain full health through critical',hp[0]==100 and 0<hp[-1]<=28,hp)
+    check('Lethal strike resets the ring once',attempt()==life+1 and prop('DeathCount')==deaths+1
+          and prop('Health')==100 and prop('LabDamageEnabled') and here().x<0 and roles()==(-1,-1,-1)
+          and not stage.pc.is_move_input_ignored() and not stage.pc.is_look_input_ignored()
+          and len(guards())==5 and all(not u.SystemLibrary.is_valid(a) for a in team),[hp,status()])
+    check('Last hit carries no knockback across respawn',
+          u.Vector(here().x-spawn.x,here().y-spawn.y,0).length()<1 and p.get_velocity().length()<1,
+          [str(spawn),str(here()),str(p.get_velocity())])
+    yield from shot('health-reset')
 
 
 if __name__=='__main__':

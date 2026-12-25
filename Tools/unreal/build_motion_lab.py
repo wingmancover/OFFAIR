@@ -259,7 +259,7 @@ def build():
     settings.set_editor_property('force_no_precomputed_lighting',True)
     start = place(u.PlayerStart,'Spawn',(218,0,100))
     studio()
-    refs = dict(MotionLab=True,StartA=start,LabObstacles=path())
+    refs = dict(MotionLab=True,LabDamageEnabled=True,StartA=start,LabObstacles=path())
     refs.update(devices())
     refs.update(range_props())
     lights()

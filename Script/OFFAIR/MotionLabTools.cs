@@ -276,8 +276,6 @@ public partial class ARegionHUD
         }
         bool remote = stage.RemoteActive;
         var tint = remote ? amber : mint;
-        // The gear row also remains visible after leaving combat with damage.
-        float healthY=stage.LabArena ? 134 : 225;
         bool hush = !stage.CarryingLabSentry && !remote && !stage.LabSwitching && stage.LabTool==3 && stage.HasGun;
         float shade = Math.Max(stage.LabShade,stage.LabScanning ? .34f : hush ? .24f*stage.LabAim : 0);
         if (shade>0 && stage.LabEdge is { } edge)
@@ -297,8 +295,9 @@ public partial class ARegionHUD
             DrawPunchWind(stage);
             DrawDodgeRush(stage);
             DrawLabInjury(stage);
-            if (stage.Health<100)
+            if (!stage.LabInvulnerable)
             {
+                float healthY=viewH-64;
                 float width = Math.Clamp(stage.Health,0,100)*2;
                 Box(46,healthY,200,6,shadow);
                 Box(46,healthY,width,6,stage.Health<=30 ? coral : mint);

@@ -222,7 +222,7 @@ public partial class ARegionLoopDirector
         labDriveClip=new(StaticLoadObject<UAnimSequence>(
             "/Game/OFFAIR/MotionLab/AS_LabBlueClash.AS_LabBlueClash"));
         labClashClip=new(StaticLoadObject<UAnimSequence>(
-            "/Game/OFFAIR/MotionLab/AS_LabClashLift.AS_LabClashLift"));
+            "/Game/OFFAIR/MotionLab/AS_LabClashSnap.AS_LabClashSnap"));
         labPlainClip=new(StaticLoadObject<UAnimSequence>(
             "/Game/OFFAIR/MotionLab/AS_LabBoxingProbe_Straight_LeftHook.AS_LabBoxingProbe_Straight_LeftHook"));
         for (int i=0;i<GuardChains.Length;i++)

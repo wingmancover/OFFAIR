@@ -480,8 +480,7 @@ def run():
         yield from stage.until(lambda:mesh().get_position()>=1.365,.16)
         low=bone('ball_r')
         mid=kick_frame()
-        yield from stage.until(lambda:mesh().get_position()>=1.459,.4)
-        yield from play_time(.032)
+        yield from stage.until(lambda:mesh().get_position()>=88/60-.0001,.4)
         hit=kick_frame()
         rise=bone('ball_r')-low
         check('Right instep rises vertically at contact',rise.z>20 and
@@ -491,7 +490,6 @@ def run():
               min(p[2]-p[1] for p in (start,mid,hit))>50,[start,mid,hit])
         check('Boot sweeps up the centre line',start[1]>mid[1]>hit[1] and start[1]-hit[1]>90
               and max(abs(p[0]-p[3]) for p in (start,mid,hit))<40,[start,mid,hit])
-        yield from shot('clash-kick')
         check('Right instep reaches below pelvis after clash',hp()==48 and mode()=='CLASH' and
               .83<clock()-contact<1.01 and 24<hit[1]-hit[4]<100 and abs(hit[0]-hit[3])<22,
               [round(clock()-contact,3),hit,state()])
@@ -499,10 +497,32 @@ def run():
         pelvis=joint_at('pelvis')
         foot_z=lambda:min(joint_at('foot_'+s).z for s in ('l','r'))
         floor=foot_z()
+        def instep():
+            # Restore the actual point on the boot ray from the depth-biased mesh.
+            eye=lens.get_world_location()
+            return eye+(bone('ball_r')-eye)*(1/.86)
+        def aim_error():
+            hips=(joint_at('thigh_l')+joint_at('thigh_r'))*.5
+            surface=hips+mesh().get_right_vector()*4-u.Vector(0,0,3)
+            return (instep()-surface).length()
         center=joint_at('calf_l')-joint_at('calf_r')
         center.z=0
-        line=(bone('ball_r')-joint_at('calf_r')).dot(center)/center.dot(center)
-        check('Kick passes between thighs',.20<line<.80,round(line,2))
+        line=(instep()-joint_at('calf_r')).dot(center)/center.dot(center)
+        check('Kick passes between thighs',.25<line<.75 and aim_error()<2,[round(line,2),aim_error()])
+        yield from shot('clash-kick')
+        yield from stage.until(lambda:mesh().get_position()>=92/60-.0001,.15)
+        yield from play_time(.04)
+        spread=(joint_at('hand_r')-joint_at('hand_l')).length()
+        fold=joint_at('head')-joint_at('pelvis')
+        check('Held contact has an extended leg and folded silhouette',
+              abs(mesh().get_position()-92/60)<.001 and aim_error()<2 and spread>100
+              and fold.z<46 and fold.dot(mesh().get_right_vector())>36
+              and (bone('foot_r')-bone('thigh_r')).length()>83,
+              [aim_error(),spread,str(fold),mesh().get_position()])
+        yield from shot('clash-snap')
+        yield from play_time(.042)
+        check('Kick stays seated during impact pause',abs(mesh().get_position()-92/60)<.001
+              and aim_error()<2 and not free(),[aim_error(),mesh().get_position()])
         yield from stage.until(lambda:mesh().get_position()>=1.66,.40)
         lift=joint_at('pelvis').z-pelvis.z
         check('Pelvis pops up and both feet clear the deck',lift>15 and foot_z()-floor>18

@@ -284,6 +284,15 @@ public partial class ARegionHUD
         ShadeEdge(true);
         if (stage.LabFinishing)
         {
+            if (stage.LabKickWind>0 && stage.LabWindSheet is { } wind)
+            {
+                // Keep the wake behind the boot and leave the impact visible.
+                var hit=Project(stage.LabKickTarget,true);
+                float size=viewH*.46f;
+                DrawTexture(wind,(float)hit.X-size*.38f,(float)hit.Y+size*.12f,
+                    size,size*.57f,0,0,1,1,new FLinearColor(1,1,1,.8f*stage.LabKickWind),
+                    EBlendMode.BLEND_Translucent,1,false,-106,new FVector2D(.5,.5));
+            }
             float border = viewH*.037f*stage.LabCutWeight;
             var ink = new FLinearColor(.003f,.004f,.006f,1);
             Box(0,0,viewW,border,ink);

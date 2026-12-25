@@ -16,7 +16,7 @@ public partial class ARegionLoopDirector
     // Sample the hold at contact. A fading hit streak must not shorten a live guard.
     private const double GuardQuietTime=.68, BraceReady=.085;
     private double GuardHold => .72+.13*Math.Min(4,opponent.ContactRun);
-    private const double HammerChance=.30;
+    private const double HammerChance=.15;
     private const double DuelRange = 285, StandOff = 208;
     private double PostRadius => LabArena ? double.PositiveInfinity : 1150;
 

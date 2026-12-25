@@ -8,7 +8,9 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     private TStrongObjectPtr<UAnimSequence>? labClashClip;
-    private const double ClashKickHit=.46, ClashEnd=.86;
+    // The dedicated reaction in AS_LabClashLift takes off at frame 88.
+    private const double ClashKickHit=28.0/60, ClashFall=78.0/60, ClashEnd=1.76;
+    private FVector clashContact;
     private const double ClashBootDepth=.86;
     private bool clashFinish;
     private const double ClashLead=.37, ClashPress=.24;
@@ -53,7 +55,9 @@ public partial class ARegionLoopDirector
         }
         EnsureLabImpactCamera();
         double t=ClashTime;
-        double down=RampLab(t,.025,.265)-RampLab(t,.55,ClashEnd);
+        // Keep the landing in frame through the handoff to physics.
+        double down=RampLab(t,.025,.265)-.39*RampLab(t,ClashKickHit+.035,.645)
+            +.45*RampLab(t,.79,1.38)-1.06*RampLab(t,1.52,ClashEnd);
         double turn=.85*ClashDraw-.42*ClashPush;
         if (labImpactCamera is not null)
             labImpactCamera.Framing=new FRotator(-34*down,3*turn,-4*ClashLeg+3*turn);
@@ -71,6 +75,7 @@ public partial class ARegionLoopDirector
         if (!clashFinish) return;
         ClearClashView();
         clashFinish=false;
+        clashContact=default;
         if (Alive(controller))
         {
             controller!.IgnoreLookInput=false;
@@ -118,12 +123,17 @@ public partial class ARegionLoopDirector
         double from=ClashTime;
         labStrikeAge+=delta;
         double t=ClashTime;
+        if (labSentryDown)
+        {
+            if (t>=ClashEnd) CancelLabClash();
+            return;
+        }
         var guard=labSentry!;
         double enter=RampLab(t,-ClashLead,-.035);
         double yaw=MathLibrary.MakeRotFromX(-GuardOffset(opponent)).Yaw-90;
         guard.SetActorRotation(new FRotator(0,clashFacing.Yaw+
             Math.IEEERemainder(yaw-clashFacing.Yaw,360)*enter,0),false);
-        double Travel(double age) => -clashSpacing*RampLab(age,-ClashLead,-.02)+12*RampLab(age,.04,.26)-12*RampLab(age,ClashKickHit,.66);
+        double Travel(double age) => -clashSpacing*RampLab(age,-ClashLead,-.02)+12*RampLab(age,.04,.26)-33*RampLab(age,ClashKickHit,ClashKickHit+.40);
         ShiftClashGuard(Travel(t)-Travel(from));
         if (from<-.09 && t>=-.09) StartPunchSleeve(.42f,.90f);
         var aim=MathLibrary.FindLookAtRotation(bodyEye!.GetSocketLocation(default),
@@ -134,10 +144,7 @@ public partial class ARegionLoopDirector
         // Frame 36 and frame 60 have the same knuckle and wrist positions.
         double load=clashStartFrame+(26-clashStartFrame)*RampLab(t,-ClashLead,-.15);
         double drive=load+(36-load)*RampLab(t,-.15,0);
-        // Reuse the withdrawal and waist fold only. The upper body should
-        // not crumple until the boot lands, or play the old elbow reaction.
-        double reaction=Math.Min(t,ClashKickHit)+.24*RampLab(t,ClashKickHit+.03,.665);
-        labManny!.SetPosition((float)(t<0 ? drive/60 : 1+reaction),false);
+        labManny!.SetPosition((float)(t<0 ? drive/60 : 1+t),false);
         if (from<0 && t>=0)
         {
             contactStop=.155;
@@ -148,33 +155,37 @@ public partial class ARegionLoopDirector
         if (from<.335 && t>=.335) StartPunchSleeve(.55f,.78f);
         if (from<ClashKickHit && t>=ClashKickHit)
         {
+            // Break contact after the snap. The boot must not follow the
+            // rising pelvis throughout the hop or chase the falling guard.
+            clashContact=ClashKickPoint;
             contactStop=.105;
-            StartLabSparks(ClashKickPoint,-ClashAxis);
+            StartLabSparks(clashContact,new FVector(0,0,1));
             StartLabImpact(LabImpact.Upper,1);
             bodyMotion?.Impulse(1.26);
         }
-        if (t<ClashEnd) return;
-        DropLabSentry(-ClashAxis);
-        CancelLabClash();
+        if (t>=ClashFall) DropLabSentry(-ClashAxis);
     }
 
     private void ApplyLabClashView(ref FVector offset,FVector forward,FVector right)
     {
         double t=ClashTime;
         double thrust=RampLab(t,.30,ClashKickHit)-RampLab(t,.54,.78);
-        offset+=forward*(-5*ClashDraw+4*ClashPush-7*ClashLeg+5*thrust)-right*(6*ClashLeg);
+        double open=RampLab(t,ClashKickHit,.64)-RampLab(t,1.36,ClashEnd);
+        offset+=forward*(-5*ClashDraw+4*ClashPush-7*ClashLeg+5*thrust-8*open)-right*(6*ClashLeg);
         offset.Z+=-4*ClashLeg+5*thrust;
         bodyEye!.FieldOfView-=(float)(12*(RampLab(t,-ClashLead,-.035)-RampLab(t,0,.32))
-            +3*ClashPush+3*thrust);
+            +3*ClashPush+3*thrust-8*open);
     }
 
     private LabHand PoseLabClash(int side)
     {
         double t=ClashTime;
-        double brace=ClashLeg;
+        double brace=Math.Max(ClashLeg,RampLab(t,.52,.73)-RampLab(t,1.44,ClashEnd));
         if (side<0)
             return new LabHand(new FVector(21+3*brace,14+8*brace,-11-7*brace),.12,0,-1.38,1,0,0);
-        var cocked=new FVector(20,14,-10)+new FVector(-3,5,-3)*ClashDraw+new FVector(-2,12,-6)*brace;
+        double swing=RampLab(t,.17,ClashKickHit)-RampLab(t,.59,.88);
+        var cocked=new FVector(20,14,-10)+new FVector(-3,5,-3)*ClashDraw
+            +new FVector(-2,12,-6)*brace+new FVector(-4,4,-5)*swing;
         if (ClashFist>0)
         {
             var p=LabRipostePoint(ClashPoint,43);
@@ -252,9 +263,10 @@ public partial class ARegionLoopDirector
         // The rendered camera looks down during the kick. Anchor the boot
         // along the eye-to-contact ray instead of reprojecting through the
         // level aiming camera, which made the toe appear at the stomach.
-        var ball=ClashKickPoint-front*(55*(1-approach)+5*(1-lift)+52*back)
+        var contact=t<ClashKickHit ? ClashKickPoint : clashContact;
+        var ball=contact-front*(55*(1-approach)+5*(1-lift)+52*back)
             +lateral*(14*(1-approach)+3*(1-snap)+15*back)
-            +vertical*(-59+14*lift+45*snap+4*follow-61*back);
+            +vertical*(-59+14*lift+48*snap+9*follow-69*back);
         var shift=eye+(ball-eye)*ClashBootDepth-Joint("ball_r");
         arms.SetBoneLocationByName("thigh_r",Joint("thigh_r")+shift,space);
     }

@@ -50,9 +50,14 @@ def run():
     finally:
         down('RightMouseButton', False)
 
-    def reset(drill, gap=112):
+    def reset(drill, gap=112, *, sample_pose=False):
         stage.d.set_editor_property('LabAttackDrill', drill)
         yield from tap('BackSpace', .20)
+        if sample_pose and 'nullrhi' in u.SystemLibrary.get_command_line().lower():
+            # Set this before starting the attack. Editing it during playback
+            # reinitializes the animation instance on this component.
+            mesh().set_editor_property('visibility_based_anim_tick_option',
+                                       u.VisibilityBasedAnimTickOption.ALWAYS_TICK_POSE_AND_REFRESH_BONES)
         stage.pos(post.x+gap, post.y)
         pc.set_control_rotation(u.Rotator(yaw=180, pitch=-10))
         yield from stage.until(lambda: prop('LabAlert')=='Chase', 2)
@@ -262,7 +267,7 @@ def run():
 
     # Three real hits leave 48 HP. Wait for the next animation to start.
     def prime(drill):
-        yield from reset(2)
+        yield from reset(2, sample_pose=drill==6)
         for _ in range(3):
             yield from tap('LeftMouseButton',.31)
         check('Before counter '+str(drill),hp()==48 and 'Finish' not in prop('PromptText'),state())
@@ -337,7 +342,7 @@ def run():
         shutter.set_actor_location(post+u.Vector(-105,0,195),False,True)
         yield from play_time(.34)
         check('Blocked landing still allows fist clash',mode()=='CLASH' and hp()==48 and not free(),state())
-        yield from play_time(2.31)
+        yield from stage.until(lambda:hp()==0 and free(),2.8)
         check('Wall clash completes once and releases input',hp()==0 and rate()==1 and free(),state())
     finally:
         shutter.set_actor_transform(saved,False,True)
@@ -490,12 +495,38 @@ def run():
         check('Right instep reaches below pelvis after clash',hp()==48 and mode()=='CLASH' and
               .83<clock()-contact<1.01 and 24<hit[1]-hit[4]<100 and abs(hit[0]-hit[3])<22,
               [round(clock()-contact,3),hit,state()])
-        yield from stage.until(lambda:mesh().get_position()>=1.665,.38)
-        yield from shot('clash-fold')
-        check('Folds over the kick before dropping once',hp()==48 and not free()
-              and mesh().get_position()<=1.71,state())
-        yield from play_time(.42)
-        check('Finish and return '+str(drill), hp()==0 and free() and prop('Health')==100, state())
+        joint_at=lambda b:mesh().get_socket_location(b)
+        pelvis=joint_at('pelvis')
+        foot_z=lambda:min(joint_at('foot_'+s).z for s in ('l','r'))
+        floor=foot_z()
+        center=joint_at('calf_l')-joint_at('calf_r')
+        center.z=0
+        line=(bone('ball_r')-joint_at('calf_r')).dot(center)/center.dot(center)
+        check('Kick passes between thighs',.20<line<.80,round(line,2))
+        yield from stage.until(lambda:mesh().get_position()>=1.66,.40)
+        lift=joint_at('pelvis').z-pelvis.z
+        check('Pelvis pops up and both feet clear the deck',lift>15 and foot_z()-floor>18
+              and hp()==48 and not free(),[round(lift,1),round(foot_z()-floor,1),state()])
+        yield from shot('clash-air')
+        for frame in (1.82,1.97,2.20):
+            yield from stage.until(lambda:mesh().get_position()>=frame,.36)
+            delta=[joint_at('middle_01_'+s)-joint_at('pelvis') for s in ('l','r')]
+            front=mesh().get_right_vector()
+            check('Both hands cover the lower pelvis '+str(frame),all(
+                d.length()<26 and abs(d.z)<12 and d.dot(front)>5 for d in delta)
+                and hp()==48 and not free(),[str(d) for d in delta])
+            if frame==1.97:
+                check('Lands bent over before collapse',abs(foot_z()-floor)<3 and
+                      joint_at('head').z-joint_at('pelvis').z<48,state())
+                yield from shot('clash-fold')
+        yield from stage.until(lambda:hp()==0,.30)
+        yield from play_time(.21)
+        check('Clash follows fall before releasing control',not free() and
+              mesh().is_simulating_physics('pelvis') and joint_at('pelvis').z<pelvis.z-25,state())
+        yield from shot('clash-fall')
+        yield from stage.until(free,.55)
+        check('Finish and return '+str(drill),free() and hp()==0 and mesh().is_simulating_physics('pelvis') and
+              prop('Health')==100 and rate()==1,state())
 
     yield from prime(6)
     yield from play_time(.41)
@@ -541,7 +572,7 @@ def run():
           and moved>90 and abs(math.hypot(gap.x,gap.y)-114)<2
           and 4<=sum(m=='STEP IN' for m,x in progress)<=10
           and max(abs(a[1]-b[1]) for a,b in zip(progress,progress[1:]))<38,[progress,str(gap),state()])
-    yield from play_time(2.42)
+    yield from stage.until(lambda:hp()==0 and free(),2.8)
     check('Long red entry releases controls',hp()==0 and free(),state())
 
     yield from reset(2)
@@ -672,7 +703,7 @@ def run():
     yield from punches('standing',2.18)
     check('Front finisher releases input', hp()==0 and free(), state())
 
-    yield from reset(2)
+    yield from reset(2, sample_pose=True)
     yield from follow_drive(94)
     stage.d.set_editor_property('LabFinishDrill',2)
     yield from tap('E', .06)

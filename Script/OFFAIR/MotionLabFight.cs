@@ -251,18 +251,15 @@ public partial class ARegionLoopDirector
             labImpactAge+=delta;
             if (labImpactAge>=labImpactLength) ClearLabImpact();
         }
-        bool present=Alive(labSentry) && !labSentry!.ActorHiddenInGame && !labSentryDown;
-        // The throw still owns the camera during the follow-through after its lethal hit.
-        if (labHammerCombo && Alive(labSentry) && !labSentry!.ActorHiddenInGame)
+        bool visibleGuard=Alive(labSentry) && !labSentry!.ActorHiddenInGame;
+        // Both finishes own the view through the first part of the fall.
+        if (visibleGuard && (labHammerCombo || clashFinish))
         {
-            AdvanceHammerCounter(strikeDelta);
+            if (labHammerCombo) AdvanceHammerCounter(strikeDelta);
+            else AdvanceClashFinish(strikeDelta);
             return;
         }
-        if (clashFinish && present)
-        {
-            AdvanceClashFinish(strikeDelta);
-            return;
-        }
+        bool present=visibleGuard && !labSentryDown;
         if (!present && (labHammerCombo || LabClashActive || perfectSlip || labDodgeReturning)) ClearLabFight();
         bool reachable=false, front=false, inPunchRange=false;
         FVector chest=default,toBody=default;

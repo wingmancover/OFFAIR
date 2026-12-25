@@ -30,7 +30,7 @@ public partial class ARegionLoopDirector
             ResetLabSentry(respawning:true);
             return;
         }
-        if (Focused && (LabCarryBusy || pendingFall is not null || labHammerCombo)) return;
+        if (Focused && (LabCarryBusy || pendingFall is not null || labHammerCombo || LabClashActive)) return;
         opponent.ReturnTime = Math.Max(0,opponent.ReturnTime-delta);
         if (opponent.ReturnTime>0 || ExecutingSentry) return;
         var offset = player!.ActorLocation-labSentryPost;
@@ -211,7 +211,7 @@ public partial class ARegionLoopDirector
 
     private readonly Dictionary<int,TStrongObjectPtr<UAnimSequence>> labGuardClips = new();
 
-    private TStrongObjectPtr<UAnimSequence>? labPlainClip, labStandingJabClip, labCrouchedJabClip;
+    private TStrongObjectPtr<UAnimSequence>? labPlainClip, labStandingJabClip, labCrouchedJabClip, labDriveClip;
     private void LoadLabGuardClips()
     {
         LoadLabSteps();
@@ -219,8 +219,10 @@ public partial class ARegionLoopDirector
             "/Game/OFFAIR/MotionLab/AS_LabCrouchedJab.AS_LabCrouchedJab"));
         labStandingJabClip=new(StaticLoadObject<UAnimSequence>(
             "/Game/OFFAIR/MotionLab/AS_LabStandingJab.AS_LabStandingJab"));
-        labClashClip=new(StaticLoadObject<UAnimSequence>(
+        labDriveClip=new(StaticLoadObject<UAnimSequence>(
             "/Game/OFFAIR/MotionLab/AS_LabBlueClash.AS_LabBlueClash"));
+        labClashClip=new(StaticLoadObject<UAnimSequence>(
+            "/Game/OFFAIR/MotionLab/AS_LabClashLift.AS_LabClashLift"));
         labPlainClip=new(StaticLoadObject<UAnimSequence>(
             "/Game/OFFAIR/MotionLab/AS_LabBoxingProbe_Straight_LeftHook.AS_LabBoxingProbe_Straight_LeftHook"));
         for (int i=0;i<GuardChains.Length;i++)
@@ -246,7 +248,7 @@ public partial class ARegionLoopDirector
         {
             // Sample the height once. Ducking after the wind-up won't snap the arm to a new pose.
             var jab=labBlend switch { <.2 => labStandingJabClip, >.7 => labCrouchedJabClip, _ => labPlainClip };
-            var attack=HammerAttack ? labClashClip : LabPlainAttack ? jab : labGuardClips[opponent.Chain];
+            var attack=HammerAttack ? labDriveClip : LabPlainAttack ? jab : labGuardClips[opponent.Chain];
             labManny!.PlayAnimation(attack!.Value!,false);
             labManny.Stop();
         }
@@ -409,10 +411,11 @@ public partial class ARegionLoopDirector
         else if (labHammerCombo && HammerTime>=HammerKick) LaunchMatKick(mesh,forward);
         else if (clashFinish)
         {
-            // Let the hips recoil while the shoulders stay folded forward.
-            mesh.SetAllPhysicsLinearVelocity(forward*84+new FVector(0,0,-45),false);
-            mesh.AddImpulse(forward*165+new FVector(0,0,86),"pelvis",true);
-            mesh.AddImpulse(-forward*144+new FVector(0,0,-132),"spine_05",true);
+            // Already landed and folding. Carry the existing sideways fall
+            // into physics rather than launching the pelvis a second time.
+            var lean=FVector.Normalize(FVector.Cross(new FVector(0,0,1),forward));
+            mesh.SetAllPhysicsLinearVelocity(lean*51+new FVector(0,0,-100),false);
+            mesh.AddImpulse(lean*91-forward*26+new FVector(0,0,-82),"spine_05",true);
         }
         else
         {

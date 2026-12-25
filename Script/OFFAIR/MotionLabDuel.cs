@@ -140,7 +140,6 @@ public partial class ARegionLoopDirector
         var point=wrist+(elbow-wrist)*.14-forward*4;
         StartLabSparks(point,forward);
         bodyMotion?.Impulse(.47);
-        LabMessage("Guarded",.34f);
         return true;
     }
 

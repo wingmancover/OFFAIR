@@ -117,12 +117,14 @@ def run():
         stage.pos(point.x+112,point.y)
         yield from play_time(.05)
         yield from tap('LeftMouseButton',.98)
-        check('Standing stun setup',hp()==25 and 'Finish' in prop('PromptText'),state())
+        check('Standing stun setup',hp()==50 and 'Finish' in prop('PromptText'),state())
         return sentry().get_actor_location()
 
     yield from stun()
     yield from tap('LeftMouseButton',.27)
-    check('Punches can damage a stunned guard',hp()==11 and 'Finish' in prop('PromptText'),state())
+    check('Punches can damage a stunned guard',hp()==36 and 'Finish' in prop('PromptText'),state())
+    yield from tap('LeftMouseButton',.27)
+    check('Still executable after two hits',hp()==18 and 'Finish' in prop('PromptText'),state())
     yield from tap('LeftMouseButton',.50)
     check('Finish by depleting the temporary pool',hp()==0 and
           sentry().skeletal_mesh_component.is_simulating_physics('pelvis') and free(),state())
@@ -147,7 +149,7 @@ def run():
     check('A swept step, not a teleport',mode()=='STEP IN' and 125<distance()<290 and
           pc.is_move_input_ignored(),[state(),distance()])
     yield from play_time(.18)
-    check('Execution waits for arrival',mode()=='TAKEDOWN' and 95<distance()<125 and hp()==25,[state(),distance()])
+    check('Execution waits for arrival',mode()=='TAKEDOWN' and 95<distance()<125 and hp()==50,[state(),distance()])
     yield from play_time(2)
     check('Step finish releases inputs',hp()==0 and free(),state())
 
@@ -158,14 +160,14 @@ def run():
     try:
         gate.set_actor_location(mark+u.Vector(175,0,195),False,True)
         yield from tap('E',.23)
-        check('Cover blocks activation',hp()==25 and free() and distance()>270 and 'finish' not in prop('PromptText').lower(),state())
+        check('Cover blocks activation',hp()==50 and free() and distance()>270 and 'finish' not in prop('PromptText').lower(),state())
         gate.set_actor_transform(original,False,True)
         yield from play_time(.05)
         yield from tap('E',0)
         check('Closing on the same guard',mode()=='STEP IN',state())
         gate.set_actor_location(mark+u.Vector(125,0,195),False,True)
         yield from play_time(.26)
-        check('New cover aborts without damage',hp()==25 and free() and distance()>125,[state(),distance()])
+        check('New cover aborts without damage',hp()==50 and free() and distance()>125,[state(),distance()])
     finally:
         gate.set_actor_transform(original,False,True)
     yield from stand(390)
@@ -194,7 +196,7 @@ def run():
     down('E',False)
     yield from play_time(.27)
     check('Single frame press at 3.95m starts execution',mode()=='TAKEDOWN' and
-          96<distance()<120 and hp()==25,[state(),distance()])
+          96<distance()<120 and hp()==50,[state(),distance()])
     yield from play_time(2)
     check('Wide step finish releases inputs',hp()==0 and free(),state())
 
@@ -238,7 +240,7 @@ def run():
         finally:
             down('LeftControl',False)
             down('A',False)
-        yield from stage.until(lambda:mode()=='CLASH',.4)
+        yield from stage.until(lambda:mode()=='TAKEDOWN',.4)
         check('Off-target rear red '+str(lock),rate()==1 and hp()==100 and
               abs((pc.get_control_rotation().yaw+180)%360-180)<7 and
               pc.is_move_input_ignored() and pc.is_look_input_ignored(),state())
@@ -247,7 +249,7 @@ def run():
         yield from stage.until(lambda:not pc.is_move_input_ignored() and
                                team[0].skeletal_mesh_component.is_simulating_physics('pelvis'),2.7)
         fallen=[g for g in team if g.skeletal_mesh_component.is_simulating_physics('pelvis')]
-        check('Rear auto clash drops only attacker '+str(lock),fallen==team[:1] and
+        check('Rear auto chain drops only attacker '+str(lock),fallen==team[:1] and
               not pc.is_move_input_ignored() and pc.is_look_input_ignored()==lock,state())
         if lock:
             yield from tap('MiddleMouseButton',.02)

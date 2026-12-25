@@ -15,8 +15,7 @@ public partial class ARegionLoopDirector
     private void StartHammerWarning()
     {
         opponent.Charging=true;
-        if (labLoadCue?.Value is { } load)
-            opponent.ChargeSound=UGameplayStatics.SpawnSound2D(load,.72f);
+        PlayBoxSound(LabFoley.Sleeve,.42f,.76f);
     }
 
     private void BuildHammerWarning(ASkeletalMeshActor guard)
@@ -35,10 +34,7 @@ public partial class ARegionLoopDirector
     private void StopHammerWarning()
     {
         if (!opponent.Charging) return;
-        opponent.Charging=opponent.ChargePaused=false;
-        if (opponent.ChargeSound is not null && SystemLibrary.IsValid(opponent.ChargeSound))
-            opponent.ChargeSound.Stop();
-        opponent.ChargeSound=null;
+        opponent.Charging=false;
         if (opponent.PunchLight is { } light && SystemLibrary.IsValid(light))
             light.Intensity=0;
     }
@@ -49,11 +45,6 @@ public partial class ARegionLoopDirector
         {
             StopHammerWarning();
             return;
-        }
-        if (opponent.ChargePaused!=LabSettingsOpen && opponent.ChargeSound is { } cue && SystemLibrary.IsValid(cue))
-        {
-            opponent.ChargePaused=LabSettingsOpen;
-            cue.Paused=opponent.ChargePaused;
         }
         if (opponent.PunchLight is { } light && SystemLibrary.IsValid(light))
         {
@@ -203,9 +194,5 @@ public partial class ARegionHUD
         DrawTexture(dial,x-128*scale,y-64*scale,256*scale,128*scale,
             frame%8/8f,frame/8*.25f,.125f,.25f,tint,EBlendMode.BLEND_Translucent,
             1,false,angle,new FVector2D(.5,.5));
-        // The small approach tell never asks for an early dodge.
-        if (frame>0 && stage.LabShowKeys && stage.LabDodgeReady)
-            ActionBadge("CTRL",viewW*.5f+181*MathF.Sin(a),viewH*.5f-181*MathF.Cos(a),
-                frame>=24 ? (red ? coral : amber) : white,-1,frame>=24 ? 34 : 27);
     }
 }

@@ -7,7 +7,8 @@ namespace Offair.Managed;
 public partial class ARegionLoopDirector
 {
     internal const int LabMaxIntegrity = 100, LabFinishThreshold = 10;
-    internal const int RecoveryHealth = 25;
+    internal const int StunHealth = 50;
+    private const int RecoveryHealth = 25;
     internal const int PerfectFinishHealth = LabMaxIntegrity / 2;
     // Eight seconds including the entry and settling poses. Neither extra
     // hits nor selecting a different opponent restarts this clock.
@@ -36,7 +37,7 @@ public partial class ARegionLoopDirector
             remaining<=LabFinishThreshold && (melee || remaining>0))
         {
             opponent.InFault=true;
-            opponent.Health=opponent.HealthBeforeHit=RecoveryHealth;
+            opponent.Health=opponent.HealthBeforeHit=StunHealth;
             opponent.DamageAge=0;
             return;
         }
@@ -51,6 +52,7 @@ public partial class ARegionLoopDirector
     internal bool LabDizzy => LabWeak && !HammerWinding && !LabFinishing;
     internal float LabDizzyTime => (float)opponent.FaultAge;
     internal bool LabGuardFinishable => LabWeak && opponent.FaultAge<FaultEnd && !HammerWinding && !opponent.HammerRising && !labHammerCombo && !LabClashActive;
+    internal bool ShowRingBar => Focused || WindingUp || LabSentryGuarding || LabDizzy || opponent.DamageAge<2.6;
     internal bool LabHealthAnchor(out FVector anchor)
     {
         anchor=default;
@@ -109,6 +111,8 @@ public partial class ARegionHUD
     private bool DrawLabHealth(ARegionLoopDirector stage)
     {
         if (!stage.LabHealthAnchor(out var anchor)) return false;
+        // Off-duty ring opponents do not need five full bars across the view.
+        if (stage.LabArena && !stage.ShowRingBar) return true;
         var point=Project(anchor,true);
         float cx=(float)point.X/unit, y=(float)point.Y/unit-21;
         if (cx<0 || cx>viewW || y<3 || y>viewH-16) return false;
@@ -117,11 +121,11 @@ public partial class ARegionHUD
         // Ease the strip back onto the head as it moves away from the reticle.
         float side=Math.Max(0,Math.Abs(cx-viewW*.5f)-w*.5f-48);
         float lift=Math.Clamp((255-side)/90,0,1)*Math.Clamp((viewH*.5f+200-y)/180,0,1);
-        // Leave the outer Ctrl keycap clear of the strip and its HP digits.
+        // Leave the direction and timing arc unobstructed.
         y-=Math.Max(0,y-(viewH*.5f-230))*lift;
         if (stage.LabArena)
         {
-            // Reserve room for the shield, HP number and weak-state caption.
+            // Reserve room for the guard shield and dizzy birds.
             cx=Math.Clamp(cx,w*.5f+32,Math.Max(w*.5f+32,viewW-w*.5f-47));
             for (int i=0;i<arenaBars.Count;i++)
             {
@@ -141,7 +145,7 @@ public partial class ARegionHUD
         if (stage.LabDizzy && y>38)
             DrawDizzyBirds(cx,Math.Max(24,y-48),stage.LabDizzyTime);
         float left=cx-w*.5f;
-        float max=stage.LabDizzy ? ARegionLoopDirector.RecoveryHealth : ARegionLoopDirector.LabMaxIntegrity;
+        float max=stage.LabDizzy ? ARegionLoopDirector.StunHealth : ARegionLoopDirector.LabMaxIntegrity;
         float notch=w*ARegionLoopDirector.LabFinishThreshold/max;
         int hp=stage.CurrentGuardHealth;
         bool weak=stage.LabDizzy;
@@ -155,15 +159,12 @@ public partial class ARegionHUD
         if (stage.LabNeedsFinish) Box(left,y,notch,9,new FLinearColor(.30f,.045f,.025f,1));
         Box(left,y,w*(float)stage.LabTrailHealth/max,9,amber);
         Box(left,y,w*hp/max,9,ink);
-        Box(left+w*.5f-1,y-1,2,11,inRange ? counterGold : dark);
+        if (!weak) Box(left+w*.5f-1,y-1,2,11,inRange ? counterGold : dark);
         if (stage.LabNeedsFinish)
         {
             Box(left+notch-2,y-2,4,13,dark);
             Box(left+notch-1,y-3,2,15,coral);
         }
-        Label(hp.ToString(),left+w+10,y+10,18,ink);
-        if (weak && y>70)
-            Label(stage.LabGuardFinishable ? "STUN" : "RECOVER",cx,y-10,14,ink,true);
         if (stage.LabSentryGuarding)
         {
             float shield=left-20;

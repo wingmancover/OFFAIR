@@ -84,6 +84,7 @@ public partial class ARegionLoopDirector
 
     private void ResetLab(bool died)
     {
+        slapEchoAge=-1;
         SetLabGuardStun(0);
         CloseLabSettings(false);
         ClearLabFight();
@@ -232,6 +233,7 @@ public partial class ARegionLoopDirector
         if (!Initialized) StartLab();
         if (!Initialized || !Alive(controller) || !Alive(player))
         {
+            slapEchoAge=-1;
             ResetLabSprint();
             StopSquadWarnings();
             ClearLabInjury();
@@ -292,6 +294,7 @@ public partial class ARegionLoopDirector
         }
         bool selecting = menu || LabDazed || (!LabArena && !labHammerCombo && !clashFinish && TickLabWheel(delta,alternatePressed));
         TickLabSprint(delta,selecting,duck);
+        TickSlapEcho(delta);
         TickContactClock(delta);
         TickLabInjury(delta);
         LimitSlapTurn(delta);

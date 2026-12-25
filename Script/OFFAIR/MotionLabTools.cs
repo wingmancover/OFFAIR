@@ -152,7 +152,8 @@ public partial class ARegionLoopDirector
         controller!.IgnoreMoveInput = true;
         controller.IgnoreLookInput = true;
         PromptText = "";
-        if (MovementCues.Count == 6) UGameplayStatics.PlaySound2D(MovementCues[5],.34f);
+        if (ExecutingSentry) PlayBoxSound(LabFoley.Sleeve,.32f,.94f);
+        else if (MovementCues.Count == 6) UGameplayStatics.PlaySound2D(MovementCues[5],.34f);
     }
 
     private void AdvanceLabTakedown(float delta)
@@ -330,32 +331,21 @@ public partial class ARegionHUD
                 DrawLabThreat(stage);
             }
         }
-        if (stage.LabInvulnerable && !remote && (stage.LabArena || showHealth))
-            Label("INVULNERABLE",46,healthY+11,18,mint);
-        bool inFight=showHealth && stage.LabTool==1 && !stage.LabScanning && !stage.LabSwitching;
+        bool inFight=!remote && stage.LabTool==1 && !stage.LabScanning && !stage.LabSwitching &&
+            (showHealth || stage.ArenaLive && stage.ArenaRemaining>0);
         if (stage.LabArena)
         {
-            int left=stage.ArenaRemaining;
-            bool cleared=left==0;
-            Label("MELEE   /   05",46,49,21,mint);
-            if (stage.ArenaLive || stage.FacingPracticeBag)
-                Label(stage.FacingPracticeBag ? $"Training dummy    /    {stage.PracticeHits} hits" :
-                    cleared ? "Ring clear" : $"{left}    /    5    remaining",46,88,27,white);
-            else
+            if (stage.ArenaLive && stage.ArenaRemaining==0)
             {
-                Guide("W","Enter ring",46,88);
-                Guide("D","Training dummy",46,187);
+                Label("Ring clear",46,60,26,mint);
+                Guide("BACKSPACE","Reset",46,104,24);
             }
-            Guide("BACKSPACE","Reset",viewW-258,50,24);
-            if (!stage.ArenaLive)
+            else if (stage.FacingPracticeBag)
+                Label($"Training dummy    /    {stage.PracticeHits} hits",46,60,22,white);
+            else if (!stage.ArenaLive)
             {
-                float x=viewW-258;
-                Guide("LMB","Strike / hold heavy",x,109);
-                Guide("CTRL","Dodge",x,152);
-                Guide("E","Finish stunned",x,195);
-                Guide("MMB","Lock",x,238);
-                Guide("WHEEL","Cycle target",x,284);
-                Guide("O","Settings",x,330);
+                Guide("W","Enter ring",46,60);
+                Guide("D","Training dummy",46,104);
             }
         }
         else if (!inFight)
@@ -425,11 +415,11 @@ public partial class ARegionHUD
         {
             Dot(cx,cy,4,shadow);
             Dot(cx,cy,2.5f,white);
-            if (stage.LabPulse > 0 || stage.LabPanelInSight)
+            if (!inFight && (stage.LabPulse > 0 || stage.LabPanelInSight))
                 Outline(cx-15,cy-15,30,30,tint,8);
         }
         DrawContextCue(stage);
-        if (stage.LabToast.Length>0 && !stage.LabReloading && (!inFight || stage.LabToast!="STAGE  03   /   motion test"))
+        if (stage.LabToast.Length>0 && !stage.LabReloading && !inFight && !stage.FacingPracticeBag)
             Center(stage.LabToast,viewH*.18f,23,mint);
         if (stage.LabControls) DrawControlCard();
     }

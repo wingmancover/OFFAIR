@@ -92,8 +92,7 @@ public partial class ARegionLoopDirector
     private void FinishWeakGuard()
     {
         var gap=-GuardOffset(opponent);
-        if (opponent.FaultCounter==SlipFinish.Clash && InGuardArc(gap)) BeginClashFinish();
-        else BeginFrontFinish(throwFirst:gap.Length()<104 && InGuardArc(gap) &&
+        BeginFrontFinish(throwFirst:gap.Length()<104 && InGuardArc(gap) &&
             (opponent.FaultCounter==SlipFinish.None || throwDue));
     }
 

@@ -14,6 +14,22 @@ public partial class ARegionLoopDirector
     private TStrongObjectPtr<USoundBase>? labSlapCue;
     private UAudioComponent? punchSleeve;
     private double movementDuck;
+    private double slapEchoAge=-1;
+
+    // Early reflections of the existing palm recording, on real time so
+    // contact freeze and focus dilation cannot stretch them into another hit.
+    private void TickSlapEcho(double dt)
+    {
+        if (slapEchoAge<0) return;
+        double before=slapEchoAge;
+        slapEchoAge+=dt/Math.Max(.001,UGameplayStatics.GlobalTimeDilation);
+        if (labSlapCue?.Value is { } slap)
+        {
+            if (before<.092 && slapEchoAge>=.092) UGameplayStatics.SpawnSound2D(slap,.38f,.93f);
+            if (before<.163 && slapEchoAge>=.163) UGameplayStatics.SpawnSound2D(slap,.16f,.87f);
+        }
+        if (slapEchoAge>=.163) slapEchoAge=-1;
+    }
     private readonly List<UAudioComponent> movementSounds=new();
 
     private void LoadBoxFoley()
@@ -66,11 +82,11 @@ public partial class ARegionLoopDirector
                 if (SystemLibrary.IsValid(sound)) sound.FadeOut(.025f,0);
             movementSounds.Clear();
         }
-        // Both slap variants keep the heavy movement duck, with one dry contact
-        // instead of layering a low punch underneath the open-hand transient.
+        // Only true palm contact gets reflections, never a block or a miss.
         if (kind==LabFoley.Heavy && SlapStrike && labSlapCue?.Value is { } slap)
         {
-            UGameplayStatics.SpawnSound2D(slap,1.30f,1f);
+            UGameplayStatics.SpawnSound2D(slap,2f,1f);
+            slapEchoAge=0;
             return;
         }
         if (kind is LabFoley.Jab or LabFoley.Hook or LabFoley.Body or LabFoley.Heavy)

@@ -1,5 +1,15 @@
 # 双房间改图副本
 
+## 2026-12-24 · 眩晕临时血量、正面处决和近战反馈
+
+仅修改隔离工程 Motion Lab 的运行时代码、测试和说明。以[近战规则](../engineering/first-person-motion.md)为准。本条取代旧记录中的眩晕临时 25 血、正面对拳和扣腕顶肘、机械蓄力声及常驻重击提示。
+
+- [受击](../../Tools/unreal/validate_lab_reactions.py) 132 项、[跨步](../../Tools/unreal/validate_lab_counter_entry.py) 49 项。首次 10 血及以下进入 8 秒站立眩晕，换成独立的 50 血。实测补拳 50 → 36 → 18 → 0，或一次 E 处决。未击倒时恢复到 25，之后补拳至 0 不再眩晕。蓄力掌击和闪避反击用原掌声，检查主声与两次回响的播放组件，音量系数依次为 2、0.38、0.16。
+- [处决轮换](../../Tools/unreal/validate_lab_finishes.py) 206 项、[闪避](../../Tools/unreal/validate_lab_slip.py) 217 项、[背后来招](../../Tools/unreal/validate_lab_rear.py) 18 项。正面仅日字冲拳、过肩摔接地面连拳和原有收尾、寸拳。红光完美闪避仍自动处决，背后 F 潜行暗杀独立。覆盖摔投落地、墙边、目标失效与重开。
+- [五人擂台](../../Tools/unreal/validate_melee_arena.py) 79 项、[三人对练](../../Tools/unreal/validate_lab_squad.py) 88 项、[近战吸附](../../Tools/unreal/validate_lab_punch_assist.py) 42 项、[沙袋](../../Tools/unreal/validate_lab_dummy.py) 52 项。擂台入场保留主动架防的随机性，单独检查首拳伤害时固定对手出招。截图复核入场、架防、蓄满、来招、眩晕和处决。交战中无蓄力环、常规出拳和 Ctrl 提示，保留方向、盾牌、小鸟和关键交互键。
+
+Windows 托管构建通过，9 组 PIE 共 883 项通过。跨步、背后来招、吸附和沙袋使用无渲染模式。过肩摔骨骼与画面内横甩换人用无渲染模式未通过，改用离屏渲染后均通过。五人擂台曾有一次远距离 E 未启动，单独复测无渲染及离屏渲染均通过，尚未定位该次原因。使用模拟输入与空音频输出，未实机听音或真人键鼠验收。未测 macOS、打包和主工程通关。保留既有 CS8604 构建警告及每次启动的两条 `LogAutomationTest: Error: Condition failed`。
+
 ## 2026-12-24 · 蓄力移速与视角灵敏度线性变化
 
 仅隔离场。本条取代下方记录中途降至 105 cm/s 和 55% 灵敏度的两段变化。按住前 0.10 秒留给点按，之后 0.50 秒与[蓄力动作及提示](../engineering/first-person-motion.md)共用进度。松手后的 20% 灵敏度、近战吸附、白光抗打断和红光打断不变。

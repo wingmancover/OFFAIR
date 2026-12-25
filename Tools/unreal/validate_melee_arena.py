@@ -46,8 +46,10 @@ def run():
         down('W',False)
     yield from play_time(.28)
     moved=[round((g.get_actor_location()-m).length()) for g,m in zip(team,marks)]
-    check('Only the lead closes immediately',moved[roles()[0]]>2 and
-          sum(d>2 for d in moved)==1,moved)
+    # A proactive brace is a legitimate opening. Nobody else may rush in.
+    check('Only the lead closes or braces immediately',
+          all(d<=2 for i,d in enumerate(moved) if i!=roles()[0]) and
+          (moved[roles()[0]]>2 or prop('LabTactic')=='Brace'),[moved,status()])
     yield from shot('first-exchange')
     leads=[]
     hits=[]
@@ -88,12 +90,15 @@ def run():
     yield from tap('BackSpace',.24)
     check('Retry removes the old squad',attempt()==before+1 and roles()==(-1,-1,-1)
           and len(guards())==5 and all(not u.SystemLibrary.is_valid(a) for a in team),status())
+    # Isolate fist damage from the adaptive opening guard tested above.
+    stage.d.set_editor_property('LabAttackDrill',2)
     stage.pos(130,0)
     stage.pc.set_control_rotation(u.Rotator(yaw=0,pitch=-9))
     yield from play_time(.045)
     yield from tap('LeftMouseButton',.12)
     check('Fists hit without equipment',prop('LabSentryHealth')==86 and prop('LabTool')==1 and
           prop('LabDetection')==0,status())
+    stage.d.set_editor_property('LabAttackDrill',0)
     yield from tap('BackSpace',.24)
     team=at_posts()
     yield from tap('C',.3)
@@ -166,7 +171,7 @@ def run():
         if drill==6:
             check('Red needs no follow-up button '+str(locked),rate()==1 and
                   not prop('PromptText') and prop('LabSentryHealth')==100,status())
-            yield from stage.until(lambda:prop('LabStance')=='CLASH',.24)
+            yield from stage.until(lambda:prop('LabStance')=='TAKEDOWN',.24)
             yield from shot('auto-red')
             yield from stage.until(lambda:not stage.pc.is_move_input_ignored() and
                                    lead.skeletal_mesh_component.is_simulating_physics('pelvis'),2.7)
@@ -220,21 +225,21 @@ def run():
         point=lead.get_actor_location()
         stage.pos(point.x-112,point.y)
         stage.look(point+u.Vector(0,0,143))
-        for hp in (46,28,8):
+        for hp in (46,28,50):
             yield from tap('LeftMouseButton',.31)
             check('Finish setup '+str((drill,hp)),prop('LabSentryHealth')==hp,status())
         check('E offered at critical HP','Finish' in prop('PromptText'),status())
         if not locked:
             # A closer active guard overlaps the edge of the reticle. E must
-            # step to the kneeling target, not attempt to grab the other one.
+            # step to the stunned target, not attempt to grab the other one.
             yield from play_time(.34)
             point=lead.get_actor_location()
             stage.pos(point.x-355,point.y)
             team[1].set_actor_location(point+u.Vector(-225,85,0),False,True)
-            stage.look(point+u.Vector(0,24,72))
+            stage.look(point+u.Vector(0,24,125))
             yield from play_time(.08)
             check('Distant exposed guard wins over nearby fighter',
-                  prop('LabSentryHealth')==8 and 'Step in' in prop('PromptText'),
+                  prop('LabSentryHealth')==50 and 'Step in' in prop('PromptText'),
                   [status(),prop('LabSentryHealth'),prop('PromptText'),str(point),str(here())])
             yield from shot('step-target-in-crowd')
         finish_path=[]

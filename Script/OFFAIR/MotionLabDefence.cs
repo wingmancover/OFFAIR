@@ -36,7 +36,6 @@ public partial class ARegionLoopDirector
     private const double FocusSeconds=.65;
     private bool BlindAttack => Math.Abs(GuardBearing(opponent))>80;
     private double TellLead => opponent.BlindStart || BlindAttack ? BlindSlipLead : PerfectSlipLead;
-    private UAudioComponent? labHeartbeat;
     internal float LabFocusFraction => (float)(slowLeft/FocusSeconds);
     private double RushDrive => RampLab(slipAge,0,.057)-RampLab(slipAge,.105,.32);
     internal float LabRush => labDodgeReturning ? 0 : (float)RushDrive;
@@ -71,16 +70,11 @@ public partial class ARegionLoopDirector
         grade.BloomIntensity = .86f;
         lens.PostProcessSettings = grade;
         lens.PostProcessBlendWeight = 1;
-        if (CameraEnterSound is not null) UGameplayStatics.PlaySound2D(CameraEnterSound,.39f,.64f);
-        if (labHeartCue?.Value is { } heartbeat)
-            labHeartbeat = UGameplayStatics.SpawnSound2D(heartbeat,.92f);
+        PlayBoxSound(LabFoley.Sleeve,.51f,.82f);
     }
 
     private void EndDodgeFocus()
     {
-        if (labHeartbeat is not null && SystemLibrary.IsValid(labHeartbeat))
-            labHeartbeat.FadeOut(.055f,0);
-        labHeartbeat = null;
         if (labFocusLens is not null && SystemLibrary.IsValid(labFocusLens))
         {
             labFocusLens.PostProcessSettings = labOriginalGrade;

@@ -39,8 +39,7 @@ public partial class ARegionLoopDirector
         internal double FaultPose => Math.Clamp(Math.Min(FaultAge,FaultEnd-FaultAge),0,FaultDrop);
         internal int HealthBeforeHit;
         internal UPointLightComponent? PunchLight;
-        internal UAudioComponent? ChargeSound;
-        internal bool Charging, ChargePaused;
+        internal bool Charging;
         internal WatchMode Watch;
         internal double Pause, Lost, SearchYaw, SearchAge, Blocked;
         internal bool Outbound, Jogging, HasSight;

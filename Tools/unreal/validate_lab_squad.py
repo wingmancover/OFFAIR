@@ -337,8 +337,8 @@ def verify():
             down('W',0<hp()<=20 and ranges()[0]>115)
             yield from tap('LeftMouseButton',.29)
             impacts.append([hp(),ranges(),pc.is_look_input_ignored(),prop('LabStance')])
-            # First stun replenishes a temporary 25 HP pool before the E prompt.
-            if hp()==25:
+            # First stun replenishes a temporary 50 HP pool before the E prompt.
+            if hp()==50:
                 down('W',False)
                 victim=trio[0].get_actor_location()
                 stage.pos(victim.x+112,victim.y)
@@ -437,7 +437,7 @@ def verify():
     aim(victim)
     yield from play_time(.05)
     yield from tap('LeftMouseButton',.95)
-    check('Low guard offers a timed E',hp()==25 and '[E]  Finish' in prop('PromptText'),state())
+    check('Low guard offers a timed E',hp()==50 and '[E]  Finish' in prop('PromptText'),state())
     stage.d.set_editor_property('LabAttackDrill',0)
     aim(trio[0])
     yield from play_time(.20)

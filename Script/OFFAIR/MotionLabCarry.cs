@@ -123,7 +123,7 @@ public partial class ARegionLoopDirector
         {
             labCarry = CarryPhase.Shoulder;
             labCarryTime = 0;
-            if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.22f,.73f);
+            PlayBoxSound(LabFoley.Sleeve,.3f,.88f);
         }
         if (labCarry!=CarryPhase.Shoulder || !pressed) return;
         if (player!.CharacterMovement.IsFalling() || !LabLandingSpot(out labLanding))
@@ -193,7 +193,7 @@ public partial class ARegionLoopDirector
         mesh.SetAllPhysicsLinearVelocity(new FVector(0,0,-80),false);
         labCarry = CarryPhase.Free;
         opponent.ReturnTime = SentryDelay;
-        if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.36f,.69f);
+        PlayBoxSound(LabFoley.Body,.45f,.78f);
     }
 
     // Reach underneath the load before settling the hands onto the limbs.

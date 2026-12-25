@@ -230,13 +230,13 @@ def run():
     yield from play_time(.04)
     check('20 HP has no finish',hp()==20 and 'Finish' not in prop('PromptText'),state())
     yield from tap('LeftMouseButton',0)
-    yield from stage.until(lambda:hp()==25,.36)
+    yield from stage.until(lambda:hp()==50,.36)
     yield from stage.until(lambda:pose()>.90,.65)
     yield from stage.until(lambda:pose()<.10,.20)
     dizzy_start=clock()
     yield from play_time(.54)
     head=mesh().get_socket_location('head').z-post.z
-    check('Standing dizzy guard has a fresh pool',head>145 and hp()==25 and 'Finish' in prop('PromptText')
+    check('Standing dizzy guard has a fresh pool',head>145 and hp()==50 and 'Finish' in prop('PromptText')
           and prop('Health')==100,[head,state()])
     yield from tap('MiddleMouseButton',.12)
     check('Lock stays upright',pc.is_look_input_ignored() and lens.get_forward_vector().z>-.30,
@@ -250,10 +250,10 @@ def run():
     check('Planted guard sways from side to side',min(h for _,h in sway)>145 and
           max(y for y,_ in sway)-min(y for y,_ in sway)>36,sway)
     yield from tap('LeftMouseButton',.32)
-    check('Dizzy guard takes a jab and still offers E',hp()==11 and 'Finish' in prop('PromptText')
+    check('Dizzy guard takes a jab and still offers E',hp()==36 and 'Finish' in prop('PromptText')
           and not mesh().is_simulating_physics('pelvis'),state())
     yield from stage.until(lambda:clock()-dizzy_start>=7.78,7.)
-    check('Stays vulnerable after seven seconds',hp()==11 and 'Finish' in prop('PromptText'),[clock()-dizzy_start,state()])
+    check('Stays vulnerable after seven seconds',hp()==36 and 'Finish' in prop('PromptText'),[clock()-dizzy_start,state()])
     yield from stage.until(lambda:hp()==25,.55)
     check('Eight seconds with one contact pause',7.96<=clock()-dizzy_start<=8.13,[clock()-dizzy_start,state()])
     check('Missed opening restores 25 only once',hp()==25 and 'Finish' not in prop('PromptText'),state())
@@ -290,6 +290,11 @@ def run():
     def slap_sound():
         playing=[c.get_editor_property('sound') for c in u.ObjectIterator(u.AudioComponent) if c.is_playing()]
         return playing.count(slap_cue)==1 and not any(s and s.get_name().startswith('S_LabBoxHeavy') for s in playing)
+
+    def slap_levels():
+        return sorted([round(c.get_editor_property('volume_multiplier'),2)
+                       for c in u.ObjectIterator(u.AudioComponent) if c.is_playing()
+                       and c.get_editor_property('sound')==slap_cue],reverse=True)
 
     def guard_span():
         return (arms.get_bone_location_by_name('middle_03_l',u.BoneSpaces.WORLD_SPACE)-
@@ -331,7 +336,11 @@ def run():
               palm[0]>.88 and palm[1]>.90 and palm[2]>.76 and guard_span()<10.5,[palm,guard_span()])
         check('Right hand reaches across the cheek '+str(after),contact[1][0]>wide[1][0]+4 and
               contact[1][1]<wide[1][1]-3 and contact[0][1]<-10 and contact[0][0]<30,[wide,contact])
-        yield from play_time(.215)
+        check('Strong single transient '+str(after),slap_levels()==[2.0],slap_levels())
+        yield from play_time(.12)
+        check('First reflection '+str(after),.38 in slap_levels(),slap_levels())
+        yield from play_time(.095)
+        check('Quiet reflection '+str(after),.16 in slap_levels(),slap_levels())
         check('Right hand passes through to the left '+str(after),wrist('r')[1]<-6 and
               wide[1][1]-wrist('r')[1]>25,[wide[1],wrist('r')])
         check('One slap '+str(after),hp()==after and rate()==1 and prop('LabStance')=='COUNTER',state())
@@ -399,10 +408,11 @@ def run():
           contact[0][1]<-10 and contact[0][2]<-22 and guard_span()<10.5 and contact[1][0]>loaded[1][0]+4
           and contact[1][1]<loaded[1][1]-3 and palm[0]>.88 and palm[1]>.90 and palm[2]>.76,
           [loaded,contact,palm,guard_span(),state()])
-    check('Charged slap replaces the heavy punch sound',slap_sound(),state())
+    check('Charged slap replaces the heavy punch sound',slap_sound() and slap_levels()==[2.0],slap_levels())
     check('Active slap uses one heavy hit at full speed',hp()==68 and prop('Health')==100
           and rate()==1 and prop('LabStance')=='HEAVY',state())
     yield from play_time(.116)
+    check('Charged slap reflects',.38 in slap_levels(),slap_levels())
     follow=wrist('r')
     check('Wide slap crosses the centre while left fist stays tucked',
           follow[1]<-6 and loaded[1][1]-follow[1]>25 and guard_span()<10.5,[follow,guard_span()])

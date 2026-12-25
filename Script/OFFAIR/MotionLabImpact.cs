@@ -25,8 +25,7 @@ public partial class ARegionLoopDirector
 {
     private ULabImpactCamera? labImpactCamera;
 
-    private TStrongObjectPtr<USoundBase>? labJabCue, labJabAir, labJabCrack, labUpperCue;
-    private TStrongObjectPtr<USoundBase>? labStepCue, labLoadCue, labHeartCue;
+    private TStrongObjectPtr<USoundBase>? labJabAir, labStepCue;
     private enum LabImpact { None, Jab, Straight, Cross, Hook, Swing, PowerCross, Drive, Slap, Upper, Slam, Hurt, Break, Rebound, Clash }
     private LabImpact labImpact;
     private double labImpactAge, labImpactLength;
@@ -38,14 +37,9 @@ public partial class ARegionLoopDirector
             StaticLoadObject<USoundBase>($"/Game/OFFAIR/MotionLab/{name}.{name}"));
         LoadLabReactions();
         LoadFinishClips();
-        labJabCue = Cue("S_LabJab");
-        labJabAir = Cue("S_LabJabAir");
-        labJabCrack = Cue("S_LabJabCrack");
-        labUpperCue = Cue("S_LabUppercut");
         LoadBoxFoley();
-        labStepCue = Cue("S_LabGuardSlip");
-        labLoadCue = Cue("S_LabGuardLoad");
-        labHeartCue = Cue("S_LabHeartbeat");
+        labJabAir = Cue("S_LabBoxSleeveC");
+        labStepCue = Cue("S_LabBoxSkidA");
     }
 
 
@@ -75,12 +69,8 @@ public partial class ARegionLoopDirector
         labImpactLength = duration;
         if (hit is LabImpact.Hurt or LabImpact.Break)
         {
-            // Incoming blows keep their own cues.
-            var cue=hit==LabImpact.Break ? labUpperCue : labJabCue;
-            if (cue?.Value is { } sound)
-                UGameplayStatics.SpawnSound2D(sound,gain,pitch+side*.025f);
-            if (hit==LabImpact.Break && labJabCrack?.Value is { } snap)
-                UGameplayStatics.SpawnSound2D(snap,.92f,.79f);
+            // A hit received during our swing must never trigger the outgoing slap.
+            PlayBoxSound(hit==LabImpact.Break ? LabFoley.Body : LabFoley.Hook,gain*1.24f,pitch+.12f+side*.025f);
         }
         else PlayLabFoley(contact ?? kind,gain,pitch+side*.018f);
         EnsureLabImpactCamera();

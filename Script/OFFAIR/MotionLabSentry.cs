@@ -114,7 +114,7 @@ public partial class ARegionLoopDirector
         if (opponent.Health<=0)
         {
             DropLabSentry(forward+across*.38,hold:melee);
-            LabMessage("Sentry offline");
+            if (!melee) LabMessage("Sentry offline");
             return;
         }
         // Apply damage, but keep a live red attack moving through contact.
@@ -151,7 +151,6 @@ public partial class ARegionLoopDirector
         {
             // A heavy opens a short opportunity for a fast follow-up, without chaining guard breaks.
             opponent.PunchTime=-.22;
-            if (brokeGuard) LabMessage("Guard broken",.42f);
         }
         if (counter)
         {
@@ -413,7 +412,6 @@ public partial class ARegionLoopDirector
             mesh.SetAllPhysicsLinearVelocity(forward*78+new FVector(0,0,-95),false);
             mesh.AddImpulse(forward*160+new FVector(0,0,-60),"spine_05",true);
         }
-        if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.38f,.78f);
     }
 
     private void StartLabSparks(FVector origin,FVector forward) => StartLabSparks(opponent,origin,forward);

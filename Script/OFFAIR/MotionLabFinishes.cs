@@ -18,7 +18,7 @@ public partial class ARegionLoopDirector
     {
         foreach (var move in Enum.GetValues<FinishMove>())
         {
-            if (move is FinishMove.Classic or FinishMove.FrontKick or FinishMove.DoublePalm) continue;
+            if (move is FinishMove.Classic or FinishMove.FrontKick or FinishMove.DoublePalm or FinishMove.Elbow) continue;
             string name=move==FinishMove.ShortPunch ? "AS_LabFinishInchStrike" : "AS_LabFinish"+move;
             finishClips[move]=new(StaticLoadObject<UAnimSequence>($"/Game/OFFAIR/MotionLab/{name}.{name}"));
         }
@@ -38,12 +38,7 @@ public partial class ARegionLoopDirector
         // throw slot after a standing chain, but never consumes a kung fu move.
         if (labHammerCombo) { throwDue=false; return; }
         throwDue=currentFinish==FinishMove.Classic;
-        nextFront=currentFinish switch
-        {
-            FinishMove.Classic=>FinishMove.ShortPunch,
-            FinishMove.ShortPunch=>FinishMove.Elbow,
-            _=>FinishMove.Classic
-        };
+        nextFront=currentFinish==FinishMove.Classic ? FinishMove.ShortPunch : FinishMove.Classic;
     }
 
     private bool PairedFinish => ExecutingSentry && currentFinish!=FinishMove.Classic;

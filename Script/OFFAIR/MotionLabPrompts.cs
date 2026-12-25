@@ -8,9 +8,6 @@ public partial class ARegionLoopDirector
     internal bool LabShowKeys => !labHideAttackText;
     internal bool LabCounterLive => slowLeft>0;
     internal float LabCounterAngle => (float)GuardBearing(opponent);
-    internal bool LabDodgeReady => LabMeleeEquipped && !LabDazed && !labCounterStrike &&
-        !labDodgeMoving && dodgeCooldown<=0 && slipAge>=SlipLength && !labCasting &&
-        !LabSwitching && !LabSliding && !labClimbing && !labLow && !player!.IsCrouched && !player.CharacterMovement.IsFalling();
 }
 
 public partial class ARegionHUD
@@ -143,13 +140,11 @@ public partial class ARegionHUD
             ActionBadge("E",x,y,amber);
             return;
         }
-        // Only show the relevant key. The ordinary strike legend lives in the
-        // help sheet. The directional tell owns Ctrl during the wind-up.
-        if (text.StartsWith("[CTRL]") || text.StartsWith("[LMB]  Strike")) return;
+        // Routine combat hints stay available to the drill scripts only.
+        if (text.StartsWith("[CTRL]") || text.StartsWith("[LMB]  Strike") ||
+            text.StartsWith("[Hold LMB]") || text.StartsWith("[Release LMB]")) return;
         if (text.StartsWith("[HOLD E]"))
             ActionBadge("E",x,y,amber,stage.LabCarryFraction);
-        else if (text.StartsWith("[Hold LMB]")) ActionBadge("LMB",x,y,amber,stage.LabHeavyCharge);
-        else if (text.StartsWith("[Release LMB]")) ActionBadge("LMB",x,y,amber,1);
         else if (text.StartsWith("[LMB]")) ActionBadge("LMB",x,y,white);
         else if (text.StartsWith("[SPACE]")) ActionBadge("SPACE",x+25,y,white,-1,31);
         else if (text.StartsWith("[E]")) ActionBadge("E",x,y,mint);

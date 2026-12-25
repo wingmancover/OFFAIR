@@ -40,7 +40,7 @@ public partial class ARegionLoopDirector
         }
         HitLabSentry(forward,MathLibrary.GetRightVector(controller!.ControlRotation),melee:false);
         if (labSentryDown) return;
-        if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.36f,1.2f);
+        PlayBoxSound(LabFoley.Body,.67f,1.10f);
         LabMessage("Sentry damaged");
     }
 

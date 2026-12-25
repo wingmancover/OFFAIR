@@ -57,7 +57,7 @@ public partial class ARegionLoopDirector
     private void GroundImpact(double strength,float pitch)
     {
         bodyMotion?.Impulse(strength);
-        if (GuardHitSound is not null) UGameplayStatics.PlaySound2D(GuardHitSound,.66f,pitch);
+        PlayBoxSound(LabFoley.Body,.66f,pitch);
     }
     private bool labHammerCombo;
     private bool HammerHands => labHammerCombo;
